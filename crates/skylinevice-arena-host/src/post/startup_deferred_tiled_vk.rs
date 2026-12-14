@@ -363,6 +363,28 @@ impl Drop for TiledPipeline {
     }
 }
 
+/// SPIR-V capabilities gated by a core feature of the *enabled* device mask (the final
+/// `VkDeviceCreateInfo::pEnabledFeatures`, not physical-device support).
+fn check_core_feature_capability(cap: u32, enabled: &vk::PhysicalDeviceFeatures) -> Result<()> {
+    match cap {
+        // ImageGatherExtended: gathers with offsets (RDNA `image_gather4_lz_o`, CS131).
+        25 => ensure!(
+            enabled.shader_image_gather_extended != 0,
+            "tiled stage declares ImageGatherExtended (25) and needs enabled shaderImageGatherExtended"
+        ),
+        55 => ensure!(
+            enabled.shader_storage_image_read_without_format != 0,
+            "tiled stage needs shaderStorageImageReadWithoutFormat"
+        ),
+        56 => ensure!(
+            enabled.shader_storage_image_write_without_format != 0,
+            "tiled stage needs shaderStorageImageWriteWithoutFormat"
+        ),
+        cap => bail!("capability {cap} has no core feature gate"),
+    }
+    Ok(())
+}
+
 fn check_device(
     stage: &Lowered,
     instance: &Instance,
@@ -387,14 +409,7 @@ fn check_device(
         }
         match stage.spirv[i + 1] {
             1 | 43 | 46 | 47 | 50 => {} // Shader, SampledBuffer, ImageBuffer, ImageQuery.
-            55 => ensure!(
-                enabled.shader_storage_image_read_without_format != 0,
-                "tiled stage needs shaderStorageImageReadWithoutFormat"
-            ),
-            56 => ensure!(
-                enabled.shader_storage_image_write_without_format != 0,
-                "tiled stage needs shaderStorageImageWriteWithoutFormat"
-            ),
+            25 | 55 | 56 => check_core_feature_capability(stage.spirv[i + 1], enabled)?,
             61 => subgroup_ops |= vk::SubgroupFeatureFlags::BASIC,
             64 => subgroup_ops |= vk::SubgroupFeatureFlags::BALLOT,
             // FastMipMaps two-level variants exchange results between lanes.
@@ -1732,6 +1747,20 @@ mod tests {
             assert_eq!(d.kind, expected, "CS280 binding {binding}");
         }
         Ok(())
+    }
+
+    #[test]
+    fn image_gather_extended_admitted_only_with_enabled_feature() {
+        let off = vk::PhysicalDeviceFeatures::default();
+        let error = check_core_feature_capability(25, &off).unwrap_err().to_string();
+        assert!(error.contains("ImageGatherExtended (25)"), "{error}");
+        assert!(error.contains("shaderImageGatherExtended"), "{error}");
+        let on = vk::PhysicalDeviceFeatures::default().shader_image_gather_extended(true);
+        assert!(check_core_feature_capability(25, &on).is_ok());
+        // The gather gate does not admit the formatless storage capabilities.
+        assert!(check_core_feature_capability(55, &on).is_err());
+        assert!(check_core_feature_capability(56, &on).is_err());
+        assert!(check_core_feature_capability(24, &on).is_err());
     }
 
     #[test]

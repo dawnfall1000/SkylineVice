@@ -573,7 +573,7 @@ enum Role {
     Projection,
     /// 6E8725E4 A146 first rotating root.
     Root,
-    /// 668CBC76 scene tail buffer (CPU contents, no native GPU writer).
+    /// 668CBC76 scene tail buffer (native SCENE_STORAGE owner, u32 words).
     Tail,
     /// 4CE94B63 reconstruction depth.
     Depth,
@@ -760,57 +760,75 @@ fn water_record(t: &dyn TitleRead, pick: WaterPick) -> Result<(u64, u64)> {
     Ok((object, record))
 }
 
-/// Byte stride field of a buffer V# (word 1 bits 16..29).
-fn vsharp_stride(w1: u32) -> u32 {
-    (w1 >> 16) & 0x3FFF
+/// Element stride of the scene tail buffer: `CreateRetailSceneTailBuffer` is
+/// replaced by `skylinevice_create_startup_scene_storage`, whose recipe check
+/// admits only `stride == 4` (u32 words). `[0BF1A460]` holds a Rust address
+/// (`&SCENE_STORAGE._buffer`), never title memory, so it is never read through.
+const SCENE_STORAGE_STRIDE: u32 = 4;
+
+/// The native scene storage fields the tail binding needs (a view of
+/// `sv_frame::startup_scene_registry::PublishedSceneStorage`).
+struct SceneStorageView {
+    publication: [usize; 2],
+    count: u32,
+    binding: vk::DescriptorBufferInfo,
+    lease: sv_prim::startup_reader_chokes::Lease,
 }
 
-/// Record stride of the scene tail buffer: `u16[buffer+0xC] & 0xFFF`, the
-/// field the native `CreateRetailTypedDisplayGridBuffer` (025D58D0) constructor
-/// stores (4 for 0BF1A460). `*(buffer+0x28)` is an embedded view, not a V#.
-fn tail_stride(t: &dyn TitleRead) -> Result<u32> {
-    let buffer = t.u64(Addr::Global(SCENE_TAIL_BUFFER))?;
-    ensure!(buffer != 0, "[0BF1A460] scene tail buffer not created");
-    let mut b = [0; 2];
-    t.bytes(Addr::Ptr(buffer + 0xC), &mut b)?;
-    let stride = u32::from(u16::from_le_bytes(b) & 0xFFF);
-    ensure!(stride != 0, "scene tail buffer {buffer:#x} record stride is 0");
-    Ok(stride)
-}
-
-/// The scene tail buffer (668CBC76) is a native grid root: the whole
-/// `count * stride` range of its dedicated allocation. G5 pooled or missing
-/// roots are refused by name. `resolve` is `dedicated_root` in production.
+/// The scene tail buffer (668CBC76) is the native SCENE_STORAGE owner: bound
+/// whole (`count` u32 words) when `[0BF1A460]` is its `_buffer` publication;
+/// a missing owner or a foreign publication is refused by name.
 fn tail_slice(
     t: &dyn TitleRead,
-    image: usize,
     max_range: u64,
-    resolve: &dyn Fn(usize, usize) -> Option<(sv_prim::startup_prim_rawview::RootBacking, vk::BufferUsageFlags)>,
+    storage: Option<SceneStorageView>,
 ) -> Result<crate::startup_reader_draws::BufferSlice> {
-    let buffer = t.u64(Addr::Global(SCENE_TAIL_BUFFER))?;
-    ensure!(buffer != 0, "[0BF1A460] scene tail buffer not created");
-    let (root, usage) = resolve(image, buffer as usize).with_context(|| {
-        format!("scene tail buffer {buffer:#x} has no dedicated native grid root (G5 pooled or not native)")
+    let cell = t.u64(Addr::Global(SCENE_TAIL_BUFFER))?;
+    ensure!(cell != 0, "[0BF1A460] scene tail buffer not created");
+    let owner = storage.with_context(|| {
+        format!("[0BF1A460] = {cell:#x} but native scene storage (SCENE_STORAGE) is not published")
     })?;
     ensure!(
-        usage.contains(vk::BufferUsageFlags::STORAGE_BUFFER),
-        "scene tail root {buffer:#x} lacks storage usage"
+        owner.publication[0] as u64 == cell,
+        "[0BF1A460] = {cell:#x} is not the native scene storage publication {:#x}",
+        owner.publication[0]
+    );
+    let size = u64::from(owner.count) * u64::from(SCENE_STORAGE_STRIDE);
+    let b = owner.binding;
+    ensure!(
+        b.buffer != vk::Buffer::null() && b.offset == 0 && size != 0 && b.range == size,
+        "scene storage binding {:?}+{:#x}/{:#x} does not cover {} words",
+        b.buffer,
+        b.offset,
+        b.range,
+        owner.count
     );
     ensure!(
-        root.buffer != vk::Buffer::null() && root.size != 0 && root.base % 4 == 0,
-        "scene tail root {buffer:#x} backing is empty or misaligned"
-    );
-    ensure!(
-        root.size <= max_range,
-        "scene tail root {buffer:#x} is {:#x} bytes, above maxStorageBufferRange {max_range:#x}",
-        root.size
+        size <= max_range,
+        "scene storage is {size:#x} bytes, above maxStorageBufferRange {max_range:#x}"
     );
     Ok(crate::startup_reader_draws::BufferSlice {
-        buffer: root.buffer,
-        offset: root.base,
-        range: root.size,
-        lease: root.lease,
+        buffer: b.buffer,
+        offset: 0,
+        range: size,
+        lease: owner.lease,
     })
+}
+
+/// Lock SCENE_STORAGE and lease its buffer for this recording (the registry
+/// `Arc`, as `PublishedSceneAttachment::target`): retirement drops only the
+/// registry reference.
+fn live_scene_storage() -> Result<Option<SceneStorageView>> {
+    let owner = sv_frame::startup_scene_registry::SCENE_STORAGE
+        .lock()
+        .ok()
+        .context("scene storage lock poisoned")?;
+    Ok(owner.as_ref().map(|o| SceneStorageView {
+        publication: o.publication,
+        count: o.count,
+        binding: o.binding,
+        lease: o._buffer.clone(),
+    }))
 }
 
 /// A CPU row sized from title data must fit one storage range; checked before
@@ -823,43 +841,45 @@ fn checked_row_bytes(name: &str, bytes: u64, max_range: u64) -> Result<usize> {
     Ok(usize::try_from(bytes)?)
 }
 
-/// V# stride of the stock raw buffer view a ClassifierOwner field replaces:
+/// Element stride of the native raw buffer view a ClassifierOwner field holds:
 /// 02996430 stores CreateOrReplaceRetailRawBufferView (0135DB40) results at
-/// owner+0x18/+0x28/+0x40/+0x58, and BuildDisplayGridViewDescriptor
-/// (0135E150:72) publishes the view's packed V# pointer at view+0x18.
-fn owner_stride(t: &dyn TitleRead, owner: u64, field: u32) -> Result<u32> {
+/// owner+0x18/+0x28/+0x40/+0x58. Those views are native
+/// (`sv_prim::startup_prim_rawview`, guest `view+0x18` stays null), so the
+/// stride is the native shape's (raw 1, structured root stride, typed format
+/// width), mirroring 0135E150's stride selection. `shape` is
+/// `startup_prim_rawview::acquire(..).shape` in production.
+fn owner_stride(
+    t: &dyn TitleRead,
+    owner: u64,
+    field: u32,
+    shape: &dyn Fn(u64) -> Result<Option<sv_prim::startup_prim_rawview::ViewShape>>,
+) -> Result<u32> {
     let view = t.u64(Addr::Ptr(owner + u64::from(field)))?;
     ensure!(view != 0, "owner+{field:#x} raw view null");
-    let vsharp = t.u64(Addr::Ptr(view + 0x18))?;
+    let shape = shape(view)?
+        .with_context(|| format!("owner+{field:#x} raw view {view:#x} is not a native raw view"))?;
+    let stride = shape.class.element_stride();
     ensure!(
-        vsharp != 0,
-        "owner+{field:#x} raw view {view:#x} has no +0x18 V# (not materialized)"
+        stride != 0,
+        "owner+{field:#x} native raw view {view:#x} {:?} has element stride 0",
+        shape.class
     );
-    let w1 = t.u32(Addr::Ptr(vsharp + 4))?;
-    let stride = vsharp_stride(w1);
-    if stride == 0 {
-        // Report the root's element stride (root+0xC & 0xFFF) with the refusal.
-        let root = t.u64(Addr::Ptr(view + 8)).unwrap_or(0);
-        let element = (root != 0)
-            .then(|| t.u32(Addr::Ptr(root + 0xC)).ok())
-            .flatten()
-            .map(|v| v & 0xFFF);
-        bail!(
-            "owner+{field:#x} raw view {view:#x} V# {vsharp:#x} w1={w1:#010x} has stride 0 (root={root:#x} element stride={element:?})"
-        );
-    }
     Ok(stride)
 }
 
 /// Byte stride of every buffer semantic the classifier binds with a
-/// `buffer_stride_N` push field: the four owned buffers (from the stock
-/// owner V#s) and the 668CBC76 tail buffer (its record stride).
-fn buffer_strides(t: &dyn TitleRead, owner: u64) -> std::collections::BTreeMap<u32, Result<u32, String>> {
+/// `buffer_stride_N` push field: the four owned buffers (their native raw
+/// view shapes) and the 668CBC76 tail buffer (the scene storage word, 4).
+fn buffer_strides(
+    t: &dyn TitleRead,
+    owner: u64,
+    shape: &dyn Fn(u64) -> Result<Option<sv_prim::startup_prim_rawview::ViewShape>>,
+) -> std::collections::BTreeMap<u32, Result<u32, String>> {
     let mut out = std::collections::BTreeMap::new();
     for (hash, role, _) in ROLES {
         let stride = match role {
-            Role::Owned(field) => owner_stride(t, owner, field),
-            Role::Tail => tail_stride(t),
+            Role::Owned(field) => owner_stride(t, owner, field, shape),
+            Role::Tail => Ok(SCENE_STORAGE_STRIDE),
             _ => continue,
         };
         out.insert(hash, stride.map_err(|e| format!("{e:#}")));
@@ -1432,10 +1452,10 @@ fn classifier(
     cpu_sources(ctx, t, image, key, owner, &s, tls, max_range, &mut sources, &mut resolved)?;
     sources.insert(
         0x668C_BC76,
-        match tail_slice(t, image, max_range, &|i, r| crate::startup_prim_grid_roots::dedicated_root(i, r)) {
+        match live_scene_storage().and_then(|owner| tail_slice(t, max_range, owner)) {
             Ok(b) => {
                 super::log_once("cascade-tail-buffer", || {
-                    format!("MV-08 668CBC76 native grid root range={:#x} offset={:#x}", b.range, b.offset)
+                    format!("MV-08 668CBC76 native scene storage {:?} range={:#x}", b.buffer, b.range)
                 });
                 Source::Root(b)
             }
@@ -1457,7 +1477,10 @@ fn classifier(
         },
     );
     let words = semantic_words(t, owner, s.aux);
-    let strides = buffer_strides(t, owner);
+    let native_shape = |view: u64| -> Result<Option<sv_prim::startup_prim_rawview::ViewShape>> {
+        Ok(sv_prim::startup_prim_rawview::acquire(image, view as usize)?.map(|v| v.shape))
+    };
+    let strides = buffer_strides(t, owner, &native_shape);
     resolved.push(format!("strides {strides:x?}"));
     let arm = t.u64(Addr::Global(BINDER_ARM)).unwrap_or(0);
     let missing: Vec<String> = sources
@@ -1850,40 +1873,36 @@ mod tests {
     }
 
     #[test]
-    fn tail_buffer_binds_the_native_grid_root_with_the_record_stride() -> Result<()> {
+    fn tail_buffer_binds_the_native_scene_storage_with_stride_4() -> Result<()> {
         use ash::vk::Handle;
-        use sv_prim::startup_prim_rawview::RootBacking;
         let mut t = FakeTitle::default();
-        assert!(tail_stride(&t).is_err());
-        let buffer = 0x60000;
-        t.put_u64(Addr::Global(SCENE_TAIL_BUFFER), buffer);
-        // *(buffer+0x28) is an embedded view, never read as a V#.
-        t.put_u64(Addr::Ptr(buffer + 0x28), 0x62000);
-        t.put(Addr::Ptr(buffer + 0xC), &0xF004u16.to_le_bytes());
-        assert_eq!(tail_stride(&t)?, 4);
-        assert_eq!(buffer_strides(&t, OWNER)[&0x668C_BC76], Ok(4));
-        let root = |size| {
-            move |_: usize, r: usize| {
-                assert_eq!(r as u64, buffer);
-                Some((
-                    RootBacking {
-                        buffer: vk::Buffer::from_raw(7),
-                        base: 0x100,
-                        size,
-                        generation: 1,
-                        lease: Arc::new(()),
-                    },
-                    vk::BufferUsageFlags::STORAGE_BUFFER,
-                ))
-            }
+        let cell = 0x7ff9_7b1b_47e8u64;
+        let storage = |publication: usize, count: u32| SceneStorageView {
+            publication: [publication, publication + 0x40],
+            count,
+            binding: vk::DescriptorBufferInfo::default()
+                .buffer(vk::Buffer::from_raw(7))
+                .range(u64::from(count) * 4),
+            lease: Arc::new(()),
         };
-        let slice = tail_slice(&t, 1, 1 << 27, &root(115_200))?;
-        assert_eq!((slice.offset, slice.range), (0x100, 115_200));
-        // Above the device range, or no dedicated root: named refusals.
-        let e = tail_slice(&t, 1, 1 << 10, &root(115_200)).err().unwrap();
+        // Not created yet.
+        assert!(tail_slice(&t, 1 << 27, Some(storage(cell as usize, 28_800))).is_err());
+        t.put_u64(Addr::Global(SCENE_TAIL_BUFFER), cell);
+        // The cell is a Rust address: nothing is read through it.
+        let slice = tail_slice(&t, 1 << 27, Some(storage(cell as usize, 28_800)))?;
+        assert_eq!((slice.buffer.as_raw(), slice.offset, slice.range), (7, 0, 115_200));
+        assert_eq!(buffer_strides(&t, OWNER, &|_| Ok(None))[&0x668C_BC76], Ok(4));
+        // Foreign publication, missing owner and oversized range: named refusals.
+        let e = tail_slice(&t, 1 << 27, Some(storage(0x1234, 28_800))).err().unwrap();
+        assert!(format!("{e:#}").contains("not the native scene storage publication"), "{e:#}");
+        let e = tail_slice(&t, 1 << 27, None).err().unwrap();
+        assert!(format!("{e:#}").contains("SCENE_STORAGE"), "{e:#}");
+        let e = tail_slice(&t, 1 << 10, Some(storage(cell as usize, 28_800))).err().unwrap();
         assert!(format!("{e:#}").contains("maxStorageBufferRange"), "{e:#}");
-        let e = tail_slice(&t, 1, 1 << 27, &|_, _| None).err().unwrap();
-        assert!(format!("{e:#}").contains("no dedicated native grid root"), "{e:#}");
+        // A binding that does not cover the word count is refused.
+        let mut short = storage(cell as usize, 28_800);
+        short.binding.range = 4;
+        assert!(tail_slice(&t, 1 << 27, Some(short)).is_err());
         Ok(())
     }
 
@@ -1939,28 +1958,40 @@ mod tests {
     }
 
     #[test]
-    fn owned_strides_come_from_the_stock_raw_view_vsharp() -> Result<()> {
+    fn owned_strides_come_from_the_native_raw_view_shape() -> Result<()> {
+        use sv_prim::startup_prim_rawview::{ViewClass, ViewShape};
         let mut t = FakeTitle::default();
-        // owner+0x18/0x28/0x40/0x58 -> raw view -> +0x18 V# -> w1 stride.
-        for (i, (field, stride)) in [(0x18u64, 4u32), (0x28, 4), (0x40, 8), (0x58, 100)]
-            .into_iter()
-            .enumerate()
-        {
-            let view = 0x70000 + 0x1000 * i as u64;
+        let views = [(0x18u64, 0x70000u64), (0x28, 0x71000), (0x40, 0x72000), (0x58, 0x73000)];
+        for (field, view) in views {
             t.put_u64(Addr::Ptr(OWNER + field), view);
-            t.put_u64(Addr::Ptr(view + 0x18), view + 0x800);
-            t.put_u32(Addr::Ptr(view + 0x800 + 4), (stride << 16) | 0x12);
         }
-        let s = buffer_strides(&t, OWNER);
-        assert_eq!(s[&0xD539_CE53], Ok(4));
+        let shape = |class| ViewShape { offset: 0, range: 0x100, records: 0x40, class };
+        let native = |view: u64| -> Result<Option<ViewShape>> {
+            Ok(match view {
+                0x70000 => Some(shape(ViewClass::Raw)),
+                0x71000 => Some(shape(ViewClass::Typed {
+                    engine_format: 0x22,
+                    format: vk::Format::R32_UINT,
+                    stride: 4,
+                })),
+                0x72000 => Some(shape(ViewClass::Structured { stride: 8 })),
+                0x73000 => Some(shape(ViewClass::Structured { stride: 100 })),
+                _ => None,
+            })
+        };
+        let s = buffer_strides(&t, OWNER, &native);
+        assert_eq!(s[&0xD539_CE53], Ok(1));
         assert_eq!(s[&0x7BBD_A276], Ok(4));
         assert_eq!(s[&0xDBF6_3774], Ok(8));
         assert_eq!(s[&0xC60D_A90E], Ok(100));
-        assert!(s[&0x668C_BC76].is_err());
-        // A zero V# stride is refused by name.
-        t.put_u32(Addr::Ptr(0x72000 + 0x800 + 4), 0x12);
-        let e = owner_stride(&t, OWNER, 0x40).unwrap_err();
-        assert!(format!("{e:#}").contains("owner+0x40"), "{e:#}");
+        // Not native, or a zero element stride: named refusals.
+        let e = owner_stride(&t, OWNER, 0x40, &|_| Ok(None)).unwrap_err();
+        assert!(format!("{e:#}").contains("owner+0x40 raw view 0x72000 is not a native raw view"), "{e:#}");
+        let zero = |_: u64| Ok(Some(shape(ViewClass::Structured { stride: 0 })));
+        let e = owner_stride(&t, OWNER, 0x58, &zero).unwrap_err();
+        assert!(format!("{e:#}").contains("element stride 0"), "{e:#}");
+        t.put_u64(Addr::Ptr(OWNER + 0x28), 0);
+        assert!(owner_stride(&t, OWNER, 0x28, &native).is_err());
         Ok(())
     }
 

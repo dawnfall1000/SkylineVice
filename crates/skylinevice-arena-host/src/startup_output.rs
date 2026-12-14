@@ -3270,7 +3270,7 @@ pub extern "sysv64" fn skylinevice_create_startup_scene_storage(
         })?;
         let binding = vk::DescriptorBufferInfo::default().buffer(buffer.handle()).range(size);
         let owner = owner.insert(PublishedSceneStorage {
-            generation, count, _buffer: buffer, binding, publication: [0; 2],
+            generation, count, _buffer: std::sync::Arc::new(buffer), binding, publication: [0; 2],
         });
         owner.publication = [
             std::ptr::from_ref(&owner._buffer).addr(),

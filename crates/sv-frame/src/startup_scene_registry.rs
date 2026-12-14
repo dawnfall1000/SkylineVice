@@ -52,7 +52,9 @@ pub struct PublishedSceneDimensions {
 pub struct PublishedSceneStorage {
     pub generation: u64,
     pub count: u32,
-    pub _buffer: OwnedBuffer,
+    /// Shared with recordings that bind it (MV-08 668CBC76); retirement drops the
+    /// registry reference, a recording keeps its lease until its completion.
+    pub _buffer: Arc<OwnedBuffer>,
     pub binding: vk::DescriptorBufferInfo,
     pub publication: [usize; 2],
 }

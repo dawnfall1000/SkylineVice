@@ -108,6 +108,7 @@ pub struct EnabledShaderFeatures {
     ray_tracing: RayTracingSupport,
     clip_distance: bool,
     resource_min_lod: bool,
+    image_gather_extended: bool,
 }
 
 /// Enabled Vulkan 1.2 descriptor-indexing binding features (r405 bindless heap set).
@@ -388,12 +389,26 @@ impl EnabledShaderFeatures {
         self.resource_min_lod
     }
 
+    /// Whether shaderImageGatherExtended was enabled on this logical device.
+    pub fn shader_image_gather_extended(self) -> bool {
+        self.image_gather_extended
+    }
+
+    /// Call for every lowered stage declaring SPIR-V capability 25 (ImageGatherExtended: gathers with
+    /// non-constant or Offset operands, e.g. RDNA `image_gather4_lz_o`), before creating its module/pipeline.
+    pub fn check_image_gather_extended(self) -> Result<()> {
+        ensure!(self.image_gather_extended,
+            "SPIR-V ImageGatherExtended capability (25) requires enabled shaderImageGatherExtended on this logical device");
+        Ok(())
+    }
+
     fn with_enabled_core_features(mut self, enabled: &vk::PhysicalDeviceFeatures) -> Self {
         self.fragment_stores_and_atomics = enabled.fragment_stores_and_atomics == vk::TRUE;
         self.draw_indirect_first_instance = enabled.draw_indirect_first_instance == vk::TRUE;
         self.independent_blend = enabled.independent_blend == vk::TRUE;
         self.clip_distance = enabled.shader_clip_distance == vk::TRUE;
         self.resource_min_lod = enabled.shader_resource_min_lod == vk::TRUE;
+        self.image_gather_extended = enabled.shader_image_gather_extended == vk::TRUE;
         self
     }
 
@@ -983,6 +998,25 @@ mod tests {
     }
 
     #[test]
+    fn image_gather_extended_negotiation_and_admission_follow_core_support() {
+        for supported in [false, true] {
+            let available = vk::PhysicalDeviceFeatures::default().shader_image_gather_extended(supported);
+            let mut core = negotiate_core_features(&available);
+            assert_eq!(core.shader_image_gather_extended == vk::TRUE, supported);
+            let enabled = EnabledShaderFeatures::default().with_enabled_core_features(&core);
+            assert_eq!(enabled.shader_image_gather_extended(), supported);
+            assert_eq!(enabled.check_image_gather_extended().is_ok(), supported);
+            // The admission follows the final create mask, not reported support.
+            core.shader_image_gather_extended = vk::FALSE;
+            let disabled = enabled.with_enabled_core_features(&core);
+            let error = disabled.check_image_gather_extended().unwrap_err().to_string();
+            assert!(error.contains("ImageGatherExtended capability (25)"));
+            assert!(error.contains("shaderImageGatherExtended"));
+        }
+        assert!(EnabledShaderFeatures::default().check_image_gather_extended().is_err());
+    }
+
+    #[test]
     fn clip_distance_absence_preserves_unrelated_feature_negotiation() {
         let available = vk::PhysicalDeviceFeatures::default()
             .depth_clamp(true)
@@ -1090,6 +1124,8 @@ fn negotiate_core_features(available: &vk::PhysicalDeviceFeatures) -> vk::Physic
         .depth_bias_clamp(available.depth_bias_clamp == vk::TRUE)
         .shader_clip_distance(available.shader_clip_distance == vk::TRUE)
         .shader_resource_min_lod(available.shader_resource_min_lod == vk::TRUE)
+        // Optional: only stages declaring ImageGatherExtended (25) need it (features-shaderImageGatherExtended).
+        .shader_image_gather_extended(available.shader_image_gather_extended == vk::TRUE)
         .image_cube_array(available.image_cube_array != 0)
         .texture_compression_bc(available.texture_compression_bc != 0)
         .shader_storage_image_extended_formats(
@@ -1505,13 +1541,14 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     properties.limits.max_sampler_anisotropy,
                 );
                 eprintln!(
-                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}, shaderClipDistance {}, shaderStorageBufferArrayNonUniformIndexing {}, shaderUniformTexelBufferArrayNonUniformIndexing {}",
+                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}, shaderClipDistance {}, shaderImageGatherExtended {}, shaderStorageBufferArrayNonUniformIndexing {}, shaderUniformTexelBufferArrayNonUniformIndexing {}",
                     enabled_shader_features.fragment_quad_control(),
                     enabled_shader_features.maximal_reconvergence(),
                     core_features.fragment_stores_and_atomics == vk::TRUE,
                     core_features.shader_storage_image_read_without_format == vk::TRUE,
                     core_features.shader_storage_image_write_without_format == vk::TRUE,
                     enabled_shader_features.shader_clip_distance(),
+                    enabled_shader_features.shader_image_gather_extended(),
                     enabled_shader_features.storage_buffer_array_non_uniform_indexing(),
                     enabled_shader_features.uniform_texel_buffer_array_non_uniform_indexing(),
                 );

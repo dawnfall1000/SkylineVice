@@ -545,7 +545,7 @@ mod tests {
             let owner = store.insert(PublishedSceneStorage {
                 generation: 1,
                 count: 64,
-                _buffer: buffer,
+                _buffer: Arc::new(buffer),
                 binding,
                 publication: [0; 2],
             });
