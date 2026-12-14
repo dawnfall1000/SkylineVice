@@ -797,3 +797,78 @@ fn shadow_channel_preserving_contents_come_from_tracker_or_first_use_clear() {
     image.range.aspect_mask = vk::ImageAspectFlags::DEPTH;
     assert!(ensure_first_use_clearable(&image).is_err());
 }
+
+#[test]
+fn scene_input_admission_widened_to_classifier_and_reveal_read_only() {
+    use ClassifierKernel::*;
+    let image = ImageInput {
+        engine_backing: 1,
+        publication: NonZeroU64::new(1).unwrap(),
+        image: vk::Image::from_raw(1),
+        view: vk::ImageView::from_raw(2),
+        format: vk::Format::R8G8B8A8_UNORM,
+        usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE,
+        range: vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::COLOR)
+            .level_count(1)
+            .layer_count(1),
+        total_mips: 1,
+        total_layers: 1,
+        backing_extent: [16, 16],
+        lease: Arc::new(1u8),
+    };
+    let scene = |storage: bool, write: bool| InputUse::SceneImage {
+        path: ResourcePath::user(2, 0x260),
+        image: image.clone(),
+        hash: 0xFE00_AECB,
+        storage,
+        write,
+    };
+    let buffer = InputUse::SceneBuffer {
+        path: ResourcePath::user(2, 0xa0),
+        buffer: crate::startup_reader_draws::BufferSlice {
+            buffer: vk::Buffer::from_raw(3),
+            offset: 0,
+            range: 0x800,
+            lease: Arc::new(2u8),
+        },
+        hash: 0x6E87_25E4,
+    };
+    // CS121/CS122 keep read-write scene views.
+    for k in [UnifiedClearRaster, UnifiedClearRay] {
+        let p = ShadowProgram::Classifier(k);
+        assert!(scene_input_admitted(p, &scene(true, true)));
+        assert!(scene_input_admitted(p, &scene(false, false)));
+        assert!(scene_input_admitted(p, &buffer));
+    }
+    // CS123..CS130 and CS137..CS154: read-only scene inputs only.
+    let mut widened: Vec<ShadowProgram> = [
+        ClassifyTiles,
+        BalanceCost,
+        ReduceRaster,
+        ReduceRay,
+        CopyCounts,
+        WriteRasterList,
+        WriteRayList,
+        SetDirectionalVisible,
+    ]
+    .into_iter()
+    .map(ShadowProgram::Classifier)
+    .collect();
+    for i in 0..18 {
+        widened.push(ShadowProgram::Reveal(RevealSlot::new(i).unwrap()));
+    }
+    for p in widened {
+        assert!(scene_input_admitted(p, &scene(false, false)), "{p:?}");
+        assert!(scene_input_admitted(p, &scene(true, false)), "{p:?}");
+        assert!(scene_input_admitted(p, &buffer), "{p:?}");
+        assert!(!scene_input_admitted(p, &scene(true, true)), "{p:?}");
+    }
+    // Other programs never admit scene inputs.
+    let other = ShadowProgram::Directional {
+        copy: false,
+        bvh8: false,
+    };
+    assert!(!scene_input_admitted(other, &scene(false, false)));
+    assert!(!scene_input_admitted(other, &buffer));
+}

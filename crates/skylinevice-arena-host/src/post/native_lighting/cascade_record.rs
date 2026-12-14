@@ -1137,12 +1137,14 @@ pub enum InputUse {
         storage: bool,
         write: bool,
     },
-    /// CS121/CS122 initialization only: an image another native owner
-    /// published earlier in this frame (scene depth, water targets, engine
-    /// defaults) joined by engine semantic `hash`, or a read-write aux storage
-    /// view whose previous contents stock keeps. Admission is the image
-    /// tracker's contents over the whole bound range at record time; an
-    /// untracked range is refused by name, never UNDEFINED-discarded.
+    /// An image another native owner published earlier in this frame (scene
+    /// depth, G-buffers, water targets, engine defaults) joined by engine
+    /// semantic `hash`. CS121/CS122 may also bind a read-write aux storage
+    /// view whose previous contents stock keeps; the classifier CS123..CS130
+    /// and the reveal CS137..CS154 admit it read-only only
+    /// ([`scene_input_admitted`]). Admission is the image tracker's contents
+    /// over the whole bound range at record time; an untracked range is
+    /// refused by name, never UNDEFINED-discarded.
     SceneImage {
         path: ResourcePath,
         image: ImageInput,
@@ -1150,14 +1152,34 @@ pub enum InputUse {
         storage: bool,
         write: bool,
     },
-    /// CS121/CS122 initialization only: read-only bytes of another native
-    /// owner (the A146 rotating root) behind a conservative all-prior-writes
-    /// to compute-read barrier.
+    /// Read-only bytes of another native owner (the A146 rotating root, the
+    /// scene tail buffer, frame rows) behind a conservative all-prior-writes
+    /// to compute-read barrier. Classifier (CS121..CS130) and reveal only.
     SceneBuffer {
         path: ResourcePath,
         buffer: crate::startup_reader_draws::BufferSlice,
         hash: u32,
     },
+}
+
+/// Scene-input admission policy (brief X decision 1): CS121/CS122 keep their
+/// read-write scene views; the classifier CS123..CS130 and the reveal
+/// CS137..CS154 admit sampled / read-only scene inputs under the same tracker
+/// rule (contents for every bound cell at record time, never discarded).
+/// Every other program refuses scene inputs.
+pub(super) fn scene_input_admitted(program: ShadowProgram, usage: &InputUse) -> bool {
+    use ClassifierKernel::{UnifiedClearRaster, UnifiedClearRay};
+    match usage {
+        InputUse::SceneImage { write, .. } => match program {
+            ShadowProgram::Classifier(UnifiedClearRaster | UnifiedClearRay) => true,
+            ShadowProgram::Classifier(_) | ShadowProgram::Reveal(_) => !*write,
+            _ => false,
+        },
+        InputUse::SceneBuffer { .. } => {
+            matches!(program, ShadowProgram::Classifier(_) | ShadowProgram::Reveal(_))
+        }
+        _ => true,
+    }
 }
 impl InputUse {
     fn path(&self) -> &ResourcePath {
@@ -1384,18 +1406,17 @@ impl PreparedCompute {
                 || !packet.uses.iter().any(|u| matches!(u, InputUse::Tracked { .. })),
             "tracked same-backing admission is limited to processing dispatches"
         );
-        ensure!(
-            matches!(
-                program,
-                ShadowProgram::Classifier(
-                    ClassifierKernel::UnifiedClearRaster | ClassifierKernel::UnifiedClearRay
-                )
-            ) || !packet.uses.iter().any(|u| matches!(
-                u,
-                InputUse::SceneImage { .. } | InputUse::SceneBuffer { .. }
-            )),
-            "scene-input admission is limited to the CS121/CS122 initialization"
-        );
+        if let Some(refused) = packet
+            .uses
+            .iter()
+            .find(|u| !scene_input_admitted(program, u))
+        {
+            bail!(
+                "scene input {:?} not admitted for {program:?}: CS121/CS122 may keep read-write \
+                 scene views; CS123..CS130 and CS137..CS154 admit read-only scene inputs only",
+                refused.path()
+            );
+        }
         if let Some(s) = &source {
             s.bind(&lowered, &mut packet)?;
         }

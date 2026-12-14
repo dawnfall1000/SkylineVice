@@ -768,7 +768,7 @@ const SCENE_STORAGE_STRIDE: u32 = 4;
 
 /// The native scene storage fields the tail binding needs (a view of
 /// `sv_frame::startup_scene_registry::PublishedSceneStorage`).
-struct SceneStorageView {
+pub(super) struct SceneStorageView {
     publication: [usize; 2],
     count: u32,
     binding: vk::DescriptorBufferInfo,
@@ -778,7 +778,7 @@ struct SceneStorageView {
 /// The scene tail buffer (668CBC76) is the native SCENE_STORAGE owner: bound
 /// whole (`count` u32 words) when `[0BF1A460]` is its `_buffer` publication;
 /// a missing owner or a foreign publication is refused by name.
-fn tail_slice(
+pub(super) fn tail_slice(
     t: &dyn TitleRead,
     max_range: u64,
     storage: Option<SceneStorageView>,
@@ -818,7 +818,7 @@ fn tail_slice(
 /// Lock SCENE_STORAGE and lease its buffer for this recording (the registry
 /// `Arc`, as `PublishedSceneAttachment::target`): retirement drops only the
 /// registry reference.
-fn live_scene_storage() -> Result<Option<SceneStorageView>> {
+pub(super) fn live_scene_storage() -> Result<Option<SceneStorageView>> {
     let owner = sv_frame::startup_scene_registry::SCENE_STORAGE
         .lock()
         .ok()
