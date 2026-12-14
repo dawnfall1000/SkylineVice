@@ -401,6 +401,13 @@ impl PreparedProcessing {
                 storage: true,
                 write: true,
                 ..
+            }
+            | InputUse::Tracked {
+                path,
+                image,
+                storage: true,
+                write: true,
+                ..
             } = usage
             {
                 ensure!(

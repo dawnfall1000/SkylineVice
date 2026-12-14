@@ -1,4 +1,5 @@
 //! Range 70, after tiled lighting. Keep processing and async ownership independent.
+use super::cascade_body as body;
 use super::cascade_processing::Selection;
 use super::cascade_record::{
     self as shadow, BindingPacket, DeviceInputs, ImageInput, InputUse, PreparedCompute,
@@ -44,13 +45,15 @@ fn groups(width: u32, mode: u32) -> [u32; 3] {
 }
 
 /// Stock call order in 0644AFF0: min/max, then the early classifier
-/// (owner+0x122 == 1, 0644B2F8..), the per-cascade processing body, and
-/// the tail classifier (owner+0x122 == 0, or processing off).
+/// (owner+0x122 == 1, 0644B2F8..), the per-cascade processing loop, the
+/// post-loop mip dispatch (CS136, gated on its own), and the tail classifier
+/// (owner+0x122 == 0, or processing off).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Step {
     MinMax,
     Classifier,
     Processing,
+    Mips,
 }
 
 fn steps(s: Selection) -> Vec<Step> {
@@ -61,6 +64,7 @@ fn steps(s: Selection) -> Vec<Step> {
             out.push(Step::Classifier);
         }
         out.push(Step::Processing);
+        out.push(Step::Mips);
     }
     if s.late {
         out.push(Step::Classifier);
@@ -98,10 +102,14 @@ fn depth(t: &dyn TitleRead, image: usize, base: u32) -> Result<Depth> {
                 )
             })?;
     let mip = (t.u8(Addr::Ptr(wrapper + 0x12))? >> 1) & 15;
-    let width = t.u32(Addr::Ptr(backing + 0x38))? & 0xffff;
+    let size = t.u32(Addr::Ptr(backing + 0x38))?;
+    let (width, height) = (size & 0xffff, size >> 16);
     ensure!(
-        info.key == 0x0082_0036 && mip == 0 && info.extent.width == width,
-        "cascade depth key={:#x} width={width} mip={mip} extent={:?}",
+        info.key == 0x0082_0036
+            && mip == 0
+            && info.extent.width == width
+            && info.extent.height == height >> mip,
+        "cascade depth key={:#x} width={width} height={height} mip={mip} extent={:?}",
         info.key,
         info.extent
     );
@@ -146,7 +154,7 @@ fn depth_input(d: &Depth, receipt: &WrittenDependency) -> Result<ImageInput> {
     Ok(input)
 }
 
-fn image_resource(input: &ImageInput, kind: &DescKind) -> Result<(Resource, bool)> {
+pub(super) fn image_resource(input: &ImageInput, kind: &DescKind) -> Result<(Resource, bool)> {
     let (storage, comp) = match *kind {
         DescKind::SampledImage {
             dim: ImageDim::D2,
@@ -159,7 +167,7 @@ fn image_resource(input: &ImageInput, kind: &DescKind) -> Result<(Resource, bool
             arrayed: false,
             comp,
         } => (true, comp),
-        _ => bail!("unsupported CS131 image {kind:?}"),
+        _ => bail!("unsupported cascade processing image {kind:?}"),
     };
     Ok((
         Resource::Image {
@@ -236,9 +244,10 @@ fn outputs(
     Ok(out)
 }
 
-/// Reflected CS131 descriptor path -> its stock table slot (0644C660 binds
-/// the four storage wrappers at rdi+0x39c0 by semantic id >> 2).
-fn linked_paths(
+/// Reflected descriptor path of the selected processing technique -> its
+/// stock table slot and semantic hash (0644C660/0644AFF0 bind wrappers at
+/// rdi+0x39c0 / rdi+0x40 by semantic id >> 2).
+pub(super) fn linked_paths(
     db: &crate::startup_effect_readiness::EffectReadiness,
     image: usize,
     selector: u16,
@@ -248,9 +257,9 @@ fn linked_paths(
         .context("cascade processing effect not mounted")?;
     let pass = effect
         .pass(usize::from(selector), 0)
-        .context("CS131 selected pass missing")?;
+        .with_context(|| format!("processing selector {selector} pass missing"))?;
     let PassStages::Compute(id) = pass.stages else {
-        bail!("CS131 selected pass is not compute")
+        bail!("processing selector {selector} pass is not compute")
     };
     let mut semantics = std::collections::BTreeMap::new();
     let link = slots::link_compute_stage(db, effect, PROCESSING_EFFECT, id, &mut |class, hash| {
@@ -279,7 +288,7 @@ fn linked_paths(
             .copied();
         ensure!(
             paths.insert(path.key(), (k.table, k.slot, hash)).is_none(),
-            "duplicate CS131 descriptor {path:?}"
+            "duplicate processing descriptor {path:?}"
         );
     }
     Ok(paths)
@@ -498,7 +507,8 @@ fn minmax(t: &dyn TitleRead, image: usize, base: u32, parity: u32) -> Result<u32
                 .collect::<Vec<_>>()
         )
     });
-    publish(key, frame, |slot| slot.processing = Some(result))?;
+    let site_result = (site, result);
+    publish(key, frame, |slot| slot.processing.push(site_result))?;
     Ok(1)
 }
 
@@ -526,14 +536,53 @@ fn classifier(t: &dyn TitleRead, owner: u64) -> Result<u32> {
     )
 }
 
-/// Per-cascade processing body of 0644AFF0 (0644BB71, CS132..136).
-fn processing(t: &dyn TitleRead, base: u32) -> Result<u32> {
-    let mode = t.u32(Addr::Global(base + 0x6140))?;
-    let count = if mode == 3 { 3 } else { (mode as i32).min(4) };
-    if count <= 0 {
-        return Ok(0);
+/// Images this frame's recorded processing dispatches already wrote.
+fn produced(key: FrameGeneration, frame: FrameIdentity) -> Result<Vec<body::Produced>> {
+    let slot = FRAME
+        .lock()
+        .map_err(|_| anyhow::anyhow!("cascade frame slot poisoned"))?;
+    Ok(slot
+        .as_ref()
+        .filter(|s| s.key == key && s.frame == frame)
+        .map(|s| {
+            s.processing
+                .iter()
+                .flat_map(|(site, r)| body::produced_by(*site, r))
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// Per-cascade processing body of 0644AFF0: loop (0644BB71, CS132..134) or
+/// the post-loop mip dispatch (0644C3C4, CS136), each reported on its own.
+fn processing(
+    ctx: &mut JobCtx<'_>,
+    t: &dyn TitleRead,
+    image: usize,
+    base: u32,
+    parity: u32,
+    owner: u64,
+    mips: bool,
+    frame_row: &mut Option<Result<sv_prim::bind_tables::ring::RingSlice, String>>,
+) -> Result<u32> {
+    let key = active_frame()?;
+    let frame = frame_identity(parity, key)?;
+    let e = body::Env {
+        t,
+        image,
+        base,
+        key,
+        frame,
+    };
+    let mut produced = produced(key, frame)?;
+    let mut publish = |site: ProcessingSite, result: ProcessingResult| {
+        publish(key, frame, |slot| slot.processing.push((site, result)))
+    };
+    if mips {
+        body::mips(ctx, &e, owner, frame_row, &mut produced, &mut publish)
+    } else {
+        body::cascades(ctx, &e, frame_row, &mut produced, &mut publish)
     }
-    bail!("0644AFF0 per-cascade processing ({count} cascades, mode {mode}) has no native owner")
 }
 
 /// Frame-keyed native results of this pass. One per frame; replacing it
@@ -543,7 +592,9 @@ fn processing(t: &dyn TitleRead, base: u32) -> Result<u32> {
 pub(super) struct FrameCascade {
     pub(super) key: FrameGeneration,
     pub(super) frame: FrameIdentity,
-    pub(super) processing: Option<ProcessingResult>,
+    /// Every recorded processing dispatch of the frame in stock order
+    /// (CS131, the per-cascade loop, CS136), keyed by its source site.
+    pub(super) processing: Vec<(ProcessingSite, ProcessingResult)>,
     pub(super) initialized: Option<shadow::ArgumentsInitialized>,
 }
 
@@ -564,7 +615,7 @@ fn publish(
         *slot = Some(FrameCascade {
             key,
             frame,
-            processing: None,
+            processing: Vec::new(),
             initialized: None,
         });
     }
@@ -573,7 +624,7 @@ fn publish(
 }
 
 pub(super) fn record(
-    _ctx: &mut JobCtx<'_>,
+    ctx: &mut JobCtx<'_>,
     t: &dyn TitleRead,
     image: usize,
     parity: u32,
@@ -592,11 +643,15 @@ pub(super) fn record(
     // reported together after every ready operation has been recorded.
     let mut recorded = 0;
     let mut failures = Vec::new();
+    let mut frame_row = None;
     for step in steps(selection) {
         let result = match step {
             Step::MinMax => minmax(t, image, base, parity),
             Step::Classifier => classifier(t, owner),
-            Step::Processing => processing(t, base),
+            Step::Processing => {
+                processing(ctx, t, image, base, parity, owner, false, &mut frame_row)
+            }
+            Step::Mips => processing(ctx, t, image, base, parity, owner, true, &mut frame_row),
         };
         match result {
             Ok(n) => recorded += n,
@@ -631,13 +686,13 @@ mod tests {
         use Step::*;
         assert_eq!(
             steps(s(true, true, false)),
-            [MinMax, Classifier, Processing]
+            [MinMax, Classifier, Processing, Mips]
         );
         assert_eq!(
             steps(s(true, false, true)),
-            [MinMax, Processing, Classifier]
+            [MinMax, Processing, Mips, Classifier]
         );
-        assert_eq!(steps(s(true, false, false)), [MinMax, Processing]);
+        assert_eq!(steps(s(true, false, false)), [MinMax, Processing, Mips]);
         assert_eq!(steps(s(false, false, true)), [Classifier]);
         assert!(steps(s(false, false, false)).is_empty());
     }

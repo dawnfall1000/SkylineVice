@@ -59,14 +59,23 @@ pub(super) fn acquire(
     else {
         bail!("cascade storage {wrapper:#x} has a buffer backing");
     };
-    let PlacedView::Image {
-        view,
-        format,
-        range,
-        components,
-    } = placed.view
-    else {
-        bail!("cascade storage {wrapper:#x} needs a single image view");
+    let (view, format, range, components) = match placed.view {
+        PlacedView::Image {
+            view,
+            format,
+            range,
+            components,
+        } => (view, format, range, components),
+        // Whole-chain storage companion: not mapped to a base-level view yet.
+        PlacedView::G4StorageMips {
+            format,
+            base_mip,
+            mips,
+            ..
+        } => bail!(
+            "cascade storage {wrapper:#x} backing {backing:#x} is a G4StorageMips companion ({format:?} base_mip={base_mip} mips={mips}); no native single-level mapping"
+        ),
+        other => bail!("cascade storage {wrapper:#x} needs a single image view, got {other:?}"),
     };
     let level = storage_level(depth, layers, usage, format, range, components)
         .with_context(|| format!("cascade storage {wrapper:#x} backing {backing:#x}"))?;
@@ -107,6 +116,91 @@ pub(super) fn acquire(
         input.range = level;
     }
     Ok(input)
+}
+
+/// A sampled cascade view (B9E/BA0 of 0644AFF0). Same placement, pass window
+/// and lease as `acquire`, but keeps the wrapper's whole mip range: the
+/// sampled kernels may address any level of the chain the wrapper names.
+pub(super) fn acquire_sampled(image: usize, wrapper: usize, backing: usize) -> Result<ImageInput> {
+    ensure!(
+        image != 0 && wrapper != 0 && backing != 0,
+        "missing cascade sampled identity"
+    );
+    let placed = resolve_transient_view(image as *const u8, wrapper, PASS)
+        .with_context(|| format!("cascade sampled {wrapper:#x} backing {backing:#x}"))?;
+    let root = &placed.backing;
+    ensure!(
+        placed.role == ViewRole::Sampled
+            && placed.view_record == wrapper
+            && root.key == (TransientKey::Guest { backing })
+            && root.descriptor.generation == root.generation
+            && placed.descriptor.generation == root.generation,
+        "cascade sampled {wrapper:#x} backing {backing:#x} mismatched {:?} {:?} {root:?}",
+        placed.role,
+        placed.descriptor
+    );
+    let PlacedHandle::Image {
+        image,
+        extent,
+        depth,
+        layers,
+        mip_levels,
+        usage,
+        ..
+    } = root.handle
+    else {
+        bail!("cascade sampled {wrapper:#x} has a buffer backing");
+    };
+    let PlacedView::Image {
+        view,
+        format,
+        range,
+        ..
+    } = placed.view
+    else {
+        bail!("cascade sampled {wrapper:#x} needs a single image view, got {:?}", placed.view);
+    };
+    sampled_range(depth, layers, usage, format, range)
+        .with_context(|| format!("cascade sampled {wrapper:#x} backing {backing:#x}"))?;
+    let input = ImageInput {
+        engine_backing: backing as u64,
+        publication: NonZeroU64::new(root.generation)
+            .context("zero cascade placement generation")?,
+        image,
+        view,
+        format,
+        usage,
+        range,
+        total_mips: mip_levels,
+        total_layers: layers,
+        backing_extent: [extent.width, extent.height],
+        lease: Arc::new(placed),
+    };
+    input.validate()?;
+    Ok(input)
+}
+
+/// Lowered B9E/BA0 are non-arrayed, single-sample float 2D samples.
+fn sampled_range(
+    depth: u32,
+    layers: u32,
+    usage: vk::ImageUsageFlags,
+    format: vk::Format,
+    range: vk::ImageSubresourceRange,
+) -> Result<()> {
+    ensure!(
+        depth == 1
+            && layers == 1
+            && usage.contains(vk::ImageUsageFlags::SAMPLED)
+            && range.aspect_mask == vk::ImageAspectFlags::COLOR
+            && range.layer_count == 1
+            && range.base_array_layer == 0
+            && range.level_count > 0
+            && crate::native_post::compute::view_comp(format, range.aspect_mask)
+                == Some(sv_shader::Comp::Float),
+        "expected sampled float 2D cascade view, got depth={depth} layers={layers} {usage:?} {format:?} {range:?}"
+    );
+    Ok(())
 }
 
 // CS131 image_store has no explicit LOD. In particular the chain companions
@@ -180,6 +274,25 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn sampled_keeps_the_whole_float_chain() {
+        let chain = vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::COLOR)
+            .layer_count(1)
+            .base_mip_level(0)
+            .level_count(3);
+        let sampled = vk::ImageUsageFlags::SAMPLED;
+        assert!(sampled_range(1, 1, sampled, vk::Format::R16_UNORM, chain).is_ok());
+        assert!(sampled_range(1, 1, sampled, vk::Format::R16G16_UNORM, chain.level_count(8)).is_ok());
+        assert!(sampled_range(1, 1, sampled, vk::Format::R32_UINT, chain).is_err());
+        assert!(
+            sampled_range(1, 1, vk::ImageUsageFlags::STORAGE, vk::Format::R16_UNORM, chain)
+                .is_err()
+        );
+        assert!(sampled_range(1, 2, sampled, vk::Format::R16_UNORM, chain).is_err());
+        assert!(sampled_range(1, 1, sampled, vk::Format::R16_UNORM, chain.level_count(0)).is_err());
     }
 
     #[test]
