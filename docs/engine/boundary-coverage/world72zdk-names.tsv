@@ -1,0 +1,9 @@
+va	name	kind	comment
+06509C70	ResolveBillboardGeometryViews	function	06349687 passes result storage and a 38h-byte row. Low 29 bits at row+18 select a one-based E556F70 entry. A null first result bypasses both draw paths at 06349693.
+06349184	ProbeBillboardCasterHandle	code	Kind three alternate source. Hash proxy+100 low 22 bits with all ones sentinel. Probe 16 control bytes per bucket and compare full masked handles before checking for an 80h terminator.
+0BF2AF70	BillboardHandleBucketCount	data	Zero takes the 0634A5D7 exit. Count minus one masks the initial bucket and successive linear probes.
+0BF2AF78	BillboardHandleBuckets	data	Pointer to 90h-byte buckets. Entries after 16 tags contain a handle and record index.
+0BF2AF68	BillboardCasterRecords	data	Record base plus E0h times matched entry index at 06349299. Null pool exits before technique selection.
+06349362	SelectBillboardCascadeTechnique	code	Jobs 23 through 26 select the odd byte at BF20ED2 plus twice the variant. Requires proxy+334 bit 8, A9200C8 nonzero and record+D0 bit 2 for variant one.
+06349650	CheckBillboardGeometryReady	code	Record+CD must be nonzero and +8C must differ from FFFFFFFF before resolving geometry at 06349687.
+0BF2AFA8	BillboardGeometryRows	data	Base of 38h-byte rows indexed by caster record+8C at 06349671.

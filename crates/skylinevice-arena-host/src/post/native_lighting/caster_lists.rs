@@ -169,6 +169,7 @@ impl NativeListSink for Sink<'_, '_> {
                 None => None,
                 Some(s) => {
                     use crate::native_geometry::depth_lists::caster_mesh::{self, Outcome};
+                    let before = self.recorded;
                     let array = if let Some(source) = s.array {
                         match caster_mesh::prepare(
                             self.ctx,
@@ -197,9 +198,20 @@ impl NativeListSink for Sink<'_, '_> {
                     } else {
                         None
                     };
-                    match s.alternate {
-                        Some(a) => Some(format!("alternate={a:x} array={array:?}")),
-                        None => array,
+                    let alternate = s
+                        .alternate
+                        .map(|source| caster_array::billboard(m, obj, source))
+                        .transpose();
+                    match alternate {
+                        Ok(Some(Some(b))) => Some(format!(
+                            "billboard technique={} geometry={:x} wind={:x} indirect={} instances={} array={array:?}",
+                            b.technique, b.geometry, b.wind_key, b.indirect, b.instances
+                        )),
+                        Err(e) => Some(format!("billboard={e:#} array={array:?}")),
+                        _ if array.is_none() && self.recorded > before => {
+                            return Ok(ProxyOutcome::Recorded);
+                        }
+                        _ => array,
                     }
                 }
             },

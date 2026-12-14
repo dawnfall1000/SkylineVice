@@ -3,6 +3,54 @@
 use crate::native_geometry::title_mem::{TitleMemory, tls};
 use anyhow::{Context, Result, ensure};
 
+#[path = "caster_billboard_table.rs"]
+mod caster_billboard_table;
+
+#[derive(Debug)]
+pub(super) struct Billboard {
+    pub(super) technique: u8,
+    pub(super) geometry: usize,
+    pub(super) wind_key: u64,
+    pub(super) indirect: bool,
+    pub(super) instances: u32,
+}
+
+pub(super) fn billboard(
+    m: &dyn TitleMemory,
+    obj: usize,
+    source: usize,
+) -> Result<Option<Billboard>> {
+    let mode = m.u8_at(m.global(0x0a92_00c8))?;
+    let Some(record) = caster_billboard_table::lookup(m, m.u32_at(obj + 0x100)?)? else {
+        return Ok(None);
+    };
+    // 06349650..6B precedes both emitters. No geometry lookup on either exit.
+    if m.u8_at(record + 0xcd)? == 0 {
+        return Ok(None);
+    }
+    let index = m.u32_at(record + 0x8c)?;
+    if index == u32::MAX {
+        return Ok(None);
+    }
+    let base = m.global_ptr(0x0bf2_afa8)?;
+    ensure!(base != 0, "missing billboard geometry pool index={index}");
+    let geometry = base
+        .checked_add(index as usize * 0x38)
+        .context("billboard geometry overflow")?;
+    geometry
+        .checked_add(0x38)
+        .context("billboard geometry span")?;
+    let variant =
+        m.u16_at(obj + 0x334)? & 0x100 != 0 && mode != 0 && m.u8_at(record + 0xd0)? & 4 != 0;
+    Ok(Some(Billboard {
+        technique: m.u8_at(m.global(0x0bf2_0ed3) + 2 * usize::from(variant))?,
+        geometry,
+        wind_key: m.u64_at(record + 0x10)?,
+        indirect: m.u64_at(source + 0x58)? != 0,
+        instances: m.u32_at(obj + 0x228)?,
+    }))
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Selection {
     pub(super) array: Option<usize>,
@@ -88,6 +136,33 @@ mod tests {
             m.put_u32(source + 0xa0, (7 << 25) | (1 << 22))?;
         }
         Ok(m)
+    }
+
+    #[test]
+    fn billboard_checks_residency_before_selecting_geometry() -> Result<()> {
+        let mut m = setup()?;
+        m.put_u32(m.g(0x0bf2_af70), 1)?;
+        m.put_u64(m.g(0x0bf2_af78), 0x60000)?;
+        m.put_u64(m.g(0x0bf2_af68), 0x70000)?;
+        m.put_u32(OBJ + 0x100, 9)?;
+        m.put_u8(0x60000, 9)?;
+        m.put_u32(0x60010, 9)?;
+        assert!(billboard(&m, OBJ, SRC)?.is_none());
+        m.put_u8(0x700cd, 1)?;
+        m.put_u32(0x7008c, u32::MAX)?;
+        assert!(billboard(&m, OBJ, SRC)?.is_none());
+        m.put_u32(0x7008c, 2)?;
+        assert!(billboard(&m, OBJ, SRC).is_err());
+        m.put_u64(m.g(0x0bf2_afa8), 0x80000)?;
+        m.put_u8(m.g(0x0bf2_0ed3), 21)?;
+        m.put_u8(m.g(0x0bf2_0ed5), 22)?;
+        m.put_u8(OBJ + 0x335, 1)?;
+        m.put_u8(0x700d0, 4)?;
+        assert_eq!(billboard(&m, OBJ, SRC)?.unwrap().technique, 21);
+        m.put_u8(m.g(0x0a92_00c8), 1)?;
+        let b = billboard(&m, OBJ, SRC)?.unwrap();
+        assert_eq!((b.technique, b.geometry), (22, 0x80070));
+        Ok(())
     }
 
     #[test]

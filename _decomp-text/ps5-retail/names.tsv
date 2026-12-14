@@ -168896,7 +168896,10 @@ va	name	kind
 06348F54	LoadCasterListSliceArgument	code
 06348F7A	SelectProxyInstanceArrayForSlice	code
 06348FF3	TestCasterAlternateArrayMask	code
+06349184	ProbeBillboardCasterHandle	code
 06349232	TestBillboardPassKindThree	code
+06349362	SelectBillboardCascadeTechnique	code
+06349650	CheckBillboardGeometryReady	code
 0634A102	LoadSynthesized8192ViewForC0_0634A102	code
 0634A1DB	LoadSynthesized256ViewForC0_0634A1DB	code
 0634A296	EmitBillboardMaterialModePacket	code
@@ -171844,6 +171847,7 @@ va	name	kind
 06509A20	call___stack_chk_fail_6509a20	code
 06509B34	reference___stack_chk_guard_6509b34	code
 06509C21	call___stack_chk_fail_6509c21	code
+06509C70	ResolveBillboardGeometryViews	function
 06509C81	reference___stack_chk_guard_6509c81	code
 0650A15A	reference___stack_chk_guard_650a15a	code
 0650A334	call___stack_chk_fail_650a334	code
@@ -270104,6 +270108,7 @@ va	name	kind
 0BF2AF08	BillboardSupplementalReadId	data
 0BF2AF38	BillboardInstanceWriteSemanticId	data
 0BF2AF40	g_billboardInstances	data
+0BF2AF70	BillboardHandleBucketCount	data
 0BF2B000	g_RetailBillboard4VertexShell	data
 0BF2B008	g_RetailBillboard32VertexShell	data
 0BF5F4DC	MainViewWaterModeByte	data
