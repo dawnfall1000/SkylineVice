@@ -76,9 +76,8 @@ pub(crate) fn ordinary_member_pair_planes(
     mem: &dyn TitleMemory,
     camera: usize,
     member: usize,
-) -> Result<([u8; 128], Matrix)> {
-    let pair = member_transform::ordinary(mem, member)?;
-    Ok((relative_alternate_pair(mem, camera, pair)?, pair_planes(mem, camera, &pair)?))
+) -> Result<AlternatePair> {
+    AlternatePair::new(mem, camera, member_transform::ordinary(mem, member)?)
 }
 
 /// 0638B474/517 pass the parent pair through 0638B780 to +40h.
@@ -100,9 +99,49 @@ pub(crate) fn alternate_child_pair_planes(
     obj: usize,
     tls: usize,
     item: usize,
-) -> Result<([u8; 128], Matrix)> {
-    let pair = alternate_child_matrices(mem, obj, tls, item)?;
-    Ok((relative_alternate_pair(mem, camera, pair)?, pair_planes(mem, camera, &pair)?))
+) -> Result<AlternatePair> {
+    AlternatePair::new(mem, camera, alternate_child_matrices(mem, obj, tls, item)?)
+}
+
+/// The pair 003324B0 receives: camera-relative 0469 records, the classifier
+/// planes 002EB080 derives from its current matrix, and the raw (still
+/// encoded) matrices for the 00316860 instance composition.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AlternatePair {
+    pub(crate) relative: [u8; 128],
+    pub(crate) planes: Matrix,
+    pub(crate) raw: [Matrix; 2],
+}
+
+impl AlternatePair {
+    pub(crate) fn new(mem: &dyn TitleMemory, camera: usize, raw: [Matrix; 2]) -> Result<Self> {
+        Ok(Self {
+            relative: relative_alternate_pair(mem, camera, raw)?,
+            planes: pair_planes(mem, camera, &raw)?,
+            raw,
+        })
+    }
+
+    /// 00316CC9 (00318044 copy): a plain geometry below the TLS-A28h count
+    /// composes the received current matrix with `[TLS-A38h] + index*30h`
+    /// and the previous with `[TLS-A30h] + index*30h`, then 003170B8 passes
+    /// that local pair to 002EB080 for both the planes and the draw records.
+    /// `None` keeps the received pair (0031716A).
+    pub(crate) fn instanced(
+        &self,
+        mem: &dyn TitleMemory,
+        camera: usize,
+        rows: Option<(usize, usize)>,
+    ) -> Result<Self> {
+        let Some((current, previous)) = rows else {
+            return Ok(*self);
+        };
+        let raw = [
+            carried_transform::compose_record(mem, self.raw[0], current)?,
+            carried_transform::compose_record(mem, self.raw[1], previous)?,
+        ];
+        Self::new(mem, camera, raw)
+    }
 }
 
 fn alternate_child_matrices(

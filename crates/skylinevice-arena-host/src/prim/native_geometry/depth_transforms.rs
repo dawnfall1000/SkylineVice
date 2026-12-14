@@ -32,6 +32,16 @@ impl Batch {
         Self::collect(packets.iter().map(|p| p.item.proxy), |_| Ok(pair))
     }
 
+    /// Alternate range with TLS-A28h instances: each model carries the pair
+    /// its instance row composed (00316860 003170B8).
+    pub(super) fn per_model(pairs: &HashMap<usize, [u8; 128]>, packets: &[Packet]) -> Self {
+        let mut batch = Self::collect(packets.iter().map(|p| p.item.model), |model| {
+            pairs.get(&model).copied().context("missing alternate instance pair")
+        });
+        batch.per_model = true;
+        batch
+    }
+
     // A carried draw owns one proxy, with potentially distinct poses per model.
     pub(super) fn capture_carried(
         mem: &dyn TitleMemory,

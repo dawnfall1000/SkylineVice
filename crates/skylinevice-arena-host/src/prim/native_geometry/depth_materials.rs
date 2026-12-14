@@ -188,6 +188,9 @@ pub(super) struct Summary {
     pub(super) carried: Option<std::collections::HashMap<usize, usize>>,
     shadow: bool,
     planes: Option<[[f32; 4]; 4]>,
+    /// Alternate ranges with a populated TLS-A28h instance array: the planes
+    /// of each model's composed current matrix (00316860 003170B8).
+    model_planes: Option<std::collections::HashMap<usize, [[f32; 4]; 4]>>,
 }
 
 // 003129B7..003129C0 and 0031CD86..0031CD8E pass the returned mode on
@@ -248,6 +251,14 @@ impl Summary {
         self.planes = Some(planes);
     }
 
+    /// Per-model classifier planes; models absent from the map use `set_planes`.
+    pub(super) fn set_model_planes(
+        &mut self,
+        planes: std::collections::HashMap<usize, [[f32; 4]; 4]>,
+    ) {
+        self.model_planes = Some(planes);
+    }
+
     pub(super) fn capture_with(
         &mut self,
         mem: &dyn TitleMemory,
@@ -271,6 +282,9 @@ impl Summary {
                     local.fixed = self.planes;
                     local.carried = Some(record);
                 }
+            }
+            if let Some(planes) = &self.model_planes {
+                local.fixed = planes.get(&span.model).copied().or(self.planes);
             }
             let mode = if span.mode == 4 {
                 &mut self.tail

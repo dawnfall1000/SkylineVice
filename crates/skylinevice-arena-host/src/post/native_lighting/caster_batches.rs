@@ -26,8 +26,7 @@ pub(crate) struct Batch {
     view: u32,
     mask: u32,
     flags: u8,
-    transform: Option<[u8; 128]>,
-    planes: Option<[[f32; 4]; 4]>,
+    pair: Option<depth_transform::AlternatePair>,
     models: Vec<(u16, Vec<AlternateSpan>)>,
 }
 
@@ -63,8 +62,7 @@ impl Batch {
             view,
             mask,
             flags,
-            transform: None,
-            planes: None,
+            pair: None,
             models: Vec::new(),
         };
         // 00316860 and 00309B60 both require the two mask intersections.
@@ -99,9 +97,8 @@ impl Batch {
         Ok(Some(batch))
     }
 
-    fn with_pair(mut self, (pair, planes): ([u8; 128], [[f32; 4]; 4])) -> Self {
-        self.transform = Some(pair);
-        self.planes = Some(planes);
+    fn with_pair(mut self, pair: depth_transform::AlternatePair) -> Self {
+        self.pair = Some(pair);
         self
     }
 
@@ -112,7 +109,7 @@ impl Batch {
             return Ok(None);
         }
         // 0033078F keeps the incoming pair for the flag 8 / member+38h sentinel.
-        let (Some(pair), Some(planes)) = (self.transform, self.planes) else {
+        let Some(pair) = self.pair else {
             return Err(format!("incoming 0032AF00 pair for sentinel member {self}"));
         };
         Ok(Some(caster_alternate::Draw {
@@ -120,7 +117,6 @@ impl Batch {
             drawable: self.drawable,
             view: self.view,
             pair,
-            planes,
             spans,
         }))
     }
@@ -141,7 +137,7 @@ impl std::fmt::Display for Batch {
             self.flags,
             self.models
         )?;
-        if let Some(pair) = &self.transform {
+        if let Some(pair) = self.pair.as_ref().map(|p| &p.relative) {
             let translation = |start: usize| -> [f32; 3] {
                 std::array::from_fn(|i| {
                     let at = start + i * 4;
@@ -381,9 +377,14 @@ mod tests {
         let batch = Batch::select(&m, 0x10000, Some((0, 0x70000)), 0x20000, 0, 0xffff, 0x201, 1)?
             .unwrap();
         assert!(batch.draw().unwrap_err().contains("sentinel"));
-        let draw = batch.with_pair(([7; 128], [[1.; 4]; 4])).draw().unwrap().unwrap();
+        let pair = depth_transform::AlternatePair {
+            relative: [7; 128],
+            planes: [[1.; 4]; 4],
+            raw: [[[0.; 4]; 4]; 2],
+        };
+        let draw = batch.with_pair(pair).draw().unwrap().unwrap();
         assert_eq!(
-            (draw.item, draw.drawable, draw.view, draw.pair),
+            (draw.item, draw.drawable, draw.view, draw.pair.relative),
             (0x10000, 0x20000, 0x201, [7; 128])
         );
         assert_eq!(draw.spans.len(), 1);

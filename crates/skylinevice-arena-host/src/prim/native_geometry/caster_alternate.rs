@@ -23,10 +23,9 @@ pub(crate) struct Draw {
     pub(crate) item: usize,
     pub(crate) drawable: usize,
     pub(crate) view: u32,
-    /// Camera-relative current and previous 0469 records.
-    pub(crate) pair: [u8; 128],
-    /// local_planes(camera, decode(current)).
-    pub(crate) planes: [[f32; 4]; 4],
+    /// Camera-relative current and previous 0469 records, the planes
+    /// local_planes(camera, decode(current)) and the raw received pair.
+    pub(crate) pair: depth_transform::AlternatePair,
     /// 00316860 calls in order, including repeated packed indices.
     pub(crate) spans: Vec<AlternateSpan>,
 }
@@ -56,6 +55,80 @@ fn bounds(m: &dyn TitleMemory, tls: usize) -> Result<Bounds> {
     })
 }
 
+/// 00316860 instance array: count `[TLS-A28h]` (00316C86 / 00318044),
+/// current rows `[TLS-A38h]` (00316CA5 / 00318068) and previous rows
+/// `[TLS-A30h]` (00316DE8 / 003180F5), 30h bytes (three vec4) per index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Instances {
+    count: u32,
+    current: usize,
+    previous: usize,
+}
+
+impl Instances {
+    fn read(m: &dyn TitleMemory, tls: usize) -> Result<Self> {
+        Ok(Self {
+            count: m.u32_at(tls - 0xa28)?,
+            current: m.u64_at(tls - 0xa38)? as usize,
+            previous: m.u64_at(tls - 0xa30)? as usize,
+        })
+    }
+
+    /// 00316CC9: `+33h` is the index; flagged models (`+14h != 0` or
+    /// `+35h & 1`) and an index at or above the count keep the received pair.
+    fn rows(&self, m: &dyn TitleMemory, model: usize) -> Result<Option<(usize, usize)>> {
+        let index = m.u8_at(model + 0x33)?;
+        if m.u16_at(model + 0x14)? != 0
+            || m.u8_at(model + 0x35)? & 1 != 0
+            || u32::from(index) >= self.count
+        {
+            return Ok(None);
+        }
+        // Stock dereferences both bases unconditionally once the index is in range.
+        if self.current == 0 || self.previous == 0 {
+            return Err(cascade_draw::MissingDraw(format!(
+                "alternate instance rows current={:x} previous={:x} count={} model={model:x}",
+                self.current, self.previous, self.count
+            ))
+            .into());
+        }
+        let offset = usize::from(index) * 0x30;
+        let at = |base: usize| {
+            base.checked_add(offset)
+                .ok_or_else(|| anyhow::anyhow!("alternate instance row overflow"))
+        };
+        Ok(Some((at(self.current)?, at(self.previous)?)))
+    }
+}
+
+type ModelPairs = (
+    std::collections::HashMap<usize, [u8; 128]>,
+    std::collections::HashMap<usize, [[f32; 4]; 4]>,
+);
+
+/// Per-model pair and planes for a populated instance array; `None` for count 0.
+fn instance_pairs(
+    m: &dyn TitleMemory,
+    camera: usize,
+    instances: Instances,
+    pair: &depth_transform::AlternatePair,
+    spans: &[AlternateSpan],
+) -> Result<Option<ModelPairs>> {
+    if instances.count == 0 {
+        return Ok(None);
+    }
+    let (mut pairs, mut planes) = ModelPairs::default();
+    for span in spans {
+        if pairs.contains_key(&span.model) {
+            continue;
+        }
+        let composed = pair.instanced(m, camera, instances.rows(m, span.model)?)?;
+        pairs.insert(span.model, composed.relative);
+        planes.insert(span.model, composed.planes);
+    }
+    Ok(Some((pairs, planes)))
+}
+
 /// Only mode 0 spans reach 0009B250 directly. Mode 4 tails need the
 /// 00312A10 capture that this path does not run.
 fn split_modes(spans: &[AlternateSpan]) -> (Vec<AlternateSpan>, usize) {
@@ -80,9 +153,9 @@ pub(crate) fn record(
     let profile = m.u8_at(state + 0x125d2)?;
     let selector = m.u32_at(tls - 0x12d0)?;
     let pass = m.u64_at(tls - 0xe8)?;
-    // A3: a populated TLS-A28h/A38h instance array composes the current
-    // matrix per geometry, for both the planes and the draw transform.
-    let instances = m.u32_at(tls - 0xa28)?;
+    // A3/A4: a populated TLS-A28h instance array composes the pair per
+    // model, for both the planes and the draw transform.
+    let instances = Instances::read(m, tls)?;
     let camera = m.u64_at(tls - 32)? as usize;
     let route = bounds(m, tls)?;
     let overrides = [m.u32_at(tls - 4820)?, m.u32_at(tls - 4824)?];
@@ -100,12 +173,13 @@ pub(crate) fn record(
     );
     let (spans, tails) = split_modes(&draw.spans);
     let mut detail = format!(
-        "alternate item={:x} drawable={:x} view={:x} input={} kind={} selector={selector} profile={profile} pass={pass:x} instances={instances} bounds={route:x?} spans={}/{} ",
+        "alternate item={:x} drawable={:x} view={:x} input={} kind={} selector={selector} profile={profile} pass={pass:x} instances={} bounds={route:x?} spans={}/{} ",
         draw.item,
         draw.drawable,
         draw.view,
         p.input,
         p.kind,
+        instances.count,
         spans.len(),
         draw.spans.len()
     );
@@ -113,7 +187,6 @@ pub(crate) fn record(
         && matches!(p.kind, 0 | 3)
         && (23..=26).contains(&p.job)
         && pass == 0
-        && instances == 0
         && camera != 0
         && !matches!(route, Bounds::Unsupported(_))
         && matches!(selector, 1 | 3)
@@ -135,9 +208,14 @@ pub(crate) fn record(
         ))
         .into());
     }
+    let models = instance_pairs(m, camera, instances, &draw.pair, &spans)?;
     let mut list = depth_techniques::List::cascade(image, profile);
     let mut materials = depth_materials::Summary::default();
-    materials.set_planes(draw.planes);
+    materials.set_planes(draw.pair.planes);
+    let pairs = models.map(|(pairs, planes)| {
+        materials.set_model_planes(planes);
+        pairs
+    });
     materials.capture_with(
         m,
         draw.item,
@@ -168,7 +246,10 @@ pub(crate) fn record(
             None => Outcome::Empty,
         });
     }
-    let batch = depth_transforms::Batch::fixed(draw.pair, &packets);
+    let batch = match &pairs {
+        Some(pairs) => depth_transforms::Batch::per_model(pairs, &packets),
+        None => depth_transforms::Batch::fixed(draw.pair.relative, &packets),
+    };
     packets = depth_techniques::upload(packets, |bytes| job::upload_depth_records(ctx, bytes))?;
     let transforms = batch.upload(&mut packets, |bytes| job::upload_depth_transforms(ctx, bytes));
     detail.push_str(&transforms.describe());
@@ -220,6 +301,104 @@ mod tests {
         let cascade = m.g(CASCADE_BOUNDS);
         m.put_u64(TLS - 0x12c8, cascade as u64)?;
         assert_eq!(bounds(&m, TLS)?, Bounds::Unsupported(cascade));
+        Ok(())
+    }
+
+    const CAMERA: usize = 0x20000;
+    const CURRENT: usize = 0x30000;
+    const PREVIOUS: usize = 0x31000;
+
+    fn put_rows(m: &mut FakeMemory, at: usize, rows: &[[f32; 4]]) -> Result<()> {
+        for (i, value) in rows.iter().flatten().enumerate() {
+            m.put_f32(at + 4 * i, *value)?;
+        }
+        Ok(())
+    }
+
+    fn words(bytes: &[u8]) -> Vec<f32> {
+        bytes.chunks_exact(4).map(|w| f32::from_le_bytes(w.try_into().unwrap())).collect()
+    }
+
+    /// Identity source planes at camera +5C0h, origin zero, instance count 2.
+    fn scene() -> Result<(FakeMemory, depth_transform::AlternatePair)> {
+        let mut m = FakeMemory::default();
+        for i in 0..4 {
+            m.put_f32(CAMERA + 0x5c0 + 20 * i, 1.)?;
+        }
+        m.put_u32(TLS - 0xa28, 2)?;
+        m.put_u64(TLS - 0xa38, CURRENT as u64)?;
+        m.put_u64(TLS - 0xa30, PREVIOUS as u64)?;
+        // Index 1: current rotates +90 degrees about Z with scale 2 and
+        // moves 5 along X; previous only moves -9 along X. 3x4 rows with the
+        // translation in W (transposed at 00316D08..00316D1C).
+        put_rows(&mut m, CURRENT + 0x30, &[[0., -2., 0., 5.], [2., 0., 0., 0.], [0., 0., 2., 0.]])?;
+        put_rows(&mut m, PREVIOUS + 0x30, &[[1., 0., 0., -9.], [0., 1., 0., 0.], [0., 0., 1., 0.]])?;
+        let received = [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.], [1., 2., 3., 0.]];
+        let pair = depth_transform::AlternatePair::new(&m, CAMERA, [received; 2])?;
+        Ok((m, pair))
+    }
+
+    #[test]
+    fn instance_rows_follow_count_index_and_model_flags() -> Result<()> {
+        let (mut m, _) = scene()?;
+        let instances = Instances::read(&m, TLS)?;
+        assert_eq!(instances, Instances { count: 2, current: CURRENT, previous: PREVIOUS });
+        let model = 0x40000;
+        m.put_u8(model + 0x33, 1)?;
+        assert_eq!(instances.rows(&m, model)?, Some((CURRENT + 0x30, PREVIOUS + 0x30)));
+        m.put_u8(model + 0x35, 1)?;
+        assert_eq!(instances.rows(&m, model)?, None, "+35h bit 0 keeps the received pair");
+        m.put_u8(model + 0x35, 2)?;
+        m.write(model + 0x14, &1u16.to_le_bytes())?;
+        assert_eq!(instances.rows(&m, model)?, None, "+14h keeps the received pair");
+        m.write(model + 0x14, &0u16.to_le_bytes())?;
+        m.put_u8(model + 0x33, 2)?;
+        assert_eq!(instances.rows(&m, model)?, None, "index == count keeps the received pair");
+        m.put_u8(model + 0x33, 0)?;
+        assert_eq!(instances.rows(&m, model)?, Some((CURRENT, PREVIOUS)));
+        let missing = Instances { previous: 0, ..instances };
+        assert!(missing.rows(&m, model).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn populated_instances_compose_pair_and_planes_per_model() -> Result<()> {
+        let (mut m, pair) = scene()?;
+        let (plain, flagged) = (0x40000, 0x41000);
+        m.put_u8(plain + 0x33, 1)?;
+        m.put_u8(flagged + 0x33, 1)?;
+        m.put_u8(flagged + 0x35, 1)?;
+        let span = |model| AlternateSpan { model, start: 0, end: 1, mode: 0 };
+        let spans = [span(plain), span(flagged), span(plain)];
+        let (pairs, planes) =
+            instance_pairs(&m, CAMERA, Instances::read(&m, TLS)?, &pair, &spans)?.unwrap();
+        assert_eq!((pairs.len(), planes.len()), (2, 2));
+        // Current: rows are the instance columns normalised by |c0| = 2 applied
+        // to the received rows, then the 002EB080 decode rescales by 2.
+        // Translation 1 + 5 along X. Previous: translation 1 - 9.
+        #[rustfmt::skip]
+        let expected = [
+            0., 2., 0., 0.,  -2., 0., 0., 0.,  0., 0., 2., 0.,  6., 2., 3., 1.,
+            1., 0., 0., 0.,  0., 1., 0., 0.,  0., 0., 1., 0.,  -8., 2., 3., 1.,
+        ];
+        assert_eq!(words(&pairs[&plain]), expected);
+        assert_eq!(
+            planes[&plain],
+            [[0., 2., 0., 0.], [-2., 0., 0., 0.], [0., 0., 2., 0.], [6., 2., 3., 1.]]
+        );
+        // Flagged model: the received pair and its planes, unchanged.
+        assert_eq!(pairs[&flagged], pair.relative);
+        assert_eq!(planes[&flagged], pair.planes);
+        assert_eq!(pair.planes[3], [1., 2., 3., 1.]);
+        Ok(())
+    }
+
+    #[test]
+    fn zero_instance_count_keeps_the_received_pair_path() -> Result<()> {
+        let (mut m, pair) = scene()?;
+        m.put_u32(TLS - 0xa28, 0)?;
+        let spans = [AlternateSpan { model: 0x40000, start: 0, end: 1, mode: 0 }];
+        assert!(instance_pairs(&m, CAMERA, Instances::read(&m, TLS)?, &pair, &spans)?.is_none());
         Ok(())
     }
 
