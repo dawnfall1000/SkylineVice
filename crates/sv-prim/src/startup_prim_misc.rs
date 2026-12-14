@@ -857,12 +857,19 @@ impl ViewOwner {
         {
             return Ok(None);
         }
-        let info = vk::BufferViewCreateInfo::default()
-            .buffer(root.buffer.handle())
-            .format(format)
-            .offset(view.plan.byte_offset)
-            .range(view.plan.byte_len);
-        let created = unsafe { gpu.device.create_buffer_view(&info, None) }.context("create buffer view")?;
+        // Uniform-texel descriptor only: restrict the view's usage (maintenance5, VUID-VkBufferViewCreateInfo-format-08779).
+        let created = unsafe {
+            sv_vkcore::vk_device::create_texel_buffer_view(
+                &gpu.device,
+                root.buffer.handle(),
+                Some(root.buffer.usage()),
+                format,
+                view.plan.byte_offset,
+                view.plan.byte_len,
+                vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER,
+            )
+        }
+        .context("create buffer view")?;
         view.buffer_view = Some(created);
         Ok(Some(created))
     }

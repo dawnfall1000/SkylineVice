@@ -112,6 +112,7 @@ pub struct EnabledShaderFeatures {
     sample_rate_shading: bool,
     subgroup_size_control: bool,
     compute_full_subgroups: bool,
+    maintenance5: bool,
 }
 
 /// Enabled Vulkan 1.2 descriptor-indexing binding features (r405 bindless heap set).
@@ -334,6 +335,12 @@ impl RayTracingSupport {
 }
 
 impl EnabledShaderFeatures {
+    /// `VK_KHR_maintenance5` enabled on this device: buffer views may chain
+    /// `VkBufferUsageFlags2CreateInfoKHR` to restrict their usage to the descriptor's texel usage.
+    pub fn maintenance5(self) -> bool {
+        self.maintenance5
+    }
+
     /// Explicit null descriptors are legal only when enabled at device creation.
     pub fn null_descriptor(self) -> bool {
         self.null_descriptor
@@ -833,6 +840,63 @@ pub fn check_clear_configuration_formats(
         "Vulkan format {depth:?} lacks optimal depth attachment support"
     );
     Ok(())
+}
+
+/// Instance/physical-device pair and the maintenance5 flag of the live renderer device, for texel-view
+/// creation outside the pool lock (recordings must not re-enter [`lock_renderer_pool`]).
+static TEXEL_VIEW_ENV: Mutex<Option<(Instance, vk::PhysicalDevice, bool)>> = Mutex::new(None);
+
+fn texel_usage_feature(usage: vk::BufferUsageFlags) -> Option<vk::FormatFeatureFlags> {
+    if usage == vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER {
+        Some(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER)
+    } else if usage == vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER {
+        Some(vk::FormatFeatureFlags::STORAGE_TEXEL_BUFFER)
+    } else {
+        None
+    }
+}
+
+/// Create a texel buffer view that serves exactly one descriptor type (`texel_usage` is `UNIFORM_TEXEL_BUFFER` or
+/// `STORAGE_TEXEL_BUFFER`). With maintenance5 the view chains `VkBufferUsageFlags2CreateInfoKHR` so its usage is that
+/// one bit, not the buffer's whole usage (VUID-VkBufferViewCreateInfo-format-08779). Without it the view inherits
+/// `buffer_usage`; when that holds a texel usage the format does not support, the view is refused by name.
+/// `buffer_usage` is `None` when the buffer's creation usage is not known (only `texel_usage` is then checked).
+///
+/// # Safety
+/// `buffer` is a live buffer of `device`, created with `texel_usage`; offset/range satisfy the texel-buffer limits.
+pub unsafe fn create_texel_buffer_view(
+    device: &Device,
+    buffer: vk::Buffer,
+    buffer_usage: Option<vk::BufferUsageFlags>,
+    format: vk::Format,
+    offset: u64,
+    range: u64,
+    texel_usage: vk::BufferUsageFlags,
+) -> Result<vk::BufferView> {
+    let wanted = texel_usage_feature(texel_usage)
+        .with_context(|| format!("texel buffer view usage {texel_usage:?} is neither UNIFORM_TEXEL_BUFFER nor STORAGE_TEXEL_BUFFER"))?;
+    let (instance, physical, maintenance5) = TEXEL_VIEW_ENV
+        .lock()
+        .map_err(|_| anyhow::anyhow!("texel view environment lock poisoned"))?
+        .clone()
+        .context("texel buffer view: no renderer device")?;
+    let features = unsafe { instance.get_physical_device_format_properties(physical, format) }.buffer_features;
+    ensure!(features.contains(wanted), "texel buffer view {format:?} lacks {wanted:?}");
+    let mut usage2 = vk::BufferUsageFlags2CreateInfoKHR::default().usage(vk::BufferUsageFlags2KHR::from_raw(u64::from(texel_usage.as_raw())));
+    let mut info = vk::BufferViewCreateInfo::default().buffer(buffer).format(format).offset(offset).range(range);
+    if maintenance5 {
+        info = info.push_next(&mut usage2);
+    } else if let Some(buffer_usage) = buffer_usage {
+        for other in [vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER, vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER] {
+            let need = texel_usage_feature(other).expect("texel usage");
+            ensure!(
+                !buffer_usage.contains(other) || features.contains(need),
+                "texel buffer view {format:?} refused: VK_KHR_maintenance5 is unavailable, so the view inherits the buffer's \
+                 {other:?} usage but the format lacks {need:?} (VUID-VkBufferViewCreateInfo-format-08779)"
+            );
+        }
+    }
+    Ok(unsafe { device.create_buffer_view(&info, None) }?)
 }
 
 pub fn with_startup_device<T>(
@@ -1486,6 +1550,24 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .swapchain_maintenance1(true);
         let mut extras = probe(instance, physical, family)?;
         device_extensions.extend(extras.extensions.iter().map(|name| name.as_ptr()));
+        // maintenance5 (VkBufferUsageFlags2CreateInfoKHR on texel views, VUID-VkBufferViewCreateInfo-format-08779):
+        // enabled whenever the device supports it, not only for the GDeflate decode backend. The device is created
+        // as 1.3, so the extension is requested unless a consumer already listed it.
+        if extras.maintenance5.is_none() && supports(khr::maintenance5::NAME) {
+            let mut probe5 = vk::PhysicalDeviceMaintenance5FeaturesKHR::default();
+            let mut query = vk::PhysicalDeviceFeatures2::default().push_next(&mut probe5);
+            instance.get_physical_device_features2(physical, &mut query);
+            if probe5.maintenance5 == vk::TRUE {
+                extras.maintenance5 = Some(vk::PhysicalDeviceMaintenance5FeaturesKHR::default().maintenance5(true));
+            }
+        }
+        let maintenance5_enabled = extras.maintenance5.is_some();
+        if maintenance5_enabled {
+            let name = khr::maintenance5::NAME.as_ptr();
+            if !device_extensions.iter().any(|&e| CStr::from_ptr(e) == khr::maintenance5::NAME) {
+                device_extensions.push(name);
+            }
+        }
         (extras.apply_core_features)(&extras.plan, &mut core_features, &mut enabled12);
         let mut enabled_shader_features = enabled_shader_features
             .with_enabled_core_features(&core_features)
@@ -1545,6 +1627,8 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .create_device(physical, &device_info, None)
             .with_context(|| format!("create Vulkan device on {name}"))?;
         enabled_shader_features.null_descriptor = enable_robustness2.is_some();
+        enabled_shader_features.maintenance5 = maintenance5_enabled;
+        *TEXEL_VIEW_ENV.lock().unwrap_or_else(|e| e.into_inner()) = Some((instance.clone(), physical, maintenance5_enabled));
         // Device API version is 1.3 (checked above): the sub-allocator may query
         // VkMemoryDedicatedRequirements and uses this device's nonCoherentAtomSize.
         crate::vk_memory::register_device(&device, &properties.limits, vk::API_VERSION_1_3);
@@ -1588,7 +1672,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     properties.limits.max_sampler_anisotropy,
                 );
                 eprintln!(
-                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}, shaderClipDistance {}, shaderImageGatherExtended {}, shaderStorageBufferArrayNonUniformIndexing {}, shaderUniformTexelBufferArrayNonUniformIndexing {}",
+                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}, shaderClipDistance {}, shaderImageGatherExtended {}, shaderStorageBufferArrayNonUniformIndexing {}, shaderUniformTexelBufferArrayNonUniformIndexing {}, maintenance5 {}",
                     enabled_shader_features.fragment_quad_control(),
                     enabled_shader_features.maximal_reconvergence(),
                     core_features.fragment_stores_and_atomics == vk::TRUE,
@@ -1598,6 +1682,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     enabled_shader_features.shader_image_gather_extended(),
                     enabled_shader_features.storage_buffer_array_non_uniform_indexing(),
                     enabled_shader_features.uniform_texel_buffer_array_non_uniform_indexing(),
+                    enabled_shader_features.maintenance5(),
                 );
                 match enabled_shader_features.ray_tracing {
                     RayTracingSupport::Enabled(caps) => eprintln!(

@@ -480,14 +480,16 @@ impl QuadUpload {
     ) -> Result<Option<Arc<Self>>> {
         let slice = upload_plane_prefix(ring, quads)?;
         let bound_bytes = slice.range;
+        // The plane is read through a uniform texel descriptor only: restrict the view's usage to it.
         let view = unsafe {
-            device.create_buffer_view(
-                &vk::BufferViewCreateInfo::default()
-                    .buffer(slice.buffer)
-                    .format(vk::Format::R32G32B32A32_SFLOAT)
-                    .offset(slice.offset)
-                    .range(bound_bytes),
-                None,
+            sv_vkcore::vk_device::create_texel_buffer_view(
+                device,
+                slice.buffer,
+                Some(sv_prim::bind_tables::ring::VkRingMemory::USAGE),
+                vk::Format::R32G32B32A32_SFLOAT,
+                slice.offset,
+                bound_bytes,
+                vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER,
             )
         }?;
         Ok(Some(Arc::new(Self {
@@ -586,14 +588,17 @@ impl RingTexelView {
             "ring texel view range {:#x} is not a multiple of the {texel_bytes}-byte texel",
             slice.range
         );
+        // Ring texel views serve a uniform texel descriptor; the ring buffer also carries STORAGE_TEXEL usage that
+        // formats such as R32G32B32_SFLOAT lack (VUID-VkBufferViewCreateInfo-format-08779).
         let view = unsafe {
-            device.create_buffer_view(
-                &vk::BufferViewCreateInfo::default()
-                    .buffer(slice.buffer)
-                    .format(format)
-                    .offset(slice.offset)
-                    .range(slice.range),
-                None,
+            sv_vkcore::vk_device::create_texel_buffer_view(
+                device,
+                slice.buffer,
+                Some(sv_prim::bind_tables::ring::VkRingMemory::USAGE),
+                format,
+                slice.offset,
+                slice.range,
+                vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER,
             )
         }?;
         Ok(Arc::new(Self {
