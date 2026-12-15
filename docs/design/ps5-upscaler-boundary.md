@@ -119,6 +119,23 @@ group that previously lacked it. All three first summaries still report
 zero recorded draws out of 180. City94's range 71 reveal lacked a
 classifier result, so CS2707 and CS2708 did not run.
 
+### Directional visibility feedback
+
+The mounted main FXDB CS130 hash is df1237b913100fbe. Its load at +5C
+fetches eight dwords from USER2. The upper four select the 11654DA0
+output at USER2+10 for the formatted single-component store at +1D4.
+The engine dispatches one group. Row 88 reads a float from an earlier
+lane of the dynamic buffer through 0133CA50, before this frame's
+classification. The read and write belong to different points in time.
+
+`classifier_feedback.rs` models 0643AA66..AA92 and 0643ABFA..AC33 for
+the serial and lane, then 0643AB48..ABDB for the mode and visibility bit.
+The selected sample is compared with the indexed threshold at aux+1B4
+and with 0.25. A failed engine lock follows 0643AB8E. Missing native
+storage is a distinct condition and cannot be passed as a failed lock.
+The live path still needs the owner+0xB0 buffer views, GPU completion
+before the CPU read, the handle predicate and the real stores.
+
 ## City89 producer dependencies
 
 At epoch 1219 the material descriptor sets passed validation. The first

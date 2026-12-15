@@ -31,6 +31,8 @@ mod cascade_access;
 /// CS123 light arrays (0643B3A0) and row-88 aux state (0643AA30), brief X2.
 #[allow(dead_code)]
 pub(crate) mod classifier_lights;
+// Row 88 decision logic. Live publication requires a completed CS130 lane.
+mod classifier_feedback;
 mod cascade_processing;
 mod cascade_live;
 mod cascade_classify_live;
