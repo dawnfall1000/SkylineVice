@@ -90180,6 +90180,7 @@ va	name	kind
 036BA9AB	MainViewRange82_RevealFlagTest	code
 036BA9B9	FinalizeDirectionalShadowAsyncOther	code
 036BABDB	MainViewRange82_RevealCall	code
+036BAC8B	MainView_HorizonFrameScalar	code
 036BB5F1	ReleaseHorizonCullConstantsSlot	code
 036BED7C	MainViewRenderPhase_ComputeJobFenceWait	code
 036BEDB5	call_sceAgcAcbWaitRegMem_36bedb5	code

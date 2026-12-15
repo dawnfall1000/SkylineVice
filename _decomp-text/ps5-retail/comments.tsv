@@ -140984,6 +140984,7 @@ va	kind	text
 036BA9AB	line_rpt	live1names [4da57ce53cdf:114] | [P3-reveal] test byte [bank+0x61B0], 4; jne 036BABB5 (reveal) else 036BA9B9 directional finalizer.
 036BA9B9	line_rpt	close_20261211 [08727746fc1a:7] | Static distinct non-reveal arm: auxC167830 effect+240, selector+308 hash565E4934 RTDistantShadow, base+4/+5, CS1143/1144; outputBE85BF0; selected source or E769EE8 optional-context fallback.
 036BABDB	line_rpt	live1names [4da57ce53cdf:115] | [P3-reveal] call DispatchShadowRevealTiles 0643D350 (rdi=[0BE846A8], rsi=fs:-0x28 ctx).
+036BAC8B	line_rpt	horizon340 [46f67d08a2eb:2] | Select [[[0D65C1D0]+760h]+150h] or fallback [0BF04578] before subtracting [0E3BED90] modulo 2^32. Second scalar at 036BB0F2. City6 owner, selector 6 variation 0, DistantObjects CS340 PC 74h reads A150 via USER[2]+280h, PC 8Ch reads two words at s7+114h. Preserve the full selected pointer before narrowing. CS341 reads additional fields.
 036BB5F1	line_rpt	cityroutes [ad358993e09e:5] | MV-15 cold horizon P11. Stock tests semantic 0B4234E2 at 036BB5C4, clears at 036BB5D7, dirties at 036BB5ED and calls 0092E0D0 before clearing pending at 036BB5F6. Native horizon_lights.rs LiveRecorder binds null after the draw attempt. Static mapping only.
 036BED7C	line_rpt	r340 [renderer-decomp/names-queue.tsv] | chunk21 observed: AcbWaitRegMem(ctx+0x121b0, 0, 5(>=), 0, [job+0x50], ref [E7BB964], mask 0xFFFFFFFF, poll 0x190) then job pushed on ctx+0x48be0 [rdecomp chunk21]
 036BEDB5	line_rpt	call libSceAgc/libSceAgc sceAgcAcbWaitRegMem, NID htn36gPnBk4, target ELF VA 0x8f69000

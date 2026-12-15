@@ -1,0 +1,32 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "8de1e53367cc03809ac14bb6eaec9c88703e7813",
+  "sources": {
+    "46f67d08a2eb": [
+      "docs/engine/boundary-coverage/live-anykyty/horizon340-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "036BAC8B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57404555,
+      "stock": "488b053e15fa09488b80600700004885",
+      "requests": [
+        {
+          "name": "MainView_HorizonFrameScalar",
+          "comment": "Select [[[0D65C1D0]+760h]+150h] or fallback [0BF04578] before subtracting [0E3BED90] modulo 2^32. Second scalar at 036BB0F2. City6 owner, selector 6 variation 0, DistantObjects CS340 PC 74h reads A150 via USER[2]+280h, PC 8Ch reads two words at s7+114h. Preserve the full selected pointer before narrowing. CS341 reads additional fields.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "46f67d08a2eb:2"
+          ]
+        }
+      ]
+    }
+  ]
+}
