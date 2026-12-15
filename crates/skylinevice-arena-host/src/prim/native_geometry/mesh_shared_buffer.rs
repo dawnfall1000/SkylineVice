@@ -1,6 +1,6 @@
-//! Fill empty read-only model table A fields from the two live engine
-//! publications used by PS5996. Row 189 can own the grid without a guest root.
-use crate::native_geometry::title_mem::TitleMemory;
+//! Resolve the shared table A publications used by PS5996 and the current
+//! exposure record bound by MV-15. Row 189 can own the grid without a guest root.
+use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
 use crate::startup_prim_rawview::{RootBacking, resolve_root};
 use crate::{startup_reader_chokes as chokes, startup_reader_draws as draws};
 use anyhow::{Context, Result, bail, ensure};
@@ -30,6 +30,10 @@ struct Source {
 }
 
 fn source(mem: &dyn TitleMemory, key: draws::SlotKey) -> Result<Option<Selection>> {
+    select(mem, key, true)
+}
+
+fn select(mem: &dyn TitleMemory, key: draws::SlotKey, allow_grid: bool) -> Result<Option<Selection>> {
     if key.table != draws::Table::A {
         return Ok(None);
     }
@@ -48,7 +52,7 @@ fn source(mem: &dyn TitleMemory, key: draws::SlotKey) -> Result<Option<Selection
         }
         // PS5996 PC9C0 reads the first two dwords.
         (TEMPORAL_ID, temporal, Some(index), rows[index as usize], 8)
-    } else {
+    } else if allow_grid {
         // 0164DD13..64 binds BD93BF83 from RetailParticleSharedGridRoot.
         let grid = mem.u16_at(mem.global(GRID_ID))?;
         if grid == 0 || grid >> 2 != key.slot {
@@ -65,6 +69,8 @@ fn source(mem: &dyn TitleMemory, key: draws::SlotKey) -> Result<Option<Selection
         }
         // PS5996 PC8F4 needs bytes through EFh.
         (GRID_ID, grid, None, root, 0xF0)
+    } else {
+        return Ok(None);
     };
     let field = backing
         .checked_add(0x28)
@@ -115,6 +121,44 @@ fn root_binding(root: RootBacking) -> chokes::NativeBinding {
         format: None,
         lease: root.lease,
     }
+}
+
+/// 0091E330 selects the current DAAF2AC8 record. Its inline +40 view can
+/// have a null +18 descriptor. Follow the leased root only for that exact
+/// publication, leaving older rows and explicit overrides to the view owner.
+fn bound_temporal(
+    mem: &dyn TitleMemory,
+    key: draws::SlotKey,
+    record: usize,
+    root: impl FnOnce(usize) -> Result<Option<RootBacking>>,
+) -> Result<Option<chokes::NativeBinding>> {
+    let Some(Selection::Guest(input)) = select(mem, key, false)? else {
+        return Ok(None);
+    };
+    if input.record != record || input.backing.checked_add(0x40) != Some(record) {
+        return Ok(None);
+    }
+    let Some(backing) = root(input.backing)? else {
+        return Ok(None);
+    };
+    let generation = backing.generation;
+    let binding = root_binding(backing);
+    // Keep the entire 16-byte exposure publication observed in city1.
+    validate(&binding, 16).with_context(|| format!("bound temporal A{} {input:#x?}", key.slot))?;
+    sv_core::startup_guard_log::observe_once(
+        "MV-15 inline exposure",
+        (u64::from(input.id) << 1) | u64::from(input.ring.unwrap_or(0)),
+        || format!("slot=A{} {input:x?} generation={generation} binding={binding:?}", key.slot),
+    );
+    Ok(Some(binding))
+}
+
+pub(crate) fn resolve_bound_temporal(
+    image: usize,
+    key: draws::SlotKey,
+    record: usize,
+) -> Result<Option<chokes::NativeBinding>> {
+    bound_temporal(&ImageMemory::live()?, key, record, |backing| resolve_root(image, backing))
 }
 
 fn lookup(
@@ -348,6 +392,56 @@ mod tests {
             mem.write(mem.g(word), &0u16.to_le_bytes())?;
         }
         assert!(source(&mem, draws::SlotKey { slot: 0, ..CURRENT })?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn bound_temporal_requires_current_inline_record_and_keeps_lease() -> Result<()> {
+        let mut mem = fixture()?;
+        let key = draws::SlotKey { slot: 77, ..CURRENT };
+        mem.write(mem.g(TEMPORAL_ID), &(key.slot << 2).to_le_bytes())?;
+        mem.put_u64(0x20028, 0x20040)?;
+        mem.put_u64(0x30028, 0x30040)?;
+        let held: chokes::Lease = std::sync::Arc::new(());
+        for (index, current, previous) in [(0, 0x20000usize, 0x30000usize), (1, 0x30000, 0x20000)] {
+            mem.put_u32(mem.g(RING_INDEX), index)?;
+            let root = |size| RootBacking {
+                buffer: vk::Buffer::from_raw(1),
+                base: 0x200,
+                size,
+                generation: 7,
+                lease: held.clone(),
+            };
+            let record = current + 0x40;
+            let binding = bound_temporal(&mem, key, record, |backing| {
+                assert_eq!(backing, current);
+                Ok(Some(root(16)))
+            })?;
+            let Some(chokes::NativeBinding::Buffer { offset, range, lease, .. }) = binding else {
+                panic!("expected inline exposure buffer")
+            };
+            assert_eq!((offset, range), (0x200, 16));
+            assert!(std::sync::Arc::ptr_eq(&lease, &held));
+            assert!(bound_temporal(&mem, key, previous + 0x40, |_| panic!("old ring row"))?.is_none());
+            assert!(bound_temporal(&mem, key, record, |_| Ok(None))?.is_none());
+            assert!(bound_temporal(&mem, key, record, |_| Ok(Some(root(8)))).is_err());
+            assert!(bound_temporal(&mem, key, record, |_| bail!("root error")).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn bound_temporal_leaves_overrides_and_grid_to_their_view_owners() -> Result<()> {
+        let mut mem = fixture()?;
+        mem.put_u32(mem.g(RING_INDEX), 0)?;
+        mem.put_u64(0x40028, 0x40040)?;
+        let other_table = draws::SlotKey { table: draws::Table::C, ..CURRENT };
+        for (key, record) in [(CURRENT, 0xA0000), (CURRENT, 0x20040), (GRID, 0x40040), (other_table, 0x20040)] {
+            assert!(bound_temporal(&mem, key, record, |_| panic!("unrelated record"))?.is_none());
+        }
+        mem.put_u64(0x20028, 0x20040)?;
+        mem.put_u64(mem.g(TEMPORAL_TABLE) + 0x40, 0)?;
+        assert!(bound_temporal(&mem, CURRENT, 0x20040, |_| panic!("missing pair"))?.is_none());
         Ok(())
     }
 

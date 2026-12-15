@@ -288,7 +288,7 @@ impl LiveExecutor<'_, '_> {
         let (pipeline, program) = self.pipeline(prim, formats)?;
         let plan: &BindPlan = &program.plan;
         // The world setter's T publication drains here (services sync) before the slot is read.
-        let inputs = raster::acquire(self.ctx, self.image, plan)?;
+        let inputs = raster::acquire(self.ctx, self.image, &program)?;
         let packet = raster::packet(self.image, pipeline, plan, inputs, geometry.leases().to_vec())?;
         let targets = self.targets.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
         raster::record(

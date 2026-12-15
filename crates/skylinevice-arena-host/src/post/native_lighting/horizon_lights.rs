@@ -477,7 +477,7 @@ fn record_cull(image: usize, request: &HorizonRequest, ops: &[HorizonOp], buffer
 }
 
 /// The horizon draw pipeline (P9): DistantObjects pass of the draw selector, recipe `[0B4234D8]`.
-fn draw_pipeline(image: usize, request: &HorizonRequest, color_format: vk::Format, depth_format: vk::Format) -> Result<(Arc<binder::SvPipeline>, binder::BindPlan)> {
+fn draw_pipeline(image: usize, request: &HorizonRequest, color_format: vk::Format, depth_format: vk::Format) -> Result<(Arc<binder::SvPipeline>, raster::Program)> {
     use crate::startup_sv_pixel_binding::binder::FixedGraphics;
     let recipe = crate::startup_output::startup_lod_lights_configs::horizon_recipe(image, DRAW_RECIPE_CELL as usize)?;
     if request.draw_recipe != 0 {
@@ -551,7 +551,7 @@ fn draw_pipeline(image: usize, request: &HorizonRequest, color_format: vk::Forma
     let device = crate::vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
     // SAFETY: the active renderer device and its enabled features; the packet retains the pipeline.
     let pipeline = unsafe { binder::build_graphics(&device, &program.plan, &program.stages, &fixed, enabled) }?;
-    Ok((Arc::new(pipeline), program.plan))
+    Ok((Arc::new(pipeline), program))
 }
 
 use crate::startup_sv_pixel_binding::binder;
@@ -572,7 +572,7 @@ impl HorizonRecorder for LiveRecorder {
                 .ok()
         });
         let buffers = frame_buffers(image, request.capacity).map_err(|e| missing.push(format!("P3 buffers: {e:#}"))).ok();
-        let (Some(targets), Some((pipeline, plan)), Some(buffers)) = (targets, pipeline, buffers) else {
+        let (Some(targets), Some((pipeline, program)), Some(buffers)) = (targets, pipeline, buffers) else {
             return Ok(HorizonOutcome::Omitted { reasons: missing });
         };
         let s = request.slots;
@@ -608,10 +608,10 @@ impl HorizonRecorder for LiveRecorder {
             bind(s.visible_read, buffer_binding("MV-15 horizon visible list", &buffers.visible, 4))?;
         }
         // P9/P10.
-        let drawn = raster::acquire(ctx, image, &plan)
-            .and_then(|inputs| raster::packet(image, pipeline, &plan, inputs, Vec::new()))
+        let drawn = raster::acquire(ctx, image, &program)
+            .and_then(|inputs| raster::packet(image, pipeline, &program.plan, inputs, Vec::new()))
             .and_then(|packet| {
-                raster::record(ctx, image, &targets, packet, &plan, Kind::Indirect { args: buffers.args.clone() }, "MV-15 horizon lights P10")
+                raster::record(ctx, image, &targets, packet, &program.plan, Kind::Indirect { args: buffers.args.clone() }, "MV-15 horizon lights P10")
             });
         // P11: ReplaceLegacyTextureSlotRefAndRelease(ctx, [0B4234E2] >> 2, 0), on both paths.
         if s.constants != 0 {

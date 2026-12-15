@@ -34,6 +34,7 @@ pub(super) mod mesh_samplers;
 pub(crate) mod mesh_frame_row;
 #[path = "mesh_shared_buffer.rs"]
 mod mesh_shared_buffer;
+pub(crate) use mesh_shared_buffer::resolve_bound_temporal;
 #[path = "mesh_shared_texture.rs"]
 mod mesh_shared_texture;
 pub(crate) use mesh_shared_texture::publish_top_down_frame;

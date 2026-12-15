@@ -111,7 +111,9 @@ pub(super) fn check_blend(blend: &vk::PipelineColorBlendAttachmentState, what: &
 }
 
 /// The resources the planned bindings name, resolved from the job's graphics tables now.
-pub(super) fn acquire(ctx: &mut JobCtx<'_>, image: usize, plan: &BindPlan) -> Result<Inputs> {
+pub(super) fn acquire(ctx: &mut JobCtx<'_>, image: usize, program: &Program) -> Result<Inputs> {
+    let plan = &program.plan;
+    let stages = program.stages.iter().map(binder::LoweredStage::program).collect::<Vec<_>>();
     let (binds, _) = services(ctx).context("MV-15 draw: no job bind tables")?;
     let tables = &binds.tables;
     let mut native = BTreeMap::new();
@@ -133,7 +135,17 @@ pub(super) fn acquire(ctx: &mut JobCtx<'_>, image: usize, plan: &BindPlan) -> Re
                 Bound::Transient(t) => transient_binding(t),
                 Bound::NativeSampledImage(f) | Bound::NativeBuffer(f) => f()?,
                 Bound::NativeStorage(storage) => storage.binding(),
-                Bound::Record(p) => chokes::resolve_binding(image, p.get())?.with_context(|| format!("unresolved record {p:?}"))?,
+                Bound::Record(p) => {
+                    let inline = if k.table == Table::A && binder::read_only_storage_buffer(plan, &stages, k) {
+                        crate::native_geometry::mesh_route::resolve_bound_temporal(image, k, p.get())?
+                    } else {
+                        None
+                    };
+                    match inline {
+                        Some(binding) => binding,
+                        None => chokes::resolve_binding(image, p.get())?.with_context(|| format!("unresolved record {p:?}"))?,
+                    }
+                }
                 other => bail!("unresolved input {other:?}"),
             };
             binder::check_native(b, &n)?;
