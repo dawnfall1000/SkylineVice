@@ -9,9 +9,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [spanjoin](tools/ida/batches/spanjoin/README.md) pin baa5371e. Verified 000B4853 on reopen. Eight query copies refreshed, one Hex-Rays body, Zword revision 105.
-- **Latest boot** City16 retired both RT scenes at epoch 1545, then stopped at the same job 62 declaration as City15. City15's earlier acquired frame at epoch 1444 was black. Gameplay, native 3D output and uninterrupted audio remain unverified.
+- **Latest boot** City18b traced job 30 pass 92 to sampled presentations at epochs 1300–1302. City17 stopped at a fabric descriptor bank before the job 62 predecessor check could be verified. Gameplay, native 3D output and uninterrupted audio remain unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,046/5,116 (59.54%) PE isolation on city17. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,277 installed hooks.
+- **Coverage** 3,046/5,116 (59.54%) PE isolation on city18. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,277 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Verify both MV07 scene submissions and retirement, the two-layer fabric path and the next non-loading frame. Complete the LUT dispatch and verify its next reader.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City18 fabric bank and world image provenance
+
+- City17 stopped after epoch 1395 on standard_2lyr_fabric_anisotropy pass 4. The remapper produced 1/11/1 images for the 13-word layout. The writer now accepts the 11 flat fragment views in bank 1 for three banks. Stage pairs 2752/3054 and 2753/3055 retain the 0x560 record offset. 28 material and binder tests passed.
+- City18b ran the City18 plan after its export completed. [World write tracing](docs/howto/kyty-trace.md#which-image-reached-world-presentation) matched job30.pass92 to three sampled presentations at epochs 1300–1302 using the same 3840 × 2160 source. This does not verify its pixel contents. 24 renderer and 20 trace tests passed.
+- SKYLINEVICE_DIAG_UPLOAD_SITES=1 reports the five largest sites per thread every 8192 successful uploads. Large storage snapshots at startup_ctx_inline_buffer.rs:564 accounted for 686984000/690360140 and 614692736/617540120 bytes in two windows. Check the original producer and writable bindings before sharing any slices. Two profiler tests passed. Staged census and community build passed with all 5116 edges unchanged.
 
 ### 2026-12-15 - City17 mandatory frame setup
 

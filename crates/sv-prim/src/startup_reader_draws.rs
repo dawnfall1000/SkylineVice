@@ -649,13 +649,74 @@ pub fn register_uploader(uploader: Uploader) -> Result<()> {
     Ok(())
 }
 
+const UPLOAD_WINDOW: u32 = 8192;
+
+#[derive(Default)]
+struct UploadStats {
+    calls: u32,
+    bytes: u64,
+    largest: usize,
+}
+
+#[derive(Default)]
+struct UploadWindow {
+    calls: u32,
+    bytes: u64,
+    sites: std::collections::BTreeMap<(&'static str, u32, u32), UploadStats>,
+}
+
+impl UploadWindow {
+    fn record(&mut self, file: &'static str, line: u32, usage: u32, len: usize) -> Option<String> {
+        use std::fmt::Write;
+        let stats = self.sites.entry((file, line, usage)).or_default();
+        stats.calls += 1;
+        stats.bytes = stats.bytes.saturating_add(len as u64);
+        stats.largest = stats.largest.max(len);
+        self.bytes = self.bytes.saturating_add(len as u64);
+        self.calls += 1;
+        if self.calls < UPLOAD_WINDOW {
+            return None;
+        }
+
+        // Bound both the number of keys and the lifetime of each thread's counters.
+        let window = std::mem::take(self);
+        let mut rows: Vec<_> = window.sites.into_iter().collect();
+        rows.sort_by_key(|(_, stats)| std::cmp::Reverse(stats.bytes));
+        let mut report = format!(
+            "SkylineVice upload sites thread={:?} calls={} bytes={} sites={}",
+            std::thread::current().id(), window.calls, window.bytes, rows.len()
+        );
+        for ((file, line, usage), stats) in rows.into_iter().take(5) {
+            let _ = write!(report, " [{file}:{line} usage={usage:#x} calls={} bytes={} max={}]",
+                stats.calls, stats.bytes, stats.largest);
+        }
+        Some(report)
+    }
+}
+
+#[track_caller]
 pub fn upload(image: usize, bytes: &[u8], usage: vk::BufferUsageFlags) -> Result<BufferSlice> {
     let uploader = UPLOADER
         .lock()
         .ok()
         .context("reader draw uploader lock poisoned")?
         .context("no native upload owner registered for engine CPU constants")?;
-    uploader(image, bytes, usage)
+    let slice = uploader(image, bytes, usage)?;
+    static PROFILE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *PROFILE.get_or_init(|| std::env::var("SKYLINEVICE_DIAG_UPLOAD_SITES").is_ok_and(|v| v == "1")) {
+        thread_local! {
+            static WINDOW: std::cell::RefCell<UploadWindow> = Default::default();
+        }
+        let site = std::panic::Location::caller();
+        let report = WINDOW.try_with(|window| {
+            window.borrow_mut().record(site.file(), site.line(), usage.as_raw(), bytes.len())
+        });
+        if let Ok(Some(report)) = report {
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr().lock(), "{report}");
+        }
+    }
+    Ok(slice)
 }
 
 // ------------------------------------------------------- texel buffer views
@@ -2551,6 +2612,41 @@ pub unsafe extern "sysv64" fn skylinevice_reader_draw(image: usize, op: u32, ctx
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upload_window_groups_by_site_and_usage() {
+        let mut window = UploadWindow::default();
+        for (file, line, usage, bytes) in [
+            ("a.rs", 5, 1, 200), ("a.rs", 5, 1, 100), ("a.rs", 5, 2, 32),
+            ("a.rs", 6, 1, 64), ("b.rs", 5, 1, 16),
+        ] {
+            assert!(window.record(file, line, usage, bytes).is_none());
+        }
+        assert_eq!(window.sites.len(), 4);
+        let stats = &window.sites[&("a.rs", 5, 1)];
+        assert_eq!((stats.calls, stats.bytes, stats.largest), (2, 300, 200));
+        assert_eq!((window.calls, window.bytes), (5, 412));
+    }
+
+    #[test]
+    fn upload_window_reports_five_largest_sites_then_resets() {
+        let mut window = UploadWindow::default();
+        for line in 1..=6 {
+            assert!(window.record("a.rs", line, 1, line as usize).is_none());
+        }
+        for _ in 6..UPLOAD_WINDOW - 1 {
+            assert!(window.record("b.rs", 7, 2, 1).is_none());
+        }
+        let report = window.record("b.rs", 7, 2, 9).unwrap();
+        assert!(report.contains("calls=8192 bytes=8215 sites=7"));
+        assert!(report.contains("[b.rs:7 usage=0x2 calls=8186 bytes=8194 max=9] [a.rs:6 "));
+        assert_eq!(report.matches(" usage=").count(), 5);
+        assert!(!report.contains("a.rs:2 "));
+        assert!(window.sites.is_empty());
+        assert_eq!((window.calls, window.bytes), (0, 0));
+        assert!(window.record("b.rs", 7, 2, 1).is_none());
+        assert_eq!((window.calls, window.bytes), (1, 1));
+    }
 
     #[test]
     fn compute_descriptor_stride_follows_view_class_and_binding() -> Result<()> {

@@ -897,6 +897,24 @@ impl ModelMaterial {
 }
 
 impl<const N: usize> Material<N> {
+    fn bank_source(source: &Source, i: usize, len: usize) -> Result<Source> {
+        Ok(match (i, len) {
+            (0, 6) if N == 1 && source == &Source::ShadowMeshImages => Source::ShadowMeshImages,
+            _ if source == &Source::ShadowMeshImages => bail!("invalid VS5146 image bank"),
+            (_, n) if matches!(source, Source::FourLayerImageBank { .. }) =>
+                Source::FourLayerImageBank { count: u32::try_from(n)?, arrayed: i == 1 },
+            (0, 1) if N == 1 && source == &Source::CaptureImageBank => Source::CaptureImageBank,
+            (0, n) if N == 1 && n >= 4 => Source::GrassImageBank(u32::try_from(n)?),
+            (0, 1) | (1, 4) if N >= 2 => Source::ModelImageBank,
+            (1, n @ (5 | 6 | 10)) => Source::ProxyFlatImageBank(n as u32),
+            (1, n @ (7 | 11)) if N == 3 => Source::ProxyFlatImageBank(n as u32),
+            (1, n @ (11 | 12)) if N == 4 => Source::ProxyFlatImageBank(n as u32),
+            (2, 1) => Source::ProxyImageBank,
+            (3, n @ (2 | 3)) if N == 4 => Source::ModelCubeImageBank(n as u32),
+            (_, n) => bail!("invalid material bank {i} length {n}"),
+        })
+    }
+
     fn writes(
         &self,
         image: usize,
@@ -924,21 +942,7 @@ impl<const N: usize> Material<N> {
                 .iter_mut()
                 .find(|b| b.binding == binding)
                 .context("model material array")?;
-            b.source = match (i, elements.len()) {
-                (0, 6) if N == 1 && b.source == Source::ShadowMeshImages => Source::ShadowMeshImages,
-                _ if b.source == Source::ShadowMeshImages => bail!("invalid VS5146 image bank"),
-                (_, n) if matches!(b.source, Source::FourLayerImageBank { .. }) =>
-                    Source::FourLayerImageBank { count: u32::try_from(n)?, arrayed: i == 1 },
-                (0, 1) if N == 1 && b.source == Source::CaptureImageBank => Source::CaptureImageBank,
-                (0, n) if N == 1 && n >= 4 => Source::GrassImageBank(u32::try_from(n)?),
-                (0, 1) | (1, 4) if N >= 2 => Source::ModelImageBank,
-                (1, n @ (5 | 6 | 10)) => Source::ProxyFlatImageBank(n as u32),
-                (1, 7) if N == 3 => Source::ProxyFlatImageBank(7),
-                (1, n @ (11 | 12)) if N == 4 => Source::ProxyFlatImageBank(n as u32),
-                (2, 1) => Source::ProxyImageBank,
-                (3, n @ (2 | 3)) if N == 4 => Source::ModelCubeImageBank(n as u32),
-                (_, n) => bail!("invalid material bank {i} length {n}"),
-            };
+            b.source = Self::bank_source(&b.source, i, elements.len())?;
             writes.push(buffer(
                 self.counts[i],
                 &(elements.len() as u32).to_le_bytes(),
@@ -1296,6 +1300,13 @@ mod tests {
         assert_eq!(mesh, [12]);
         assert_eq!(layers, [14]);
         assert_eq!(pixel, [11, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
+        let bank = |i, len| Material::<3>::bank_source(&Source::ModelImageBank, i, len);
+        assert_eq!(bank(0, mesh.len())?, Source::ModelImageBank);
+        assert_eq!(bank(1, pixel.len())?, Source::ProxyFlatImageBank(11));
+        assert_eq!(bank(2, layers.len())?, Source::ProxyImageBank);
+        assert!(bank(1, 12).is_err());
+        assert!(bank(0, pixel.len()).is_err());
+        assert!(bank(2, pixel.len()).is_err());
         let expected = [0u32, 0, 1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0xdead_beef].map(u32::to_le_bytes);
         assert_eq!(record, expected.as_flattened());
         assert!(remap_layered::<()>(&bytes[..51], 13, 3, |_, _, _| unreachable!()).is_err());
