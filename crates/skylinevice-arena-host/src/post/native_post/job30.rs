@@ -13,7 +13,8 @@
 //! | 4 | `02DA5231..02DA548B` | output selection + `SelectRenderPhaseColorTargets`/`DepthTarget`/`PrepareSelectedRenderTargets` | [`super::output_select::select`] evaluated; target selection omitted until a recorder draws on it |
 //! | 5 | `02DA54A8..02DA739D` | `sub_1203FF0`, TLS flag stores, `BuildRetailRegularContextConstantPayloads` and the ordered-UI composite bank passes; bit 2 `PrepareSelectedRenderTargets(ctx, 15, 0, 0)` | omitted by name |
 //! | 6 | `02DA73FC`/`02DA744C`..`02DA766E` | range 183 when `v509` and `UiCompositePostBank` has work: LUT bake x2, composite compute, `sub_12DE6D0` x2 | range 183 selected when stock would; recorders omitted (W11) |
-//! | 7-8 | `02DA7683..02DA7876` | `MarkRetailOrderedUiRenderCallback`, `02F5F0C0` arms, `sub_5251F00`, `DrawRetailQrCode`, `DrawOrderedUiRecordBanks(0)` | omitted by name (W11) |
+//! | 7 | `02DA7683..02DA797B` | `MarkRetailOrderedUiRenderCallback`, `02F5F0C0(v509, 0)` arms | gate bytes logged once ([`super::job30_ui::observe_step7`]); composite omitted by name (wave 2) |
+//! | 8 | `02DA7836..02DA7876` | `sub_5251F00(0)`, `DrawRetailQrCode`, scheduler once-byte, `DrawOrderedUiRecordBanks(0)`, `sub_5251F00(1)` | [`super::job30_ui::step8`]: fade and QR gates evaluated, each requested draw omitted by name; Scaleform target override set from step 4 ([`super::job30_ui::Job30UiScope`]) |
 //! | 9 | `02DA7907..02DA7A5E` | span submit, `PopRendererStateStack`, tail `02F5F0C0`, `ActivateCameraForRendererWorker(0, 1)`, context depth/stencil defaults, `fs:-0xA3C` restore, `EndRenderPhaseJob` | omitted except the TLS restore and the job-scope end |
 //!
 //! The last native write onto the selected output (when any recorder made one) is handed to the
@@ -26,6 +27,7 @@ use anyhow::Result;
 use sv_frame::frame_graph::{JobCtx, NativeJob, RangeId};
 
 use super::entry::{self, CALLER_UI_COMPOSITE, PostCall};
+use super::job30_ui;
 use super::output_select::{self, ColorArm, OutputSelection, SelectorTitle};
 use crate::native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory, guest_tls, tls};
 
@@ -77,7 +79,7 @@ pub(crate) fn ui_composite_post_bank_has_work(mem: &dyn TitleMemory) -> Result<b
 }
 
 /// Named omission of a body step without a native owner (logged once per step).
-fn omit(step: &'static str, why: &'static str) {
+pub(super) fn omit(step: &'static str, why: &'static str) {
     sv_core::startup_guard_log::observe_once("job 30 omitted step", step.as_ptr() as u64, || {
         format!("SkylineVice job 30 (02DA4F70): {step} omitted by name, not recorded: {why}")
     });
@@ -114,6 +116,7 @@ pub(crate) struct Job30Run {
     pub post: Option<PostCall>,
     pub selection: Option<OutputSelection>,
     pub ranges: Vec<RangeId>,
+    pub step8: Option<job30_ui::Step8>,
 }
 
 pub(crate) struct Job30;
@@ -184,7 +187,7 @@ impl Job30 {
         sv_core::startup_guard_log::observe_once("job 30 output selection", selection_key(&selection), || {
             format!("SkylineVice job 30 (02DA4F70) view {}: step 4 selects {selection:?}", run.view)
         });
-        if !matches!(selection.color, ColorArm::SelectedOutput { .. }) {
+        if !matches!(selection.ui_target().0, ColorArm::SelectedOutput { .. }) {
             omit("step 4 non-primary output arm", "only the SelectedOutput arm (primary lease) has a native target; W11");
         }
         omit(
@@ -192,8 +195,18 @@ impl Job30 {
             "attachment selection on the console context; the first recorder drawing on the selected output binds it",
         );
         run.selection = Some(selection);
+        let live = LiveSelector { mem: &mem, tls: tls_base };
+        // AB11 section 6: the Scaleform default target of this job follows the step-4 selection.
+        let ui_target = job30_ui::target_for(run.view, &selection);
+        let _ui_scope = job30_ui::Job30UiScope::enter(ui_target);
 
         // Step 5.
+        if job30_ui::observe_bank_block(&live) != 0 {
+            omit(
+                "02DA550F..02DA7390 step-5a ordered-UI rectangle sub-block (dword_CD27E70 > 0)",
+                "the DeadEyeTargets / TurbulentDisplace rectangle payloads (CD27530) have no native recorder (AB11 section 2)",
+            );
+        }
         omit(
             "02DA54A8..02DA739D sub_1203FF0, TLS flag stores, BuildRetailRegularContextConstantPayloads and the ordered-UI composite bank passes",
             "no native owner; their console-context state and draws are not reproduced",
@@ -203,7 +216,7 @@ impl Job30 {
         }
 
         // Step 6.
-        if selection.ordered_ui_source && ui_composite_post_bank_has_work(&mem)? {
+        if selection.ordered_ui_source() && ui_composite_post_bank_has_work(&mem)? {
             ctx.select_range(RANGE_UI_COMPOSITE_POST)?;
             run.ranges.push(RANGE_UI_COMPOSITE_POST);
             omit(
@@ -212,11 +225,17 @@ impl Job30 {
             );
         }
 
-        // Steps 7-8.
-        omit(
-            "02DA7683..02DA7876 MarkRetailOrderedUiRenderCallback, CompositeRetailSelectedColorIntoOutput 02F5F0C0, sub_5251F00, DrawRetailQrCode, DrawOrderedUiRecordBanks(0)",
-            "the ordered-UI / Scaleform owners are not retargeted to the job-30 output (W11)",
-        );
+        // Step 7 (02DA7683): gate bytes; the v509 composite stays omitted until wave 2.
+        job30_ui::observe_step7(run.view, job30_ui::Step7Gates::read(&live, &selection), &selection);
+        if selection.ordered_ui_source() {
+            omit(
+                "02DA7683..02DA797B MarkRetailOrderedUiRenderCallback, CompositeRetailSelectedColorIntoOutput 02F5F0C0(v509, 0)",
+                "the ordered-UI source composite has no native source lease (wave 2)",
+            );
+        }
+
+        // Step 8 (02DA7836..02DA7876) in stock order.
+        run.step8 = Some(job30_ui::step8(&live, &ui_target, &omit));
 
         // Step 9.
         omit(
@@ -232,15 +251,11 @@ impl Job30 {
 }
 
 fn selection_key(selection: &OutputSelection) -> u64 {
-    let color = match selection.color {
-        ColorArm::AlternateOutput { index } => 0x100 | u64::from(index),
-        ColorArm::OrderedUiSource => 0x200,
-        ColorArm::SceneModeSelected => 0x300,
-        ColorArm::SelectedOutput { index } => 0x400 | u64::from(index),
-        ColorArm::Unresolved => 0x500,
-    };
-    color << 8 | u64::from(selection.depth == output_select::DepthArm::TemporalInput08) << 1
-        | u64::from(selection.ordered_ui_source)
+    let source = selection.source.map_or(0, job30_ui::arm_key);
+    source << 24
+        | job30_ui::arm_key(selection.destination) << 8
+        | u64::from(selection.depth == output_select::DepthArm::TemporalInput08) << 1
+        | u64::from(selection.ordered_ui_source())
 }
 
 impl NativeJob for Job30 {
