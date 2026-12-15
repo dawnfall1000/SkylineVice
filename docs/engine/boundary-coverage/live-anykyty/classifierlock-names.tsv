@@ -1,0 +1,6 @@
+va	name	kind	comment
+0643AAC9	StampShadowClassifierFeedbackLane	code	Stores twice the TLS-selected serial plus one at shell+40h+4*writeLane before 0133CA50 selects the CPU cursor. An age stamp alone cannot certify GPU retirement.
+0643AACE	TestShadowClassifierFeedbackWait	code	Tests shell+54h bit 3. Set enters 0643AC7A which writes ctx+12124h and calls 08534EA0. Clear goes directly to the CPU lock request without using ctx.
+0643AB00	LockShadowClassifierFeedbackForCpu	code	Calls 0133CA50 on owner+B0h with a stack request. A false result selects mode 4 and bit 1. Direct mapped roots return root+18h through 0133D28C.
+0643AB19	ReadShadowClassifierFeedbackScalar	code	Loads a float from the locked record. The prior threshold comes from aux+1B4h indexed by byte aux+18Fh. The comparison with 0.25 controls the visibility bit.
+0643AB51	PublishShadowClassifierFeedbackScalar	code	Stores the successful lock sample in owner+12Ch. The later handle queries gate the mode and visibility bit separately. An unsuccessful lock skips this store.
