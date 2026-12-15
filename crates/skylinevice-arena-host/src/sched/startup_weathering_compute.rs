@@ -382,7 +382,7 @@ fn validate_view(binding: &PlannedBinding, native: &NativeBinding, limits: &vk::
                 && range.layer_count == 1 && range.level_count != 0,
                 "no single-sample 2D Weathering view contract for {native:?}");
             if matches!(binding.kind, DescKind::SampledImage { comp: Comp::Uint, .. }) {
-                ensure!(*format == vk::Format::R16_UINT && range.aspect_mask == vk::ImageAspectFlags::COLOR,
+                ensure!(*format == super::weathering_recipes::WEATHERING_MASK_FORMAT && range.aspect_mask == vk::ImageAspectFlags::COLOR,
                     "Weathering mask requires R16_UINT color, got {format:?}");
             } else if binding.detail != BindingDetail::AtomicImageR32Uint {
                 ensure!(float_view_format(*format, range.aspect_mask),

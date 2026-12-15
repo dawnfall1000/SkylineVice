@@ -41,6 +41,49 @@ pub(crate) fn lower_pass_with_features(
     pass: TiledPass,
     enabled: EnabledShaderFeatures,
 ) -> Result<Vec<Lowered>> {
+    lower_pass_for(db, pass, enabled, &Default::default())
+}
+
+/// Engine-proven native view formats of integer tiled resources at lowering:
+/// (family, ordinal, user root, byte offset, view format). The declared component
+/// is `format_component` of the view (VUID-vkCmdDispatch-format-07753).
+const OWNER_VIEW_FORMATS: &[(u8, u32, u16, u32, vk::Format)] = &[
+    // CS277: 062F8FAB..062F9056 supplies the three full aliases at B9AAB00/08/10;
+    // 041FD1AF/22D/2A1 build R32_UINT, not the offline default Float.
+    (5, 277, 0, 0, vk::Format::R32_UINT),
+    (5, 277, 0, 0x10, vk::Format::R32_UINT),
+    (5, 277, 0, 0x20, vk::Format::R32_UINT),
+    // CS280 job 82: 04249875..A8 supplies C15 (R8_UINT). The secondary bindings at
+    // 0315F380/432 select D159 (R8_UINT) and D162 (R32_UINT).
+    (5, 280, 0, 0x1230, vk::Format::R8_UINT),
+    (5, 280, 2, 0x70, vk::Format::R8_UINT),
+    (5, 280, 2, 0xf0, vk::Format::R32_UINT),
+    // CS281: raw 32-bit tile masks, per-light flags and the derived output
+    // (derived_clusters binds R32_UINT texel views).
+    (5, 281, 0, 0x70, vk::Format::R32_UINT),
+    (5, 281, 2, 0, vk::Format::R32_UINT),
+    (5, 281, 2, 0x10, vk::Format::R32_UINT),
+];
+
+fn stage_flags(family: u8) -> Result<vk::ShaderStageFlags> {
+    Ok(match family {
+        0 => vk::ShaderStageFlags::VERTEX,
+        1 => vk::ShaderStageFlags::FRAGMENT,
+        5 => vk::ShaderStageFlags::COMPUTE,
+        _ => bail!("deferred tiled stage family {family} has no Vulkan stage"),
+    })
+}
+
+/// [`lower_pass_with_features`] for one bound-view component signature
+/// (`binder::CompSignature`, stage flags per lowered stage). Owners that resolve
+/// their views before lowering pass it here and keep it in their program/pipeline
+/// key; the signature wins over [`OWNER_VIEW_FORMATS`] and adds typed storage formats.
+pub(crate) fn lower_pass_for(
+    db: &EffectReadiness,
+    pass: TiledPass,
+    enabled: EnabledShaderFeatures,
+    comps: &crate::startup_sv_pixel_binding::binder::CompSignature,
+) -> Result<Vec<Lowered>> {
     let (technique, variation, expected): (&[u8], u8, &[(u8, u32)]) = match pass {
         TiledPass::Proxy(variation @ 0..=7) => {
             const PROXY: [[(u8, u32); 2]; 8] = [
@@ -119,32 +162,22 @@ pub(crate) fn lower_pass_with_features(
         .map(|id: StageId| {
             let input = sv_shader::fxdb::pass_stage_input(db, &picked.stages, id)?;
             let mut hints = sv_shader::reflect::ReflectOptions::default();
+            // AA3c: proven owner view formats give the component type; a bound-view
+            // signature (below) overrides them and adds typed storage formats.
+            for &(family, ordinal, user, offset, format) in OWNER_VIEW_FORMATS {
+                if (id.family, id.ordinal) == (family, ordinal) {
+                    hints.comp_hints.insert(
+                        ResourcePath::user(user, offset).key(),
+                        crate::startup_sv_pixel_binding::binder::format_component(format),
+                    );
+                }
+            }
             if id.family == 1 && matches!(id.ordinal, 343 | 344) {
+                // No proven view format at lowering: the MV-08 proxy owner lowers its
+                // own bound-view signature (light_live PROXY_VARIANTS).
                 hints.comp_hints.insert(ResourcePath::user(0, 0x20).key(), Comp::Uint);
             }
-            if id.family == 5 && id.ordinal == 277 {
-                // 062F8FAB..062F9056 supplies the three full aliases at B9AAB00/08/10.
-                // 041FD1AF/22D/2A1 build R32_UINT, not the offline default Float.
-                for offset in [0, 0x10, 0x20] {
-                    hints
-                        .comp_hints
-                        .insert(ResourcePath::user(0, offset).key(), Comp::Uint);
-                }
-            }
-            if (id.family, id.ordinal) == (5, 281) {
-                // Raw 32-bit tile masks, per-light flags and the derived output.
-                for (user, offset) in [(0, 0x70), (2, 0), (2, 0x10)] {
-                    hints.comp_hints.insert(ResourcePath::user(user, offset).key(), Comp::Uint);
-                }
-            }
-            if id.family == 5 && id.ordinal == 280 {
-                // Job 82: 04249875..A8 supplies C15 (R8_UINT). The secondary
-                // bindings at 0315F380/432 select D159 (R8_UINT) and D162
-                // (R32_UINT). Formatless stores need the view's numeric class.
-                for (user, offset) in [(0, 0x1230), (2, 0x70), (2, 0xf0)] {
-                    hints.comp_hints.insert(ResourcePath::user(user, offset).key(), Comp::Uint);
-                }
-            }
+            comps.apply(&mut hints, stage_flags(id.family)?);
             let decoded = sv_shader::decode::decode_program_general(input.code)?;
             let reflected = sv_shader::reflect::reflect(&decoded, &input, &hints)?;
             ensure!(reflected.bindings.iter().all(|b| b.sampler.is_none() || !(b.compare || b.unnormalized)),
