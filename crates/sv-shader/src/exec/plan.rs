@@ -48,6 +48,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 #[path = "wqm32.rs"]
 pub(crate) mod wqm32;
+#[path = "participants.rs"]
+mod participants;
 
 thread_local! {
     /// r388 per-invocation scalar model (orchestrator decision, follow-up 3): set only by the lowering's retry after
@@ -158,7 +160,8 @@ pub(crate) struct ExecPlan {
     pub walked: bool,
 
     /// r52-v6: `v_writelane_b32` scalar spills of the low word of a projected mask (`mask_spills`) or of a number
-    /// (`numeric_spills`), by the walk's flow-sensitive word identities.
+    /// (`numeric_spills`), by the walk's flow-sensitive word identities. Wave32
+    /// also records reloads so lowering does not inherit the opposite arm's class.
     pub mask_spills: BTreeSet<usize>,
     pub numeric_spills: BTreeSet<usize>,
     /// r388 follow-up 4 (per-invocation model only): implicit-LOD sample inside a per-lane arm -> the EXEC-narrowing
@@ -181,6 +184,7 @@ pub(crate) struct LoopDef {
     pub lane_local: bool,
     /// Execute until the quad is done, keeping each exited lane's register values for derivatives.
     pub quad_convergent: bool,
+    pub quad_participants: bool,
 }
 
 /// A conditional branch that leaves (or re-enters) a loop.
@@ -349,6 +353,7 @@ struct LoopCtx {
     /// r49-p1: the lowered body is in uniform control flow (a single-trip body, or a uniform-model loop outside any
     /// per-lane arm); an arm-guarded or per-lane SPIR-V loop is not
     linear: bool,
+    participants: bool,
     /// A quad-convergent retry; the physical quad participates, while EXEC and a sticky exit predicate
     /// keep the guest register writes lane-local. Also records the top-level arm for the loop's exits.
     quad: Option<Option<u32>>,
@@ -1434,7 +1439,7 @@ impl Walker<'_> {
             }
         }
         self.in_loop.insert(h);
-        self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false, once: Some((h, b)), linear: true, quad: None, quad_exit_exec: vec![] });
+        self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false, once: Some((h, b)), linear: true, participants:false, quad: None, quad_exit_exec: vec![] });
         let r = self.walk(h, b, st, arm);
         let lc = self.loop_stack.pop().expect("loop");
         self.in_loop.remove(&h);
@@ -1774,6 +1779,10 @@ impl Walker<'_> {
         }
         let back = self.ins[b];
         let always = back.name == "s_branch";
+        let participants = self.wave32 && self.per_inv && !quad && always && arm.id.is_some()
+            && self.wqm.is_some_and(|w| h>w.expand)
+            && self.loop_stack.iter().all(|l|l.participants)
+            && participants::prove(self.prog,h,b);
         if !always && !back.name.starts_with("s_cbranch") {
             return Err((b, format!("{}: unsupported loop back edge", back.name)));
         }
@@ -1820,6 +1829,7 @@ impl Walker<'_> {
             self.loop_stack.push(LoopCtx {
                 exit: x, exits: vec![], varying: false, once: None,
                 linear: quad || (!lane_local && !arm.per_lane),
+                participants,
                 quad: quad.then_some(arm.id), quad_exit_exec: vec![],
             });
             let r = self.walk(h, b, &mut s, Arm { id: arm.id, per_lane: arm.per_lane || lane_local });
@@ -1951,7 +1961,7 @@ impl Walker<'_> {
                     break;
                 }
             }
-            self.plan.loops.insert(h, LoopDef { back: b, always, cond: back_cond, lane_local, quad_convergent: quad });
+            self.plan.loops.insert(h, LoopDef { back: b, always, cond: back_cond, lane_local, quad_convergent: quad, quad_participants:participants });
             self.plan.back_edges.insert(b, h);
             result = Ok(Some((x, xs)));
             break;
@@ -2162,7 +2172,11 @@ impl Walker<'_> {
             if let Some(slot) = crate::wave::spill_slot(&self.ins[j], self.wave32) {
                 if self.ins[j].name == "v_readlane_b32" {
                     if !wslots.contains(&slot) && b.slots.get(&slot).map(|s| s.0) != t.slots.get(&slot).map(|s| s.0) {
-                        return Err((j, "spill slot changes between mask word and number in the THEN arm and is reloaded in the ELSE arm".into()));
+                        // PS6301 3890 stores a mask only in THEN. The predicated
+                        // store preserves the numeric payload for ELSE at 46fc.
+                        if !self.wave32 || b.slots.contains_key(&slot) || !self.plan.numeric_spills.contains(&j) {
+                            return Err((j, "spill slot changes between mask word and number in the THEN arm and is reloaded in the ELSE arm".into()));
+                        }
                     }
                 } else {
                     wslots.insert(slot);
@@ -2892,6 +2906,9 @@ impl Walker<'_> {
             let dst = i.w[0] & 0xff;
             match st.slots.get(&(bank, lane)).copied() {
                 Some((lo, v)) => {
+                    if self.wave32 {
+                        self.plan.mask_spills.insert(idx);
+                    }
                     if dst > 105 || (!self.wave32 && (dst >= 105 || (dst % 2 == 0) != lo)) {
                         return Err((idx, "mask spill word reloaded into an unpaired register".into()));
                     }
@@ -2902,6 +2919,9 @@ impl Walker<'_> {
                     self.refresh_pair(st, self.mask_key(dst));
                 }
                 None => {
+                    if self.wave32 {
+                        self.plan.numeric_spills.insert(idx);
+                    }
                     self.clobber(st, dst);
                     if let Some(x) = st.slot_vn.get(&(bank, lane)).copied() {
                         st.sv.insert(dst, x);

@@ -118,18 +118,18 @@ full dispatch or vertex consumer ran during title startup.
 
 ### Sorted light inputs for PS6175
 
-The [City79 pair census](../../crates/sv-shader/evidence/tiled-lighting/city79.tsv)
+The [City82 pair census](../../crates/sv-shader/evidence/tiled-lighting/city82.tsv)
 records all 240 mounted recipes. The hashes identify the two linked SPIR-V
 modules before descriptor relocation, obtained with default lowering options
 and unsigned vertex masks. The pixel linker now treats USER2 offsets
 40h and C0h as unsigned texels and 3A0h and 4C0h as unsigned image reads.
 PS6175 consumes the first texel as packed bits at 0B04..0B18. The 115
 pixel hashes from City66 changed with the City72 input correction and
-again with the City73 output correction. All 120 pairs passed Vulkan 1.3
+again with the City73 output correction. All 188 pairs passed Vulkan 1.3
 spirv-val. The remaining rows identify the first refused shader PC. They
-split into 69 quad exchanges inside varying branches, 25 unproven uniform
-values, 18 possibly live reduction temporaries and eight unbounded code-table
-loads. Later failures can still be hidden by these.
+split into 21 unproven uniform values, 18 possibly live reduction
+temporaries, eight unbounded code-table loads and five spill banks with
+cross-lane reads. Later failures can still be hidden by these.
 
 City79 adds PS6196, PS6225, PS6226, PS6285 and PS6346. PS6225 moves
 s0 into v7 at 1A1C before the scalar compare. Its branch at 1A24 skips
@@ -137,18 +137,27 @@ to 1C4C. PS6196 initializes v0 to zero at 35BC for the skip to 3778.
 On the other path the first split rejoins at the s0 reload at 36F0
 before restoring EXEC. The full copy at 3724 and subset copy at 3758
 use the same s107. The scratch value at 370C cannot reach the read at 3788.
-PS6135 and PS6165 now reach the quad exchange refusal.
+PS6135 and PS6165 reached the quad exchange refusal in City79.
 
 Quad operations inside uniform loops need the same dynamic iteration
 for every participant. The planner tests the exit and back edge as well
 as the enclosing arms. In PS6183 the outer EXECZ at 37E4 encloses both
-loops at 3AA4 and 3B6C. The exchange at 3ED0 still lacks convergence.
+loops at 3AA4 and 3B6C. City82 proves the participants share the
+reduced bounds and bitset on entry and every back edge. At the SCC exit
+each quad continues if any participant needs the next iteration. Excluded
+lanes supply values at 3ED0 and keep their original write predicates.
+
+At 1094..10D4 the compiler takes the parity of two floored coordinates,
+forms a two-bit index and triples it. The three relative reads can only
+reach v0 through v11. This preserves the descriptor saved in v37 lane 14
+at 3D4C and restored at 5B6C. PS6301 uses v33 lane 23 for two purposes.
+The mask store at 3890 affects only its branch. The other branch reloads
+the number from 2BCC at 46FC.
 
 Relative to [City60](../../crates/sv-shader/evidence/tiled-lighting/city60.tsv),
 the restored EXEC split now admits PS6195 and PS6255. Wave32 compares write
 one mask word. In PS6119 the compare at 0560 preserves s107 for the OR at
-0574 and the select at 0580. Four glint variants now reach a quad exchange.
-None of the glint pairs links yet.
+0574 and the select at 0580. City82 links 47 global-glint variants.
 
 The PS6175 packet builder reserves index zero and keeps both sampled arrays
 in the sorted light index space. Each view populates only its matching
@@ -193,9 +202,9 @@ packet through retirement and checks light image publications and attachment
 aliases. It loads the base mip of the scene colour, optional scene 10 and
 read-only depth. The full colour extent is used for viewport and scissor.
 Range 80 has no separate scissor update. An inherited narrower scissor
-remains unverified. City79 admits 48 standard, 29 wetness and 43 underwater
-recipes. The standard gate admits 120 of 180 draws and the alternate gate
-admits 72 of 180. No glint pair links. The recorder groups omissions by
+remains unverified. City82 admits 56 standard, 35 wetness, 50 underwater
+and 47 global-glint recipes. Before resource checks the standard gate
+admits 141 of 180 draws and the alternate gate admits 132 of 180. The recorder groups omissions by
 cause and lists the tile, group, variant, call, recipe and pixel shader.
 No completion for the whole pass is published.
 
@@ -203,9 +212,9 @@ The [reader audit](../../crates/skylinevice-arena-host/src/sched/native_mainview
 checks each pinned Wave32 program's two row loads, nine-bit shift, both
 presence masks and the eight alternating table offsets. It follows register
 definitions in instruction order. The SDWA compare to s35 writes only the
-low mask word in Wave32. The 120 mounted programs match the
+low mask word in Wave32. The 188 mounted programs match the
 [reader hashes](../../crates/skylinevice-arena-host/src/sched/native_mainview/tile_readers.rs).
-The 59 technique-zero pairs require both USER2+40h and +900h. The other 61
+The 92 technique-zero pairs require both USER2+40h and +900h. The other 96
 omit both. Every pair still reads scene 13, the projection and USER2+4C0h.
 
 The lighting owner keeps one link per recipe and the most recent pipeline
@@ -219,7 +228,7 @@ All 240 mounted pixel programs have SPI_SHADER_COL_FORMAT 0x14. PS6175
 exports compressed colour at 04A98 and one raw word at 04AA0. Scene 10 is
 R32_UINT. City72 passed standalone validation with a float at location 1,
 which would not match that attachment. City73 opts into a raw unsigned
-export for location 1 only. Run `py -3.12 -B tools/shader/check_tiled_outputs.py target/lighting79 crates/sv-shader/evidence/tiled-lighting/city79.tsv`
+export for location 1 only. Run `py -3.12 -B tools/shader/check_tiled_outputs.py target/lighting79 crates/sv-shader/evidence/tiled-lighting/city82.tsv`
 against the locally lowered modules. The checker verifies each pixel hash
 and both output types. All 120 passed. The same check rejected City72.
 Live descriptor availability, recording, submission and visible lighting

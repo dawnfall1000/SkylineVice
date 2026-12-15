@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - MV-14 quad loops and first linked global glints
+
+City82 links [188/240 lighting pairs](docs/design/ps5-upscaler-boundary.md#range-80-recording), including 47 glints. The standard and alternate gates admit 141 and 132 recipes before resource checks. The Wave32 planner keeps quad neighbours together through reduction-controlled loops and preserves scalar values across the parity gather and ELSE reload.
+371 shader tests passed with four ignored. All 376 modules passed Vulkan 1.3 validation, all 188 output pairs passed inspection and 207 focused host tests passed. No title run or live draw claim.
+
 ### 2026-12-15 - Five more tiled lighting pairs, offline
 
 City79 links 120/240 [mounted recipes](docs/design/ps5-upscaler-boundary.md#range-80-recording), admitting 120 or 72 of 180 draws before resource checks. PS6196 and four siblings now pass the Wave32 scalar join checks. The remaining 69 quad exchange failures still lack convergence.

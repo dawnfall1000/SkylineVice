@@ -14,9 +14,52 @@ struct Slice<'a> {
     p: &'a Program,
     cfg: &'a Cfg,
     budget: usize,
+    wave32: bool,
 }
 
 impl Slice<'_> {
+    // PS6183 1094..10C0 and PS6165 12A4..12CC. For finite integral
+    // f = floor(x), f - 2*trunc(f/2) is in {-1, 0, 1}. The power-of-two
+    // scales are exact, even for large f. Nonfinite inputs leave NaN.
+    // Both CPU and SPIR-V f2u map negatives and NaN to zero.
+    fn floor_parity(&self, b: usize, before: usize, r: u32) -> Option<Values> {
+        let mut cursor = (self.cfg.blocks[b].first..before).rev();
+        let mut previous = |temp: Option<u32>| {
+            for k in cursor.by_ref() {
+                let i = &self.p.ins[k];
+                if exec_effect(i) != ExecEffect::None {
+                    return None;
+                }
+                if vgpr_writes(i)?.iter().any(|&(first, n)| {
+                    let range = first..first + n;
+                    range.contains(&r) || temp.is_some_and(|t| range.contains(&t))
+                }) {
+                    return (i.nw == 1).then_some(i);
+                }
+            }
+            None
+        };
+        let mac = previous(None)?;
+        let t = (mac.w[0] >> 9) & 255;
+        if mac.enc != Enc::VOP2 || mac.name != "v_mac_f32" || mac.w[0] & 511 != 245 || t == r {
+            return None;
+        }
+        // The accumulator must still be the same floor used by the
+        // multiply. Follow both registers until that multiply is found.
+        let trunc = previous(Some(t))?;
+        let mul = previous(Some(t))?;
+        let floor = previous(None)?;
+        if trunc.enc != Enc::VOP1 || trunc.name != "v_trunc_f32"
+            || (trunc.w[0] >> 17) & 255 != t || trunc.w[0] & 511 != 256 + t
+            || mul.enc != Enc::VOP2 || mul.name != "v_mul_f32"
+            || (mul.w[0] >> 17) & 255 != t || mul.w[0] & 511 != 240 || (mul.w[0] >> 9) & 255 != r
+            || floor.enc != Enc::VOP1 || floor.name != "v_floor_f32" || floor.w[0] & 511 < 256
+        {
+            return None;
+        }
+        Some([0, 1].into())
+    }
+
     fn src(&mut self, b: usize, before: usize, i: &Inst, raw: u32) -> Option<Values> {
         match src9(raw, i.lit()).ok()? {
             Src::K(k, _) => Some([k].into()),
@@ -75,12 +118,21 @@ impl Slice<'_> {
                         .map(|m| if m == 0 { u32::MAX } else { m.trailing_zeros() })
                         .collect(),
                 ),
-                ("v_lshl_add_u32", Enc::VOP3)
-                    if plain3 && i.vop3_src_raw(0) == i.vop3_src_raw(2) =>
-                {
+                ("v_cvt_u32_f32", Enc::VOP1) if self.wave32 && i.nw == 1 && a == 256 + r => {
+                    self.floor_parity(b, k, r)
+                }
+                ("v_lshl_add_u32", Enc::VOP3) if plain3 && i.w[1] >> 27 == 0 => {
                     let shift = self.src(b, k, i, i.vop3_src_raw(1))?;
                     let xs = self.src(b, k, i, i.vop3_src_raw(0))?;
-                    combine(xs, shift, |x, n| x.wrapping_shl(n).wrapping_add(x))
+                    if i.vop3_src_raw(0) == i.vop3_src_raw(2) {
+                        // Keep the correlation: (x << 1) + x is 3*x.
+                        combine(xs, shift, |x, n| x.wrapping_shl(n).wrapping_add(x))
+                    } else if self.wave32 && i.vop3_src_raw(1) == 129 {
+                        let ys = self.src(b, k, i, i.vop3_src_raw(2))?;
+                        combine(xs, ys, |x, y| x.wrapping_shl(1).wrapping_add(y))
+                    } else {
+                        None
+                    }
                 }
                 _ => None,
             };
@@ -198,11 +250,30 @@ fn prove_inner(p: &Program, cfg: &Cfg, wave32: bool, mut capture: impl FnMut(usi
         // exactly the current partition. The preheader cannot change EXEC or
         // the saved mask between this capture and entry into the header.
         let mut captured = None;
+        let mut copied = None;
         for j in (pb.first..=pb.last).rev() {
             let i = &p.ins[j];
-            if scalar_move(i, mov_op, mask, 126) {
+            if let Some((at, src)) = copied {
+                // PS6183 1088 sets EXEC_LO from s17, then 10A0 copies
+                // s17 to s18. Report 10A0: EXEC is live at that point,
+                // whereas at 1088 the previous EXEC still reaches the move.
+                if scalar_move(i, mov_op, 126, src) {
+                    captured = Some(at);
+                    break;
+                }
+                if crate::regs::access(i).is_none_or(|a| a.writes_s(src)) {
+                    break;
+                }
+            } else if scalar_move(i, mov_op, mask, 126) {
                 captured = Some(j);
                 break;
+            } else if wave32 && i.enc == Enc::SOP1 && i.name == mov_op && i.sdst7() == mask {
+                let src = i.w[0] & 255;
+                if src >= 104 || src == mask {
+                    break;
+                }
+                copied = Some((j, src));
+                continue;
             }
             // swrite can omit conditional SALU destinations. Only admit
             // known straight-line operations in the new Wave32 preheader.
@@ -230,6 +301,7 @@ fn prove_inner(p: &Program, cfg: &Cfg, wave32: bool, mut capture: impl FnMut(usi
             p,
             cfg,
             budget: 128,
+            wave32,
         })
         .vector(pre, pb.last + 1, reg) else {
             continue;
@@ -273,6 +345,53 @@ mod tests {
         let p = crate::decode::decode_program_general(&bytes).unwrap();
         let cfg = crate::cfg::build(&p).unwrap();
         (p, cfg)
+    }
+
+    // PS6183 1088..10F8. Two parity bits select a three-component row.
+    const PARITY32: [u32; 30] = [
+        0xbefe_0311, 0xbe90_03ff, 0xbe7d_c8b8, 0x7e7a_494a, 0x7e76_494b,
+        0x7e9c_0281, 0xbe92_0311, 0x107e_7af0, 0x107c_76f0, 0x7e7e_433f,
+        0x7e7c_433e, 0x3e7a_7ef5, 0x3e76_7cf5, 0x7e7a_0f3d, 0x7e76_0f3b,
+        0xd746_003b, 0x04ed_033d, 0xd746_003d, 0x04ed_033b, 0x7e26_053d,
+        0x7da4_7a13, 0xbefc_0313, 0x7e80_8700, 0x7e7c_8701, 0x7e7e_8702,
+        0x8a12_7e12, 0xbefe_0312, 0xbf85_fff7, 0xbefe_0311, 0xbf81_0000,
+    ];
+
+    #[test]
+    fn wave32_parity_gather_uses_only_four_triples() {
+        let (p, cfg) = decode(&PARITY32);
+        assert_eq!(prove(&p, &cfg, true), Sources::from([
+            (19, Values::from([0, 3, 6, 9])),
+            (20, Values::from([0, 1, 4, 7, 10])),
+            (21, Values::from([0, 2, 5, 8, 11])),
+        ]));
+        assert_eq!(preheaders(&p, &cfg), BTreeMap::from([(19, 5), (20, 5), (21, 5)]));
+        assert!(prove(&p, &cfg, false).is_empty());
+    }
+
+    #[test]
+    fn wave32_parity_gather_rejects_changed_masks_and_arithmetic() {
+        let reject = |words: &[u32]| {
+            let (p, cfg) = decode(words);
+            assert!(prove(&p, &cfg, true).is_empty(), "{words:x?}");
+            assert!(preheaders(&p, &cfg).is_empty());
+        };
+        for (index, replacement) in [
+            (0, 0xbefe_0310), (5, 0xbe91_0380), (5, 0xbefe_0310), // s17 or EXEC changes
+            (6, 0xbe92_0310), (6, 0xbe92_0312), // wrong pending source or self-copy
+            (7, 0x107e_7af1), (8, 0x107c_7af0), // wrong factor or other floor
+            (9, 0x7e7e_433e), (11, 0x3e7a_7ef4), (13, 0x7e7a_0f3b),
+            (15, 0xd746_803b), (16, 0x24ed_033d), (18, 0x0ced_033b), // clamp, negate, omod
+        ] {
+            let mut changed = PARITY32;
+            changed[index] = replacement;
+            reject(&changed);
+        }
+        for clobber in [0x7e7a_0280, 0x7e7e_0280, 0xbe92_0380, 0xbefe_0310] {
+            let mut changed = PARITY32.to_vec();
+            changed.insert(9, clobber); // floor, temporary, pending mask or EXEC
+            reject(&changed);
+        }
     }
 
     #[test]

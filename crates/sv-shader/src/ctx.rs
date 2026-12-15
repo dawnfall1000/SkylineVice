@@ -41,10 +41,11 @@ pub(crate) struct LoopIds {
     pub merge: u32,
     /// merge of the `if arm` guard around a loop inside a predicated arm
     pub post: Option<u32>,
-    #[allow(dead_code)]
     pub back: usize,
     /// Per-invocation loop reachability, separate from the architectural EXEC register.
     pub live_var: Option<u32>,
+    /// The SCC exit agrees among participants. Other quad lanes execute under the arm predicate.
+    pub quad_participants: bool,
 }
 
 pub struct Ctx<'a> {
@@ -474,6 +475,10 @@ impl<'a> Ctx<'a> {
             return true;
         }
         if let Some(ld) = loop_def {
+            if ld.quad_participants && (ld.quad_convergent || !ld.always || ld.cond.is_some()) {
+                self.projection_failure("quad participant loop requires a distinct unconditional back edge");
+                return true;
+            }
             let live_var = ld.quad_convergent.then(|| {
                 let active = self.lane_active();
                 let active = self.b.bool_u(active);
@@ -483,7 +488,7 @@ impl<'a> Ctx<'a> {
             });
             // A quad loop must not be guarded by a per-invocation branch: excluded lanes still supply
             // coordinates to their neighbours. A normal loop keeps its original arm guard.
-            let post = self.arm.filter(|_| live_var.is_none()).map(|a| {
+            let post = self.arm.filter(|_| live_var.is_none() && !ld.quad_participants).map(|a| {
                 let (m, body) = (self.b.id(), self.b.id());
                 self.b.selection_merge(m);
                 self.b.cond_branch(a, body, m);
@@ -504,7 +509,7 @@ impl<'a> Ctx<'a> {
                 self.b.branch(bl);
             }
             self.b.label(bl);
-            self.loop_ids.push(LoopIds { hdr, cont, merge, post, back: ld.back, live_var });
+            self.loop_ids.push(LoopIds { hdr, cont, merge, post, back: ld.back, live_var, quad_participants: ld.quad_participants });
         }
         let quad_live = self.loop_ids.last().and_then(|l| l.live_var);
         if let Some(var) = quad_live {
@@ -529,7 +534,23 @@ impl<'a> Ctx<'a> {
                 return true;
             }
             let mut c = self.b.to_bool(taken);
-            if let Some(a) = self.arm {
+            if self.loop_ids.last().is_some_and(|l| l.quad_participants) {
+                if !matches!(bd.src, crate::exec::CondSrc::Scc) {
+                    self.projection_failure("quad participant loop requires an SCC exit");
+                    return true;
+                }
+                // PS6183 3AA4/3B6C: the parent EXECZ arm predicates writes, but must
+                // not split the quad before 3ED0. Ignore SCC in excluded lanes and
+                // exit the entire quad when no participant wants another iteration.
+                let mut keep = self.b.not_bool(c);
+                if let Some(a) = self.arm {
+                    keep = self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[a, keep]);
+                }
+                let bit = self.b.bool_u(keep);
+                let any = self.quad_any(bit);
+                let continuing = self.b.to_bool(any);
+                c = self.b.not_bool(continuing);
+            } else if let Some(a) = self.arm {
                 c = self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[a, c]);
             }
             let (m, brk) = (self.b.id(), self.b.id());
@@ -550,6 +571,10 @@ impl<'a> Ctx<'a> {
                 self.projection_failure("loop back edge outside a loop");
                 return true;
             };
+            if l.quad_participants && (l.back != idx || i.name != "s_branch" || !back_def.is_some_and(|d| d.quad_participants)) {
+                self.projection_failure("quad participant loop back edge changed");
+                return true;
+            }
             if let Some(var) = l.live_var {
                 // All quad lanes take the continue edge. Use EXEC as a sticky vote at the next
                 // header, so even an unconditional RDNA back edge makes no extra empty iteration.
@@ -757,6 +782,12 @@ impl<'a> Ctx<'a> {
     /// `v_readlane` reload into SGPR `dst`: a slot that holds a mask word re-establishes the projected pair.
     pub(crate) fn spill_read_into(&mut self, bank: u32, slot: u32, dst: u32) {
         let value = self.spill(bank, slot);
+        // A THEN-only mask spill leaves the numeric value intact in
+        // ELSE. Use the planner's class at this reload, not linear order.
+        if self.has_wave32_wqm() && self.exec_plan().is_some_and(|p| p.walked && p.numeric_spills.contains(&self.cur)) {
+            self.set_s(dst, value);
+            return;
+        }
         match self.spill_masks.get(&(bank, slot)).copied() {
             Some(SpillWord::Lo) if (self.has_wave32_wqm() && dst <= 105) || (dst % 2 == 0 && dst < 105) => self.store_projected_mask(dst, value),
             Some(SpillWord::Hi) if dst % 2 == 1 && self.projection.bits.contains(&(dst - 1)) => {}

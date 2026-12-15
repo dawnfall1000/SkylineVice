@@ -340,8 +340,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn city79_both_gates_issue_verified_pairs_in_engine_order() -> Result<()> {
-        let rows = include_str!("../../../../sv-shader/evidence/tiled-lighting/city79.tsv");
+    fn city82_both_gates_issue_verified_pairs_in_engine_order() -> Result<()> {
+        let rows = include_str!("../../../../sv-shader/evidence/tiled-lighting/city82.tsv");
         let mut recipes = std::collections::BTreeMap::new();
         for line in rows.lines().skip(1) {
             let fields: Vec<_> = line.split('\t').collect();
@@ -357,7 +357,7 @@ mod tests {
             assert!(recipes.insert(recipe, pair).is_none());
         }
         assert_eq!(recipes.len(), 240);
-        for (x, count) in [(1., 120), (0., 72)] {
+        for (x, count) in [(1., 141), (0., 132)] {
             let mut report = Report::default();
             let mut issued = Vec::new();
             visit(

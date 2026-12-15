@@ -213,7 +213,7 @@ impl Walker<'_> {
         self.wave32 && (arm.id.is_some() || (!arm.per_lane && self.plan.loops.range(..idx).next().is_some()))
             && self.wqm.is_some_and(|w| idx > w.expand)
             && crate::wave32_dpp::is_quad(i)
-            && self.loop_stack.iter().all(|l| l.linear && !l.varying && l.once.is_none() && l.quad.is_none())
+            && self.loop_stack.iter().all(|l| l.participants || (l.linear && !l.varying && l.once.is_none() && l.quad.is_none()))
             // Quad broadcasts after a structured merge see all neighbours
             // again. No branch in a planned loop can bypass its merge.
             && self.loop_back.range(..idx).all(|(&h, backs)| {
@@ -595,6 +595,31 @@ mod tests {
         assert!(p.word_masks.contains(&3));
         words[4] = 0x0001_0d25; // different lane, no mask proof
         assert!(plan(&words).is_err());
+    }
+
+    #[test]
+    fn ps6301_scc_diamond_reloads_mask_in_then_and_original_number_in_else() {
+        // PS6301 reuses v33 lane 23. The two identical readlane words
+        // have different reaching definitions on opposite sides of 3494.
+        let words = [
+            SAVE_ODD, EXPAND,
+            0xd761_0021, 0x0001_2e00, // 2bcc spill numeric s0
+            0x7d84_0081, // v_cmp_eq_u32 1, v0
+            0xbf07_0880, // s_cmp_lg_u32 0, s8
+            0xbf84_0007, // 3494 s_cbranch_scc0 ELSE
+            0xbe80_3c6a, // 388c s_and_saveexec_b32 s0, vcc_lo
+            0xd761_0021, 0x0001_2e00, // 3890 spill saved EXEC
+            0xd760_0000, 0x0001_2f21, // 40e0 reload mask
+            0xbefe_0300, // 40e8 restore EXEC from s0
+            0xbf82_0003, // s_branch JOIN
+            0xd760_0000, 0x0001_2f21, // ELSE 46fc reload original s0
+            0x8005_8100, // s_add_u32 s5, s0, 1
+            END, // JOIN
+        ];
+        let p = plan(&words).unwrap();
+        assert_eq!(p.mask_spills, [7, 8].into_iter().collect());
+        assert_eq!(p.numeric_spills, [2, 11].into_iter().collect());
+        assert!(p.word_masks.contains(&9));
     }
 
     #[test]
