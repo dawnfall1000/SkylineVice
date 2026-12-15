@@ -7,13 +7,16 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 ## Status (2026-12-15)
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
-- **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Live integration is branch `integ/live1` (worktree `G:/sv-wt/integ`, head `645b3c1c7`, 154+ commits ahead of `main`, not merged yet). Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
+- **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
+- **Canonical IDA:** batch `live1names` applied (134 rows), pin `cc64d093...` ([receipt](tools/ida/batches/live1names/README.md)); text export committed, query pool refreshed; pseudo-C refresh (2249 functions into `target/pseudoc`) and `tools/zword/retail.py sync` run after it.
 - **Latest boots** (live3m..live3o, save game, unattended): 118 world frames, no device loss, flat GPU memory (~11.9 GB), but every presented world frame is still job 62's clear (black PNG): the native post chain (job 15) is omitted by name at PO-16 row 94 (LUT bakes), and MV-08 refuses at the portal draws (VS161 fetch, fixed in `847eb4503`, not yet booted).
-- **Boot:** `cd /g/sv-wt/integ && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Resume (in order):** (1) brief AS3: 3D image admission + live dispatch in `native_post/compute.rs` for the LUT bakes (`lut_bake.rs` stops at `DISPATCH_FRONTIER`); (2) re-dispatch brief [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) (96 B / 1392 B outer records + staging tuple S; its worker was stopped before any edit, worktree `G:/sv-wt/AU-postrecords` clean); (3) exposure owner for PO-27 row 196; (4) native RT selectors for queue kinds 9/12/19 ([AO4](docs/engine/boundary-coverage/batch-live1/AO4-rt-kinds-9-12-19.md)); (5) wind-tree caster hang (AJ).
+- **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
+- **Resume (in order):** (1) brief AS3: 3D image admission + live dispatch in `native_post/compute.rs` for the LUT bakes (`lut_bake.rs` stops at `DISPATCH_FRONTIER`); (2) re-dispatch brief [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) (96 B / 1392 B outer records + staging tuple S; its worker was stopped before any edit, branch removed); (3) exposure owner for PO-27 row 196; (4) native RT selectors for queue kinds 9/12/19 ([AO4](docs/engine/boundary-coverage/batch-live1/AO4-rt-kinds-9-12-19.md)); (5) wind-tree caster hang (AJ).
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
 ## Open items
+
+- Left open on purpose (2026-12-15): Codex's uncommitted `community-site/*` edits in the main tree (not ours to commit); the old stash `stash@{0}` (r77/movieframe, pre-dates this batch); an empty directory `G:/sv-wt/integ` that Windows still held open (delete it when no shell has it as cwd).
 
 - World draws now record streamed bindings. Sampling and pixels remain unverified. Engine format `0x0B` is unmapped.
 - The frame runs at about 27 fps on the loading screen.
