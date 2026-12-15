@@ -1438,6 +1438,12 @@ pub(crate) fn component_signature(plan: &BindPlan, programs: &[StageProgram<'_>]
                 })?;
                 let storage = (matches!(d.kind, DescKind::StorageImage { .. }) && !d.source.dynamic
                     && storage_image_format(view.format).is_some()).then_some(view.format);
+                // The lowering already declares this descriptor with the bound type (e.g. the typed
+                // terrain views RuntimeUintMip / RuntimeR32Store share their path with the filtered
+                // Float view of the same T#): a hint would retype the shared path (live2g PS5197).
+                if declared_component(&d.kind) == Some(view.comp) && storage.is_none() {
+                    continue;
+                }
                 let key = (stage.flags.as_raw(), d.source.key());
                 match hints.get(&key) {
                     Some(&previous) if previous != (view.comp, storage) => conflicts.push(format!(
