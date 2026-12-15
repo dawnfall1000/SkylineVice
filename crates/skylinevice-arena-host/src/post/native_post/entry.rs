@@ -14,14 +14,16 @@
 //!   writes, no title calls;
 //! - `1`: the main-view call from the regular callback (view -1, return
 //!   address 0113D6E6) and the job-30 call (`RecordRetailOrderedUiCompositePass_Phase30Job`
-//!   `02DA50E4`, return address 02DA50E9, view `*(u32*)(phase+8)`) run the native chain; the
-//!   secondary job (011F5D7D) replays stock until its owner exists (unclaimed callers replay
-//!   stock). When job 30 itself is native (`job30.rs`) it calls [`run_native_post_call`] directly
-//!   and this thunk is not reached from 02DA50E9.
+//!   `02DA50E4`, return address 02DA50E9, view `*(u32*)(phase+8)`) and the job-15 call
+//!   (`RunRetailSecondaryTemporalReconstruction` `011F5D78`, return address 011F5D7D, view
+//!   `*(u32*)(a1+8)`) run the native chain (unclaimed callers replay stock). When job 30 or job 15
+//!   is native (`job30.rs`, `job15.rs`) it calls [`run_native_post_call`] directly and this thunk
+//!   is not reached from its return address.
 //!
-//! W0 (U3, director decision): inside job 30 a `RefuseOutput` pass is an omission by name of the
-//! whole chain (the job and the frame continue, nothing is counted as recorded) until the output
-//! recorders (W5/W7) exist; the regular-callback call keeps the named refusal (status 2).
+//! W0 (U3, director decision): inside job 30 (and, AN, job 15) a `RefuseOutput` pass is an
+//! omission by name of the whole chain (the job and the frame continue, nothing is counted as
+//! recorded) until the output recorders (W5/W7) exist; the regular-callback call keeps the named
+//! refusal (status 2).
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -53,13 +55,19 @@ pub(crate) fn parse_mode(value: Option<&str>) -> u8 {
     }
 }
 
-/// Which calls the native owner claims: the main view (-1) of the regular callback, and the
-/// job-30 call whose view argument is `*(u32*)(phase+8)` (U3 section 2). The job-30 claim is by
-/// its argument, not by a value check: whatever view the phase carries is the record's view. The
-/// return address only separates it from the secondary temporal job (011F5D7D, same entry and
-/// argument shape, still stock).
+/// Which calls the native owner claims: the main view (-1) of the regular callback, the job-30
+/// call whose view argument is `*(u32*)(phase+8)` (U3 section 2), and the job-15 call whose view
+/// argument is `*(u32*)(a1+8)` (AN). The job claims are by their argument, not by a value check:
+/// whatever view the phase carries is the record's view.
 pub(crate) fn claims(view: i32, caller: u32) -> bool {
-    (view == -1 && caller == CALLER_REGULAR) || caller == CALLER_UI_COMPOSITE
+    (view == -1 && caller == CALLER_REGULAR) || world_frame_job(caller)
+}
+
+/// The world-frame job callers (job 30 and job 15): a refusing output pass omits their chain by
+/// name, and their last native write onto the selected output is the world frame's terminal
+/// write (the later one wins; `hand_off_world_output_write` tracks the superseded write).
+pub(crate) fn world_frame_job(caller: u32) -> bool {
+    caller == CALLER_UI_COMPOSITE || caller == CALLER_SECONDARY
 }
 
 pub(crate) fn caller_name(caller: u32) -> &'static str {
@@ -88,8 +96,8 @@ extern "C" fn arm() {
     match mode {
         MODE_NATIVE => eprintln!(
             "SkylineVice native post: SKYLINEVICE_NATIVE_POST=1, RenderFrameWithTemporalReconstruction 03837D00 \
-             (view -1 from the regular callback, and job 30's call from 02DA50E9) runs the native PO-01..PO-28 \
-             chain; other callers replay stock"
+             (view -1 from the regular callback, job 30's call from 02DA50E9 and job 15's from 011F5D7D) runs \
+             the native PO-01..PO-28 chain; other callers replay stock"
         ),
         MODE_OBSERVE => eprintln!(
             "SkylineVice native post: SKYLINEVICE_NATIVE_POST=observe, 03837D00 runs stock; gates and temporal mode are logged"
@@ -233,7 +241,7 @@ pub unsafe extern "sysv64" fn skylinevice_native_post_frame(image: *const u8, vi
         if UNCLAIMED.lock().is_ok_and(|mut seen| seen.insert((caller, view))) {
             eprintln!(
                 "SkylineVice native post: 03837D00 from {} ({caller:08X}) view {view} is not claimed by the native \
-                 post owner (it owns view -1 of the regular callback and the job-30 call); stock replays",
+                 post owner (it owns view -1 of the regular callback and the job-30 and job-15 calls); stock replays",
                 caller_name(caller)
             );
         }
@@ -272,16 +280,16 @@ pub unsafe extern "sysv64" fn skylinevice_native_post_frame(image: *const u8, vi
 pub(crate) enum PostCall {
     /// The chain ran; `report.recorded` names the passes a recorder recorded.
     Ran(PostRunReport),
-    /// Job 30 only: an output pass without a recorder; the whole chain is omitted by name.
+    /// Job 30 / job 15 only: an output pass without a recorder; the whole chain is omitted by name.
     Omitted(OutputRefusal),
 }
 
-static OMITTED: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+static OMITTED: Mutex<BTreeSet<(u32, &'static str)>> = Mutex::new(BTreeSet::new());
 
 /// One claimed 03837D00 call: lease the post frame record (selected output = the active
 /// recording's primary lease), run the chain on `ctx` (`in_job`: as a child of the running job's
 /// scope), then hand the last native write onto the selected output to the frame's
-/// terminal-write owner (job 30 in a world frame: `record_world_terminal_write`).
+/// terminal-write owner (job 30 or job 15 in a world frame: `record_world_terminal_write`).
 pub(crate) fn run_native_post_call(
     image: *const u8,
     view: i32,
@@ -298,12 +306,13 @@ pub(crate) fn run_native_post_call(
     };
     let call = match result {
         Ok(report) => PostCall::Ran(report),
-        Err(error) if caller == CALLER_UI_COMPOSITE && error.downcast_ref::<OutputRefusal>().is_some() => {
+        Err(error) if world_frame_job(caller) && error.downcast_ref::<OutputRefusal>().is_some() => {
             let refusal = error.downcast::<OutputRefusal>().expect("checked above");
-            if OMITTED.lock().is_ok_and(|mut seen| seen.insert(refusal.pass)) {
+            if OMITTED.lock().is_ok_and(|mut seen| seen.insert((caller, refusal.pass))) {
                 eprintln!(
-                    "SkylineVice native post: job 30 (02DA50E4) view {view}: RenderFrameWithTemporalReconstruction \
-                     03837D00 omitted by name (logged once per first refusing pass, not recorded): {refusal}"
+                    "SkylineVice native post: {} ({caller:08X}) view {view}: RenderFrameWithTemporalReconstruction \
+                     03837D00 omitted by name (logged once per caller and first refusing pass, not recorded): {refusal}",
+                    caller_name(caller)
                 );
             }
             PostCall::Omitted(refusal)
@@ -314,9 +323,9 @@ pub(crate) fn run_native_post_call(
         let (last, superseded) = frame.take_output_writes();
         if let Some(write) = last {
             anyhow::ensure!(
-                caller == CALLER_UI_COMPOSITE,
-                "native post wrote the selected output from {} ({caller:08X}); only job 30 hands a terminal \
-                 write to the world frame (the regular frame composites through startup_composition)",
+                world_frame_job(caller),
+                "native post wrote the selected output from {} ({caller:08X}); only job 30 and job 15 hand a \
+                 terminal write to the world frame (the regular frame composites through startup_composition)",
                 caller_name(caller)
             );
             crate::startup_output::startup_regular_finish::world_frame_end::hand_off_world_output_write(

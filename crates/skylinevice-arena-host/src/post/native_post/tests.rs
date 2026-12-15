@@ -327,19 +327,27 @@ fn chain_runs_in_code_order_with_the_18_store_worst_case() {
 }
 
 #[test]
-fn entry_claims_the_regular_main_view_and_the_job30_call() {
+fn entry_claims_the_regular_main_view_and_the_job30_and_job15_calls() {
     assert_eq!(entry::parse_mode(None), entry::MODE_STOCK);
     assert_eq!(entry::parse_mode(Some("0")), entry::MODE_STOCK);
     assert_eq!(entry::parse_mode(Some(" 1 ")), entry::MODE_NATIVE);
     assert_eq!(entry::parse_mode(Some("observe")), entry::MODE_OBSERVE);
     assert!(entry::claims(-1, CALLER_REGULAR));
     assert!(!entry::claims(0, CALLER_REGULAR));
-    assert!(!entry::claims(-1, CALLER_SECONDARY));
+    // Job 15 (011F5D7D, AN): claimed by its view argument, like job 30.
+    assert!(entry::claims(-1, CALLER_SECONDARY));
+    assert!(entry::claims(0, CALLER_SECONDARY));
+    assert!(!entry::claims(-1, 0x0113_D6E0), "an unknown return address is not claimed");
     // Job 30 (02DA50E9): claimed by its view argument, whatever *(u32*)(phase+8) holds.
     assert!(entry::claims(1, CALLER_UI_COMPOSITE));
     assert!(entry::claims(0, CALLER_UI_COMPOSITE));
     assert!(entry::claims(-1, CALLER_UI_COMPOSITE));
-    assert!(!entry::claims(3, CALLER_SECONDARY));
+    assert!(entry::claims(3, CALLER_SECONDARY));
+    // Terminal write and refusal-omission rule: the two world-frame jobs only.
+    assert!(entry::world_frame_job(CALLER_UI_COMPOSITE));
+    assert!(entry::world_frame_job(CALLER_SECONDARY));
+    assert!(!entry::world_frame_job(CALLER_REGULAR));
+    assert!(!entry::world_frame_job(0));
     // Default (stock) mode never touches the image.
     let status = unsafe { entry::skylinevice_native_post_frame(std::ptr::null(), -1, 0) };
     assert_eq!(status, 0);

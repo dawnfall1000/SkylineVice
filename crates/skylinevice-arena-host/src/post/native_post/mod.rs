@@ -10,6 +10,7 @@
 //!   per-pass recorder registry;
 //! - `entry`: the 03837D00 entry export (`SKYLINEVICE_NATIVE_POST`);
 //! - `output_select`: job 30 body step 4 output selection and the post frame record lease;
+//! - `job15`: the native owner of job 15 `011F5B30` (the in-game post chain call, AN);
 //! - `job30`: the native owner of job 30 `02DA4F70` (U3 W0 scaffolding);
 //! - `job30_ui`: its UI half (AD5: Scaleform target override, fade/QR gates, gate logging);
 //! - `rec_blur`: the shared BlurFilters recorder (AB3) and its row sites (PO-18, PO-28);
@@ -26,6 +27,7 @@ pub(crate) mod entry;
 pub(crate) mod exposure_owner;
 pub(crate) mod exposure_record;
 pub(crate) mod frame_contract;
+pub(crate) mod job15;
 pub(crate) mod job30;
 pub(crate) mod job30_ui;
 pub(crate) mod live_env;
@@ -46,6 +48,9 @@ mod producer_regressions;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod job15_tests;
 
 #[cfg(test)]
 mod job30_tests;

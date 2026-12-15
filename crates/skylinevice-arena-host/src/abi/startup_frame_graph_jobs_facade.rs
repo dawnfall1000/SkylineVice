@@ -179,6 +179,11 @@ static CONSUMER: LazyLock<Mutex<Consumer>> = LazyLock::new(|| {
     if let Err(error) = registry.register(fn_va, owner) {
         eprintln!("SkylineVice frame graph: job 30 owner {fn_va:#010x} not registered: {error:#}");
     }
+    // AN: job 15 (RunRetailSecondaryTemporalReconstruction 011F5B30), the in-game post chain call.
+    let (fn_va, owner) = crate::native_post::job15::owner();
+    if let Err(error) = registry.register(fn_va, owner) {
+        eprintln!("SkylineVice frame graph: job 15 owner {fn_va:#010x} not registered: {error:#}");
+    }
     for (fn_va, owner) in crate::native_geometry::native_jobs() {
         if let Err(error) = registry.register(fn_va, owner) {
             eprintln!("SkylineVice frame graph: geometry job owner {fn_va:#010x} not registered: {error:#}");
