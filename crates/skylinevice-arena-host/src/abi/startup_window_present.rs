@@ -699,7 +699,10 @@ impl WindowPresenter {
         match unsafe { self.device.wait_for_fences(&[fence], true, 2_000_000_000) } {
             Ok(()) => {}
             Err(vk::Result::TIMEOUT) => return Ok(self.skip("window present slot busy", false)),
-            Err(error) => return Err(error).context("wait window present slot"),
+            Err(error) => {
+                sv_vkcore::vk_diag::note_result(error);
+                return Err(error).context("wait window present slot");
+            }
         }
         // FIFO back-pressure: block here, without the queue lock, like the
         // legacy primary acquire did at frame start.
@@ -724,6 +727,7 @@ impl WindowPresenter {
                 return Ok(self.skip("window acquire timed out", false));
             }
             Err(error) => {
+                sv_vkcore::vk_diag::note_result(error);
                 self.stale = true;
                 return Err(error).context("acquire window image");
             }
@@ -752,6 +756,7 @@ impl WindowPresenter {
                     fence,
                 );
                 if let Err(error) = submit {
+                    sv_vkcore::vk_diag::note_result(error);
                     // Keep the slot reusable: the fence must be signalled for the next wait.
                     let _ = self.device.queue_submit(self.queue, &[], fence);
                     return Err(error).context("submit window blit");
@@ -772,6 +777,7 @@ impl WindowPresenter {
                     info = info.push_next(timings);
                 }
                 let result = self.swapchains.queue_present(self.queue, &info);
+                sv_vkcore::vk_diag::note(&result);
                 drop(queue);
                 Ok(result)
             }
@@ -886,6 +892,16 @@ impl WindowPresenter {
                         .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
                 )
                 .context("begin window blit command buffer")?;
+            sv_vkcore::vk_diag::mark(
+                command,
+                sv_vkcore::vk_diag::Crumb {
+                    label: "window present blit",
+                    va: 0,
+                    invocation: 0,
+                    frame_generation: 0,
+                    phase: sv_vkcore::vk_diag::Phase::Present,
+                },
+            );
             device.cmd_pipeline_barrier2(
                 command,
                 &vk::DependencyInfo::default().image_memory_barriers(&[to_dst]),

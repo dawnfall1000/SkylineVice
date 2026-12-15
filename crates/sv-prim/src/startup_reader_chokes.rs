@@ -653,19 +653,51 @@ pub fn register_recorder(recorder: RecorderFn) -> Result<()> {
     Ok(())
 }
 
+#[track_caller]
 pub fn with_recording(image: usize, work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<()> {
     ensure!(try_with_recording(image, work)?, "no active native recording");
     Ok(())
 }
 
+/// GPU breadcrumbs (AE, `SKYLINEVICE_GPU_BREADCRUMBS=1`): a checkpoint before and after each
+/// recorder callback, labelled with the calling recorder's source location (`va` = line).
+fn breadcrumb(rec: &Recording<'_>, at: &'static std::panic::Location<'static>, phase: sv_vkcore::vk_diag::Phase) {
+    if !sv_vkcore::vk_diag::active() {
+        return;
+    }
+    unsafe {
+        sv_vkcore::vk_diag::mark(
+            rec.command,
+            sv_vkcore::vk_diag::Crumb {
+                label: at.file(),
+                va: at.line(),
+                invocation: 0,
+                frame_generation: rec.frame,
+                phase,
+            },
+        )
+    };
+}
+
 /// A producer with an idle-queue path may distinguish absence of a command
 /// buffer from a failure while recording. A failed callback is not retryable.
+#[track_caller]
 pub fn try_with_recording(image: usize, work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<bool> {
     let recorder = RECORDER
         .lock()
         .ok()
         .context("reader recorder lock poisoned")?;
-    recorder.map_or(Ok(false), |run| run(image, work))
+    if !sv_vkcore::vk_diag::active() {
+        return recorder.map_or(Ok(false), |run| run(image, work));
+    }
+    let at = std::panic::Location::caller();
+    let mut marked = |rec: &mut Recording<'_>| -> Result<()> {
+        breadcrumb(rec, at, sv_vkcore::vk_diag::Phase::Enter);
+        let result = work(rec);
+        breadcrumb(rec, at, sv_vkcore::vk_diag::Phase::Exit);
+        result
+    };
+    recorder.map_or(Ok(false), |run| run(image, &mut marked))
 }
 
 // -------------------------------------------------------- image state
@@ -684,6 +716,132 @@ struct State {
     /// Native attachments published by RT-EMIT per (image base, ctx).
     targets: HashMap<(usize, usize), Targets>,
     unlowered: Vec<UnloweredRead>,
+    /// AG2: per-recording journal of the image state each recording replaced.
+    journals: HashMap<sv_frame::FrameGeneration, Journal>,
+}
+
+/// AG2: the tracker entries a recording changed, as they were before its first change (one
+/// save per image per recording, in save order). Restored on abort, dropped on acceptance.
+#[derive(Default)]
+struct Journal {
+    saved: HashSet<(usize, u64)>,
+    order: Vec<JournalEntry>,
+}
+
+struct JournalEntry {
+    key: (usize, u64),
+    tracker: Option<image_access::ImageTracker>,
+    partial: bool,
+}
+
+thread_local! {
+    /// AG2: >0 while a write on this thread records an external producer's state (a separate,
+    /// already submitted upload), which an abort of the open frame recording must not undo.
+    static JOURNAL_SUSPENDED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    #[cfg(test)]
+    static TEST_RECORDING: std::cell::Cell<Option<sv_frame::FrameGeneration>> = const { std::cell::Cell::new(None) };
+}
+
+/// AG2: the recording a tracker write on this thread belongs to: the recording open on this
+/// thread ([`sv_frame::startup_frame_commands::current_recording`]), unless suspended.
+fn journal_key() -> Option<sv_frame::FrameGeneration> {
+    if JOURNAL_SUSPENDED.with(|depth| depth.get()) != 0 {
+        return None;
+    }
+    #[cfg(test)]
+    if let Some(key) = TEST_RECORDING.with(|key| key.get()) {
+        return Some(key);
+    }
+    sv_frame::startup_frame_commands::current_recording()
+}
+
+/// AG2: save the entry of `key` into the active recording's journal before its first change in
+/// that recording. Call inside the state lock, before mutating `s.images` / `s.partial_uploads`.
+fn journal_save(s: &mut State, key: (usize, u64)) {
+    let Some(frame) = journal_key() else { return };
+    let journal = s.journals.entry(frame).or_default();
+    if journal.saved.insert(key) {
+        journal.order.push(JournalEntry {
+            key,
+            tracker: s.images.get(&key).cloned(),
+            partial: s.partial_uploads.contains(&key),
+        });
+    }
+}
+
+/// AG2: retirement wins over a journal: a retired image's saved entry is never restored.
+fn journal_forget(s: &mut State, retired: impl Fn((usize, u64)) -> bool) {
+    for journal in s.journals.values_mut() {
+        journal.order.retain(|entry| !retired(entry.key));
+        journal.saved.retain(|key| !retired(*key));
+    }
+}
+
+/// AG2: run `work` with tracker writes on this thread outside the open recording's journal: for
+/// state left by an external producer whose own submission already executed or was accepted
+/// (texture uploads), which an abort of the frame recording does not undo.
+pub fn outside_recording_journal<T>(work: impl FnOnce() -> T) -> T {
+    struct Resume;
+    impl Drop for Resume {
+        fn drop(&mut self) {
+            JOURNAL_SUSPENDED.with(|depth| depth.set(depth.get() - 1));
+        }
+    }
+    JOURNAL_SUSPENDED.with(|depth| depth.set(depth.get() + 1));
+    let _resume = Resume;
+    work()
+}
+
+/// AG2 (`sv_frame` recording hook, abort): restore every tracker entry recording `frame`
+/// changed, in reverse save order; an image retired meanwhile is skipped. Re-queues the
+/// first-init clears the recording consumed.
+pub fn journal_abort(frame: sv_frame::FrameGeneration) {
+    let restored = with_state(|s| {
+        let Some(journal) = s.journals.remove(&frame) else { return 0 };
+        let count = journal.order.len();
+        for entry in journal.order.into_iter().rev() {
+            match entry.tracker {
+                Some(tracker) => s.images.insert(entry.key, tracker),
+                None => s.images.remove(&entry.key),
+            };
+            if entry.partial {
+                s.partial_uploads.insert(entry.key);
+            } else {
+                s.partial_uploads.remove(&entry.key);
+            }
+        }
+        count
+    });
+    let requeued = first_init::journal_abort(frame);
+    match restored {
+        Ok(count) if count != 0 || requeued != 0 => {
+            sv_core::startup_guard_log::observe_once("reader tracker journal restore", frame.generation(), || {
+                format!(
+                    "SkylineVice reader image tracker: aborted recording {frame:?} restored {count} image state(s), re-queued {requeued} first-init clear(s)"
+                )
+            });
+        }
+        Ok(_) => {}
+        Err(error) => sv_core::startup_guard_log::observe_once("reader tracker journal restore failed", 0, || {
+            format!("SkylineVice reader image tracker: abort restore of {frame:?} failed: {error:#}")
+        }),
+    }
+}
+
+/// AG2 (`sv_frame` recording hook, queue acceptance of a final or segment submission): the
+/// recording's tracker changes are final.
+pub fn journal_accepted(frame: sv_frame::FrameGeneration) {
+    if let Err(error) = with_state(|s| s.journals.remove(&frame)) {
+        sv_core::startup_guard_log::observe_once("reader tracker journal drop failed", 0, || {
+            format!("SkylineVice reader image tracker: journal drop of {frame:?} failed: {error:#}")
+        });
+    }
+    first_init::journal_accepted(frame);
+}
+
+/// AG2: register [`journal_abort`] / [`journal_accepted`] with the frame command owner.
+pub fn register_recording_journal() {
+    sv_frame::startup_frame_commands::register_recording_hooks(journal_abort, journal_accepted);
 }
 
 #[derive(Clone, Default)]
@@ -712,6 +870,7 @@ static PENDING_FORGET: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 fn forget_handle(s: &mut State, raw: u64) {
     s.images.retain(|k, _| k.1 != raw);
     s.partial_uploads.retain(|k| k.1 != raw);
+    journal_forget(s, |k| k.1 == raw);
 }
 
 fn drain_pending_forgets(s: &mut State) {
@@ -839,6 +998,7 @@ fn plan_transition(
         if want == Want::OrderOnly && !s.images.contains_key(&state_key) {
             return Ok(Vec::new()); // an engine declaration never invents a first use
         }
+        journal_save(s, state_key);
         let tracker = s.images.entry(state_key).or_default();
         if let Some((mips, layers)) = dims {
             tracker.set_dims(mips, layers)?;
@@ -1334,6 +1494,7 @@ pub fn retire_image(image: usize) -> Result<()> {
         s.images.retain(|k, _| k.0 != image);
         s.partial_uploads.retain(|k| k.0 != image);
         s.targets.retain(|k, _| k.0 != image);
+        journal_forget(s, |k| k.0 == image);
     })
 }
 
@@ -1348,6 +1509,7 @@ pub fn forget_vk_image(image: usize, vk_image: vk::Image) -> Result<()> {
         let key = (image, vk::Handle::as_raw(vk_image));
         s.images.remove(&key);
         s.partial_uploads.remove(&key);
+        journal_forget(s, |k| k == key);
     })
 }
 
@@ -1544,6 +1706,7 @@ pub(crate) fn use_compute_image(
     if let Some((_, pending_lease)) = &pending { (rec.retain)(pending_lease.clone())?; }
     let (missing, fresh) = with_state(|s| -> Result<_> {
         ensure!(!s.partial_uploads.contains(&key), "native image has a partial subresource upload");
+        journal_save(s, key);
         let t = s.images.entry(key).or_default();
         t.set_dims(dimensions.0, dimensions.1)?;
         if let Some((target, _)) = &pending { t.fresh = Some(*target); }
@@ -1564,8 +1727,8 @@ pub(crate) fn use_compute_image(
             else { init_clear_value(*format, *clear)? };
         let dst = AccessState { layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
             stage: vk::PipelineStageFlags2::CLEAR, access: vk::AccessFlags2::TRANSFER_WRITE };
-        let planned = with_state(|s| s.images.get_mut(&key).expect("compute tracker")
-            .plan(Some(r), Want::State(dst), false, aspect))??;
+        let planned = with_state(|s| { journal_save(s, key); s.images.get_mut(&key).expect("compute tracker")
+            .plan(Some(r), Want::State(dst), false, aspect) })??;
         record_image_barriers(rec, *image, layout_aspect, &planned);
         let sub = vk::ImageSubresourceRange { aspect_mask: aspect, base_mip_level: r.mip0,
             level_count: r.mips, base_array_layer: r.layer0, layer_count: r.layers };
@@ -1580,8 +1743,8 @@ pub(crate) fn use_compute_image(
             }
         }
     }
-    let planned = with_state(|s| s.images.get_mut(&key).expect("compute tracker")
-        .plan(Some(selected), Want::State(to), false, range.aspect_mask))??;
+    let planned = with_state(|s| { journal_save(s, key); s.images.get_mut(&key).expect("compute tracker")
+        .plan(Some(selected), Want::State(to), false, range.aspect_mask) })??;
     record_image_barriers(rec, *image, layout_aspect, &planned);
     Ok(())
 }
@@ -1771,6 +1934,7 @@ const WRITES: vk::AccessFlags2 = vk::AccessFlags2::from_raw(
 pub fn adopt_layout(image_base: usize, vk_image: vk::Image, layout: vk::ImageLayout, stage: vk::PipelineStageFlags2, access: vk::AccessFlags2) -> Result<()> {
     with_state(|s| {
         let key = (image_base, vk::Handle::as_raw(vk_image));
+        journal_save(s, key);
         s.partial_uploads.remove(&key);
         s.images.entry(key).or_default().set_all(Some(Tracked { layout, stage, access }));
     })
@@ -1780,6 +1944,7 @@ pub fn adopt_layout(image_base: usize, vk_image: vk::Image, layout: vk::ImageLay
 pub fn adopt_partial_upload(image_base: usize, vk_image: vk::Image) -> Result<()> {
     with_state(|s| {
         let key = (image_base, vk::Handle::as_raw(vk_image));
+        journal_save(s, key);
         s.images.remove(&key);
         s.partial_uploads.insert(key);
     })
@@ -1927,6 +2092,76 @@ pub fn apply_image_access(
     transition_range(rec, (image_base, vk::Handle::as_raw(vk_image)), vk_image, aspect, dims, range, false, want)
 }
 
+/// First write of a storage subresource range whose earlier contents the
+/// writer does not read (its reflected access is write-only). Discards only
+/// `range`: old layout UNDEFINED. A global MEMORY_WRITE dependency precedes the
+/// layout transition, so earlier writes through aliased memory or other
+/// VkImages are ordered before it (begin_aliased_write uses the same pair).
+/// The caller decides that the range has no tracked contents to preserve.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_image_discard(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    vk_image: vk::Image,
+    format: vk::Format,
+    dims: Option<(u32, u32)>,
+    range: SubRange,
+    destination: AccessState,
+    lease: &Lease,
+) -> Result<usize> {
+    let aspect = aspect_of(format);
+    let depth = aspect.intersects(vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL);
+    ensure!(
+        depth == (range.aspect == sv_frame::resource_access::AspectClass::DepthStencil),
+        "declared {:?} discard range on a {format:?} image",
+        range.aspect
+    );
+    ensure!(rec.command != vk::CommandBuffer::null(), "missing discard recording");
+    (rec.retain)(lease.clone())?;
+    // Validate the tracker before emitting either part of this dependency.
+    let planned = plan_transition(
+        (image_base, vk::Handle::as_raw(vk_image)), aspect, dims, Some(range), true,
+        Want::State(destination),
+    )?;
+    let memory = [vk::MemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+        .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+        .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+        .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)];
+    unsafe {
+        rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&memory));
+    }
+    record_image_barriers(rec, vk_image, aspect, &planned);
+    Ok(1 + planned.len())
+}
+
+/// AD5d: a registered fresh target of `vk_image` still waits for its first-use clear (the
+/// native counterpart of a pending target clear; the frame begin drains the queue).
+pub fn first_init_pending(image_base: usize, vk_image: vk::Image) -> bool {
+    pending_contains((image_base, vk::Handle::as_raw(vk_image)))
+}
+
+/// AD5d: transition an already tracked (or, when `discard`, newly used) whole image into the
+/// attachment state of `role` on `rec`, retaining `lease`; returns that state. Separate
+/// rendering scopes get their STORE -> LOAD/write dependency even without a layout change.
+pub fn begin_tracked_attachment(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    vk_image: vk::Image,
+    format: vk::Format,
+    role: ImageRole,
+    discard: bool,
+    lease: &Lease,
+) -> Result<AccessState> {
+    ensure!(role != ImageRole::Sampled && vk_image != vk::Image::null(), "not an attachment image");
+    let key = (image_base, vk::Handle::as_raw(vk_image));
+    ensure!(discard || with_state(|s| s.images.contains_key(&key))?, "attachment image is not tracked");
+    (rec.retain)(lease.clone())?;
+    let state = attachment_state(role);
+    transition(rec, key, vk_image, aspect_of(format), discard, state)?;
+    Ok(state)
+}
+
 /// First-use initialisation of a registered fresh target (frame-begin queue entry), if any.
 pub fn drain_first_init_of(rec: &mut Recording<'_>, image_base: usize, vk_image: vk::Image) -> Result<bool> {
     drain_one(rec, (image_base, vk::Handle::as_raw(vk_image)))
@@ -1995,6 +2230,122 @@ pub use first_init::{
 };
 use first_init::{drain_one, pending_contains};
 
+
+#[cfg(test)]
+pub(crate) fn with_test_recording<T>(frame: Option<sv_frame::FrameGeneration>, work: impl FnOnce() -> T) -> T {
+    let previous = TEST_RECORDING.with(|key| key.replace(frame));
+    let result = work();
+    TEST_RECORDING.with(|key| key.set(previous));
+    result
+}
+
+#[cfg(test)]
+mod journal_tests {
+    use super::*;
+    use vk::Handle;
+
+    const READ: vk::ImageLayout = vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL;
+    const DST: vk::ImageLayout = vk::ImageLayout::TRANSFER_DST_OPTIMAL;
+    const COLOR: vk::ImageLayout = vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL;
+
+    fn adopt(base: usize, image: vk::Image, layout: vk::ImageLayout) {
+        adopt_layout(base, image, layout, vk::PipelineStageFlags2::ALL_COMMANDS, vk::AccessFlags2::MEMORY_WRITE).unwrap();
+    }
+
+    fn layout(base: usize, image: vk::Image) -> Option<vk::ImageLayout> {
+        tracked_whole_access(base, image).unwrap().map(|state| state.layout)
+    }
+
+    fn journaled(frame: sv_frame::FrameGeneration) -> usize {
+        with_state(|s| s.journals.get(&frame).map_or(0, |journal| journal.order.len())).unwrap()
+    }
+
+    #[test]
+    fn abort_restores_every_image_the_recording_changed() {
+        const BASE: usize = 0x7_a620_0000;
+        let (a, b) = (vk::Image::from_raw(0xa62_0001), vk::Image::from_raw(0xa62_0002));
+        let frame = sv_frame::FrameGeneration::synthetic(0xa620, 1);
+        adopt(BASE, a, READ); // before the recording
+        with_test_recording(Some(frame), || {
+            adopt(BASE, a, DST);
+            adopt(BASE, a, COLOR); // second change: the first save is kept
+            adopt(BASE, b, COLOR); // first use inside the recording
+        });
+        assert_eq!((layout(BASE, a), layout(BASE, b)), (Some(COLOR), Some(COLOR)));
+        assert_eq!(journaled(frame), 2, "one save per image per recording");
+        journal_abort(frame);
+        assert_eq!((layout(BASE, a), layout(BASE, b)), (Some(READ), None));
+        assert!(!image_tracked(BASE, b).unwrap(), "a first use inside the aborted recording is untracked again");
+        assert_eq!(journaled(frame), 0);
+    }
+
+    #[test]
+    fn abort_skips_an_image_retired_meanwhile() {
+        const BASE: usize = 0x7_a621_0000;
+        let (a, b) = (vk::Image::from_raw(0xa62_1001), vk::Image::from_raw(0xa62_1002));
+        let frame = sv_frame::FrameGeneration::synthetic(0xa621, 1);
+        adopt(BASE, a, READ);
+        adopt(BASE, b, READ);
+        with_test_recording(Some(frame), || {
+            adopt(BASE, a, COLOR);
+            adopt(BASE, b, COLOR);
+        });
+        // `b` is retired before the abort (its handle may be reused by a new image).
+        forget_vk_image(BASE, b).unwrap();
+        journal_abort(frame);
+        assert_eq!(layout(BASE, a), Some(READ));
+        assert_eq!(layout(BASE, b), None, "a retired image keeps no restored state");
+    }
+
+    #[test]
+    fn acceptance_drops_the_journal_and_a_segment_starts_a_new_one() {
+        const BASE: usize = 0x7_a622_0000;
+        let image = vk::Image::from_raw(0xa62_2001);
+        let frame = sv_frame::FrameGeneration::synthetic(0xa622, 1);
+        adopt(BASE, image, READ);
+        with_test_recording(Some(frame), || adopt(BASE, image, DST));
+        // The queue accepted the prefix (segment): its writes are final.
+        journal_accepted(frame);
+        assert_eq!(journaled(frame), 0);
+        with_test_recording(Some(frame), || adopt(BASE, image, COLOR));
+        // The suffix aborts: only the post-segment change is undone.
+        journal_abort(frame);
+        assert_eq!(layout(BASE, image), Some(DST));
+        // A final acceptance leaves the state alone; a later abort of that key is a no-op.
+        with_test_recording(Some(frame), || adopt(BASE, image, READ));
+        journal_accepted(frame);
+        journal_abort(frame);
+        assert_eq!(layout(BASE, image), Some(READ));
+    }
+
+    #[test]
+    fn writes_outside_a_recording_or_suspended_are_not_journaled() {
+        const BASE: usize = 0x7_a623_0000;
+        let image = vk::Image::from_raw(0xa62_3001);
+        let frame = sv_frame::FrameGeneration::synthetic(0xa623, 1);
+        adopt(BASE, image, READ);
+        with_test_recording(Some(frame), || {
+            // A separately submitted upload's state, published while the recording is open.
+            outside_recording_journal(|| adopt(BASE, image, DST));
+        });
+        assert_eq!(journaled(frame), 0);
+        journal_abort(frame);
+        assert_eq!(layout(BASE, image), Some(DST));
+    }
+
+    #[test]
+    fn partial_upload_flag_is_restored() {
+        const BASE: usize = 0x7_a624_0000;
+        let image = vk::Image::from_raw(0xa62_4001);
+        let frame = sv_frame::FrameGeneration::synthetic(0xa624, 1);
+        adopt_partial_upload(BASE, image).unwrap();
+        with_test_recording(Some(frame), || adopt(BASE, image, COLOR));
+        assert!(!partial_compute_views(BASE, [image]).unwrap()[0]);
+        journal_abort(frame);
+        assert!(partial_compute_views(BASE, [image]).unwrap()[0]);
+        assert!(!image_tracked(BASE, image).unwrap());
+    }
+}
 
 #[cfg(test)]
 mod attachment_sync_tests {

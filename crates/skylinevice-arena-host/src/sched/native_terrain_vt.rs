@@ -41,6 +41,8 @@ const CLEAR_COLOUR: usize = 0x09AB_CB70;
 const BC_CELLS: [usize; 3] = [0x0C36_BA08, 0x0C36_BA10, 0x0C36_BA18];
 /// Feedback image view record (`C36BA48[0]`), R32_UINT 240x135 (`0643D8A0`, format byte 0x2A).
 const FEEDBACK_VIEW: usize = 0x0C36_BA48;
+/// The feedback view format: the lowering's component type and typed storage format follow it (AA3c).
+const FEEDBACK_FORMAT: vk::Format = vk::Format::R32_UINT;
 /// Typed-buffer-triple ring shell (`025D3360(shell, 2, 0x200, 4, 2, ...)`, flags `+0x54 = 2`).
 const RING_SHELL: usize = 0x0C36_BA50;
 /// `g_terrainFeedbackGridCpu`: 512 x u32, requests in [0..511), count in [511] (`0C36C264`).
@@ -375,7 +377,7 @@ fn feedback_clear_recipe(selector: u8) -> Result<Arc<FeedbackClear>> {
     if let Some(r) = FEEDBACK_CLEAR.lock().ok().context("feedback clear cache poisoned")?.clone() {
         return Ok(r);
     }
-    use sv_shader::{BindingDetail, Comp, DescKind, ImageDim, Options, ResourcePath};
+    use sv_shader::{BindingDetail, DescKind, ImageDim, Options, ResourcePath};
     let full = crate::sched::effect_services::full_effects()?;
     let db = full.prepare_effect(FEEDBACK_EFFECT)?;
     let effect = db.effect(FEEDBACK_EFFECT).context("terrain_virtual_texture effect missing")?;
@@ -401,7 +403,11 @@ fn feedback_clear_recipe(selector: u8) -> Result<Arc<FeedbackClear>> {
     let mut reflection = sv_shader::reflect::ReflectOptions::default();
     // Engine proof: the feedback image is format byte 0x2A = R32_UINT (0643D8A0
     // CreateRetailColorTargetBacking, desc dword 0x8700F0, spec S7 §2.1); the store is integer.
-    reflection.comp_hints.insert(image.key(), Comp::Uint);
+    // AA3c: component and typed storage format follow the bound view format.
+    reflection.comp_hints.insert(image.key(), crate::startup_sv_pixel_binding::binder::format_component(FEEDBACK_FORMAT));
+    if let Some(storage) = crate::startup_sv_pixel_binding::binder::storage_image_format(FEEDBACK_FORMAT) {
+        reflection.storage_formats.insert(image.key(), storage);
+    }
     let lower = crate::startup_sv_pixel_binding::lower_stage_with_reflection(
         &input, &Options::default(), &reflection, Default::default(),
     )?;
@@ -414,7 +420,7 @@ fn feedback_clear_recipe(selector: u8) -> Result<Arc<FeedbackClear>> {
         d.len() == 1
             && d[0].set == 0
             && d[0].binding == 0
-            && d[0].kind == (DescKind::StorageImage { dim: ImageDim::D2, arrayed: false, comp: Comp::Uint })
+            && d[0].kind == (DescKind::StorageImage { dim: ImageDim::D2, arrayed: false, comp: crate::startup_sv_pixel_binding::binder::format_component(FEEDBACK_FORMAT) })
             && d[0].source == image
             && d[0].writable
             && d[0].detail == BindingDetail::Single,
@@ -457,7 +463,7 @@ unsafe fn clear_feedback(image: usize) -> Result<u32> {
         bail!("feedback image 0C36BA48 is a buffer")
     };
     ensure!(
-        format == vk::Format::R32_UINT
+        format == FEEDBACK_FORMAT
             && extent.width == 240
             && extent.height == 135
             && range.level_count == 1
@@ -477,7 +483,7 @@ unsafe fn clear_feedback(image: usize) -> Result<u32> {
                 &vk::ImageViewCreateInfo::default()
                     .image(handle)
                     .view_type(vk::ImageViewType::TYPE_2D)
-                    .format(vk::Format::R32_UINT)
+                    .format(FEEDBACK_FORMAT)
                     .subresource_range(range)
                     .push_next(&mut usage_info),
                 None,

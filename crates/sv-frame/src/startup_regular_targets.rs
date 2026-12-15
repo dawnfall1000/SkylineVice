@@ -1,8 +1,8 @@
 use std::sync::{Arc, Mutex};
 
+use crate::resource_access::AccessState;
 use crate::startup_regular_pass::AttachmentAccess;
-use crate::startup_frame_commands::{FrameCommands, SubmittedFrame};
-use anyhow::{Error, Result, ensure};
+use anyhow::{Context, Error, Result, ensure};
 use ash::{Device, Instance, vk};
 
 use sv_vkcore::startup_targets::{AttachmentBinding, SceneAttachment, StartupClear, TitleAttachmentDesc};
@@ -31,9 +31,40 @@ pub struct RegularTarget(Arc<RegularTargetBacking>);
 
 struct RegularTargetBacking {
     attachment: RegularBacking,
-    // Both producer recipes have one mip and layer. State follows this
-    // immutable image/view range even if a title slot is replaced.
-    submitted: Mutex<Option<(SubmittedFrame, AttachmentAccess)>>,
+    // Both producer recipes have one mip and layer. Their access state is not kept here: AG
+    // makes the reader image tracker (whole-image entry of `(image base, VkImage)`) the one
+    // record for this image, read and written at record time through the registered
+    // [`AttachmentAccessHooks`] (its per-recording journal restores it on abort).
+}
+
+/// AG: whole-image state of `(image base, VkImage)` in the host's reader image tracker.
+/// `Ok(None)` = never tracked; an error = no whole-image state (per-subresource runs).
+pub type AttachmentAccessRead = fn(usize, vk::Image) -> Result<Option<AccessState>>;
+/// AG: record a whole-image state of `(image base, VkImage)` in the reader image tracker, made
+/// by the active recording (journaled by the tracker against that recording).
+pub type AttachmentAccessWrite = fn(usize, vk::Image, AccessState) -> Result<()>;
+
+#[derive(Clone, Copy)]
+struct AttachmentAccessHooks {
+    image_base: usize,
+    read: AttachmentAccessRead,
+    write: AttachmentAccessWrite,
+}
+
+static ATTACHMENT_ACCESS: Mutex<Option<AttachmentAccessHooks>> = Mutex::new(None);
+
+/// AG: register the reader image tracker as the access record of every regular / scene
+/// attachment image (sv-frame cannot depend on sv-prim). `image_base` is the title image base
+/// the tracker keys these images with. A later registration replaces the earlier one.
+pub fn register_attachment_access(image_base: usize, read: AttachmentAccessRead, write: AttachmentAccessWrite) {
+    *ATTACHMENT_ACCESS.lock().unwrap_or_else(|e| e.into_inner()) = Some(AttachmentAccessHooks { image_base, read, write });
+}
+
+fn attachment_access_hooks() -> Result<AttachmentAccessHooks> {
+    ATTACHMENT_ACCESS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .context("no attachment access tracker registered (register_attachment_access)")
 }
 
 /// The image behind a regular selection. The handoff factories own their
@@ -84,7 +115,6 @@ impl RegularTarget {
     pub fn from_scene(scene: Arc<SceneAttachment>) -> Self {
         Self(Arc::new(RegularTargetBacking {
             attachment: RegularBacking::Scene(scene),
-            submitted: Mutex::new(None),
         }))
     }
 
@@ -102,7 +132,6 @@ impl RegularTarget {
     ) -> Self {
         Self(Arc::new(RegularTargetBacking {
             attachment: RegularBacking::Record(RecordAttachment { record, image, view, sample, spec, _keep: keep }),
-            submitted: Mutex::new(None),
         }))
     }
 
@@ -171,33 +200,50 @@ impl RegularTarget {
         self.sample_binding()
     }
 
-    pub fn previous_access(&self, commands: &mut FrameCommands) -> Result<AttachmentAccess> {
-        let submitted = *self
-            .0
-            .submitted
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if let Some((receipt, access)) = submitted {
-            ensure!(
-                commands.is_complete(receipt)?,
-                "regular attachment is still in flight"
-            );
-            Ok(access)
-        } else {
-            Ok(AttachmentAccess {
+    /// AG: the state the reader image tracker holds for this image, in recording order (the
+    /// predecessor of the next barrier on the graphics queue). Never tracked = first use
+    /// (`UNDEFINED`, no prior access). Per-subresource state without one whole-image access
+    /// is refused by name: the regular barriers cover the whole image.
+    pub fn previous_access(&self) -> Result<AttachmentAccess> {
+        let hooks = attachment_access_hooks()?;
+        let image = *self.binding().image;
+        Ok(match (hooks.read)(hooks.image_base, image)
+            .with_context(|| format!("regular attachment {:#x} ({image:?})", self.title_identity()))?
+        {
+            Some(state) => AttachmentAccess { layout: state.layout, stage: state.stage, access: state.access },
+            None => AttachmentAccess {
                 layout: vk::ImageLayout::UNDEFINED,
                 stage: vk::PipelineStageFlags2::NONE,
                 access: vk::AccessFlags2::NONE,
-            })
-        }
+            },
+        })
     }
 
-    pub fn commit_access(&self, receipt: SubmittedFrame, access: AttachmentAccess) {
-        *self
-            .0
-            .submitted
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = Some((receipt, access));
+    /// AG: record `access` (the state this image is left in by commands just recorded on the
+    /// active recording) in the reader image tracker, at record time.
+    pub fn commit_access(&self, access: AttachmentAccess) -> Result<()> {
+        let hooks = attachment_access_hooks()?;
+        let image = *self.binding().image;
+        (hooks.write)(
+            hooks.image_base,
+            image,
+            AccessState { layout: access.layout, stage: access.stage, access: access.access },
+        )
+        .with_context(|| format!("regular attachment {:#x} ({image:?}): tracker write", self.title_identity()))
+    }
+
+    /// AG: refresh a pass's local copy from the tracker before planning a barrier from it
+    /// (where another tracker user wrote last, the tracker's recording-order state wins).
+    pub fn sync_access(&self, local: &mut AttachmentAccess) -> Result<()> {
+        *local = self.previous_access()?;
+        Ok(())
+    }
+
+    /// AG: [`Self::commit_access`] and update the pass's local copy.
+    pub fn record_access(&self, local: &mut AttachmentAccess, access: AttachmentAccess) -> Result<()> {
+        self.commit_access(access)?;
+        *local = access;
+        Ok(())
     }
 }
 
@@ -342,7 +388,6 @@ pub unsafe fn prepare_regular_target(
             Ok(attachment) => {
                 RegularTargetPreparation::Prepared(RegularTarget(Arc::new(RegularTargetBacking {
                     attachment: RegularBacking::Owned(attachment),
-                    submitted: Mutex::new(None),
                 })))
             }
             Err(error) => RegularTargetPreparation::AllocationFailed(error),
@@ -422,5 +467,103 @@ mod r78_record_tests {
         let r = adopt_regular_target_record(RegularTargetSite::Color, 1, 0, desc(RegularTargetSite::Color), 0x1000,
             vk::Image::from_raw(1), vk::ImageView::from_raw(1), native(vk::Format::R8G8B8A8_UNORM, COLOR_USAGE), Arc::new(()));
         assert!(matches!(r.unwrap(), RegularTargetPreparation::Skipped));
+    }
+}
+
+#[cfg(test)]
+mod ag_tracker_view_tests {
+    use super::*;
+    use ash::vk::Handle;
+    use std::collections::HashMap;
+
+    const BASE: usize = 0x7_a600_0000;
+    /// Stand-in for the host's reader image tracker (whole-image entries only).
+    static TRACKER: Mutex<Option<HashMap<(usize, u64), AccessState>>> = Mutex::new(None);
+
+    fn read(base: usize, image: vk::Image) -> Result<Option<AccessState>> {
+        Ok(TRACKER.lock().unwrap().get_or_insert_with(HashMap::new).get(&(base, image.as_raw())).copied())
+    }
+
+    fn write(base: usize, image: vk::Image, state: AccessState) -> Result<()> {
+        TRACKER.lock().unwrap().get_or_insert_with(HashMap::new).insert((base, image.as_raw()), state);
+        Ok(())
+    }
+
+    fn target(image: u64) -> RegularTarget {
+        register_attachment_access(BASE, read, write);
+        let desc = TitleAttachmentDesc {
+            extent: vk::Extent2D { width: 1920, height: 1080 },
+            layers: 1,
+            kind: 1,
+            format: 0x1c,
+            layout_request: 0xff,
+            sample_mode: 0,
+            mip_levels: 1,
+            options: 0,
+            option_byte: 0,
+            usage_flags: 0x28,
+            clear: StartupClear::Color([0.0; 4]),
+        };
+        let native = (vk::Format::R8G8B8A8_UNORM, vk::Extent3D { width: 1920, height: 1080, depth: 1 }, 1, 1,
+            vk::ImageUsageFlags::from_raw(0x1f));
+        match adopt_regular_target_record(RegularTargetSite::Color, 0, 0, desc, 0x10_0000_1000 + image as usize,
+            vk::Image::from_raw(image), vk::ImageView::from_raw(image + 1), native, Arc::new(())).unwrap()
+        {
+            RegularTargetPreparation::Prepared(target) => target,
+            _ => panic!("colour record not adopted"),
+        }
+    }
+
+    fn state(layout: vk::ImageLayout, stage: vk::PipelineStageFlags2, access: vk::AccessFlags2) -> AttachmentAccess {
+        AttachmentAccess { layout, stage, access }
+    }
+
+    fn same(a: AttachmentAccess, b: AttachmentAccess) -> bool {
+        (a.layout, a.stage, a.access) == (b.layout, b.stage, b.access)
+    }
+
+    #[test]
+    fn first_use_is_undefined_and_a_commit_is_the_next_predecessor() {
+        let target = target(0xa6_0001);
+        let first = target.previous_access().unwrap();
+        assert!(same(first, state(vk::ImageLayout::UNDEFINED, vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE)));
+        // The regular pass's colour state after its clear: the same predecessor the separate
+        // record handed the next regular pass (barrier equality where the trackers agreed).
+        let cleared = state(
+            vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+            vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+            vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+        );
+        target.commit_access(cleared).unwrap();
+        assert!(same(target.previous_access().unwrap(), cleared));
+        // A second lease of the same image (another RegularTarget wrapper) sees the same entry.
+        let sampled = state(
+            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            vk::PipelineStageFlags2::FRAGMENT_SHADER,
+            vk::AccessFlags2::SHADER_SAMPLED_READ,
+        );
+        let mut local = cleared;
+        target.record_access(&mut local, sampled).unwrap();
+        assert!(same(local, sampled));
+        assert!(same(super::RegularTarget::previous_access(&target).unwrap(), sampled));
+    }
+
+    #[test]
+    fn the_tracker_state_wins_over_a_stale_local_copy() {
+        let target = target(0xa6_0002);
+        let mut local = state(
+            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            vk::PipelineStageFlags2::FRAGMENT_SHADER,
+            vk::AccessFlags2::SHADER_SAMPLED_READ,
+        );
+        // A job path (first-init clear) wrote the image through the reader tracker last.
+        let cleared = AccessState {
+            layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            stage: vk::PipelineStageFlags2::CLEAR,
+            access: vk::AccessFlags2::TRANSFER_WRITE,
+        };
+        write(BASE, *target.binding().image, cleared).unwrap();
+        target.sync_access(&mut local).unwrap();
+        assert!(same(local, state(cleared.layout, cleared.stage, cleared.access)));
     }
 }

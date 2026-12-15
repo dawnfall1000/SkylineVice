@@ -13,6 +13,9 @@ pub(super) struct ProxyPlanes {
     proxy: usize,
     pub(super) shadow: bool,
     pub(super) carried: Option<usize>,
+    /// Alternate ranges (A3): planes the caller derived from the pair's current
+    /// matrix. The proxy-local +40h matrix is not consulted.
+    pub(super) fixed: Option<Planes>,
     cached: Option<(usize, Planes)>,
 }
 
@@ -21,12 +24,16 @@ impl ProxyPlanes {
         Self {
             proxy,
             carried: None,
+            fixed: None,
             cached: None,
             shadow: false,
         }
     }
 
     fn resolve(&mut self, mem: &dyn TitleMemory, camera: usize) -> Result<Planes> {
+        if let Some(planes) = self.fixed {
+            return Ok(planes);
+        }
         if let Some((owner, planes)) = self.cached {
             if owner == camera {
                 return Ok(planes);

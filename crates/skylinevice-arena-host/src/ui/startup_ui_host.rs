@@ -56,12 +56,16 @@ pub(crate) trait RegularOutputLender {
 pub(crate) struct UiFrame<'a> {
     pub(crate) owner: WorkerContextKey,
     pub(crate) mode: Option<u32>,
+    /// r372: recording begun early by a native render job, not yet adopted (AD5d job-30 scope).
+    pub(crate) early_job_recording: Option<crate::startup_frame_commands::FrameGeneration>,
     pub(crate) next_frame: Option<(u32, u32)>,
     pub(crate) output_slot: u32,
     pub(crate) pending_scissor: vk::Rect2D,
     pub(crate) regular_snapshot: Option<Viewport>,
     pub(crate) commands: &'a FrameCommands,
     pub(crate) regular_ui: &'a Option<RegularUiState>,
+    /// The selected UI attachments: the regular pass, or (AD5d) the job-30 scope's pair while
+    /// a `UiScopeKind::Job30` scope is open.
     pub(crate) regular_pass: &'a Option<RecordedRegularPass>,
     pub(crate) camera: Option<UiCamera>,
 }
@@ -70,12 +74,15 @@ pub(crate) struct UiFrame<'a> {
 pub(crate) struct UiFrameMut<'a> {
     pub(crate) owner: WorkerContextKey,
     pub(crate) mode: Option<u32>,
+    /// r372: recording begun early by a native render job, not yet adopted (AD5d job-30 scope).
+    pub(crate) early_job_recording: Option<crate::startup_frame_commands::FrameGeneration>,
     pub(crate) next_frame: Option<(u32, u32)>,
     pub(crate) output_slot: u32,
     pub(crate) pending_scissor: vk::Rect2D,
     pub(crate) regular_snapshot: Option<Viewport>,
     pub(crate) commands: &'a mut FrameCommands,
     pub(crate) regular_ui: &'a mut Option<RegularUiState>,
+    /// As in [`UiFrame::regular_pass`].
     pub(crate) regular_pass: &'a mut Option<RecordedRegularPass>,
     pub(crate) regular_inherited_defaults: &'a mut Option<StartupWorkerDefaults>,
     /// The primary output, when the frame has one.

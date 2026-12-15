@@ -42,6 +42,33 @@ pub(crate) unsafe fn alternate_output_bind(image: usize, color: usize, depth: us
     }
     .map(|_| ())
 }
+/// AD5d: job 30 step 4 (`02DA5302..02DA548B`, non-secondary arm): stock selects colour `v509`
+/// (`SelectRenderPhaseColorTargets(ctx, 1, &v509, 1)`) and the depth arm
+/// (`SelectRenderPhaseDepthTarget(ctx, depth, 1, 0)`), stores `+0x1222C = 1`, `+0x123B2 |= 0x40`,
+/// `+0x12124 = 1` and calls `PrepareSelectedRenderTargets(ctx, 0xFF, 0, 1)`: no clear, no
+/// primary. The absent context's CPU fields are the native thread render state: the same
+/// explicit binding with the target-bound flag set. The attachments themselves (scene
+/// attachments 7 and 3/5) are bound by the job-30 scope owner
+/// (`startup_job30_ui_scope::open`), which never touches the frame's primary, mode or regular
+/// pass. Returns the state before the bind; [`job30_unbind`] restores it at the job's close so
+/// the regular callback of the same recording starts from the state it has today.
+pub(crate) fn job30_bind(color: usize, depth: usize) -> anyhow::Result<sv_frame::renderer_context::ThreadRenderState> {
+    composite::job_scope_bind(color, depth)
+}
+/// AD5d: job 30 step 9 (`02DA7907..02DA7A5E` `PopRendererStateStack`): restore the thread render
+/// state saved by [`job30_bind`].
+pub(crate) fn job30_unbind(saved: sv_frame::renderer_context::ThreadRenderState) {
+    composite::job_scope_restore(saved)
+}
+/// AD5d: `sub_5251F00` draw block `05251F70` inside the open job-30 scope: push when the target is
+/// dirty, select `v509` (`colour`) with no depth, mark dirty, `RetailFadeDraw 08C10070` through
+/// the regular fade owner, pop when pushed. Returns whether the fade recorded a draw.
+///
+/// # Safety
+/// `image` is the mapped retail image, `tls` this worker's title TLS pointer (`TLS + 0x1340`).
+pub(crate) unsafe fn job30_fade(image: *const u8, tls: *const u8, colour: usize) -> anyhow::Result<bool> {
+    unsafe { composite::job_scope_fade(image, tls, colour) }
+}
 /// r436 alternate output, cut K7 (053093BE): stock `if (+0x1222C == 1) +0x1222C = 0`.
 /// Returns the previous flag.
 pub(crate) unsafe fn alternate_output_take_dirty(image: usize) -> anyhow::Result<bool> {
@@ -237,6 +264,11 @@ impl OrderedUiContent {
         );
         self.scope = Some(scope);
         Ok(())
+    }
+
+    /// `(record scope open, failed)`.
+    pub(super) fn open_or_failed(&self) -> (bool, bool) {
+        (self.scope.is_some(), self.failed)
     }
 
     fn temps_mut(&mut self) -> &mut restore::TempState {
@@ -543,7 +575,7 @@ pub(crate) fn ordered_ui_target(image: usize, child_rbp: usize) -> Result<Ordere
         let scope = ui.ordered_content.require_scope(image, child_rbp)?;
         ensure!(
             frame.owner == owner
-                && frame.mode == Some(0xbb)
+                && ui.admits(frame.mode, frame.commands.active().map(|active| active.key()))
                 && ui.output.is_some()
                 && !ui.restored
                 && !pass.color_is_primary
@@ -646,7 +678,7 @@ pub(crate) unsafe fn record_prepared_ordered_draw(
             .context("missing regular UI state")?;
         ensure!(
             frame.owner == owner
-                && frame.mode == Some(0xbb)
+                && ui.admits(frame.mode, frame.commands.active().map(|active| active.key()))
                 && ui.output.is_some()
                 && active.key() == ui.frame
                 && !ui.restored,
@@ -796,6 +828,8 @@ unsafe fn record_attachment_scope(
             && (targets.stencil == vk::ImageView::null() || targets.stencil == targets.depth),
         "not the ordinary offscreen UI pass"
     );
+    // AG: plan from the reader image tracker's recording-order state of both attachments.
+    pass.sync_tracked_accesses()?;
     let (color, color_access) = pass.color.as_mut().context("missing UI color lease")?;
     let color = color.binding();
     let color_next = AttachmentAccess {
@@ -862,10 +896,12 @@ unsafe fn record_attachment_scope(
         )
     }?;
     // The following draw or regular compositor will use these actual accesses
-    // as its source dependency. The frame owner commits them only on submit.
-    *color_access = color_next;
-    if let Some(((_, access), next)) = pass.depth.as_mut().zip(depth_next) {
-        *access = next;
+    // as its source dependency. AG: recorded in the reader image tracker now (record time);
+    // an abort of the recording restores the tracker through its journal.
+    let (color, color_access) = pass.color.as_mut().context("missing UI color lease")?;
+    color.record_access(color_access, color_next)?;
+    if let Some(((depth, access), next)) = pass.depth.as_mut().zip(depth_next) {
+        depth.record_access(access, next)?;
     }
     Ok(())
 }

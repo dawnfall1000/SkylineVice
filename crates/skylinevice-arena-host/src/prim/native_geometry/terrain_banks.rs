@@ -298,6 +298,7 @@ fn attach_live(
             .context("missing full-range terrain R32_UINT view")?;
         Ok(TexelBinding {
             view,
+            format: vk::Format::R32_UINT,
             lease: buffer,
         })
     });
@@ -445,6 +446,7 @@ mod tests {
         let weak = Arc::downgrade(&lease);
         let views = [1, 2].map(|v| TexelBinding {
             view: vk::BufferView::from_raw(v),
+            format: vk::Format::R32_UINT,
             lease: lease.clone(),
         });
         let writes = attach(&mut plan, destinations, views)?;
@@ -472,6 +474,7 @@ mod tests {
         ];
         let views = [1, 0].map(|v| TexelBinding {
             view: vk::BufferView::from_raw(v),
+            format: vk::Format::R32_UINT,
             lease: Arc::new(()),
         });
         assert!(attach(&mut plan, destinations, views).is_err());

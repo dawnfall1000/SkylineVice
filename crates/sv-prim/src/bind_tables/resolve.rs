@@ -113,6 +113,10 @@ pub fn resolve(r: &dyn SlotResolver, key: SlotKey, entry: Option<&SlotEntry>) ->
     if matches!(&entry.bound, Bound::NativeBuffer(_)) && key.table != Table::A {
         return Resolution::Unresolved(format!("{key:?}: native buffer requires table A"));
     }
+    // Class-1 storage ranges are V#s of pass table C only (`ctx+0x39C0`, 16-byte entries).
+    if matches!(&entry.bound, Bound::NativeStorage(_)) && key.table != Table::C {
+        return Resolution::Unresolved(format!("{key:?}: native storage range requires table C (class 1)"));
+    }
     let native_image = matches!(&entry.bound, Bound::NativeSampledImage(_));
     if native_image && key.table != Table::B {
         return Resolution::Unresolved(format!("{key:?}: native sampled image requires table B"));
@@ -162,6 +166,7 @@ pub fn resolve(r: &dyn SlotResolver, key: SlotKey, entry: Option<&SlotEntry>) ->
             Ok(NativeBinding::Image { .. }) => Resolution::Unresolved(format!("{key:?}: native buffer owner returned an image")),
             Err(e) => Resolution::Unresolved(format!("{key:?}: {e:#}")),
         },
+        Bound::NativeStorage(storage) => Resolution::Native(storage.binding()),
         Bound::NativeSampledImage(current) => match current() {
             Ok(binding @ NativeBinding::Image { role: ImageRole::Sampled, .. }) => Resolution::Native(binding),
             Ok(NativeBinding::Image { .. }) => Resolution::Unresolved(format!("{key:?}: native sampled image owner returned an attachment")),

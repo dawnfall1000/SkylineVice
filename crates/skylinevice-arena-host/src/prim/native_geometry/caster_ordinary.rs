@@ -372,14 +372,12 @@ pub(crate) fn record(
             if items.is_empty() {
                 continue;
             }
-            ensure!(
-                carried_pass::admits_model(m, span.model)?,
-                cascade_draw::MissingDraw(format!("carried draw needs 002C7580 model={:x}", span.model))
-            );
+            // 002DD29A: a flagged model runs the 002C7580 pre-call per item inside
+            // capture_model and keeps its own geometry (002DF13E jmp 002DD2B5).
             // 002D8700 uses the original +40/+80 pair for these models.
             // The per-geometry callback is TLS -A50h, checked below.
             records.insert(span.model, 0);
-            carried_pass::capture_model(m, image, current_profile, &mut columns, &mut list, &items)
+            carried_pass::capture_model(m, image, Some(tls), current_profile, &mut columns, &mut list, &items)
                 .map_err(|e| cascade_draw::MissingDraw(format!("carried model={:x} {e:#}", span.model)))?;
         }
         materials.carried = Some(records);
@@ -662,6 +660,7 @@ pub(super) fn record_prepared(
                 enabled,
                 program,
                 &storage.plan,
+                &storage.writes,
                 interned,
                 targets,
             )?);

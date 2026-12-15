@@ -60,7 +60,9 @@ impl ClassifierN1 {
                     bail!("CS124 texture0 must be a leased sampled image");
                 };
                 ensure!(
-                    *stage == vk::PipelineStageFlags2::COMPUTE_SHADER
+                    // Light textures are shared by PS344 and CS124 (COMPUTE|FRAGMENT);
+                    // CS124 needs compute coverage, as `Access::covers` checks.
+                    stage.contains(vk::PipelineStageFlags2::COMPUTE_SHADER)
                         && *access == vk::AccessFlags2::SHADER_SAMPLED_READ
                         && *layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
                         && *reads_old,
@@ -113,6 +115,10 @@ impl ClassifierN1 {
             count,
             textures,
         })
+    }
+    /// The sorted 738C9838 numeric publication CS124 binds at `USER[2]+0xB0`.
+    pub(crate) fn numeric(&self) -> &RingSlice {
+        &self.numeric
     }
     pub(crate) fn array_proof(&self, binding: u32) -> SampledArrayProof {
         SampledArrayProof {

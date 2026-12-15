@@ -44,6 +44,8 @@ CONTINUATIONS = {
     0x018E4832: "803d7372ed0c017554",  # live secondary source selection
     0x02F5F3ED: "803dc0c7850b01",      # HDR shader selection needs exactly 1
     0x018E502C: "48631d",          # after 011F5120: movsxd rbx, [..]
+    0x018E612F: "488b03483b45d0",  # 018E4F80 stack-guard epilogue (body-cut rejoin, RBX = guard slot)
+    0x018E4F94: "488b1d",          # mov rbx, [stack guard slot] (RBX live until 018E612F)
     0x018E47C4: "807dd700",        # after the pre-range flag clear
     0x018E47F2: "e9d4feffff",      # after 011DA9C0 in the walker
     0x018E4853: "807dd700",        # after the alternate composite
@@ -319,6 +321,20 @@ def thunk_fixture():
                 else:
                     assert r["args"][1] == comp.OP_COMPOSITE and r["args"][2:5] == [0x2222, 0x3333, tls], (name, r)
                 # Refusal -> focused UD2 and no continuation.
+                r = run(status=2, ctx=0)
+                assert r["traps"] == 1 and r["marker"] == 0, (name, r)
+                ok += 1
+                continue
+
+            if kind == "body_cut":
+                # Live context: the RIP-relative compare replays and falls through (no native call).
+                r = run(ctx=live)
+                assert r["native"] == 0 and r["traps"] == 0 and r["marker"] == 4, (name, r)
+                # Absent context: native body with the TLS pointer, then the epilogue rejoin.
+                r = run(status=0, ctx=0, rbx=0x5151)
+                tls = fx.base + fx.TLSB + 0x1340
+                assert r["native"] == 1 and r["traps"] == 0 and r["marker"] == 1, (name, r)
+                assert r["args"][1] == extra["op"] and r["args"][2] == tls, (name, r)
                 r = run(status=2, ctx=0)
                 assert r["traps"] == 1 and r["marker"] == 0, (name, r)
                 ok += 1

@@ -77,6 +77,7 @@ pub fn job_env() -> Result<JobEnv> {
 }
 
 /// Runs `work` on the frame recording the job records into (the regular frame owner's primary).
+#[track_caller]
 pub fn with_job_recording(work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<()> {
     let env = job_env()?;
     crate::startup_reader_chokes::with_recording(env.image, work)

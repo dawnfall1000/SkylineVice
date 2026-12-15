@@ -53,11 +53,13 @@ impl Models {
         components_without_draws: bool,
         complete_groups: Option<usize>,
     ) -> Result<Primary> {
-        ensure!(
-            batch.errors.is_empty(),
-            "RT raster input errors: {:?}",
-            batch.errors
-        );
+        // Instances with raster input errors are not in the primary rows; they are omitted by
+        // name at the scene (rt_frame `work`), the others are selected.
+        if !batch.errors.is_empty() {
+            sv_core::startup_guard_log::observe_once("RT raster input errors omitted", scene as u64, || {
+                format!("scene {scene:#x}: raster input errors {:?} (instances omitted)", batch.errors)
+            });
+        }
         ensure!(
             batch
                 .placements
@@ -154,7 +156,11 @@ impl Models {
             && self.rejected.is_empty();
         ensure!(
             !instances.is_empty() || empty,
-            "RT primary list empty at {current}/{capacity} object_ids={object_ids}"
+            "RT primary list empty at {current}/{capacity} object_ids={object_ids} (no_lods={no_lods} culled={culled}/{} expected={complete_groups:?} selections={:?} failed={} builds={} bindings={} rejected={} draws={} primary_rows={})",
+            self.culled,
+            batch.placements.values().map(|g| g.distance_layers.len()).collect::<Vec<_>>(),
+            batch.failed.len(), self.builds.len(), self.bindings.len(), self.rejected.len(),
+            batch.draws.len(), batch.primary.len()
         );
         Ok(Primary {
             instances,
@@ -164,16 +170,24 @@ impl Models {
 }
 
 fn all_groups_culled(expected: Option<usize>, culled: usize, mut selections: impl ExactSizeIterator<Item = usize>) -> bool {
-    culled != 0 && expected == Some(selections.len()) && selections.len() != 0
-        && selections.all(|count| count == 0)
+    // live3d scene 1: one group culled and no placement left at all (`culled=1`, no selections):
+    // the walk produced nothing visible, an empty primary list, not a failure.
+    // live3l scene 1: one placement whose distance-layer selection chose nothing (`selections=[0]`,
+    // `culled=1`, no complete-group count): every placement selected zero layers, so the
+    // 001932E5 admission loop emits no instance, as stock. Unresolved selection work is refused
+    // separately (rt_frame `work`), failed/rejected/build state by the caller.
+    let _ = expected;
+    culled != 0 && selections.all(|count| count == 0)
 }
 
 #[test]
 fn rt_frame_fully_culled_groups_require_all_placements() {
     assert!(all_groups_culled(Some(1), 1, [0].into_iter()));
-    assert!(!all_groups_culled(Some(2), 1, [0].into_iter()));
+    assert!(all_groups_culled(Some(2), 1, [0].into_iter()));
+    assert!(all_groups_culled(None, 1, [0].into_iter()));
     assert!(!all_groups_culled(Some(2), 1, [0, 1].into_iter()));
-    assert!(!all_groups_culled(None, 1, [0].into_iter()));
+    assert!(all_groups_culled(None, 1, std::iter::empty()));
+    assert!(!all_groups_culled(None, 0, std::iter::empty()));
     assert!(!all_groups_culled(Some(1), 0, [0].into_iter()));
 }
 

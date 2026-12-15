@@ -692,14 +692,20 @@ pub fn texel_view(
         {
             return Ok(None);
         }
-        let info = vk::BufferViewCreateInfo::default()
-            .buffer(buffer)
-            .format(format)
-            .offset(descriptor.offset)
-            .range(descriptor.range);
-        // SAFETY: `buffer` belongs to this owner's root on the same device.
-        let view = unsafe { gpu.device.create_buffer_view(&info, None) }
-            .context("create texel buffer view")?;
+        // SAFETY: `buffer` belongs to this owner's root on the same device. Uniform-texel descriptor only: restrict the
+        // view's usage (maintenance5, VUID-VkBufferViewCreateInfo-format-08779).
+        let view = unsafe {
+            sv_vkcore::vk_device::create_texel_buffer_view(
+                &gpu.device,
+                buffer,
+                None,
+                format,
+                descriptor.offset,
+                descriptor.range,
+                vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER,
+            )
+        }
+        .context("create texel buffer view")?;
         pool.texel.insert(aux, view);
         Ok(Some(view))
     })?

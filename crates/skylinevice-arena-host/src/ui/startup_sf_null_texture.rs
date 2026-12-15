@@ -581,13 +581,14 @@ pub(crate) fn zero_binding(image: usize, kind: &sv_shader::DescKind) -> Result<N
         layer_count: layers,
     };
     // The upload's last barrier left SHADER_READ_ONLY_OPTIMAL and its fence completed.
-    crate::startup_reader_chokes::adopt_layout(
+    // AG2: that upload executed on its own; an abort of the open frame recording keeps it.
+    crate::startup_reader_chokes::outside_recording_journal(|| crate::startup_reader_chokes::adopt_layout(
         image,
         texture.image(),
         vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
         vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER,
         vk::AccessFlags2::SHADER_SAMPLED_READ,
-    )?;
+    ))?;
     Ok(NativeBinding::Image {
         owner: ZERO_IMAGE_OWNER, dimensions: (range.level_count, range.layer_count),
         role: ImageRole::Sampled,

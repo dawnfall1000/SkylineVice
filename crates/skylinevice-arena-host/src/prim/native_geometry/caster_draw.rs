@@ -39,13 +39,14 @@ pub(super) fn record(
         scissor.extent.width > 0 && scissor.extent.height > 0,
         "empty caster viewport"
     );
-    let (device, enabled, instance) = {
+    let (device, enabled, instance, physical) = {
         let pool = crate::vk_device::lock_renderer_pool()?;
         let pool = pool.as_ref().context("missing caster renderer")?;
         (
             pool.device.handle(),
             pool.enabled_shader_features,
             pool.owner.instance.clone(),
+            pool.physical,
         )
     };
     let caps = enabled.mesh_shader()?;
@@ -137,6 +138,38 @@ pub(super) fn record(
             // SAFETY: execute barriers before opening dynamic rendering.
             unsafe { draws::prepare_mesh_reads(rec, image, draw)? };
         }
+        // GPU breadcrumbs (AE): copy the GPU-produced indirect rows to host memory before the
+        // draws so a device-lost report prints the task counts the hung draw read.
+        if sv_vkcore::vk_diag::active() {
+            let detail = packets
+                .iter()
+                .map(|p| format!(
+                    "sel={} rel={} drawable={:#x} model={:#x} material={:#x} blocks={:?} program={}",
+                    p.selector, p.relative, p.item.drawable, p.item.model, p.item.material,
+                    p.mesh.as_ref().map(|m| m.blocks),
+                    p.program.as_ref().map(|program| program.describe()).unwrap_or_default()
+                ))
+                .collect::<Vec<_>>()
+                .join("; ");
+            unsafe { readback_rows(rec, &instance, physical, commands, detail) }?;
+            // Diagnostic (live2r/live2s hang in the wind-tree casters): copy the buffers bound to
+            // tree packets (PS6423) so the device-lost report shows the loop counts they read.
+            for packet in packets.iter() {
+                if !packet.program.as_ref().is_some_and(|p| p.pass.stages.iter().any(|s| s.lowered.key.to_string() == "1-6423")) {
+                    continue;
+                }
+                let Some(storage) = packet.storage.as_ref() else { continue };
+                for w in &storage.writes {
+                    let crate::startup_reader_draws::DescriptorResource::Buffer(slice) = &w.resource else { continue };
+                    let source = storage.plan.bindings.iter().find(|b| b.binding == w.binding)
+                        .map(|b| format!("{:?}", b.source)).unwrap_or_default();
+                    let detail = format!("tree packet material={:#x} binding {} {:?} {source} range {:#x}",
+                        packet.item.material, w.binding, w.ty, slice.range);
+                    unsafe { readback_buffer(rec, &instance, physical, slice, detail) }?;
+                }
+                break;
+            }
+        }
         let loader = ash::ext::mesh_shader::Device::new(&instance, rec.device);
         // SAFETY: the same targets supplied the pipeline formats and extent.
         // No other scope is open on this job segment.
@@ -148,7 +181,35 @@ pub(super) fn record(
         unsafe {
             rec.device.cmd_set_viewport(command, 0, &[viewport]);
             rec.device.cmd_set_scissor(command, 0, &[scissor]);
-            for ((draw, set), &row) in plans.into_iter().zip(commands) {
+            for (index, ((draw, set), &row)) in plans.into_iter().zip(commands).enumerate() {
+                // Diagnostic bisect only (`SKYLINEVICE_DIAG_SKIP_CASTER_STAGES`, comma list of
+                // lowered stage keys such as `1-6423`): omit those caster draws, logged once.
+                if diag_skipped(&packets[index]) {
+                    continue;
+                }
+                // GPU breadcrumbs (AE): one checkpoint per caster draw, naming its row source.
+                if sv_vkcore::vk_diag::active() {
+                    let (label, word) = match row {
+                        ProxyCommand::Indirect { offset, .. } => ("caster draw indirect row (va=index, invocation=offset)", offset),
+                        ProxyCommand::Direct(groups) => ("caster draw direct groups (va=index, invocation=groups)", u64::from(groups)),
+                    };
+                    sv_vkcore::vk_diag::mark(
+                        command,
+                        sv_vkcore::vk_diag::Crumb {
+                            label,
+                            va: index as u32,
+                            invocation: word,
+                            frame_generation: rec.frame,
+                            phase: sv_vkcore::vk_diag::Phase::Enter,
+                        },
+                    );
+                    if let ProxyCommand::Indirect { buffer, offset } = row {
+                        eprintln!(
+                            "SkylineVice GPU breadcrumbs: caster draw {index} indirect buffer {buffer:?}+{offset} pipeline {:?} frame {}",
+                            draw.pipeline, rec.frame
+                        );
+                    }
+                }
                 rec.device.cmd_bind_pipeline(
                     command,
                     vk::PipelineBindPoint::GRAPHICS,
@@ -179,4 +240,155 @@ pub(super) fn record(
         Ok(())
     })?;
     Ok(packets.len())
+}
+
+/// Diagnostic only (`SKYLINEVICE_GPU_BREADCRUMBS`): one 12-byte row per indirect caster draw,
+/// copied after the producers' writes and before the draws; direct draws record their CPU count.
+unsafe fn readback_rows(
+    rec: &mut crate::startup_reader_chokes::Recording<'_>,
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    commands: &[ProxyCommand],
+    detail: String,
+) -> Result<()> {
+    use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
+    let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+    let bytes = (commands.len().max(1) * 12) as u64;
+    let mut buffer = unsafe {
+        sv_vkcore::vk_buffers::OwnedBuffer::allocate(
+            rec.device,
+            &memory,
+            bytes,
+            vk::BufferUsageFlags::TRANSFER_DST,
+            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+        )?
+    };
+    let mapped = unsafe { buffer.map_coherent()? } as *mut u32;
+    for (i, command) in commands.iter().enumerate() {
+        let (a, b) = match command {
+            ProxyCommand::Indirect { .. } => (0xFFFF_FFFFu32, 0xFFFF_FFFF),
+            ProxyCommand::Direct(groups) => (*groups, 0xD1EC_7000),
+        };
+        unsafe {
+            mapped.add(i * 3).write(a);
+            mapped.add(i * 3 + 1).write(b);
+            mapped.add(i * 3 + 2).write(0xFFFF_FFFF);
+        }
+    }
+    let barrier = [vk::MemoryBarrier2::default()
+        .src_stage_mask(S::ALL_COMMANDS)
+        .src_access_mask(A::MEMORY_WRITE)
+        .dst_stage_mask(S::COPY)
+        .dst_access_mask(A::TRANSFER_READ)];
+    unsafe {
+        rec.device
+            .cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&barrier));
+    }
+    for (i, command) in commands.iter().enumerate() {
+        if let ProxyCommand::Indirect { buffer: source, offset } = *command {
+            unsafe {
+                rec.device.cmd_copy_buffer(
+                    rec.command,
+                    source,
+                    buffer.handle(),
+                    &[vk::BufferCopy { src_offset: offset, dst_offset: (i * 12) as u64, size: 12 }],
+                );
+            }
+        }
+    }
+    let after = [vk::MemoryBarrier2::default()
+        .src_stage_mask(S::COPY)
+        .src_access_mask(A::TRANSFER_WRITE)
+        .dst_stage_mask(S::ALL_COMMANDS)
+        .dst_access_mask(A::MEMORY_READ | A::HOST_READ)];
+    unsafe {
+        rec.device
+            .cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&after));
+        sv_vkcore::vk_diag::register_readback(
+            "caster indirect rows [x,y,z] (direct: [groups,0xd1ec7000,-1])",
+            rec.frame,
+            mapped,
+            commands.len(),
+            3,
+            detail,
+            Box::new(buffer),
+        );
+    }
+    Ok(())
+}
+
+fn diag_skipped(packet: &Packet) -> bool {
+    static KEYS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let keys = KEYS.get_or_init(|| {
+        std::env::var("SKYLINEVICE_DIAG_SKIP_CASTER_STAGES")
+            .map(|v| v.split(',').map(|k| k.trim().to_string()).filter(|k| !k.is_empty()).collect())
+            .unwrap_or_default()
+    });
+    if keys.is_empty() {
+        return false;
+    }
+    let Some(program) = packet.program.as_ref() else { return false };
+    let hit = program.pass.stages.iter().any(|s| keys.iter().any(|k| *k == s.lowered.key.to_string()));
+    if hit {
+        sv_core::startup_guard_log::observe_once("diag skipped caster draw", packet.item.material as u64, || {
+            format!("SKYLINEVICE_DIAG_SKIP_CASTER_STAGES omitted {}", program.describe())
+        });
+    }
+    hit
+}
+
+/// Diagnostic only: copy the first 0x200 bytes of a bound buffer to host memory before the draws.
+unsafe fn readback_buffer(
+    rec: &mut crate::startup_reader_chokes::Recording<'_>,
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    slice: &crate::startup_reader_draws::BufferSlice,
+    detail: String,
+) -> Result<()> {
+    use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
+    let size = slice.range.min(0x200).max(4) & !3;
+    let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+    let mut buffer = unsafe {
+        sv_vkcore::vk_buffers::OwnedBuffer::allocate(
+            rec.device,
+            &memory,
+            size,
+            vk::BufferUsageFlags::TRANSFER_DST,
+            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+        )?
+    };
+    let mapped = unsafe { buffer.map_coherent()? } as *mut u32;
+    for i in 0..(size / 4) as usize {
+        unsafe { mapped.add(i).write(u32::MAX) };
+    }
+    let barrier = [vk::MemoryBarrier2::default()
+        .src_stage_mask(S::ALL_COMMANDS)
+        .src_access_mask(A::MEMORY_WRITE)
+        .dst_stage_mask(S::COPY)
+        .dst_access_mask(A::TRANSFER_READ)];
+    unsafe {
+        rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&barrier));
+        rec.device.cmd_copy_buffer(
+            rec.command,
+            slice.buffer,
+            buffer.handle(),
+            &[vk::BufferCopy { src_offset: slice.offset, dst_offset: 0, size }],
+        );
+        let after = [vk::MemoryBarrier2::default()
+            .src_stage_mask(S::COPY)
+            .src_access_mask(A::TRANSFER_WRITE)
+            .dst_stage_mask(S::ALL_COMMANDS)
+            .dst_access_mask(A::MEMORY_READ | A::HOST_READ)];
+        rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&after));
+        sv_vkcore::vk_diag::register_readback(
+            "tree packet buffer words [4/row]",
+            rec.frame,
+            mapped,
+            (size / 16).max(1) as usize,
+            4,
+            detail,
+            Box::new(buffer),
+        );
+    }
+    Ok(())
 }

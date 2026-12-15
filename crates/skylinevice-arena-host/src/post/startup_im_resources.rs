@@ -297,7 +297,7 @@ mod tests {
                     .command_buffer_count(1),
             )?;
             let command = commands[0];
-            device.begin_command_buffer(command, &vk::CommandBufferBeginInfo::default())?;
+            device.begin_command_buffer(command, &vk::CommandBufferBeginInfo::default())?; #[allow(unused_unsafe)] unsafe { sv_vkcore::vk_diag::mark_begin(command) };
             device.cmd_copy_buffer(
                 command,
                 source.position_stream().buffer,

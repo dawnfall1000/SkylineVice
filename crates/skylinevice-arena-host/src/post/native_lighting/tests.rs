@@ -112,28 +112,30 @@ fn passes_carry_s5_ids_ranges_and_pass_list_order() {
 #[test]
 fn context_block_gate_from_engine_globals() {
     let pass = DeferredLightingContextBlock;
-    // r350a: BDAF814 == 0 in every sample -> the block is skipped.
+    // r350a: BDAF814 == 0 and B423424 == 0 in every sample -> range 81 records nothing.
     assert_eq!(pass.gate(&r350a()), Gate::Skip);
     let lit = globals(&[(CONTEXT_RECORD_COUNT, 3)]);
     assert_eq!(pass.gate(&lit), Gate::Run);
-    let s = LightingSnapshot::default();
-    assert_eq!(context_block(&lit, &s), ContextBlock::On { records: 3 });
-    // Diversion needs all three of BF0BFC0 != 1, [B423420] != 0, B423424 != 0.
-    let diverted = globals(&[(CONTEXT_RECORD_COUNT, 3), (CONTEXT_DIVERSION_FLAG, 1)]);
-    let s = LightingSnapshot {
-        context_diversion_count: 1,
-        ..Default::default()
-    };
-    assert_eq!(context_block(&diverted, &s), ContextBlock::Diverted);
-    let mode_one = globals(&[
-        (CONTEXT_RECORD_COUNT, 3),
-        (CONTEXT_DIVERSION_FLAG, 1),
-        (CONTEXT_MODE, 1),
-    ]);
-    assert_eq!(
-        context_block(&mode_one, &s),
-        ContextBlock::On { records: 3 }
-    );
+    assert_eq!(context_block(&lit), ContextBlock::On { records: 3 });
+    assert!(!horizon_prelude(&lit));
+    // The prelude needs all three of BF0BFC0 != 1, B423420 != 0, B423424 != 0 (036B7B3C..66),
+    // and never replaces the im block: both arms are selected together.
+    let both = globals(&[(CONTEXT_RECORD_COUNT, 3), (HORIZON_LIGHT_COUNT, 7), (HORIZON_INDEX_CAPACITY, 16)]);
+    assert!(horizon_prelude(&both));
+    assert_eq!(context_block(&both), ContextBlock::On { records: 3 });
+    // Prelude alone (live1i: no im records) still runs the pass.
+    let prelude_only = globals(&[(HORIZON_LIGHT_COUNT, 7), (HORIZON_INDEX_CAPACITY, 16)]);
+    assert_eq!(pass.gate(&prelude_only), Gate::Run);
+    assert_eq!(context_block(&prelude_only), ContextBlock::Off);
+    for cells in [
+        [(HORIZON_DISABLE, 1), (HORIZON_LIGHT_COUNT, 7), (HORIZON_INDEX_CAPACITY, 16)],
+        [(HORIZON_DISABLE, 0), (HORIZON_LIGHT_COUNT, 0), (HORIZON_INDEX_CAPACITY, 16)],
+        [(HORIZON_DISABLE, 0), (HORIZON_LIGHT_COUNT, 7), (HORIZON_INDEX_CAPACITY, 0)],
+    ] {
+        let g = globals(&cells);
+        assert!(!horizon_prelude(&g), "{cells:x?}");
+        assert_eq!(pass.gate(&g), Gate::Skip, "{cells:x?}");
+    }
     // The other passes are ungated at the pass-table level (internal arms).
     for pass in super::native_passes() {
         if pass.id().0 != "MV-15" {
@@ -253,9 +255,12 @@ fn cascade_selection() {
             ..Default::default()
         })
     };
-    assert_eq!(r(0, 1, 4), ShadowResolve::Composite);
-    assert_eq!(r(OWNER, 0, 4), ShadowResolve::Composite);
-    assert_eq!(r(OWNER, 1, 4), ShadowResolve::AsyncReveal);
+    // 036ABBAD: bank flag bit 0 clear skips the whole arm, whatever the owner.
+    assert_eq!(r(OWNER, 1, 4), ShadowResolve::Off);
+    assert_eq!(r(0, 0, 0), ShadowResolve::Off);
+    assert_eq!(r(0, 1, 5), ShadowResolve::Composite);
+    assert_eq!(r(OWNER, 0, 5), ShadowResolve::Composite);
+    assert_eq!(r(OWNER, 1, 5), ShadowResolve::AsyncReveal);
     assert_eq!(r(OWNER, 1, 1), ShadowResolve::AsyncOther);
 }
 
@@ -310,9 +315,28 @@ fn pass_plans_follow_stock_order() {
         [("cascade frame", 'N')]
     );
     let tiled = DeferredTiledFrameLighting.plan(&g, &s);
+    {
+        // Row 99 (CS124) follows owner+0x108 == 1 on an enabled scene, not bank bit 2.
+        let mut c = s;
+        c.scene_flags = 1;
+        c.classifier_owner = 0x1000;
+        c.classifier_async = 1;
+        assert!(super::passes::classifier_arm(&c));
+        c.scene_flags = 5;
+        assert!(super::passes::classifier_arm(&c));
+        c.classifier_async = 0;
+        assert!(!super::passes::classifier_arm(&c));
+        c.classifier_async = 1;
+        c.classifier_owner = 0;
+        assert!(!super::passes::classifier_arm(&c));
+        c.classifier_owner = 0x1000;
+        c.scene_flags = 4;
+        assert!(!super::passes::classifier_arm(&c));
+    }
     assert_eq!(tiled.len(), 1);
     assert_eq!(tiled[0].action, Action::Native(NativeStep::TiledFrame {
         parity: s.scene_parity, laser: s.laser,
+        classifier: s.scene_flags & 1 != 0 && s.classifier_owner != 0 && s.classifier_async == 1,
     }));
     assert_eq!(
         actions(&CascadeShadowTileClassification.plan(&g, &s)),
@@ -325,18 +349,22 @@ fn pass_plans_follow_stock_order() {
     assert_eq!(actions(&ShadowRevealTiles.plan(&g, &s)), [("reveal", 'O')]);
     assert_eq!(
         actions(&DeferredLightingContextBlock.plan(&g, &s)),
-        [("block", 'O')]
+        [("horizon lights", 'O'), ("block", 'O')]
     );
-    let lit = globals(&[(CONTEXT_RECORD_COUNT, 2), (CONTEXT_MODE, 1)]);
+    let lit = globals(&[(CONTEXT_RECORD_COUNT, 2), (HORIZON_DISABLE, 1)]);
     assert_eq!(
         actions(&DeferredLightingContextBlock.plan(&lit, &s)),
-        [
-            ("timer begin", 'N'),
-            ("im records", 'S'),
-            ("timer begin 2", 'N'),
-            ("fullscreen helpers", 'S')
-        ]
+        [("horizon lights", 'O'), ("timer begin", 'N'), ("im records", 'N')]
     );
+    // The prelude runs in front of the im block; it is never a refusal of the block.
+    let both = globals(&[(CONTEXT_RECORD_COUNT, 2), (HORIZON_LIGHT_COUNT, 5), (HORIZON_INDEX_CAPACITY, 8)]);
+    let plan = DeferredLightingContextBlock.plan(&both, &s);
+    assert_eq!(plan[0].action, Action::Native(NativeStep::HorizonPrelude));
+    assert_eq!(actions(&plan), [("horizon lights", 'N'), ("timer begin", 'N'), ("im records", 'N')]);
+    let prelude_only = globals(&[(HORIZON_LIGHT_COUNT, 5), (HORIZON_INDEX_CAPACITY, 8)]);
+    let plan = DeferredLightingContextBlock.plan(&prelude_only, &s);
+    assert_eq!(actions(&plan), [("horizon lights", 'N'), ("block", 'O')]);
+    assert!(preflight(&plan).is_ok(), "the prelude alone is not refused before recording");
     // Async classifier: composite off in 71, reveal in 82.
     let mut async_title = world_title();
     async_title.put_u8(Addr::Ptr(OWNER + CLASSIFIER_ASYNC), 1);
@@ -345,7 +373,22 @@ fn pass_plans_follow_stock_order() {
         actions(&CascadeShadowComposite.plan(&g, &s)),
         [("composite", 'O')]
     );
-    assert_eq!(actions(&ShadowRevealTiles.plan(&g, &s)), [("reveal", 'S')]);
+    let reveal = ShadowRevealTiles.plan(&g, &s);
+    assert_eq!(actions(&reveal), [("reveal", 'N')]);
+    assert_eq!(
+        reveal[0].action,
+        Action::Native(NativeStep::ShadowReveal { parity: s.scene_parity, owner: OWNER })
+    );
+    // Bit 2 clear: the directional finalizer arm is refused by name, composite stays off.
+    async_title.put_u32(Addr::Global(scene_flags_va(0)), 0b001);
+    let s = LightingSnapshot::capture(&async_title).unwrap();
+    assert_eq!(actions(&ShadowRevealTiles.plan(&g, &s)), [("directional finalizer", 'S')]);
+    assert_eq!(actions(&CascadeShadowComposite.plan(&g, &s)), [("composite", 'O')]);
+    // Bit 0 clear (036ABBAD): neither the composite nor the reveal arm runs.
+    async_title.put_u32(Addr::Global(scene_flags_va(0)), 0b100);
+    let s = LightingSnapshot::capture(&async_title).unwrap();
+    assert_eq!(actions(&ShadowRevealTiles.plan(&g, &s)), [("reveal", 'O')]);
+    assert_eq!(actions(&CascadeShadowComposite.plan(&g, &s)), [("composite", 'O')]);
     // Legacy lighting off.
     let mut dark = world_title();
     dark.put_f32(Addr::Ptr(SETTINGS + LEGACY_INTENSITY), 0.0);

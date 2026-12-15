@@ -1,0 +1,8 @@
+va	name	kind	comment
+05251F00	DrawRetailOrderedUiFadeOverSelectedTarget	function	AD5: was sub_5251F00. ELF bytes 05251F19..05251F6A: exits unless (DC90BE0==0 || [DC90BE0+14h]==0) && E7688D8!=0 && fade [0AF0AD7C]>0; arg 1 additionally needs byte [0AF0AD81]!=0 (arg 0 skips that test, so arg 0 is not a no-op). Draw block 05251F70 selects v509-or-null colour, no depth, then RetailFadeDraw 08C10070. Callers 02DA7836 (arg 0), 02DA7876 (arg 1), 031B6DDB.
+05251F45	DrawRetailOrderedUiFade_ArgBlendGateTest	site	AD5: test dil,dil; je 05251F62 - arg 0 skips the BYTE1(UiCompositeFadeState) [0AF0AD81] test.
+05251F70	DrawRetailOrderedUiFade_DrawBlock	site	AD5: common draw block of both args (cmp [ThirdFinishWeakCell],0 ...), ends in RetailFadeDraw 08C10070.
+0AF0AD81	UiCompositeFadeBlendGateByte	global	AD5: BYTE1 of UiCompositeFadeState 0AF0AD80; gates sub_5251F00(1) only (05251F54 cmp byte, 0).
+0DC90BE0	RetailOrderedUiFadeSuppressOwner	global	AD5 inference: pointer; a nonzero dword at +0x14 suppresses the 05251F00 fade (05251F19..05251F29). Role of the owner not recovered.
+0E7688D8	RetailOrderedUiFadeEnableOwner	global	AD5 inference: qword that must be nonzero for the 05251F00 fade (05251F2F). Role of the owner not recovered.
+0CD27E70	OrderedUiRectanglePayloadCount	global	AD5 (AB11 section 2): dword count gating the step-5a DeadEyeTargets / TurbulentDisplace rectangle block of 02DA4F70 (pseudoc 479-480); payload table CD27530. Inference: role from the callees only.

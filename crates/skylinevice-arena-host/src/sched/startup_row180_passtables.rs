@@ -53,6 +53,11 @@ struct Tables {
     /// Admission failure is frozen too: unrelated effects still publish, while
     /// a world selector gets the original diagnostic, never a later snapshot.
     world_profile_error: Option<Arc<str>>,
+    /// AL2: this owner's publication of the effect (nonzero, assigned by `insert_effect`; an
+    /// effect is published once per image and never refreshed).
+    publication: u64,
+    /// AL2: mount generation of the catalogue `ready` was built from (`Registry::mount_of`).
+    mount_generation: u64,
     stages: [Box<[usize]>; COMPUTE + 1],
     /// Typed `+C78` pass handles (see [`PassHandle`]); `pairs` holds their addresses.
     handles: Box<[PassHandle]>,
@@ -245,6 +250,8 @@ impl Tables {
             effect,
             world_profiles: None,
             world_profile_error: None,
+            publication: 0,
+            mount_generation: 0,
             stages,
             handles,
             words,
@@ -485,10 +492,30 @@ struct Registry {
     passes: HashMap<(usize, usize), GraphicsStages>,
     configurations: HashMap<ConfigKey, Box<NativeConfiguration>>,
     config_addresses: HashMap<(usize, usize), [u8; 32]>,
+    /// AL2: last effect publication handed out (`Tables::publication`).
+    publications: u64,
+    /// AL2: mounted catalogues the published effects were built from, in first-publication
+    /// order: (a readiness over that catalogue, mount generation). The readiness `Arc` keeps the
+    /// catalogue alive, so its identity is never reused while this owner remembers it.
+    mounts: Vec<(Arc<EffectReadiness>, u64)>,
 }
 
 impl Registry {
-    fn insert_effect(&mut self, image: usize, name: &'static str, tables: Tables) -> usize {
+    /// Mount generation of the catalogue behind `ready` (assigned on its first publication).
+    fn mount_of(&mut self, ready: &Arc<EffectReadiness>) -> u64 {
+        let catalog = std::ptr::from_ref(ready.catalog());
+        if let Some(&(_, generation)) = self.mounts.iter().find(|(r, _)| std::ptr::eq(r.catalog(), catalog)) {
+            return generation;
+        }
+        let generation = self.mounts.len() as u64 + 1;
+        self.mounts.push((Arc::clone(ready), generation));
+        generation
+    }
+
+    fn insert_effect(&mut self, image: usize, name: &'static str, mut tables: Tables) -> usize {
+        self.publications += 1;
+        tables.publication = self.publications;
+        tables.mount_generation = self.mount_of(&tables.ready);
         let address = tables.address();
         for (&pass, &combo) in tables.pairs.iter().zip(&tables.graphics) {
             if let Some(combo) = combo {
@@ -875,6 +902,46 @@ pub(crate) fn owned_effect_readiness(
         .iter()
         .find(|((base, _), t)| *base == image && t.address() == effect)
         .map(|((_, name), t)| (*name, Arc::clone(&t.ready)))
+}
+
+/// AL2: what this owner mounted for one effect: the retained readiness, its publication and
+/// the identity of the mounted catalogue member, acquired in one owner-lock snapshot.
+#[derive(Clone)]
+pub(crate) struct EffectMount {
+    pub readiness: Arc<EffectReadiness>,
+    /// The owner's publication of this effect (nonzero).
+    pub publication: u64,
+    /// Generation of the mounted catalogue (nonzero; one per distinct catalogue).
+    pub mount_generation: u64,
+    /// `EffectCatalog::logical_path` of the mounted FXDB member.
+    pub member: String,
+    /// The mount the member was read from (the member path's `platform:` device and FXDB
+    /// directory, `platform:/shaders/v2/fxdb` for both the init and the full member).
+    pub archive: String,
+}
+
+/// AL2: the registry readiness of effect `name` on `image` and its publication generation:
+/// the same retained `Arc` that `native_pass_identity` / `native_compute_stage` serve. `None`
+/// until the title retained the effect through this owner. (`native_post::live_env` takes the
+/// same snapshot with the member identity through [`effect_mount`].)
+#[allow(dead_code)]
+pub(crate) fn effect_readiness(image: usize, name: &str) -> Option<(Arc<EffectReadiness>, u64)> {
+    effect_mount(image, name).map(|mount| (mount.readiness, mount.publication))
+}
+
+/// AL2: [`effect_readiness`] with the mounted member identity (one owner-lock snapshot).
+pub(crate) fn effect_mount(image: usize, name: &str) -> Option<EffectMount> {
+    let owner = OWNER.lock().ok()?;
+    let (_, tables) = owner.effects.iter().find(|((base, n), _)| *base == image && *n == name)?;
+    let member = tables.ready.catalog().logical_path.to_string();
+    let archive = member.rsplit_once('/').map_or_else(|| member.clone(), |(dir, _)| dir.to_owned());
+    Some(EffectMount {
+        readiness: Arc::clone(&tables.ready),
+        publication: tables.publication,
+        mount_generation: tables.mount_generation,
+        member,
+        archive,
+    })
 }
 
 /// Acquire selector keys and effect publication together under the existing

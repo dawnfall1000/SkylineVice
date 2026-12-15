@@ -12,8 +12,8 @@ use sv_prim::bind_tables::{BindTables, Bound, FrameRing, RingLimits, SlotClass};
 
 use super::camera::{self, CameraIds, CameraPublisher, CameraSnapshot, KBlock};
 use super::gates::{Jump, RowCompare, RowGate, Test, Width, check_gate_cells, eval_row};
-use super::passlist::{MV_GROUPS, MV_ROWS, Placement, R350A};
-use super::plan::{Step, T0Op, anchor_seq, plan};
+use super::passlist::{HORIZON_PRELUDE_AFTER, HORIZON_PRELUDE_SEQS, MV_GROUPS, MV_ROWS, Placement, R350A, mv_row};
+use super::plan::{CameraSite, Step, T0Op, anchor_seq, plan};
 use super::registry::{PassRegistry, Source, id_ranges};
 
 fn r350a(sample: usize) -> EngineGlobals {
@@ -47,16 +47,31 @@ fn stock_mainview_queue_record_routes_to_the_existing_owner() {
 // ------------------------------------------------------------------ pass list
 
 #[test]
-fn passlist_rows_are_the_s5_table_in_code_order() {
+fn passlist_rows_are_the_s5_table_in_execution_order() {
     assert_eq!(MV_ROWS.len(), 323);
+    // Execution order = S5 seq order, except the MV-15 horizon prelude (seq 276-283), which stock
+    // reaches from 036B7B66 between seq 251 and 252 (K1).
+    let mut expected: Vec<u16> = (1..=323).filter(|s| !HORIZON_PRELUDE_SEQS.contains(s)).collect();
+    let at = expected.iter().position(|&s| s == HORIZON_PRELUDE_AFTER).unwrap() + 1;
+    expected.splice(at..at, HORIZON_PRELUDE_SEQS);
+    assert_eq!(MV_ROWS.iter().map(|r| r.seq).collect::<Vec<_>>(), expected);
     for (index, row) in MV_ROWS.iter().enumerate() {
-        assert_eq!(usize::from(row.seq), index + 1);
-        if index > 0 {
+        assert_eq!(mv_row(row.seq).first_call_va, row.first_call_va);
+        if index > 0 && !HORIZON_PRELUDE_SEQS.contains(&row.seq) && !HORIZON_PRELUDE_SEQS.contains(&MV_ROWS[index - 1].seq) {
             assert!(row.first_call_va > MV_ROWS[index - 1].first_call_va, "row {} not after its predecessor", row.seq);
         }
         let group = row.range.map(|r| MV_GROUPS.iter().find(|(g, _)| *g == r).expect("range has a group").1);
         assert_eq!(row.pass, group.unwrap_or(PassId("MV-01")), "row {}", row.seq);
     }
+    // The prelude rows run in range 81 under MV-15, each behind the three-cell gate.
+    for seq in HORIZON_PRELUDE_SEQS {
+        let row = mv_row(seq);
+        assert_eq!((row.range, row.pass), (Some(81), PassId("MV-15")), "row {seq}");
+        let cells: Vec<u32> = row.gate.iter().take(3).map(|c| c.cell).collect();
+        assert_eq!(cells, [0x0BF0_BFC0, 0x0B42_3420, 0x0B42_3424], "row {seq}");
+    }
+    assert_eq!(mv_row(280).gate.len(), 4);
+    assert_eq!(mv_row(281).gate.len(), 5);
     assert_eq!((MV_ROWS[0].callee, MV_ROWS[0].range), ("BeginRenderPhaseJob", None));
     assert_eq!(MV_ROWS[314].callee, "EndRenderPhaseJob");
     // Out-of-line blocks after the main-line `ret` at 036BF102; 321 is the weak-hook copy of 289.
@@ -105,8 +120,10 @@ fn gate_eval_with_r350a_values() {
         MV_ROWS.iter().filter(|r| matches!(eval_row(r, &g).unwrap(), RowGate::Skip { .. })).map(|r| r.seq).collect()
     };
     // Loading (sample 0) and world (sample 7), golden from the derived branch gates.
-    assert_eq!(skipped(0), [57, 65, 76, 98, 167, 171, 172, 173, 176, 177, 196, 211, 264, 280, 281, 304]);
-    assert_eq!(skipped(7), [57, 65, 98, 167, 171, 172, 173, 176, 177, 196, 211, 280, 281, 304]);
+    // r350a: B423424 == 0 (and B423420 unsampled, 0) in every sample, so the re-homed horizon
+    // prelude rows 276-283 are skipped where stock runs them, between 251 and 252.
+    assert_eq!(skipped(0), [57, 65, 76, 98, 167, 171, 172, 173, 176, 177, 196, 211, 276, 277, 278, 279, 280, 281, 282, 283, 264, 304]);
+    assert_eq!(skipped(7), [57, 65, 98, 167, 171, 172, 173, 176, 177, 196, 211, 276, 277, 278, 279, 280, 281, 282, 283, 304]);
     let world = r350a(7);
     // Probes off in every sample: the probe-enabled dispatches (172, 176, 177) are skipped and the
     // probe-disabled chain (167 `cmp [B3F2F53],0; je`) too, since it runs only when enabled.
@@ -120,6 +137,26 @@ fn gate_eval_with_r350a_values() {
         assert!(row.gate.is_empty(), "T0 row {} has a branch gate", row.seq);
     }
     assert_eq!(eval_row(&MV_ROWS[320], &world).unwrap(), RowGate::NotMainLine);
+    // Horizon prelude gate (036B7B3C..036B7B66): the first deciding compare in stock order.
+    let mut lit = world;
+    let mut set = |va: u32, v: u32| lit.cells[EngineGlobals::slot(va).unwrap()] = v;
+    set(0x0B42_3420, 9);
+    set(0x0B42_3424, 64);
+    set(0x0B42_3498, 0x1000);
+    set(0x0B42_34A0, 0x2000);
+    for seq in HORIZON_PRELUDE_SEQS {
+        assert_eq!(eval_row(mv_row(seq), &lit).unwrap(), RowGate::Run, "row {seq}");
+    }
+    let mut disabled = lit;
+    disabled.cells[EngineGlobals::slot(0x0BF0_BFC0).unwrap()] = 1;
+    assert_eq!(eval_row(mv_row(276), &disabled).unwrap(), RowGate::Skip { cell: 0x0BF0_BFC0 });
+    let mut no_lights = lit;
+    no_lights.cells[EngineGlobals::slot(0x0B42_3420).unwrap()] = 0;
+    assert_eq!(eval_row(mv_row(283), &no_lights).unwrap(), RowGate::Skip { cell: 0x0B42_3420 });
+    let mut no_args = lit;
+    no_args.cells[EngineGlobals::slot(0x0B42_3498).unwrap()] = 0;
+    assert_eq!(eval_row(mv_row(280), &no_args).unwrap(), RowGate::Skip { cell: 0x0B42_3498 });
+    assert_eq!(eval_row(mv_row(281), &no_args).unwrap(), RowGate::Run);
     assert_eq!(RowGate::Run.gate(), Gate::Run);
 }
 
@@ -143,11 +180,12 @@ fn plan_orders_t0_rows_and_ranges() {
             (32, T0Op::DefaultStateCascadeCamera),
             (33, T0Op::ResetDefaults),
             (35, T0Op::RestoreSavedCamera),
-            (69, T0Op::DefaultStateStackCamera),
-            (250, T0Op::ViewportCameraConstants),
-            (258, T0Op::ViewportCameraConstants),
-            (260, T0Op::UpdateKUnresolved),
-            (274, T0Op::ViewportCameraConstants),
+            (69, T0Op::DefaultStateBracketCamera),
+            (274, T0Op::ViewportCameraConstants(CameraSite::Range78)),
+            (274, T0Op::ViewportCameraConstants(CameraSite::Row240)),
+            (250, T0Op::ViewportCameraConstants(CameraSite::DistantObjects)),
+            (258, T0Op::ViewportCameraConstants(CameraSite::ImRecords)),
+            (260, T0Op::UpdateKActiveCamera),
             (289, T0Op::UpdateKPlaneFromScene),
             (290, T0Op::UpdateKEnable),
             (298, T0Op::UpdateKDisable),
@@ -156,9 +194,10 @@ fn plan_orders_t0_rows_and_ranges() {
     );
     let ranges: Vec<RangeId> = steps.iter().filter_map(|s| if let Step::SelectRange(r) = s { Some(*r) } else { None }).collect();
     assert_eq!(ranges, [62, 63, 64, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 78, 79, 80, 79, 80, 81, 82, 83]);
-    // Every row appears once: T0, unowned, gated or not-main-line (no groups registered).
+    // Every row appears once: T0, unowned, gated or not-main-line (no groups registered), except
+    // row 274 whose two call sites run at two places (L §0.4).
     let covered = steps.iter().filter(|s| !matches!(s, Step::SelectRange(_))).count();
-    assert_eq!(covered + 2, 323, "Begin and End are the prologue/epilogue");
+    assert_eq!(covered + 2, 324, "Begin and End are the prologue/epilogue");
     assert!(!steps.iter().any(|s| matches!(s, Step::Group { .. })));
 }
 
@@ -174,9 +213,161 @@ fn plan_places_group_passes_at_their_anchor() {
     assert!(position(Step::T0 { seq: 33, op: T0Op::ResetDefaults }) < group7);
     assert!(group7 < position(Step::T0 { seq: 35, op: T0Op::RestoreSavedCamera }));
     let group8 = position(Step::Group { id: PassId("MV-08"), seq: 36 });
-    assert!(group8 < position(Step::T0 { seq: 69, op: T0Op::DefaultStateStackCamera }));
+    assert!(group8 < position(Step::T0 { seq: 69, op: T0Op::DefaultStateBracketCamera }));
     // Rows of a registered group are covered by its passes, not logged unowned.
-    assert!(!steps.iter().any(|s| matches!(s, Step::Unowned { seq } if MV_ROWS[usize::from(*seq) - 1].pass == PassId("MV-08"))));
+    assert!(!steps.iter().any(|s| matches!(s, Step::Unowned { seq } if mv_row(*seq).pass == PassId("MV-08"))));
+}
+
+#[test]
+fn plan_places_camera_constant_sites_where_stock_runs_their_guards() {
+    let steps = plan(&r350a(7), &|_| false).unwrap();
+    let at = |want: Step| steps.iter().position(|s| *s == want).unwrap_or_else(|| panic!("{want:?} missing"));
+    let unowned = |seq| at(Step::Unowned { seq });
+    let site = |seq, site| at(Step::T0 { seq, op: T0Op::ViewportCameraConstants(site) });
+    // L §0.3: row 250's guard (036B75C2) runs between rows 245 and 246.
+    assert!(unowned(245) < site(250, CameraSite::DistantObjects));
+    assert!(site(250, CameraSite::DistantObjects) < unowned(246));
+    // L §0.4: 274a resumes 036B4B15 in the range-78 block (rows 216 | 217), 274b at row 240's head.
+    assert!(unowned(216) < site(274, CameraSite::Range78));
+    assert!(site(274, CameraSite::Range78) < unowned(217));
+    assert!(unowned(239) < site(274, CameraSite::Row240));
+    assert!(site(274, CameraSite::Row240) < unowned(240));
+    // No range switch for the moved rows: 274a sits in range 78, 274b and 250 in range 81.
+    let range_before = |index: usize| steps[..index].iter().rev().find_map(|s| if let Step::SelectRange(r) = s { Some(*r) } else { None });
+    assert_eq!(range_before(site(274, CameraSite::Range78)), Some(78));
+    assert_eq!(range_before(site(274, CameraSite::Row240)), Some(81));
+    assert_eq!(range_before(site(250, CameraSite::DistantObjects)), Some(81));
+    // Row 258 keeps its im-record position (after 257).
+    assert!(unowned(257) < site(258, CameraSite::ImRecords));
+}
+
+// ------------------------------------------------------------------ ActivateViewportCameraConstants
+
+/// ELF constants of 019678A0 and the site record (bytes checked against `eboot.elf`).
+fn retail_placement() -> (camera::PlacementConstants, [u8; 64]) {
+    let read = |va: u32, out: &mut [u8]| {
+        let bytes: &[u8] = match va {
+            camera::IDENTITY_ROW0_VA => &[0x00, 0x00, 0x80, 0x3f],
+            camera::IDENTITY_ROW1_VA => &[0, 0, 0, 0, 0x00, 0x00, 0x80, 0x3f],
+            camera::IDENTITY_ROW2_VA => &[0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x00, 0x80, 0x3f, 0, 0, 0, 0],
+            camera::SECTOR_SHUFFLE_VA => &[0x00, 0x00, 0x0c, 0x0d, 0x00, 0x00, 0x0e, 0x0f],
+            camera::SECTOR_SCALE_VA => &[0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x00, 0x42],
+            other => panic!("unexpected constant {other:08X}"),
+        };
+        out.copy_from_slice(&bytes[..out.len()]);
+    };
+    (camera::PlacementConstants::read(read), camera::identity_record(read))
+}
+
+fn put(bytes: &mut [u8], offset: usize, v: [f32; 4]) {
+    for (i, x) in v.iter().enumerate() {
+        bytes[offset + 4 * i..offset + 4 * i + 4].copy_from_slice(&x.to_le_bytes());
+    }
+}
+
+fn get(bytes: &[u8], offset: usize) -> [f32; 4] {
+    std::array::from_fn(|i| f32::from_le_bytes(bytes[offset + 4 * i..offset + 4 * i + 4].try_into().unwrap()))
+}
+
+fn placement_camera() -> Vec<u8> {
+    let mut c = vec![0xA5u8; camera::SNAPSHOT_BYTES];
+    // Origin (12.5, -3.25, 7.0) with sector words (3, -2) in the w lane.
+    put(&mut c, camera::ORIGIN, [12.5, -3.25, 7.0, 0.0]);
+    c[camera::ORIGIN + 12..camera::ORIGIN + 14].copy_from_slice(&3i16.to_le_bytes());
+    c[camera::ORIGIN + 14..camera::ORIGIN + 16].copy_from_slice(&(-2i16).to_le_bytes());
+    put(&mut c, camera::VIEWPROJ, [1.5, 0.25, 0.0, 0.0]);
+    put(&mut c, camera::VIEWPROJ + 0x10, [0.0, 2.0, 0.5, 0.0]);
+    put(&mut c, camera::VIEWPROJ + 0x20, [0.0, 0.0, -1.0, -1.0]);
+    put(&mut c, camera::VIEWPROJ + 0x30, [4.0, 8.0, 16.0, 1.0]);
+    c
+}
+
+#[test]
+fn identity_record_is_built_from_the_elf_constants() {
+    let (k, record) = retail_placement();
+    assert_eq!(get(&record, 0x00), [1.0, 0.0, 0.0, 0.0]);
+    assert_eq!(get(&record, 0x10), [0.0, 1.0, 0.0, 0.0]);
+    assert_eq!(get(&record, 0x20), [0.0, 0.0, 1.0, 0.0]);
+    assert_eq!(record[0x30..], [0u8; 16]);
+    assert_eq!(k.one, 1.0);
+    assert_eq!(k.scale, [32.0, 32.0, 0.0, 0.0]);
+    assert_eq!(k.shuffle, [0, 0, 12, 13, 0, 0, 14, 15, 0, 0, 12, 13, 0, 0, 14, 15]);
+}
+
+#[test]
+fn identity_placement_installs_identity_rows_and_camera_relative_translation() {
+    let (k, record) = retail_placement();
+    let before = placement_camera();
+    let mut c = before.clone();
+    camera::activate_viewport_camera_stores(&mut c, &record, &k);
+    // C+0x00..0x3F: identity rows, zero packed translation.
+    assert_eq!(get(&c, 0x00), [1.0, 0.0, 0.0, 0.0]);
+    assert_eq!(get(&c, 0x10), [0.0, 1.0, 0.0, 0.0]);
+    assert_eq!(get(&c, 0x20), [0.0, 0.0, 1.0, 0.0]);
+    assert_eq!(get(&c, 0x30), [0.0, 0.0, 0.0, 1.0]);
+    // C+0x510..0x54F: rows x viewproj = viewproj (no -0 here: no zero row sums to -0).
+    for row in 0..4 {
+        assert_eq!(get(&c, 0x510 + 16 * row), get(&before, camera::VIEWPROJ + 16 * row), "row {row}");
+    }
+    // T = C+0x240..0x27F ++ C+0x340..0x37F; 0x270 = (-origin - 32*sector, 1).
+    assert_eq!(c[0x240..0x270], c[0x00..0x30]);
+    assert_eq!(get(&c, 0x270), [-12.5 - 32.0 * 3.0, 3.25 + 32.0 * 2.0, -7.0, 1.0]);
+    assert_eq!(c[0x340..0x380], c[0x240..0x280]);
+    assert_eq!(c[0x100..0x140], c[0x00..0x40]);
+    assert_eq!(c[0x470..0x490], [0u8; 32]);
+    // No other byte changes, the valid flag included (cleared by the caller, 01967CAD).
+    let written: Vec<(usize, usize)> = camera::PLACEMENT_STORES.into_iter().chain([camera::PLACEMENT_T_COPY]).collect();
+    for (i, (a, b)) in before.iter().zip(&c).enumerate() {
+        if !written.iter().any(|&(o, n)| (o..o + n).contains(&i)) {
+            assert_eq!(a, b, "byte {i:#x} outside the 019678A0 stores changed");
+        }
+    }
+    // The T block of the native packer matches the stored ranges.
+    let snapshot = CameraSnapshot::from_bytes(&c).unwrap();
+    let (t, _) = camera::transform_and_projection(&snapshot);
+    assert_eq!(t[..0x40], c[0x240..0x280]);
+    assert_eq!(t[0x40..], c[0x340..0x380]);
+}
+
+#[test]
+fn placement_port_follows_the_lane_scale_and_fma_order() {
+    let (k, _) = retail_placement();
+    let mut record = [0u8; 64];
+    put(&mut record, 0x00, [1.0, 2.0, 3.0, 9.0]);
+    put(&mut record, 0x10, [4.0, 5.0, 6.0, 1.0]);
+    put(&mut record, 0x20, [7.0, 8.0, 9.0, 0.5]);
+    put(&mut record, 0x30, [0.25, 0.5, 0.75, 0.0]);
+    record[0x3C..0x3E].copy_from_slice(&3i16.to_le_bytes());
+    record[0x3E..0x40].copy_from_slice(&(-2i16).to_le_bytes());
+    let mut c = vec![0u8; camera::SNAPSHOT_BYTES];
+    put(&mut c, camera::VIEWPROJ, [1.0, 0.0, 0.0, 0.0]);
+    put(&mut c, camera::VIEWPROJ + 0x10, [0.0, 1.0, 0.0, 0.0]);
+    put(&mut c, camera::VIEWPROJ + 0x20, [0.0, 0.0, 1.0, 0.0]);
+    put(&mut c, camera::VIEWPROJ + 0x30, [10.0, 20.0, 30.0, 1.0]);
+    camera::activate_viewport_camera_stores(&mut c, &record, &k);
+    // s = (R1.w, R1.w, R2.w, R1.w) + 1 = (2, 2, 1.5, 2), applied per lane (019678E2..0196790D).
+    assert_eq!(get(&c, 0x00), [2.0, 4.0, 4.5, 0.0]);
+    assert_eq!(get(&c, 0x10), [8.0, 10.0, 9.0, 0.0]);
+    assert_eq!(get(&c, 0x20), [14.0, 16.0, 13.5, 0.0]);
+    // t = (32*3 + 0.25, 32*-2 + 0.5, 0*3 + 0.75), w = 1.
+    assert_eq!(get(&c, 0x30), [96.25, -63.5, 0.75, 1.0]);
+    assert_eq!(get(&c, 0x510), [2.0, 4.0, 4.5, 0.0]);
+    assert_eq!(get(&c, 0x540), [106.25, -43.5, 30.75, 1.0]);
+    assert_eq!(c[0x470..0x480], record[0x30..0x40]);
+    assert_eq!(c[0x480..0x490], record[0x30..0x40]);
+}
+
+#[test]
+fn k_update_is_due_when_dirty_or_masks_differ() {
+    let mut c = vec![0u8; camera::SNAPSHOT_BYTES];
+    let set = |c: &mut Vec<u8>, at: usize, v: u32| c[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    assert!(!camera::k_update_due(&CameraSnapshot::from_bytes(&c).unwrap()));
+    set(&mut c, camera::MASK_ENABLED, 1);
+    assert!(camera::k_update_due(&CameraSnapshot::from_bytes(&c).unwrap()));
+    set(&mut c, camera::MASK_LAST, 1);
+    assert!(!camera::k_update_due(&CameraSnapshot::from_bytes(&c).unwrap()));
+    set(&mut c, camera::MASK_DIRTY, 4);
+    assert!(camera::k_update_due(&CameraSnapshot::from_bytes(&c).unwrap()));
 }
 
 // ------------------------------------------------------------------ registry

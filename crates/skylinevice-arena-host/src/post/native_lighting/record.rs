@@ -48,12 +48,24 @@ impl SelectedPipeline {
             let state = proxy.context("proxy/portal selection requires actual raster recipe")?;
             ensure!(state.raster.depth_clamp_enable == 0 || pool.core_features.depth_clamp != 0,
                 "light proxy requires enabled depth clamp");
-            ensure!(
-                state.formats.is_empty()
-                    && state.depth_format == vk::Format::UNDEFINED
-                    && state.stencil_format == vk::Format::UNDEFINED,
-                "stock tiled proxy/portal scope has no attachments"
-            );
+            // PS344 light proxies render attachmentless. PS345 portals (062F9151/917D)
+            // select colour [0C042D10] (or none) and the read-only depth11 view.
+            if selection.stages.iter().any(|s| (s.family, s.ordinal) == (1, 344)) {
+                ensure!(
+                    state.formats.is_empty()
+                        && state.depth_format == vk::Format::UNDEFINED
+                        && state.stencil_format == vk::Format::UNDEFINED,
+                    "stock tiled proxy scope has no attachments"
+                );
+            } else {
+                ensure!(
+                    state.formats.len() <= 1
+                        && state.depth_format != vk::Format::UNDEFINED
+                        && !state.overestimate
+                        && state.depth.depth_write_enable == 0,
+                    "stock tiled portal scope has colour0 or none and a read-only depth/stencil"
+                );
+            }
         }
         let code = stage_transform::lower_selected_variant(
             db,

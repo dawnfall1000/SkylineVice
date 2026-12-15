@@ -22,6 +22,7 @@
 #![allow(dead_code)]
 
 mod water;
+pub(crate) mod range81_targets;
 mod water_dictionary;
 pub(crate) use water_dictionary::lighting_dictionary;
 pub(crate) use water_scene_targets::extent as view_extent;
@@ -110,6 +111,7 @@ mod water_surface_wave;
 mod water_surface_reset;
 mod water_surface_clear;
 mod water_ocean_bind;
+mod water_ocean_content;
 mod water_ocean_packet;
 mod water_ocean_record;
 mod water_keyframes;
@@ -142,7 +144,7 @@ mod water_raster;
 pub(crate) mod water_raster_sets;
 pub(crate) mod water_raster_draw;
 pub(crate) mod water_raster_fixed;
-mod water_raster_access;
+pub(crate) mod water_raster_access;
 pub(crate) mod water_raster_resources;
 mod water_raster_bank;
 mod water_raster_inputs;

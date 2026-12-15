@@ -8,7 +8,8 @@ use crate::startup_output::startup_row180_weathering3::{
 };
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
-use std::sync::{Arc, Mutex};
+use crate::startup_sv_pixel_binding::binder::CompSignature;
+use std::{collections::HashMap, sync::{Arc, Mutex}};
 
 #[path = "startup_weathering_fullscreen.rs"]
 mod fullscreen;
@@ -28,6 +29,11 @@ pub(crate) struct PreparedShaders {
 pub(crate) const RESET_VERTEX_COUNT: u32 = 3;
 
 static PREPARED: Mutex<Option<(usize, PreparedShaders)>> = Mutex::new(None);
+
+/// Compute pipelines of a non-default component signature (AA3b), keyed by title image, recipe and
+/// the bound views' signature. The default signature is the prepared base in `PreparedShaders`.
+type VariantKey = (usize, Recipe, CompSignature);
+static VARIANTS: Mutex<Option<HashMap<VariantKey, Result<Arc<Pipeline>, String>>>> = Mutex::new(None);
 
 #[allow(dead_code)] // fields are the renderer-facing ABI for the unarmed Weathering driver
 pub(crate) struct GeneratorPipeline {
@@ -281,6 +287,47 @@ pub(crate) fn compute(image: usize, device: &Device, recipe: Recipe) -> Result<A
     })
 }
 
+/// [`compute`] for the stage lowered for the bound views' component signature `comps`
+/// (`binder::component_signature`). The empty signature is the prepared base pipeline; any other is
+/// lowered and built on first use, then cached by (recipe, signature) until the device retires.
+pub(crate) fn compute_variant(
+    image: usize,
+    device: &Device,
+    recipe: Recipe,
+    readiness: &EffectReadiness,
+    comps: &CompSignature,
+) -> Result<Arc<Pipeline>> {
+    if comps.is_empty() {
+        return compute(image, device, recipe);
+    }
+    let key = (image, recipe, comps.clone());
+    {
+        let variants = VARIANTS.lock().ok().context("Weathering variant lock poisoned")?;
+        if let Some(known) = variants.as_ref().and_then(|m| m.get(&key)) {
+            let pipeline = known.clone().map_err(anyhow::Error::msg)?;
+            ensure!(pipeline.on_device(device), "Weathering compute device changed");
+            return Ok(pipeline);
+        }
+    }
+    let recipes = recipes(image)?;
+    let built = (|| {
+        let lowered = recipes.lower_compute_variant(readiness, recipe, comps)?;
+        crate::vk_device::with_startup_device(|instance, physical, startup| {
+            ensure!(startup.handle() == device.handle(), "Weathering compute device changed");
+            let mut subgroup = vk::PhysicalDeviceSubgroupProperties::default();
+            let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut subgroup);
+            unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
+            let limits = properties.properties.limits;
+            let mut cache = PipelineCache::<()>::new(startup, subgroup.subgroup_size, limits, recipes.clone());
+            unsafe { cache.prepare_compute_variant(recipe, comps, lowered) }
+        })
+    })()
+    .map_err(|e| format!("{e:#}"));
+    let mut variants = VARIANTS.lock().ok().context("Weathering variant lock poisoned")?;
+    variants.get_or_insert_with(HashMap::new).insert(key, built.clone());
+    built.map_err(anyhow::Error::msg)
+}
+
 /// Prebuilt `CS_ResetTiles` command records for the stage-one reset owner.
 #[allow(dead_code)] // consumed by the reset owner once its window is admitted (r54-p9)
 pub(crate) fn reset_args(image: usize) -> Result<Arc<indirect_args::ArgsReset>> {
@@ -295,6 +342,7 @@ pub(crate) fn reset_args(image: usize) -> Result<Arc<indirect_args::ArgsReset>> 
 
 pub(crate) fn retire_device() -> bool {
     let prepared = PREPARED.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let variants = VARIANTS.lock().unwrap_or_else(|e| e.into_inner()).take().is_some_and(|m| !m.is_empty());
     // r54-p9: the captured pixel extents belong to the retiring title image.
     #[cfg(not(reader_chokes_fixture))]
     let tiled = crate::startup_weathering_tiled_draw::provider::retire();
@@ -303,5 +351,5 @@ pub(crate) fn retire_device() -> bool {
     let extents = crate::startup_output::startup_row180_weathering3::weathering_driver::retire_extents();
     // r53-g1: the published generator record leases C09 from the retiring device.
     let generator = indirect_args::retire_generator();
-    prepared.is_some() || generator || extents || tiled
+    prepared.is_some() || variants || generator || extents || tiled
 }

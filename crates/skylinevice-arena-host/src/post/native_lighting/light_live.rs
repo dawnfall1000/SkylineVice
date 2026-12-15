@@ -16,6 +16,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::ptr::NonNull;
+use std::sync::Arc;
 
 // Keep unresolved acceleration selections out of the GPU payload type.
 #[derive(Clone)]
@@ -31,7 +32,18 @@ struct PendingLights {
     batch:
         super::interface::PreparedLightBatch<ResourceLease<CpuSource>, worklists::PreparedWorklist>,
     _uploads: super::record::uploads::LightUploads,
+    /// CS124 inputs from the same ring epoch as `_uploads`, or the named
+    /// reason row 99 has none this frame.
+    classifier: Result<Cs124Inputs, String>,
 }
+
+#[derive(Clone)]
+struct Cs124Inputs {
+    n1: Arc<ClassifierN1>,
+    selection: Arc<super::interface::SelectedPass>,
+}
+
+use super::record::{SelectedPipeline, n1::ClassifierN1};
 
 #[derive(Default)]
 pub(crate) struct LiveLighting {
@@ -43,6 +55,32 @@ pub(crate) struct LiveLighting {
 impl LiveLighting {
     pub(crate) fn discard(&mut self) {
         self.pending = None;
+    }
+
+    fn cs124(&self, key: sv_frame::FrameGeneration) -> Result<&Cs124Inputs> {
+        let p = self
+            .pending
+            .as_ref()
+            .context("CS124 N1 not produced this frame: no pending MV-08 lighting")?;
+        ensure!(p.key == key, "CS124 N1 not produced this frame: lighting key changed");
+        p.classifier
+            .as_ref()
+            .map_err(|why| anyhow::anyhow!("CS124 N1 not produced this frame: {why}"))
+    }
+
+    /// The private CS124 N1 (remap, count, unique textures) uploaded at seq 86
+    /// with the sorted 738C9838 records. Row 99 binds it with `n1.frame`.
+    pub(crate) fn classifier(&self, key: sv_frame::FrameGeneration) -> Result<Arc<ClassifierN1>> {
+        Ok(self.cs124(key)?.n1.clone())
+    }
+
+    /// The CS124 selection admitted into this frame's `consumer_manifest`;
+    /// `prepare_balance` and [`balance_pipeline`] must use exactly this one.
+    pub(crate) fn classifier_selection(
+        &self,
+        key: sv_frame::FrameGeneration,
+    ) -> Result<Arc<super::interface::SelectedPass>> {
+        Ok(self.cs124(key)?.selection.clone())
     }
 
     pub(crate) fn accept(&mut self, key: sv_frame::FrameGeneration) -> Result<()> {
@@ -296,11 +334,129 @@ fn proxy_buffers(
     Ok(result)
 }
 
+/// Bound views that are not Float, by stage index (0 vertex, 1 pixel) and resource path
+/// (VUID-vkCmdDrawIndexed-format-07753: the declared component must follow the bound format).
+pub(super) fn proxy_signature(
+    stages: &[(Vec<crate::startup_deferred_tiled_vk::Binding>, Vec<u32>)],
+) -> crate::startup_sv_pixel_binding::binder::CompSignature {
+    use crate::startup_deferred_tiled_vk::Resource;
+    use crate::startup_sv_pixel_binding::binder::{self, CompHint, CompSignature};
+    let mut hints = Vec::new();
+    for (stage, (bindings, _)) in stages.iter().enumerate() {
+        for b in bindings {
+            let (format, storage) = match &b.resource {
+                Resource::Image { format, storage, .. } => (*format, *storage),
+                Resource::Texel { format, .. } => (*format, false),
+                _ => continue,
+            };
+            let comp = binder::format_component(format);
+            if format == vk::Format::UNDEFINED || comp == sv_shader::Comp::Float {
+                continue;
+            }
+            let typed = storage && !b.source.dynamic && binder::storage_image_format(format).is_some();
+            hints.push(CompHint {
+                stage: stage as u32,
+                path: b.source.key(),
+                comp,
+                storage: typed.then_some(format),
+            });
+        }
+    }
+    hints.sort_by(|a, b| (a.stage, &a.path).cmp(&(b.stage, &b.path)));
+    hints.dedup();
+    CompSignature(hints)
+}
+
+/// Every stage of the selected pass lowers with the same hints, keyed by resource path.
+pub(super) fn proxy_hints(
+    comps: &crate::startup_sv_pixel_binding::binder::CompSignature,
+) -> Result<sv_shader::reflect::ReflectOptions> {
+    let mut hints = sv_shader::reflect::ReflectOptions::default();
+    for hint in &comps.0 {
+        if let Some(previous) = hints.comp_hints.insert(hint.path.clone(), hint.comp) {
+            ensure!(previous == hint.comp, "MV-08 proxy {} bound as {previous:?} and {:?}", hint.path, hint.comp);
+        }
+        if let Some(format) = hint
+            .storage
+            .and_then(crate::startup_sv_pixel_binding::binder::storage_image_format)
+        {
+            hints.storage_formats.insert(hint.path.clone(), format);
+        }
+    }
+    Ok(hints)
+}
+
+/// The shared component refusal for the proxy's resolved bindings, all mismatches together.
+pub(super) fn proxy_component_refusals(
+    variation: u16,
+    stages: &[(Vec<crate::startup_deferred_tiled_vk::Binding>, Vec<u32>)],
+) -> Vec<String> {
+    use crate::startup_deferred_tiled_vk::Resource;
+    let mut refused = Vec::new();
+    for (stage, (bindings, _)) in stages.iter().enumerate() {
+        for b in bindings {
+            let (format, declared) = match &b.resource {
+                Resource::Image { format, comp, .. } | Resource::Texel { format, comp, .. } => (*format, *comp),
+                _ => continue,
+            };
+            let bound = crate::startup_sv_pixel_binding::binder::format_component(format);
+            if format != vk::Format::UNDEFINED && bound != declared {
+                refused.push(format!(
+                    "MV-08 proxy variation={variation} stage={stage} binding {} {}: component type refusal, declares {declared:?}, bound view {format:?} is {bound:?}",
+                    b.binding,
+                    b.source.key()
+                ));
+            }
+        }
+    }
+    refused
+}
+
+type ProxyVariantKey = (u64, u16, u16, bool, crate::startup_sv_pixel_binding::binder::CompSignature);
+type ProxyVariants = std::collections::HashMap<ProxyVariantKey, Arc<SelectedPipeline>>;
+static PROXY_VARIANTS: std::sync::Mutex<Option<ProxyVariants>> = std::sync::Mutex::new(None);
+
+/// The proxy pipeline lowered for one component signature, built on first use and cached.
+fn proxy_variant(
+    image: usize,
+    db: &crate::startup_effect_readiness::EffectReadiness,
+    pass: &super::interface::SelectedPass,
+    without_volumes: bool,
+    comps: crate::startup_sv_pixel_binding::binder::CompSignature,
+) -> Result<Arc<SelectedPipeline>> {
+    let key = (pass.mounted_publication, pass.selector, pass.variation, without_volumes, comps);
+    let cached = PROXY_VARIANTS
+        .lock()
+        .map_err(|_| anyhow::anyhow!("MV-08 proxy variant cache poisoned"))?
+        .get_or_insert_with(Default::default)
+        .get(&key)
+        .cloned();
+    if let Some(pipeline) = cached {
+        return Ok(pipeline);
+    }
+    let hints = proxy_hints(&key.4)?;
+    let built = build_proxy_with(image, db, pass, without_volumes, &hints)?;
+    let mut cache = PROXY_VARIANTS
+        .lock()
+        .map_err(|_| anyhow::anyhow!("MV-08 proxy variant cache poisoned"))?;
+    Ok(cache.get_or_insert_with(Default::default).entry(key).or_insert(built).clone())
+}
+
 fn build_proxy(
     image: usize,
     db: &crate::startup_effect_readiness::EffectReadiness,
     pass: &super::interface::SelectedPass,
     without_volumes: bool,
+) -> Result<std::sync::Arc<super::record::SelectedPipeline>> {
+    build_proxy_with(image, db, pass, without_volumes, &Default::default())
+}
+
+fn build_proxy_with(
+    image: usize,
+    db: &crate::startup_effect_readiness::EffectReadiness,
+    pass: &super::interface::SelectedPass,
+    without_volumes: bool,
+    hints: &sv_shader::reflect::ReflectOptions,
 ) -> Result<std::sync::Arc<super::record::SelectedPipeline>> {
     use crate::{
         startup_deferred_cpu_recipes::FixedDescriptor, startup_deferred_tiled_cpu,
@@ -365,7 +521,7 @@ fn build_proxy(
     super::record::SelectedPipeline::build(
         db,
         std::sync::Arc::new(pass.clone()),
-        &Default::default(),
+        hints,
         &Default::default(),
         Some(&state),
         without_volumes,
@@ -377,6 +533,7 @@ pub(super) fn record(
     image: usize,
     parity: u32,
     manager: title::LaserManager,
+    classifier: bool,
     backend: &mut dyn super::passes::LightingBackend,
     live: &dyn title::TitleRead,
 ) -> Result<u32> {
@@ -548,6 +705,25 @@ pub(super) fn record(
                 stages: vec![stage_transform::checked_stage(&lighting, id)?],
             });
     }
+    // Row 99 CS124 reads the same sorted records; it joins the reader set
+    // before the upload freezes the manifest. A refusal only drops CS124.
+    let cs124_reader = if !classifier {
+        Err("row 99 arm off (scene_flags&1, classifier owner, owner+0x108 == 1)".to_owned())
+    } else if count == 0 {
+        // A.2.7: stock CS124 reads the last published 738C9838; no native
+        // retained numeric slice of this frame identity exists to bind.
+        Err("no sorted lights: 738C9838 has no numeric publication this frame".to_owned())
+    } else {
+        classifier_selection_live(live).map_err(|e| format!("{e:#}"))
+    };
+    match &cs124_reader {
+        Ok(reader) => batch.consumer_manifest.push((**reader).clone()),
+        Err(why) => sv_core::startup_guard_log::observe_once(
+            "MV-08 CS124 reader refused",
+            u64::from(classifier) | u64::from(count != 0) << 1,
+            || format!("MV-08 CS124 reader refused: {why}"),
+        ),
+    }
     let readers = &batch.consumer_manifest[..proxy_count];
     // 062F7A7F..7AC7 publishes job+28, used at 062F9B54 independently of job+0.
     let slots = u32::try_from(batch.history.next_count())?;
@@ -566,8 +742,40 @@ pub(super) fn record(
         &batch.consumer_manifest,
         stage_transform::NumericVisibility::RecorderPrivate,
     );
+    // Same ring epoch as the numeric slice, written before the flush and
+    // before any command references these pages.
+    let cs124 = match (&upload, cs124_reader) {
+        (Ok(u), Ok(selection)) => classifier_n1(&mut ring.ring, u, &batch)
+            .map(|n1| Cs124Inputs {
+                n1: Arc::new(n1),
+                selection,
+            })
+            .map_err(|e| format!("{e:#}")),
+        (Err(e), Ok(_)) => Err(format!("numeric upload failed: {e:#}")),
+        (_, Err(why)) => Err(why),
+    };
     ring.flush()?;
     let upload = upload.context("MV-08 private proxy upload")?;
+    match &cs124 {
+        Ok(c) => sv_core::startup_guard_log::observe_once(
+            "MV-08 CS124 N1",
+            c.n1.textures.len() as u64,
+            || {
+                format!(
+                    "MV-08 CS124 N1 selector={} lights={count} unique textures={} remap bytes={}",
+                    c.selection.selector,
+                    c.n1.textures.len(),
+                    c.n1.remap.as_ref().map_or(0, |r| r.range)
+                )
+            },
+        ),
+        Err(why) if classifier && count != 0 => sv_core::startup_guard_log::observe_once(
+            "MV-08 CS124 N1 refused",
+            0,
+            || format!("MV-08 CS124 N1 refused: {why}"),
+        ),
+        Err(_) => (),
+    }
     sv_core::startup_guard_log::log_now(&format!(
         "MV-08 private N1 bytes={} variations={:?} slots={slots} laser={arm:?} {:?} pending AS={pending:x?}",
         upload.numeric.as_ref().map_or(0, |slice| slice.range),
@@ -634,15 +842,14 @@ pub(super) fn record(
         selected.len()
     ));
     if !selected.is_empty() {
-        let streams = selected
-            .iter()
-            .map(|&base| super::portal_stream::vertices(m, active, base))
-            .collect::<Result<Vec<_>>>()?;
-        dependencies.push(format!(
-            "062FB0A8 requires {} portal transforms and draws ({} vertices)",
-            selected.len(),
-            streams.len() * 60
-        ));
+        match record_portals(ctx, m, image, frame, epoch, env.tls, active, extent, &selected) {
+            Ok(0) => (),
+            Ok(n) => sv_core::startup_guard_log::log_now(&format!(
+                "MV-08 portal draws recorded portals={n} vertices={}",
+                n * super::portal_draw::VERTICES
+            )),
+            Err(e) => dependencies.push(format!("062FB4BA portal draws: {e:#}")),
+        }
     }
     match bounds::record_native_bounds_reset(image, slots)? {
         bounds::NativeBoundsReset::Recorded { groups } if groups > 0 => {
@@ -764,13 +971,20 @@ pub(super) fn record(
             use crate::startup_deferred_tiled_vk::StageBindings;
 
             let mut draws = Vec::new();
-            for pipeline in &programs {
+            for base in &programs {
                 let Some((bucket, indices, max, instances)) = streams
                     .iter()
-                    .find(|(b, _, _, _)| [1, 5, 7, 3][*b] == pipeline.selection.variation)
+                    .find(|(b, _, _, _)| [1, 5, 7, 3][*b] == base.selection.variation)
                 else {
                     continue;
                 };
+                // Resolve on the default pipeline; a non-Float bound view selects the variant
+                // lowered for the draw's component signature and resolves again against it.
+                let mut current = base.clone();
+                let mut specialized = false;
+                let (accesses, stages) = loop {
+                let pipeline = &current;
+                let mark = failures.len();
                 let mut accesses = Vec::new();
                 let mut stages = Vec::new();
                 for stage in 0..2 {
@@ -859,6 +1073,32 @@ pub(super) fn record(
                     ));
                     stages.push((bindings, push));
                 }
+                let comps = proxy_signature(&stages);
+                if !specialized && failures.len() == mark && !comps.is_empty() {
+                    specialized = true;
+                    let flags = batch.proxies[*bucket]
+                        .iter()
+                        .fold(0u32, |acc, p| acc | p.words[11]);
+                    match proxy_variant(image, &db, &base.selection, flags & 0x0ffc_0000 == 0, comps.clone()) {
+                        Ok(variant) => {
+                            sv_core::startup_guard_log::observe_once(
+                                "MV-08 proxy component variant",
+                                u64::from(base.selection.variation),
+                                || format!("MV-08 proxy variation={} signature {comps:?}", base.selection.variation),
+                            );
+                            current = variant;
+                            continue;
+                        }
+                        Err(e) => failures.push(format!(
+                            "MV-08 proxy variation={} component variant {comps:?}: {e:#}",
+                            base.selection.variation
+                        )),
+                    }
+                }
+                break (accesses, stages);
+                };
+                let pipeline = &current;
+                failures.extend(proxy_component_refusals(pipeline.selection.variation, &stages));
                 if !failures.is_empty() {
                     continue;
                 }
@@ -923,6 +1163,7 @@ pub(super) fn record(
             key: epoch,
             batch,
             _uploads: upload,
+            classifier: cs124,
         });
         Ok(())
     })?;
@@ -936,6 +1177,298 @@ pub(super) fn record(
         "MV-08 lighting recorded commands={commands} key={epoch:?}"
     ));
     Ok(commands)
+}
+
+/// 062FADC0..062FB4BF for the selected portal records, after the mask reset and
+/// before the bounds reset. Every record first gets the 06557440 CPU publication
+/// (title-visible, stock order); records that still have `+0x9F == 1` (062FB0F0)
+/// then draw VS161/PS345 natively, one `vkCmdDraw(60, 1, first, 0)` each.
+/// Returns the number of recorded draws; missing native inputs are one named
+/// refusal listing all of them.
+#[allow(clippy::too_many_arguments)]
+fn record_portals(
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+    m: &dyn TitleMemory,
+    image: usize,
+    frame: FrameIdentity,
+    epoch: sv_frame::FrameGeneration,
+    tls: usize,
+    active: usize,
+    extent: vk::Extent2D,
+    selected: &[usize],
+) -> Result<u32> {
+    use super::portal_draw as portal;
+    use crate::native_mainview::camera as view;
+    let constants = portal::TransformConstants::read(m)?;
+    let broadcast = m.u32_at(m.global(portal::MASK_VALUE))?;
+    let mut title = ImageMemory::live()?;
+    let mut draws = Vec::new();
+    for &base in selected {
+        let record = portal::PortalRecord::read(m, base)?;
+        let rows = portal::transform(&record, &constants);
+        portal::publish(&mut title, tls, &rows, broadcast)?;
+        // 062FB0F0: the recheck gates the stream and draw, not the publication.
+        if m.u8_at(base + 0x9f)? != 1 {
+            continue;
+        }
+        let stream = super::portal_stream::vertices(m, active, base)?;
+        // The draw consumes the selected row as patched for this record.
+        draws.push((stream, portal::row_snapshot(m, tls)));
+    }
+    if draws.is_empty() {
+        return Ok(0);
+    }
+    let mut missing = Vec::new();
+    for (i, (_, row)) in draws.iter().enumerate() {
+        if let Err(e) = row {
+            missing.push(format!("portal {i} A96F368C: {e:#}"));
+        }
+    }
+    let targets = portal::targets(m, image, &mut missing);
+    let projection = crate::native_geometry::depth_lists::projection_row(m, tls);
+    let mut bytes = [0; view::SNAPSHOT_BYTES];
+    let camera = m
+        .read(active, &mut bytes)
+        .and_then(|_| view::CameraSnapshot::from_bytes(&bytes));
+    if let Err(e) = &projection {
+        missing.push(format!("314B8C17 A286: {e:#}"));
+    }
+    if let Err(e) = &camera {
+        missing.push(format!("07487391 camera: {e:#}"));
+    }
+    let format = |b: &crate::startup_reader_chokes::NativeBinding| match b {
+        crate::startup_reader_chokes::NativeBinding::Image { format, .. } => *format,
+        _ => vk::Format::UNDEFINED,
+    };
+    let db = crate::startup_post_services::effect_readiness("deferred_tiled")?;
+    let formats = targets
+        .as_ref()
+        .map(|t| (t.color.as_ref().map(format), format(&t.depth)));
+    let pipeline = formats.and_then(|(color, depth)| {
+        portal::pipeline(image, &db, color, depth, Default::default())
+            .map_err(|e| missing.push(format!("VS161/PS345 pipeline: {e:#}")))
+            .ok()
+    });
+    let (Some(targets), Some(mut current), Ok(projection), Ok(camera), Some((color, depth)), true) =
+        (targets, pipeline, projection, camera, formats, missing.is_empty())
+    else {
+        anyhow::bail!("missing native portal inputs {missing:?}")
+    };
+    let (_, ring) = crate::native_mainview::job::services(ctx).context("portal frame ring")?;
+    let mut vertices = Vec::with_capacity(draws.len() * 960);
+    for (stream, _) in &draws {
+        for value in stream.iter().flatten() {
+            vertices.extend_from_slice(&value.to_bits().to_le_bytes());
+        }
+    }
+    let stream = ring.ring.write(&vertices, vertices.len() as u64)?.buffer_slice();
+    let projection = ring.ring.write(&projection, projection.len() as u64)?.buffer_slice();
+    let (_, p) = view::transform_and_projection(&camera);
+    let camera = ring.ring.write(&p, p.len() as u64)?.buffer_slice();
+    let mut rows = Vec::with_capacity(draws.len());
+    for (_, row) in &draws {
+        let row = row.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
+        rows.push(ring.ring.write(row, row.len() as u64)?.buffer_slice());
+    }
+    ring.flush()?;
+    let buffers = portal::PortalBuffers { projection, camera };
+    // Resolve on the default pipeline; a non-Float bound view selects the variant
+    // lowered for the draw's component signature (AA3b) and resolves again.
+    let mut specialized = false;
+    let stages = loop {
+        let mut failures = Vec::new();
+        let stages: Vec<_> = rows
+            .iter()
+            .map(|row| portal::bindings(&current, &targets, &buffers, row, &mut failures))
+            .collect();
+        let comps = proxy_signature(&stages[0]);
+        if !specialized && failures.is_empty() && !comps.is_empty() {
+            specialized = true;
+            sv_core::startup_guard_log::observe_once("MV-08 portal component variant", 8, || {
+                format!("MV-08 portal signature {comps:?}")
+            });
+            current = portal::pipeline(image, &db, color, depth, comps)?;
+            continue;
+        }
+        for s in &stages {
+            for why in proxy_component_refusals(8, s) {
+                if !failures.contains(&why) {
+                    failures.push(why);
+                }
+            }
+        }
+        ensure!(failures.is_empty(), "portal bindings {failures:?}");
+        break stages;
+    };
+    let mut prepared = Vec::with_capacity(stages.len());
+    for (i, s) in stages.iter().enumerate() {
+        // Stock order: draw i uses the i-th 60-vertex reserve of the frame stream.
+        let first = u32::try_from(i)? * portal::VERTICES;
+        prepared.push(portal::prepare(frame, &current, s, first)?);
+    }
+    let batch = portal::PortalBatch {
+        image,
+        targets: &targets,
+        stream,
+        extent,
+        draws: prepared,
+    };
+    services::with_job_recording(&mut |rec| {
+        ensure!(rec.key == Some(epoch), "stale portal frame");
+        batch.record(rec)
+    })?;
+    Ok(u32::try_from(batch.draws.len())?)
+}
+
+/// 0643BEE0 reads its technique byte at `owner+0x84` (`movzx [rdi+0x84]`,
+/// pass record `+24` = variation 1), not the CS121/122 byte at `owner+0x86`.
+const CS124_SELECTOR: u64 = 0x84;
+
+fn classifier_selection_live(live: &dyn title::TitleRead) -> Result<Arc<super::interface::SelectedPass>> {
+    use title::Addr;
+    let owner = live.u64(Addr::Global(title::CLASSIFIER_OWNER_CELL))?;
+    ensure!(owner != 0, "classifier owner 0BE846A8 is null");
+    let selector = live.u8(Addr::Ptr(owner + CS124_SELECTOR))?;
+    let arm = live.u8(Addr::Ptr(owner + title::CLASSIFIER_ASYNC))?;
+    sv_core::startup_guard_log::observe_once(
+        "MV-08 CS124 selector",
+        u64::from(selector) | u64::from(arm) << 8,
+        || format!("MV-08 CS124 owner={owner:#x} selector[+0x84]={selector} owner+0x108={arm}"),
+    );
+    let db = crate::startup_post_services::effect_readiness("cascadeshadows_classify")?;
+    let reader = super::stage_transform::classifier_reader(
+        &db,
+        Arc::as_ptr(&db) as u64,
+        u16::from(selector),
+    )?;
+    Ok(Arc::new(reader))
+}
+
+/// Texture0 of each sorted light, aligned with `batch.numeric`.
+fn classifier_n1(
+    ring: &mut sv_prim::bind_tables::FrameRing,
+    upload: &super::record::uploads::LightUploads,
+    batch: &super::interface::PreparedLightBatch<
+        ResourceLease<CpuSource>,
+        worklists::PreparedWorklist,
+    >,
+) -> Result<ClassifierN1> {
+    ensure!(
+        batch.resources.len() == batch.numeric.len(),
+        "CS124 texture0 rows differ from the sorted numeric records"
+    );
+    let texture0 = batch
+        .resources
+        .iter()
+        .map(|r| match r.texture0.as_ref().map(|t| &t.native) {
+            None => Ok(None),
+            Some(CpuSource::Sampled(a)) => Ok(Some(a.clone())),
+            // Only resource2 carries acceleration selections (Sources above).
+            Some(CpuSource::PendingAcceleration) => {
+                anyhow::bail!("CS124 texture0 is an unresolved acceleration selection")
+            }
+        })
+        .collect::<Result<Vec<_>>>()?;
+    ClassifierN1::upload(ring, upload, &texture0)
+}
+
+/// Only the classifier list is a hinted owner input of CS124 (`prepare_balance`).
+const BALANCE_HINTS_VERSION: u32 = 1;
+fn balance_hints() -> sv_shader::reflect::ReflectOptions {
+    let mut hints = sv_shader::reflect::ReflectOptions::default();
+    hints.comp_hints.insert(
+        sv_shader::ResourcePath::user(2, 0x620).key(),
+        sv_shader::Comp::Uint,
+    );
+    hints
+}
+
+type BalanceKey = (u64, u16, u16, [u8; 32], [u8; 32], u32, u32);
+type BalanceCache = std::collections::HashMap<BalanceKey, Arc<SelectedPipeline>>;
+static BALANCE: std::sync::Mutex<Option<BalanceCache>> = std::sync::Mutex::new(None);
+
+fn balance_cache<T>(f: impl FnOnce(&mut BalanceCache) -> T) -> Result<T> {
+    let mut slot = BALANCE
+        .lock()
+        .map_err(|_| anyhow::anyhow!("CS124 pipeline cache poisoned"))?;
+    Ok(f(slot.get_or_insert_with(Default::default)))
+}
+
+/// The CS124 pipeline for this N1, built on first use of each unique-texture
+/// count (`ClassifierN1::validate` requires exact capacity). `selection` is
+/// [`LiveLighting::classifier_selection`]; `db` is its mounted readiness.
+/// A failure is logged once with the pass identity; the caller refuses
+/// CS124..130 by name and still checks their independent inputs.
+pub(crate) fn balance_pipeline(
+    db: &crate::startup_effect_readiness::EffectReadiness,
+    n1: &ClassifierN1,
+    selection: &Arc<super::interface::SelectedPass>,
+) -> Result<Arc<SelectedPipeline>> {
+    let result = (|| -> Result<Arc<SelectedPipeline>> {
+        ensure!(
+            std::ptr::eq(db, selection.mounted_publication as *const _),
+            "CS124 selection belongs to a different mounted publication"
+        );
+        let [stage] = selection.stages.as_slice() else {
+            anyhow::bail!("CS124 selection stage count {}", selection.stages.len())
+        };
+        let textures = u32::try_from(n1.textures.len())?;
+        let key = (
+            selection.mounted_publication,
+            selection.selector,
+            selection.variation,
+            stage.header_sha256,
+            stage.code_sha256,
+            textures,
+            BALANCE_HINTS_VERSION,
+        );
+        if let Some(p) = balance_cache(|c| c.get(&key).cloned())? {
+            return Ok(p);
+        }
+        let hints = balance_hints();
+        let mut arrays = std::collections::BTreeMap::new();
+        if textures != 0 {
+            let features = crate::vk_device::lock_renderer_pool()?
+                .as_ref()
+                .context("CS124 renderer is absent")?
+                .enabled_shader_features;
+            let probe = super::stage_transform::lower_selected_variant(
+                db, selection, &hints, features, false, false,
+            )?;
+            let binding = probe
+                .first()
+                .and_then(|code| {
+                    code.descriptors.iter().find(|d| {
+                        matches!(
+                            d.detail,
+                            sv_shader::BindingDetail::RuntimeSampledImageArray { .. }
+                        )
+                    })
+                })
+                .context("CS124 transformed sampled table missing")?
+                .binding;
+            arrays.insert((0usize, binding), textures);
+        }
+        // Empty `arrays` selects the proved textureless variant.
+        let built = SelectedPipeline::build(db, selection.clone(), &hints, &arrays, None, false)?;
+        balance_cache(|c| c.entry(key).or_insert(built).clone())
+    })();
+    if let Err(e) = &result {
+        sv_core::startup_guard_log::observe_once(
+            "MV-08 CS124 pipeline",
+            n1.textures.len() as u64,
+            || {
+                format!(
+                    "MV-08 CS124 pipeline {} selector={} variation={} textures={} refused: {e:#}",
+                    selection.effect,
+                    selection.selector,
+                    selection.variation,
+                    n1.textures.len()
+                )
+            },
+        );
+    }
+    result
 }
 
 #[cfg(test)]

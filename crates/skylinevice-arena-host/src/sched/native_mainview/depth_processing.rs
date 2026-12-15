@@ -127,6 +127,10 @@ struct DepthPass {
     prepared: std::sync::Arc<tiled::PreparedTiledBindings>,
     groups: [u32; 3],
     endpoints: Vec<(NativeBinding, bool)>,
+    /// Storage images this CS280 writes, by engine source cell (OUTPUTS), for the
+    /// scene13 / A4A0 content receipts the MV-16 reveal consumes.
+    writes: Vec<crate::native_lighting::cascade_reveal_live::Cs280Write>,
+    family: u32,
 }
 
 pub(super) fn record(
@@ -167,8 +171,22 @@ pub(super) fn record(
         unsafe { pass.prepared.dispatch(rec, pass.groups)? };
         super::depth_processing_access::finish(rec);
         super::job::log_once("depth-dispatch", || {
-            format!("job82 CS280 recorded {:?} {key:?}", pass.groups)
+            format!(
+                "job82 CS280 ({:08X}) recorded {:?} {key:?}",
+                crate::native_lighting::cascade_reveal_live::CS280_SITE,
+                pass.groups
+            )
         });
+        // The recorded writes are the scene13 / A4A0 contents MV-16 samples. A receipt
+        // failure does not undo CS280; the reveal names the missing receipt.
+        if let Err(e) = crate::native_lighting::cascade_reveal_live::publish_cs280(
+            rec,
+            image,
+            pass.family,
+            &pass.writes,
+        ) {
+            super::job::log_once("depth-cs280-receipts", || format!("job82 CS280 receipts: {e:#}"));
+        }
         Ok(())
     })?;
     Ok(Ok(()))
@@ -251,6 +269,7 @@ fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -> Result<De
     let mut report = Vec::new();
     let mut strides = std::collections::BTreeMap::new();
     let mut endpoints = Vec::new();
+    let mut writes = Vec::new();
     for d in &shader.descriptors {
         if matches!(
             d.kind,
@@ -311,11 +330,13 @@ fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -> Result<De
                 }
             }
             let mut texture = None;
+            let mut output = None;
             if class == SlotClass::C12 {
                 for (id, global) in OUTPUTS {
                     if matches(id)? {
                         detail.push_str(&format!(" source={global:08x}"));
                         selected = Some(Bound::record(m.global_ptr(global)?));
+                        output = Some(global);
                     }
                 }
             }
@@ -472,6 +493,13 @@ fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -> Result<De
                     }
                 }
             };
+            if let (Some(cell), true, NativeBinding::Image { image, .. }) = (output, d.writable, &n) {
+                writes.push(crate::native_lighting::cascade_reveal_live::Cs280Write {
+                    cell,
+                    hash,
+                    image: *image,
+                });
+            }
             endpoints.push((n, d.writable));
             Ok(endpoint)
         })();
@@ -488,9 +516,11 @@ fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -> Result<De
             Err(e) => errors.push(format!("{detail}: {e:#}")),
         }
     }
+    let mut family = None;
     let pipeline = (|| -> Result<_> {
         let guard = vk_device::lock_renderer_pool()?;
         let pool = guard.as_ref().context("missing depth device")?;
+        family = Some(pool.family);
         TiledPipeline::build_with_features(
             &pool.owner.instance,
             pool.physical,
@@ -533,5 +563,7 @@ fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -> Result<De
         prepared,
         groups,
         endpoints,
+        writes,
+        family: family.context("missing depth queue family")?,
     })
 }

@@ -150,6 +150,99 @@ pub struct TransientConst {
     pub view: Option<TexelView>,
 }
 
+/// Declared shader access of a [`NativeStorage`] binding (P3 of the MV-15 horizon prelude: the
+/// args and visible-index RW V#s at class-1 slots).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StorageAccess {
+    Read,
+    Write,
+    ReadWrite,
+}
+
+impl StorageAccess {
+    pub const fn reads(self) -> bool {
+        matches!(self, StorageAccess::Read | StorageAccess::ReadWrite)
+    }
+
+    pub const fn writes(self) -> bool {
+        matches!(self, StorageAccess::Write | StorageAccess::ReadWrite)
+    }
+
+    /// The shader-storage access mask the dispatch performs on the range.
+    pub fn shader_access(self) -> ash::vk::AccessFlags2 {
+        let mut access = ash::vk::AccessFlags2::empty();
+        if self.reads() {
+            access |= ash::vk::AccessFlags2::SHADER_STORAGE_READ;
+        }
+        if self.writes() {
+            access |= ash::vk::AccessFlags2::SHADER_STORAGE_WRITE;
+        }
+        access
+    }
+}
+
+/// A native `vk::Buffer` range bound at a class-1 semantic slot (pass table C, the 16-byte V#
+/// table at `ctx+0x39C0`) of the compute domain: a native owner's storage buffer with its lease
+/// and the access the item declares. The recorder barriers the range by that access and makes
+/// writes visible to `consumer`.
+pub struct NativeStorage {
+    pub owner: &'static str,
+    pub buffer: ash::vk::Buffer,
+    pub offset: ash::vk::DeviceSize,
+    pub range: ash::vk::DeviceSize,
+    /// Element size the engine view declares (`stride` of the V#), when known.
+    pub element_stride: Option<u32>,
+    pub access: StorageAccess,
+    /// First consumer of the dispatch's writes (stage, access), e.g. `DRAW_INDIRECT` /
+    /// `INDIRECT_COMMAND_READ` for indirect args. Ignored for read-only access.
+    pub consumer: (ash::vk::PipelineStageFlags2, ash::vk::AccessFlags2),
+    pub lease: crate::startup_reader_chokes::Lease,
+}
+
+impl NativeStorage {
+    /// Validated storage range: non-null buffer, non-empty range without overflow, an access.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        owner: &'static str,
+        buffer: ash::vk::Buffer,
+        offset: ash::vk::DeviceSize,
+        range: ash::vk::DeviceSize,
+        element_stride: Option<u32>,
+        access: StorageAccess,
+        consumer: (ash::vk::PipelineStageFlags2, ash::vk::AccessFlags2),
+        lease: crate::startup_reader_chokes::Lease,
+    ) -> Result<Self> {
+        ensure!(buffer != ash::vk::Buffer::null(), "{owner}: native storage binding without a buffer");
+        ensure!(range != 0 && offset.checked_add(range).is_some(), "{owner}: invalid storage range {offset:#x}+{range:#x}");
+        ensure!(element_stride != Some(0), "{owner}: zero storage element stride");
+        ensure!(
+            !access.writes() || (!consumer.0.is_empty() && !consumer.1.is_empty()),
+            "{owner}: written storage range without a declared consumer"
+        );
+        Ok(Self { owner, buffer, offset, range, element_stride, access, consumer, lease })
+    }
+
+    /// The resolved binding (`NativeBinding::Buffer`) the descriptor join consumes.
+    pub fn binding(&self) -> crate::startup_reader_chokes::NativeBinding {
+        crate::startup_reader_chokes::NativeBinding::Buffer {
+            owner: self.owner,
+            buffer: self.buffer,
+            offset: self.offset,
+            range: self.range,
+            shader_offset: 0,
+            element_stride: self.element_stride,
+            format: None,
+            lease: self.lease.clone(),
+        }
+    }
+}
+
+impl std::fmt::Debug for NativeStorage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} buffer {:?} [{:#x}+{:#x}] {:?}", self.owner, self.buffer, self.offset, self.range, self.access)
+    }
+}
+
 /// What one slot holds.
 #[derive(Clone)]
 pub enum Bound {
@@ -184,6 +277,9 @@ pub enum Bound {
     /// Persistent table B scene target. Its owner supplies the current
     /// sampled view and lease when consumed (00927560, row 22).
     NativeSampledImage(Arc<dyn Fn() -> anyhow::Result<crate::startup_reader_chokes::NativeBinding> + Send + Sync>),
+    /// Class-1 (pass table C) native storage-buffer range with its declared access (compute
+    /// items: `ItemCx::bind_native_storage`).
+    NativeStorage(Arc<NativeStorage>),
 }
 
 impl std::fmt::Debug for Bound {
@@ -200,6 +296,7 @@ impl std::fmt::Debug for Bound {
             Bound::GeometryStorage { generation, prefix_bytes, banks, writable } =>
                 f.debug_tuple("GeometryStorage").field(generation).field(prefix_bytes).field(banks).field(writable).finish(),
             Bound::NativeSampledImage(_) => f.write_str("NativeSampledImage"),
+            Bound::NativeStorage(s) => write!(f, "NativeStorage({s:?})"),
         }
     }
 }
@@ -228,6 +325,7 @@ impl Bound {
                 (a, b, c, d) == (x, y, z, w),
             (Bound::NativeBuffer(a), Bound::NativeBuffer(b)) => Arc::ptr_eq(a, b),
             (Bound::NativeSampledImage(a), Bound::NativeSampledImage(b)) => Arc::ptr_eq(a, b),
+            (Bound::NativeStorage(a), Bound::NativeStorage(b)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -239,7 +337,8 @@ impl Bound {
             Bound::Record(p) | Bound::NativeToken(p) => p.get(),
             Bound::PendingCpu { ptr, .. } => *ptr,
             Bound::Null | Bound::Inline(_) | Bound::OwnedCpu { .. } | Bound::Transient(_)
-            | Bound::NativeBuffer(_) | Bound::NativeSampledImage(_) | Bound::GeometryStorage { .. } => 0,
+            | Bound::NativeBuffer(_) | Bound::NativeSampledImage(_) | Bound::GeometryStorage { .. }
+            | Bound::NativeStorage(_) => 0,
         }
     }
 }

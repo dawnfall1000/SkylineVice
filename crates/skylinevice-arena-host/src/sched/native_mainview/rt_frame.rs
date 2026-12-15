@@ -108,11 +108,28 @@ enum PrimaryWork {
 
 impl SceneInputs {
     fn work(&self) -> PrimaryWork {
-        if !self.errors.is_empty()
-            || !self.unresolved.is_empty()
-            || !self.models.rejected.is_empty()
-        {
-            return PrimaryWork::Unresolved;
+        // Rejected models (unresolved transform/pose) and per-instance raster input errors are
+        // omitted instances: the TLAS carries every instance with native geometry and each
+        // omission is logged by name (AGENTS: independent world items continue; live3e failed
+        // MV-07 after 97 world frames on 2 rejected of 458). Unresolved selection work still
+        // blocks the scene.
+        // Queue items of kinds without a native RT selector (live3m: kinds 9, 12, 19) are omitted
+        // instances like rejected models, logged by kind and count; their mapping is queued (AO).
+        if !self.unresolved.is_empty() {
+            sv_core::startup_guard_log::observe_once("RT unhandled queue kinds omitted", self.unresolved.keys().fold(0u64, |k, &v| k.rotate_left(7) ^ v as u64), || {
+                format!("scene {}: RT queue item kinds without a native selector omitted from the TLAS: {:?}", self.index, self.unresolved)
+            });
+        }
+        if !self.errors.is_empty() || !self.models.rejected.is_empty() {
+            sv_core::startup_guard_log::observe_once("RT primary instances omitted", self.index as u64, || {
+                format!(
+                    "scene {}: {} rejected models (first {:?}) and raster input errors {:?} omitted from the TLAS",
+                    self.index,
+                    self.models.rejected.len(),
+                    self.models.rejected.first(),
+                    self.errors.first()
+                )
+            });
         }
         match &self.primary {
             None => PrimaryWork::Unresolved,

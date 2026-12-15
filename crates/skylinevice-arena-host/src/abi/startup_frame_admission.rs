@@ -21,6 +21,9 @@ pub(crate) enum FrameAdmission {
     Admitted,
     /// Begun by a non-admitted `RunInitialFrameSetup` caller (alternate output 05308C64, ...).
     NonAdmitted,
+    /// AD5d: inside the native job 30's ordered-UI scope on the early job recording (before the
+    /// regular begin adopts it). Set and restored by `startup_job30_ui_scope` only.
+    JobScope,
 }
 
 /// The marker of the frame this thread began, as a plain state machine (GPU-free tests).
@@ -50,7 +53,7 @@ impl FrameAdmissionMarker {
     /// `title_admitted` is the title word test (`AFAEDF0 == 4`), evaluated only when needed.
     pub(crate) fn accepts(self, title_admitted: impl FnOnce() -> bool) -> bool {
         match self.0 {
-            Some(FrameAdmission::NonAdmitted) => true,
+            Some(FrameAdmission::NonAdmitted | FrameAdmission::JobScope) => true,
             Some(FrameAdmission::Admitted) | None => title_admitted(),
         }
     }
@@ -78,6 +81,16 @@ pub(crate) fn began(admitted: bool) {
 
 pub(crate) fn finished() {
     update(FrameAdmissionMarker::finished);
+}
+
+/// AD5d: enter the job-30 scope's admission; returns the marker to restore at its close.
+pub(crate) fn enter_job_scope() -> FrameAdmissionMarker {
+    MARKER.with(|cell| cell.replace(FrameAdmissionMarker(Some(FrameAdmission::JobScope))))
+}
+
+/// AD5d: the job-30 scope closed; the marker it found returns.
+pub(crate) fn restore(marker: FrameAdmissionMarker) {
+    MARKER.with(|cell| cell.set(marker));
 }
 
 pub(crate) fn current() -> Option<FrameAdmission> {

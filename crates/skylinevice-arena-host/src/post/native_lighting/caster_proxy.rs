@@ -72,6 +72,51 @@ fn child_block(m: &dyn TitleMemory, obj: usize, job: u32, tls: usize) -> Result<
     })
 }
 
+/// 0032B052 special-route cascade bias (037B0A20 / 037B1660 inline). The
+/// kind domain differs from 07D11FD0.
+#[derive(Debug, PartialEq, Eq)]
+enum SpecialBias {
+    Off,
+    Below,
+    Above,
+    /// Kinds 21 and 84 read their threshold through sub_330650.
+    Unmapped(u32),
+}
+
+fn special_bias(m: &dyn TitleMemory, obj: usize, kind: u32, tls: usize) -> Result<SpecialBias> {
+    if m.u32_at(m.global(0xc62c498))? == 0 {
+        return Ok(SpecialBias::Off);
+    }
+    // 037B0A20.c kind gate: kind - 21 < 8, else bit (kind - 48) of 3000000001h.
+    let gated = kind.wrapping_sub(21) < 8
+        || (kind.wrapping_sub(48) <= 0x25 && (0x30_0000_0001u64 >> kind.wrapping_sub(48)) & 1 != 0);
+    if !gated || m.f32_at(obj + 0x82c)? == 0. {
+        return Ok(SpecialBias::Off);
+    }
+    // Bit (kind - 22) of 800000000400007Fh: 22..28, 48, 85.
+    let table = kind.wrapping_sub(22) <= 0x3f
+        && (0x8000_0000_0400_007fu64 >> kind.wrapping_sub(22)) & 1 != 0;
+    if !table {
+        return Ok(SpecialBias::Unmapped(kind));
+    }
+    let index = kind.clamp(23, 26) - 23;
+    let bank = m.u32_at(m.global(0xbed0a50))? as i32 ^ i32::from(m.u8_at(tls - 0xf0)? & 6 != 0);
+    let at = m
+        .global(0xbe85980 + 0x5df0 + 4 * index)
+        .checked_add_signed(bank as isize * 0x3360)
+        .context("special shadow bank")?;
+    let threshold = if m.u8_at(m.global(0xa919af0))? == 0 {
+        0.
+    } else {
+        m.f32_at(m.global(0x9c7d078))?
+    };
+    Ok(if m.f32_at(at)? > threshold {
+        SpecialBias::Above
+    } else {
+        SpecialBias::Below
+    })
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum ChildModels {
     Indexed(Vec<caster_models::Model>),
@@ -168,6 +213,16 @@ struct PendingChild {
     ptr18: Option<u64>,
     ptr60: Option<u64>,
     ptr70: Option<u64>,
+    /// 0032B052 route through vtable +130h. `route` is the item's own route.
+    special: Option<Special>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Special {
+    method: usize,
+    instances: u32,
+    /// The kind needs an unmapped bias threshold; no route was chosen.
+    unmapped: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -186,6 +241,29 @@ fn member_route(
 ) -> Result<MemberRoute> {
     let initial = caster_resident::select(m, obj, item)?;
     let biased = child_block(m, obj, job, tls)? == 0xa8;
+    routed(m, item, vt, initial, biased)
+}
+
+/// 037B0A20 / 037B1660 (inlined at 0032B073): the ordinary selection and
+/// predicate with the item as its own member, under the special bias domain.
+fn special_route(
+    m: &dyn TitleMemory, obj: usize, item: usize, vt: usize, kind: u32, tls: usize,
+) -> Result<std::result::Result<MemberRoute, String>> {
+    let initial = caster_resident::select(m, obj, item)?;
+    let biased = match special_bias(m, obj, kind, tls)? {
+        SpecialBias::Unmapped(kind) => {
+            return Ok(Err(format!(
+                "item={item:x} kind {kind} special bias threshold sub_330650 unmapped"
+            )));
+        }
+        bias => bias == SpecialBias::Above,
+    };
+    Ok(Ok(routed(m, item, vt, initial, biased)?))
+}
+
+fn routed(
+    m: &dyn TitleMemory, item: usize, vt: usize, initial: caster_resident::Choice, biased: bool,
+) -> Result<MemberRoute> {
     let (drawable, lane) = if biased {
         caster_bias::adjusted(m, item, initial.state)?
     } else {
@@ -233,6 +311,7 @@ fn alternate_methods(
             let mut selection = None;
             let mut member_method = None;
             let mut route = None;
+            let mut special = None;
             match enabled(m, item, gate)? {
                 Some(false) => continue,
                 // 07D148ED tests the parent, 0032AF5A tests the child.
@@ -255,10 +334,23 @@ fn alternate_methods(
                     selection = Some(selected);
                     member_method =
                         Some((m.u64_at(vt + 0x130)? as usize).wrapping_sub(m.global(0)));
-                    if member_method == Some(0x037492a0)
-                        && matches!(selection, Some(caster_members::Selection::Ordinary { .. }))
-                    {
-                        route = Some(member_route(m, obj, item, vt, job, tls)?);
+                    match (member_method, &selection) {
+                        (Some(0x037492a0), Some(caster_members::Selection::Ordinary { .. })) => {
+                            route = Some(member_route(m, obj, item, vt, job, tls)?);
+                        }
+                        // 0032B073 / 0032B091: the two bodies stock compares against.
+                        (
+                            Some(method @ (0x037b1660 | 0x037b0a20)),
+                            Some(caster_members::Selection::Special { instances }),
+                        ) => {
+                            let mut unmapped = None;
+                            match special_route(m, obj, item, vt, job, tls)? {
+                                Ok(selected) => route = Some(selected),
+                                Err(reason) => unmapped = Some(reason),
+                            }
+                            special = Some(Special { method, instances: *instances, unmapped });
+                        }
+                        _ => {}
                     }
                 }
                 _ => {}
@@ -284,10 +376,21 @@ fn alternate_methods(
                 ptr18: field(0x18),
                 ptr60: field(0x60),
                 ptr70: field(0x70),
+                special,
             });
         }
     }
     Ok(methods)
+}
+
+pub(crate) use caster_batches::{Batch, Special as SpecialStep, SpecialArm, Step};
+
+/// 0638A010 after its early returns.
+pub(super) enum Alternate {
+    Empty,
+    /// Stock calls in 0638B780 order, with the parent description for logs.
+    Steps(Vec<Step>, String),
+    Pending(String),
 }
 
 pub(super) fn alternate(
@@ -296,7 +399,7 @@ pub(super) fn alternate(
     p: DrawParams,
     tls: usize,
     camera: usize,
-) -> Result<Option<String>> {
+) -> Result<Alternate> {
     // 0638A01D precedes even the early returns of 0638A060.
     let image = services::job_env()?.image;
     let state = thread_render_state::current().context("missing alternate render state")?;
@@ -311,29 +414,55 @@ pub(super) fn alternate(
     );
     ensure!((23..=26).contains(&p.job), "alternate outside cascade");
     if m.u8_at(obj + 0xb06)? & 8 == 0 || m.u32_at(obj + 0x844)? == 0 {
-        return Ok(None);
+        return Ok(Alternate::Empty);
     }
     let use_proxy = m.u8_at(obj + 0xb08)? & 1 != 0;
     let Some(lod) = alternate_lod(p.input, use_proxy, m.u8_at(obj + 0x121)?) else {
-        return Ok(None);
+        return Ok(Alternate::Empty);
     };
     let methods = alternate_methods(m, obj, p.job, tls)?;
     if methods.is_empty() {
-        return Ok(None);
+        return Ok(Alternate::Empty);
     }
-    if p.input == 1 {
-        let batches = m.u32_at(tls - 0x12d0).and_then(|selector| {
-            caster_batches::candidates(m, obj, p.view_kind, selector, &methods, camera, tls)
-        });
-        sv_core::startup_guard_log::observe_once("alternate model ranges", obj as u64, || {
-            match batches {
-                Ok(selected) => format!("obj={obj:x} before callbacks [{}]",
-                    selected.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")),
-                Err(error) => format!("obj={obj:x} pending {error:#}"),
-            }
+    let detail = describe(m, obj, p, lod, use_proxy, &methods)?;
+    if p.input != 1 {
+        return Ok(Alternate::Pending(format!("input {} route unmapped {detail}", p.input)));
+    }
+    // A3: every 002EB080 site in the walk uses [TLS-20h].
+    let active = m.u64_at(tls - 32)? as usize;
+    if active != camera {
+        sv_core::startup_guard_log::observe_once("alternate camera", obj as u64, || {
+            format!("obj={obj:x} active camera {active:x} differs from cascade camera {camera:x}")
         });
     }
-    Ok(Some(format!(
+    let steps = m.u32_at(tls - 0x12d0).and_then(|selector| {
+        let call = caster_batches::Call { view: p.view_kind, input: p.input, job: p.job, selector };
+        caster_batches::candidates(m, obj, call, &methods, active, tls)
+    });
+    sv_core::startup_guard_log::observe_once("alternate model ranges", obj as u64, || {
+        match &steps {
+            Ok(selected) => format!(
+                "obj={obj:x} steps [{}]",
+                selected.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+            ),
+            Err(error) => format!("obj={obj:x} pending {error:#}"),
+        }
+    });
+    Ok(match steps {
+        Ok(steps) => Alternate::Steps(steps, detail),
+        Err(error) => Alternate::Pending(format!("{error:#} {detail}")),
+    })
+}
+
+fn describe(
+    m: &dyn TitleMemory,
+    obj: usize,
+    p: DrawParams,
+    lod: u8,
+    use_proxy: bool,
+    methods: &[PendingChild],
+) -> Result<String> {
+    Ok(format!(
         "alternate obj={obj:x} drawable={:x} input={:x} kind={} flags={:x} lane={:x} lod={lod} proxy_lod={use_proxy} count844={} bits={:x} parent374={:x} parentB07={:x} methods={methods:x?}",
         m.u64_at(obj + 8)?,
         p.input,
@@ -344,7 +473,7 @@ pub(super) fn alternate(
         m.u64_at(obj + 0x123)?,
         m.u8_at(obj + 0x374)?,
         m.u8_at(obj + 0xb07)?
-    )))
+    ))
 }
 
 pub(super) fn carried(m: &dyn TitleMemory, obj: usize, p: DrawParams) -> Result<String> {
@@ -496,6 +625,88 @@ mod tests {
         let other = member_route(&m, 0x10000, 0x41000, 0x51000, 24, 0x90000)?;
         assert!(!other.biased);
         assert_eq!((other.drawable, other.predicate), (0x80000, None));
+        Ok(())
+    }
+
+    fn special_fixture(kind_bias: f32) -> Result<crate::native_geometry::title_mem::FakeMemory> {
+        let mut m = crate::native_geometry::title_mem::FakeMemory::default();
+        m.put_u32(m.g(0xc62c498), 2)?;
+        m.put_f32(0x1082c, 1.)?;
+        for i in 0..4 {
+            m.put_f32(m.g(0xbe85980 + 0x5df0 + 4 * i), kind_bias)?;
+        }
+        Ok(m)
+    }
+
+    #[test]
+    fn special_bias_covers_its_own_kind_domain() -> Result<()> {
+        let mut m = special_fixture(1.)?;
+        for kind in [22, 23, 25, 26, 27, 28, 48, 85] {
+            assert_eq!(special_bias(&m, 0x10000, kind, 0x90000)?, SpecialBias::Above, "kind {kind}");
+        }
+        for kind in [20, 29, 47, 49, 83, 86] {
+            assert_eq!(special_bias(&m, 0x10000, kind, 0x90000)?, SpecialBias::Off, "kind {kind}");
+        }
+        for kind in [21, 84] {
+            assert_eq!(special_bias(&m, 0x10000, kind, 0x90000)?, SpecialBias::Unmapped(kind));
+        }
+        // Kind 28 clamps to the job 26 threshold.
+        m.put_f32(m.g(0xbe85980 + 0x5df0 + 12), 0.)?;
+        assert_eq!(special_bias(&m, 0x10000, 28, 0x90000)?, SpecialBias::Below);
+        assert_eq!(special_bias(&m, 0x10000, 22, 0x90000)?, SpecialBias::Above);
+        // No bias block when the parent distance is zero.
+        m.put_f32(0x1082c, 0.)?;
+        assert_eq!(special_bias(&m, 0x10000, 21, 0x90000)?, SpecialBias::Off);
+        Ok(())
+    }
+
+    #[test]
+    fn special_route_refuses_unmapped_kinds_by_name() -> Result<()> {
+        let m = special_fixture(1.)?;
+        for kind in [21, 84] {
+            let refused = special_route(&m, 0x10000, 0x41000, 0x51000, kind, 0x90000)?.unwrap_err();
+            assert!(refused.contains("sub_330650") && refused.contains(&format!("kind {kind}")));
+        }
+        assert!(special_route(&m, 0x10000, 0x41000, 0x51000, 25, 0x90000)?.is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn special_items_select_the_vt130_bodies() -> Result<()> {
+        let mut m = crate::native_geometry::title_mem::FakeMemory::default();
+        m.put_u32(0x10844, 1)?;
+        m.put_u64(0x10848, 0x20000)?;
+        m.put_u64(0x20000, 0x30000)?;
+        m.put_u32(0x30014, 1)?;
+        let (item, vt) = (0x41000, 0x51000);
+        m.put_u64(0x30018, item as u64)?;
+        m.put_u8(item + 0x5e, 0x10)?;
+        m.put_u8(item + 0x5d, 2)?;
+        m.put_u8(item + 0x11c, 1)?;
+        m.put_u64(item + 0x18, 1)?;
+        m.put_u64(item, vt as u64)?;
+        m.put_u64(vt + 0xd8, m.g(0x07d151e0) as u64)?;
+        m.put_u64(vt + 0x40, m.g(0x0032af00) as u64)?;
+        m.put_u64(item + 0x70, 0x60000)?;
+        m.put_u32(0x60004, 1)?;
+        m.put_u64(0x60008, 0x70000)?;
+        m.put_u8(0x7008c, 2)?;
+        // +90h == 0: the stock no-op, not even a pending entry.
+        assert!(alternate_methods(&m, 0x10000, 25, 0x90000)?.is_empty());
+        m.put_u32(item + 0x90, 3)?;
+        for method in [0x037b1660usize, 0x037b0a20] {
+            m.put_u64(vt + 0x130, m.g(method as u32) as u64)?;
+            let methods = alternate_methods(&m, 0x10000, 25, 0x90000)?;
+            assert_eq!(methods.len(), 1);
+            assert_eq!(
+                methods[0].special,
+                Some(Special { method, instances: 3, unmapped: None })
+            );
+            assert!(methods[0].route.is_some());
+        }
+        m.put_u64(vt + 0x130, m.g(0x03890e20) as u64)?;
+        let methods = alternate_methods(&m, 0x10000, 25, 0x90000)?;
+        assert_eq!((methods[0].special.as_ref(), methods[0].member_method), (None, Some(0x03890e20)));
         Ok(())
     }
 

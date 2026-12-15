@@ -58,7 +58,7 @@ use sv_frame::renderer_context::{DispatchItem, SelectedProgram};
 use crate::startup_native_pass_slots::{engine_semantic_id, link_compute_stage};
 use crate::startup_output::startup_row180_passtables::native_compute_stage;
 use crate::startup_reader_chokes::{ImageUse, Lease, Recording};
-use crate::startup_reader_draws::{ComputeBinds, DescriptorResource, DescriptorWrite, SlotKey};
+use crate::startup_reader_draws::{ComputeBinds, DescriptorResource, DescriptorWrite, SlotKey, StorageUse};
 use crate::startup_sv_pixel_binding::binder::{self, BindPlan, Layouts, LoweredStage, PassUserData, Source};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
@@ -139,7 +139,8 @@ impl Drop for PoolLease {
     }
 }
 
-type RouteKey = (usize, &'static str, StageId, bool);
+/// (image, effect, stage, capture owner, per-dispatch component signature; empty = all-Float default).
+type RouteKey = (usize, &'static str, StageId, bool, binder::CompSignature);
 static ROUTES: Mutex<Option<HashMap<RouteKey, Result<Arc<Route>, String>>>> = Mutex::new(None);
 
 /// Enabled shader features of the renderer device (CPU lowering policy).
@@ -180,11 +181,13 @@ fn claim_compute_strides(plan: &mut BindPlan) -> Result<Vec<(u32, u32)>> {
     Ok(strides)
 }
 
-fn build_route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId, capture: bool) -> Result<Arc<Route>> {
+fn build_route(
+    image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId, capture: bool, comps: &binder::CompSignature,
+) -> Result<Arc<Route>> {
     ensure!(id.family == 5, "{name}: stage {}-{} is not compute", id.family, id.ordinal);
     let enabled = enabled_features()?;
     let pass = PassStages::Compute(id);
-    let mut stages = binder::lower_pass(ready, &pass, enabled)
+    let mut stages = binder::lower_pass_with(ready, &pass, enabled, comps)
         .with_context(|| format!("{name} CS {} does not lower", id.ordinal))?;
     ensure!(stages.len() == 1, "{name} CS {}: expected one compute stage", id.ordinal);
     let stage = stages.remove(0);
@@ -221,18 +224,21 @@ fn build_route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, i
 }
 
 fn route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId) -> Result<Arc<Route>> {
-    route_for(image, name, ready, id, false)
+    route_for(image, name, ready, id, false, &binder::CompSignature::default())
 }
 
-fn route_for(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId, capture: bool) -> Result<Arc<Route>> {
-    let key = (image, name, id, capture);
+/// Routes of a new component signature are lowered on first use and cached like the default.
+fn route_for(
+    image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId, capture: bool, comps: &binder::CompSignature,
+) -> Result<Arc<Route>> {
+    let key = (image, name, id, capture, comps.clone());
     {
         let routes = ROUTES.lock().ok().context("compute-item routes poisoned")?;
         if let Some(known) = routes.as_ref().and_then(|m| m.get(&key)) {
             return known.clone().map_err(anyhow::Error::msg);
         }
     }
-    let built = build_route(image, name, ready, id, capture).map_err(|e| format!("{e:#}"));
+    let built = build_route(image, name, ready, id, capture, comps).map_err(|e| format!("{e:#}"));
     let mut routes = ROUTES.lock().ok().context("compute-item routes poisoned")?;
     routes
         .get_or_insert_with(HashMap::new)
@@ -251,18 +257,21 @@ pub(crate) fn prewarm(
     gpu(&route, &device).map(drop)
 }
 
+/// Resolve one capture block's descriptors on the default (all-Float) route, then select the
+/// route of the block's component signature (lowered on first use) for its bound views.
+/// The returned signature selects the same route in [`record_capture`].
 pub(crate) fn prepare_capture(
     image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId,
     mem: &crate::native_geometry::title_mem::ImageMemory, set: usize, effect: usize,
     vertex: Result<crate::startup_reader_draws::BufferSlice>, material: Result<(u8,Vec<u8>)>,
     slots: crate::native_geometry::meshlet_slots::Inputs<'_>,
-) -> Result<ComputeBinds> {
-    let route = route_for(image, name, ready, id, true)?;
-    let owner = route.capture.as_ref().context("missing capture plan")?;
+) -> Result<(ComputeBinds, binder::CompSignature)> {
+    let base = route_for(image, name, ready, id, true, &binder::CompSignature::default())?;
+    let owner = base.capture.as_ref().context("missing capture plan")?;
     let (device, limits) = crate::vk_device::with_startup_device(|instance, physical, device| {
         Ok((device.clone(), unsafe { instance.get_physical_device_properties(physical) }.limits))
     })?;
-    let mut plan = route.plan.clone();
+    let mut plan = base.plan.clone();
     let sampler = owner.sampler_writes(image, &device);
     let texture = material.and_then(|(index, bytes)| {
         let user = owner.material_user(index)?;
@@ -276,18 +285,12 @@ pub(crate) fn prepare_capture(
             Ok(slice.clone())
         })
     });
-    // Layouts require a verified inline span. Never cache a frame's resource
-    // leases on the route. Only the immutable pipeline survives the block.
-    let pipeline = match &inline {
-        Ok(_) => gpu_with_plan(&route, &device, &plan).map(drop),
-        Err(_) => Err(anyhow::anyhow!("needs vertex span")),
-    };
+    let vertex_ready = inline.is_ok();
     let mut writes = Vec::new();
     let mut shared = slots.resolve(&plan);
     let mut status = Vec::new();
     let mut failed = false;
     for (label, result) in [("sampler", sampler), ("material", texture), ("vertex", inline),
-        ("pipeline", pipeline.map(|_| Vec::new())),
         ("slots", shared.as_mut().map(|b| std::mem::take(&mut b.writes)).map_err(|e| anyhow::anyhow!("{e:#}")))] {
         match result {
             Ok(items) => {
@@ -300,13 +303,36 @@ pub(crate) fn prepare_capture(
             }
         }
     }
+    if !vertex_ready {
+        status.push("pipeline=needs vertex span".into());
+    }
     ensure!(!failed, "{}", status.join(", "));
     let mut binds = shared?;
+    // The views this block binds decide the declared component types (VUID-vkCmdDispatch-format-07753).
+    let mut views = binder::bound_views(&writes);
+    views.extend(binds.natives.iter().filter_map(|(_, binding, native)| binder::BoundView::of_native(*binding, native)));
+    let comps = binder::component_signature(&plan, &[base.stage.program()], &views)
+        .with_context(|| format!("CS {} component signature", id.ordinal))?;
+    let route = if comps.is_empty() {
+        base.clone()
+    } else {
+        let variant = route_for(image, name, ready, id, true, &comps)
+            .with_context(|| format!("CS {} component variant {comps:?}", id.ordinal))?;
+        binder::specialize(&mut plan, &[base.stage.program()], &[variant.stage.program()])?;
+        sv_core::startup_guard_log::observe_once("meshlet capture component variant", log_key(name, id), || {
+            format!("{name} CS {} component signature {comps:?}", id.ordinal)
+        });
+        variant
+    };
+    binder::check_components(&plan, &views).with_context(|| format!("CS {} bound views", id.ordinal))?;
+    // Layouts require a verified inline span. Never cache a frame's resource
+    // leases on the route. Only the immutable pipeline survives the block.
+    gpu_with_plan(&route, &device, &plan).with_context(|| format!("pipeline ({})", status.join(", ")))?;
     ensure!(writes.len() == plan.bindings.len() && plan.bindings.iter().all(|b|
         writes.iter().filter(|w| w.set == 0 && w.binding == b.binding && w.ty == b.ty).count() == 1
     ), "CS {} incomplete or duplicate capture descriptors", id.ordinal);
     binds.writes = writes;
-    Ok(binds)
+    Ok((binds, comps))
 }
 
 #[path = "tessellation_flush.rs"]
@@ -363,10 +389,10 @@ impl CaptureFlush {
 
 pub(crate) fn record_capture(
     image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId,
-    binds: ComputeBinds, bin: u32, first: u32, count: u32,
+    binds: ComputeBinds, comps: &binder::CompSignature, bin: u32, first: u32, count: u32,
 ) -> Result<()> {
     ensure!(bin < 16 && (1..=32).contains(&count), "invalid capture bin {bin} or groups {count}");
-    let route = route_for(image, name, ready, id, true)?;
+    let route = route_for(image, name, ready, id, true, comps)?;
     // ELF 003130C2 writes two adjacent values. The linked third scalar
     // addresses the single rebased material record at index zero.
     let values = [0x44d3_c400 + bin, first, 0];
@@ -459,6 +485,14 @@ unsafe fn build_gpu(device: &Device, route: &Route, plan: &BindPlan) -> Result<G
     let (_, words) = code.first().context("missing relocated compute module")?;
     let layouts = unsafe { binder::create_layouts(device, plan)? };
     let module = unsafe { device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(words), None)? };
+    if lowered.required_subgroup_size.is_some() {
+        let enabled = crate::vk_device::try_shader_device()
+            .map(|(_, enabled)| enabled)
+            .context("renderer pool busy while checking subgroupSizeControl")?;
+        enabled
+            .check_subgroup_size_control()
+            .with_context(|| format!("{} CS {}", route.name, route.id.ordinal))?;
+    }
     let mut subgroup = lowered
         .required_subgroup_size
         .map(|size| vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo::default().required_subgroup_size(size));
@@ -770,7 +804,7 @@ pub(crate) fn record_depth_pyramid(
         for (route, writes, push, groups) in &mut prepared {
             // SAFETY: the recorder supplies the live matching command buffer and
             // device. The validated writes retain their resources through record.
-            unsafe { record(rec, image, route, writes, push, groups) }
+            unsafe { record(rec, image, route, writes, &[], push, groups) }
                 .with_context(|| format!("record depth pyramid CS {}", route.id.ordinal))?;
         }
         Ok(())
@@ -853,13 +887,14 @@ fn record_route(
         .with_context(|| format!("{} CS {} push values", route.name, route.id.ordinal))?;
     let mut writes = binds.writes;
     let leases = binds.leases;
+    let storage = binds.storage;
     run(&mut |rec| {
         // Owned constant copies the dispatch read stay alive until this recording retires
         // (t_47b44aa2 finding 1).
         for lease in &leases {
             (rec.retain)(lease.clone())?;
         }
-        unsafe { record(rec, image, route, &mut writes, &push, &groups)? };
+        unsafe { record(rec, image, route, &mut writes, &storage, &push, &groups)? };
         match &groups {
             DispatchGroups::Indirect { root, backing } => {
                 sv_core::startup_guard_log::observe_once("compute item indirect recorded", log_key(route.name, route.id), || {
@@ -871,6 +906,13 @@ fn record_route(
                 sv_core::startup_guard_log::observe_once("volume atlas mip recorded", log_key(route.name, route.id), || {
                     format!("{} CS {} groups {counts:?} recorded on {:?} bindings {:?}",
                         route.name, route.id.ordinal, rec.key, binds.natives)
+                });
+            }
+            _ if !storage.is_empty() => {
+                sv_core::startup_guard_log::observe_once("compute item native storage recorded", log_key(route.name, route.id), || {
+                    format!("{} CS {} groups {groups:?} native storage {:?} recorded on {:?}",
+                        route.name, route.id.ordinal,
+                        storage.iter().map(|u| (u.binding, u.storage.access)).collect::<Vec<_>>(), rec.key)
                 });
             }
             DispatchGroups::Direct(counts) if route.name == "vfx_triangleClip" => {
@@ -902,11 +944,53 @@ fn stride_values(fields: &[(u32, u32)], live: &[(u32, u32)]) -> Result<Vec<(u32,
         .collect()
 }
 
+/// Per-range dependencies of the class-1 native storage ranges, by declared access: before the
+/// dispatch, any prior write (or read, for a written range) to this compute's storage access.
+fn storage_barriers_before(uses: &[StorageUse]) -> Vec<vk::BufferMemoryBarrier2<'static>> {
+    uses.iter()
+        .map(|u| {
+            let s = &u.storage;
+            vk::BufferMemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+                .dst_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+                .dst_access_mask(s.access.shader_access())
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .buffer(s.buffer)
+                .offset(s.offset)
+                .size(s.range)
+        })
+        .collect()
+}
+
+/// After the dispatch: each written range made visible to its declared consumer.
+fn storage_barriers_after(uses: &[StorageUse]) -> Vec<vk::BufferMemoryBarrier2<'static>> {
+    uses.iter()
+        .filter(|u| u.storage.access.writes())
+        .map(|u| {
+            let s = &u.storage;
+            vk::BufferMemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+                .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+                .dst_stage_mask(s.consumer.0)
+                .dst_access_mask(s.consumer.1)
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .buffer(s.buffer)
+                .offset(s.offset)
+                .size(s.range)
+        })
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
 unsafe fn record(
     rec: &mut Recording<'_>,
     image: usize,
     route: &Arc<Route>,
     writes: &mut [DescriptorWrite],
+    storage: &[StorageUse],
     push: &[(vk::ShaderStageFlags, u32, Vec<u8>)],
     groups: &DispatchGroups,
 ) -> Result<()> {
@@ -988,10 +1072,13 @@ unsafe fn record(
                         }
                         _ => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
                     };
+                    // AA2: storage writes need an identity-swizzle view of the same image.
+                    let view = sv_prim::startup_storage_views::descriptor_image_view(write.ty, *view)
+                        .with_context(|| format!("compute image binding {}", write.binding))?;
                     images.push((
                         write.binding,
                         write.ty,
-                        vk::DescriptorImageInfo { sampler: write.sampler, image_view: *view, image_layout: layout },
+                        vk::DescriptorImageInfo { sampler: write.sampler, image_view: view, image_layout: layout },
                     ));
                 }
                 DescriptorResource::Sampler(lease) => {
@@ -1051,7 +1138,12 @@ unsafe fn record(
         .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE);
     unsafe {
         let cb = rec.command;
-        device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().memory_barriers(&[before]));
+        let storage_before = storage_barriers_before(storage);
+        let storage_after = storage_barriers_after(storage);
+        device.cmd_pipeline_barrier2(
+            cb,
+            &vk::DependencyInfo::default().memory_barriers(&[before]).buffer_memory_barriers(&storage_before),
+        );
         device.cmd_bind_pipeline(cb, vk::PipelineBindPoint::COMPUTE, gpu.pipeline);
         if !sets.is_empty() {
             device.cmd_bind_descriptor_sets(cb, vk::PipelineBindPoint::COMPUTE, gpu.layouts.pipeline_layout, 0, &sets, &[]);
@@ -1067,7 +1159,10 @@ unsafe fn record(
                 device.cmd_dispatch_indirect(cb, backing.buffer, backing.base);
             }
         }
-        device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().memory_barriers(&[after]));
+        device.cmd_pipeline_barrier2(
+            cb,
+            &vk::DependencyInfo::default().memory_barriers(&[after]).buffer_memory_barriers(&storage_after),
+        );
     }
     Ok(())
 }
@@ -1161,6 +1256,46 @@ mod tests {
         assert_eq!(b.dst_access_mask, vk::AccessFlags2::INDIRECT_COMMAND_READ);
         drop(groups);
         assert_eq!(Arc::strong_count(&lease), 1);
+    }
+
+    #[test]
+    fn native_storage_barriers_follow_the_declared_access() {
+        use ash::vk::Handle;
+        use crate::startup_reader_draws::Table;
+        use sv_prim::bind_tables::{NativeStorage, StorageAccess};
+        let indirect = (vk::PipelineStageFlags2::DRAW_INDIRECT, vk::AccessFlags2::INDIRECT_COMMAND_READ);
+        let storage = |handle, access, consumer| {
+            Arc::new(NativeStorage::new("test", vk::Buffer::from_raw(handle), 16, 64, Some(4), access, consumer, Arc::new(())).unwrap())
+        };
+        let use_of = |binding: u32, storage| StorageUse {
+            key: SlotKey { stage: 5, table: Table::C, slot: binding as u16, dword: 0 },
+            binding,
+            ty: vk::DescriptorType::STORAGE_BUFFER,
+            storage,
+        };
+        let none = (vk::PipelineStageFlags2::empty(), vk::AccessFlags2::empty());
+        let uses = [
+            use_of(0, storage(1, StorageAccess::Read, none)),
+            use_of(1, storage(2, StorageAccess::Write, indirect)),
+            use_of(2, storage(3, StorageAccess::ReadWrite, (vk::PipelineStageFlags2::VERTEX_SHADER, vk::AccessFlags2::SHADER_STORAGE_READ))),
+        ];
+        let before = storage_barriers_before(&uses);
+        assert_eq!(before.len(), 3);
+        assert_eq!(before[0].dst_access_mask, vk::AccessFlags2::SHADER_STORAGE_READ);
+        assert_eq!(before[1].dst_access_mask, vk::AccessFlags2::SHADER_STORAGE_WRITE);
+        assert_eq!(before[2].dst_access_mask, vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::SHADER_STORAGE_WRITE);
+        assert!(before.iter().all(|b| b.dst_stage_mask == vk::PipelineStageFlags2::COMPUTE_SHADER && (b.offset, b.size) == (16, 64)));
+        let after = storage_barriers_after(&uses);
+        assert_eq!(after.len(), 2, "read-only ranges need no release");
+        assert_eq!((after[0].buffer, after[0].dst_stage_mask, after[0].dst_access_mask),
+            (vk::Buffer::from_raw(2), indirect.0, indirect.1));
+        assert_eq!(after[1].dst_stage_mask, vk::PipelineStageFlags2::VERTEX_SHADER);
+        assert!(after.iter().all(|b| b.src_stage_mask == vk::PipelineStageFlags2::COMPUTE_SHADER
+            && b.src_access_mask == vk::AccessFlags2::SHADER_STORAGE_WRITE));
+        // Construction refusals: null buffer, empty range, written range without a consumer.
+        assert!(NativeStorage::new("t", vk::Buffer::null(), 0, 4, None, StorageAccess::Read, none, Arc::new(())).is_err());
+        assert!(NativeStorage::new("t", vk::Buffer::from_raw(1), 0, 0, None, StorageAccess::Read, none, Arc::new(())).is_err());
+        assert!(NativeStorage::new("t", vk::Buffer::from_raw(1), 0, 4, None, StorageAccess::Write, none, Arc::new(())).is_err());
     }
 
     #[test]

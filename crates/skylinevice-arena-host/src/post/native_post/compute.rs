@@ -2605,6 +2605,10 @@ impl ComputeProgram {
         let required_subgroup = match (lowered.required_subgroup_size, temporal.as_ref()) {
             (None, _) => None,
             (Some(size), Some((t, _))) => {
+                device
+                    .enabled
+                    .check_subgroup_size_control()
+                    .with_context(|| what.clone())?;
                 ensure!(
                     t.subgroup_size_control,
                     "{what}: requires subgroup size {size} without enabled subgroupSizeControl (VUID-VkPipelineShaderStageCreateInfo-pNext-02755)"

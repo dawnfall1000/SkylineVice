@@ -13,7 +13,7 @@
 //! | MV-08 | 70 | `DeferredTiled_FrameLighting` 062F6D30 | 86 |
 //! | MV-08 | 70 | `RunCascadeShadowTileClassification` 0644AFF0 | 87 |
 //! | MV-09 | 71 | `RenderCascadeShadowComposite` 0644C9C0 | 147 |
-//! | MV-15 | 81 | `PrepareDeferredLightingContextWork` x2, im records, `SubmitDeferredLightingFullscreenHelper` x2 | 252-257 |
+//! | MV-15 | 81 | horizon prelude 036BAC12 (`horizon_lights`), then `PrepareDeferredLightingContextWork` x2, im records, `SubmitDeferredLightingFullscreenHelper` x2 | 276-283, 252-257 |
 //! | MV-16 | 82 | `DispatchShadowRevealTiles` 0643D350 | 275 |
 //!
 //! [`native_jobs`] adds the type-21 shadow-map job, whose depth draws go
@@ -28,8 +28,14 @@ mod legacy_prelude;
 mod legacy_items;
 mod legacy_vertices;
 mod cascade_access;
+/// CS123 light arrays (0643B3A0) and row-88 aux state (0643AA30), brief X2.
+#[allow(dead_code)]
+pub(crate) mod classifier_lights;
 mod cascade_processing;
 mod cascade_live;
+mod cascade_classify_live;
+pub(crate) mod cascade_reveal_live;
+mod cascade_body;
 mod caster_rows;
 mod caster_array;
 mod caster_billboard;
@@ -56,6 +62,7 @@ mod derived_clusters;
 mod shadow_offsets;
 mod infinite_rr;
 mod portal_stream;
+mod portal_draw;
 mod proxy_portals;
 mod portal_selection;
 mod proxy_extent;
@@ -66,8 +73,13 @@ mod light_environment;
 pub mod light_numeric;
 pub mod light_resources;
 pub(crate) mod record;
+/// MV-15 im records (K2): entry `im_records::record_im_records`.
+pub(crate) mod im_records;
+/// MV-15 raster draws on the range-81 attachments (brief O3).
+mod range81_raster;
 pub mod shadow_arguments;
 pub mod shadow_quads;
+pub mod shadow_payload;
 pub(crate) mod stage_transform;
 pub mod worklists;
 
@@ -76,6 +88,7 @@ pub(crate) mod integration_cpu;
 pub(crate) use integration::{SelectedFrameHooks, native_passes_for};
 
 pub mod decl;
+pub mod horizon_lights;
 pub mod passes;
 
 pub mod select;

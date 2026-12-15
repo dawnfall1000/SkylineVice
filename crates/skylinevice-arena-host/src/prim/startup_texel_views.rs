@@ -61,6 +61,14 @@ impl TexelRole {
         }
     }
 
+    /// The buffer usage of the descriptor this role serves (the view's maintenance5 usage).
+    fn usage(self) -> vk::BufferUsageFlags {
+        match self {
+            Self::Sampled => vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER,
+            Self::Storage => vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER,
+        }
+    }
+
     fn feature(self) -> vk::FormatFeatureFlags {
         match self {
             Self::Sampled => vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER,
@@ -249,7 +257,7 @@ fn provide_view(
         role,
     };
     if let Some(view) = lock(&VIEWS).get(&exact).and_then(Weak::upgrade) {
-        return Ok(TexelBinding { view: view.view, lease: view });
+        return Ok(TexelBinding { view: view.view, format, lease: view });
     }
     ensure!(
         allocation.is_some() || is_capable(buffer),
@@ -274,9 +282,20 @@ fn provide_view(
                 limits.min_texel_buffer_offset_alignment, limits.max_texel_buffer_elements
             )
         })?;
-        let info = vk::BufferViewCreateInfo::default().buffer(buffer).format(format).offset(start).range(bytes);
-        // SAFETY: `buffer` is kept alive by `lease`, which the new view holds.
-        let view = unsafe { device.create_buffer_view(&info, None) }.context("create texel buffer view")?;
+        // SAFETY: `buffer` is kept alive by `lease`, which the new view holds. The view's usage is restricted to
+        // this descriptor's texel usage (maintenance5) or refused by name (VUID-VkBufferViewCreateInfo-format-08779).
+        let view = unsafe {
+            sv_vkcore::vk_device::create_texel_buffer_view(
+                device,
+                buffer,
+                allocation.map(OwnedBuffer::usage),
+                format,
+                start,
+                bytes,
+                role.usage(),
+            )
+        }
+        .context("create texel buffer view")?;
         Ok((start, bytes, Arc::new(TexelView { device: device.clone(), view, owned: true, _lease: lease })))
     })?;
     let (start, bytes, view) = created;
@@ -289,7 +308,7 @@ fn provide_view(
         dropped
     };
     drop(stale);
-    Ok(TexelBinding { view: view.view, lease: view })
+    Ok(TexelBinding { view: view.view, format, lease: view })
 }
 
 /// Publish a placement-owned texel view (or storage-range fallback) as a native binding.

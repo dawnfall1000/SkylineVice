@@ -1,0 +1,14 @@
+va	name	kind	comment
+0x018E5003	CompositeRetailOrderedUiHdrOutputBodyEntry	site	LABEL_7 of 018E4F80 (cmp qword [ThirdFinishWeakCell], 0); reached only with g_retailActiveRenderCallbackRecord 0E6B7038 empty after the scheduler once-guard. AI2 installer cut (absent TLS-0x28 context) -> native_post::ordered_hdr
+0x018E612F	CompositeRetailOrderedUiHdrOutputEpilogue	site	shared stack-guard epilogue of 018E4F80 (mov rax,[rbx]; rbx = guard slot loaded at 018E4F94); rejoin of the AI2 body cut
+0x018E5B3B	CompositeRetailOrderedUiHdrOutputPass29Call	site	012DE6D0(v145 rbp-0xC00, v152 rbp-0x690, dest v143[0], input cur+8, 29, cfg r9 = [B3D1520] or [B3D1528] by dest format +0x13 vs cfg +0x1F) (bit 1 arm)
+0x018E5E60	CompositeRetailOrderedUiHdrOutputTailCopyCall	site	012DE6D0 relative 25 cur -> v20 (r13) when cur != v20
+0x018E5F0E	CompositeRetailOrderedUiHdrOutputSecondaryCopyCall	site	012DE6D0 relative 25 v107 -> v21 (secondary leg)
+0x018E5D06	CompositeRetailOrderedUiHdrOutputCaptureCall	site	indirect call [BF0D668](B+0x404, ctx, *(byte BF0D64C ? BF0D628 : BF0D688), cur) on a capture request (phase 0, B+0x404 == 1)
+0x018E523B	CompositeRetailOrderedUiHdrOutputCaptureCallShort	site	same capture call on the v16 == 0 path with v20
+0x0BF0D65C	RetailOrderedUiCaptureState	global	dword capture state (7 resets the phase; 4 with phase 2 resets it); qword with the phase at +4
+0x0BF0D660	RetailOrderedUiCapturePhase	global	dword phase 0/1/2 (xchg stores in 018E4F80)
+0x0BF0D668	RetailOrderedUiCaptureCallback	global	console-side capture hook pointer called by 018E4F80 on a request (inferred role)
+0x0BF0D690	RetailOrderedUiCaptureRequestEpoch	global	RendererFrameEpoch at the capture request; phase 1 -> 2 after two frames
+0x0E7BB964	RendererFrameEpoch	global	u32 frame epoch read by the 018E4F80 capture state machine (018E5D2C)
+0x0D6FA0B8	OrderedUiPass29CountDword	global	u32 converted to float into v145+0x94 lane 0 when HDR (018E59A1); role not established (inference: a count/extent)

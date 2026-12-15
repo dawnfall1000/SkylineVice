@@ -1275,7 +1275,7 @@ mod r94_fixture {
                 None,
             )?;
             let set = pipeline.write_set(descriptor_pool, source_view, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)?;
-            device.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default())?;
+            device.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default())?; #[allow(unused_unsafe)] unsafe { sv_vkcore::vk_diag::mark_begin(cmd) };
             let barrier = |image, old, new, src_stage, src_access, dst_stage, dst_access| {
                 vk::ImageMemoryBarrier2::default()
                     .image(image)

@@ -29,9 +29,10 @@ fn initial(
         !a.alias
             && chokes::initial_transfer(image, a.image)?
                 .is_some_and(|t| verified.contains(&(a.image, t)))
-            && state.is_some_and(|s| s.layout == vk::ImageLayout::TRANSFER_DST_OPTIMAL
-                && s.stage == vk::PipelineStageFlags2::CLEAR
-                && s.access == vk::AccessFlags2::TRANSFER_WRITE),
+            // The receipt survives only read-only uses (image tracker), so it proves the contents
+            // are still the first clear; the current state is that clear or a later read
+            // (frame 2 reads the untouched history again, live2e).
+            && state.is_some(),
         "surface input {:?} generation {} needs matching initial clear, state {state:?}",
         a.image,
         a.generation

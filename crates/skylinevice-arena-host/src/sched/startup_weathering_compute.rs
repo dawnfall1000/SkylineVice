@@ -149,15 +149,8 @@ pub(crate) struct Joined {
     pub(crate) push: Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>,
 }
 
-/// Join the reflected stages of `pipeline` (one `flags` entry per stage) with the engine slots.
-pub(crate) fn join_stages(
-    pipeline: &Pipeline,
-    flags: &[vk::ShaderStageFlags],
-    user: &PassUserData,
-    keys: &[SlotKey],
-) -> Result<Joined> {
-    ensure!(pipeline.stages.len() == flags.len(), "pipeline has {} stages, expected {}", pipeline.stages.len(), flags.len());
-    let programs: Vec<StageProgram<'_>> = pipeline
+fn stage_programs<'a>(pipeline: &'a Pipeline, flags: &[vk::ShaderStageFlags]) -> Vec<StageProgram<'a>> {
+    pipeline
         .stages
         .iter()
         .zip(flags)
@@ -168,7 +161,18 @@ pub(crate) fn join_stages(
             // The lowered `user` push field is max(1, user_end) dwords: dwords past it are padding.
             user_end: stage.lowered.push.fields.iter().find(|f| f.name == "user").map_or(0, |f| f.dwords as u16),
         })
-        .collect();
+        .collect()
+}
+
+/// Join the reflected stages of `pipeline` (one `flags` entry per stage) with the engine slots.
+pub(crate) fn join_stages(
+    pipeline: &Pipeline,
+    flags: &[vk::ShaderStageFlags],
+    user: &PassUserData,
+    keys: &[SlotKey],
+) -> Result<Joined> {
+    ensure!(pipeline.stages.len() == flags.len(), "pipeline has {} stages, expected {}", pipeline.stages.len(), flags.len());
+    let programs = stage_programs(pipeline, flags);
     let plan = binder::plan(user, keys, &programs).context("weathering stage join")?;
     ensure!(
         plan.owner_claims.is_empty(),
@@ -336,8 +340,19 @@ fn slot_binding(image: usize, ctx: usize, stage: ComputeStage, key: SlotKey, bin
     } else {
         chokes::resolve_binding(image, record)?
     };
-    resolved
-        .with_context(|| format!("{key:?}: view record {record:#x} has no native owner"))
+    let resolved = resolved
+        .with_context(|| format!("{key:?}: view record {record:#x} has no native owner"))?;
+    if let NativeBinding::Image { format, .. } = &resolved {
+        if format!("{format:?}").contains("INT") && key.table == Table::B {
+            let words = read::<0x40>(record).map(|b| {
+                b.chunks_exact(8).map(|c| format!("{:016x}", u64::from_le_bytes(c.try_into().unwrap()))).collect::<Vec<_>>().join(" ")
+            });
+            sv_core::startup_guard_log::observe_once("Weathering integer view record", record as u64, || {
+                format!("Weathering {key:?}: integer view record {record:#x} ({format:?}) words {words:?}")
+            });
+        }
+    }
+    Ok(resolved)
 }
 
 // Dictionary images are published in SHADER_READ_ONLY_OPTIMAL. Like the
@@ -370,8 +385,8 @@ fn validate_view(binding: &PlannedBinding, native: &NativeBinding, limits: &vk::
                 && *offset % limits.min_storage_buffer_offset_alignment.max(1) == 0 && *shader_offset == 0,
                 "unsupported Weathering storage slice: {native:?}");
         }
-        (DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float | Comp::Uint }
-        | DescKind::StorageImage { dim: ImageDim::D2, arrayed: false, comp: Comp::Float | Comp::Uint },
+        (DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float | Comp::Uint | Comp::Sint }
+        | DescKind::StorageImage { dim: ImageDim::D2, arrayed: false, comp: Comp::Float | Comp::Uint | Comp::Sint },
         NativeBinding::Image { owner, image, view, extent, format, range, role, usage, .. }) => {
             // These owners create single-sample images. NativeBinding does not expose a sample
             // count, so do not admit an unknown owner on the strength of the reflected type.
@@ -381,9 +396,11 @@ fn validate_view(binding: &PlannedBinding, native: &NativeBinding, limits: &vk::
                 && extent.width != 0 && extent.height != 0 && extent.depth == 1
                 && range.layer_count == 1 && range.level_count != 0,
                 "no single-sample 2D Weathering view contract for {native:?}");
-            if matches!(binding.kind, DescKind::SampledImage { comp: Comp::Uint, .. }) {
-                ensure!(*format == vk::Format::R16_UINT && range.aspect_mask == vk::ImageAspectFlags::COLOR,
-                    "Weathering mask requires R16_UINT color, got {format:?}");
+            if let DescKind::SampledImage { comp: comp @ (Comp::Uint | Comp::Sint), .. } = binding.kind {
+                // The lowering declares the bound view's integer class (the component signature, AA3b);
+                // `check_native` above already refused a declaration the view's format contradicts.
+                ensure!(range.aspect_mask == vk::ImageAspectFlags::COLOR && binder::format_component(*format) == comp,
+                    "Weathering integer binding requires a {comp:?} color view, got {format:?} aspect {:?}", range.aspect_mask);
             } else if binding.detail != BindingDetail::AtomicImageR32Uint {
                 ensure!(float_view_format(*format, range.aspect_mask),
                     "Weathering float image has an incompatible format {format:?} or aspect {:?}", range.aspect_mask);
@@ -452,6 +469,68 @@ pub(crate) fn record_classifier(
     })
 }
 
+/// The views the compute stage binds, as (planned binding, view) for the component signature. The
+/// atomic R32_UINT binding is already lowered with its exact typed storage declaration.
+fn bound_views(
+    plan: &BindPlan,
+    slots: &BTreeMap<u32, (SlotKey, vk::DescriptorType)>,
+    resolved: &BTreeMap<u32, NativeBinding>,
+) -> Result<(Vec<binder::BoundView>, Vec<binder::BoundView>)> {
+    let (mut all, mut typed) = (Vec::new(), Vec::new());
+    for (binding, (key, _)) in slots {
+        let planned = plan.bindings.iter().find(|b| b.slot == Some(*key)).context("Weathering slot lost its reflected binding")?;
+        let Some(native) = resolved.get(binding) else { continue };
+        if let Some(view) = binder::BoundView::of_native(planned.binding, native) {
+            all.push(view);
+            if planned.detail != BindingDetail::AtomicImageR32Uint {
+                typed.push(view);
+            }
+        }
+    }
+    Ok((all, typed))
+}
+
+/// Select the pipeline of the bound views' component signature (the base for the default
+/// signature), adopt its declarations into `plan` and apply the `check_components` rule.
+#[allow(clippy::too_many_arguments)]
+fn select_variant(
+    image: usize,
+    device: &ash::Device,
+    effect: usize,
+    recipe: Recipe,
+    base: &Arc<Pipeline>,
+    plan: &mut BindPlan,
+    slots: &BTreeMap<u32, (SlotKey, vk::DescriptorType)>,
+    resolved: &BTreeMap<u32, NativeBinding>,
+) -> Result<Arc<Pipeline>> {
+    const FLAGS: [vk::ShaderStageFlags; 1] = [vk::ShaderStageFlags::COMPUTE];
+    let (views, typed) = bound_views(plan, slots, resolved)?;
+    let comps = binder::component_signature(plan, &stage_programs(base, &FLAGS), &typed)
+        .with_context(|| format!("Weathering {recipe:?} component signature"))?;
+    let pipeline = if comps.is_empty() {
+        base.clone()
+    } else {
+        let (_, ready) = owned_effect_readiness(image, effect).context("Weathering effect left the native registry")?;
+        let variant = crate::startup_output::startup_full_effect_mount::startup_weathering_pipeline::compute_variant(
+            image, device, recipe, &ready, &comps,
+        )
+        .with_context(|| format!("Weathering {recipe:?} component variant {comps:?}"))?;
+        binder::specialize(plan, &stage_programs(base, &FLAGS), &stage_programs(&variant, &FLAGS))?;
+        let key = {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            (recipe, &comps).hash(&mut hasher);
+            hasher.finish()
+        };
+        sv_core::startup_guard_log::observe_once("Weathering component variant", key, || {
+            format!("Weathering {recipe:?} component variant {comps:?}")
+        });
+        variant
+    };
+    binder::check_components(plan, &views).with_context(|| format!("Weathering {recipe:?} bound views"))?;
+    Ok(pipeline)
+}
+
 fn record_stage(
     image: usize,
     effect: usize,
@@ -468,24 +547,43 @@ fn record_stage(
         let flags = unsafe { instance.get_physical_device_format_properties(physical, vk::Format::R32_UINT) };
         Ok((device.clone(), limits, flags.optimal_tiling_features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE_ATOMIC)))
     })?;
-    let pipeline = crate::startup_output::startup_full_effect_mount::startup_weathering_pipeline::compute(image, &device, recipe)?;
-    let [abi] = pipeline.stages.as_slice() else { bail!("Weathering compute pipeline is not single-stage") };
-    ensure!(abi.set == 0 && pipeline.sets.len() == 1 && abi.lowered.key.family == id.family
+    use crate::startup_output::startup_full_effect_mount::startup_weathering_pipeline as prepared;
+    // The base (default signature) pipeline joins the engine slots; the bound views then pick the variant.
+    let base = prepared::compute(image, &device, recipe)?;
+    let [abi] = base.stages.as_slice() else { bail!("Weathering compute pipeline is not single-stage") };
+    ensure!(abi.set == 0 && base.sets.len() == 1 && abi.lowered.key.family == id.family
         && abi.lowered.key.ordinal == id.ordinal, "Weathering compute pipeline does not match CS 5-{}", id.ordinal);
-    let joined = join_stages(&pipeline, &[vk::ShaderStageFlags::COMPUTE], &user, &link.keys())?;
+    let joined = join_stages(&base, &[vk::ShaderStageFlags::COMPUTE], &user, &link.keys())?;
     ensure!(
         joined.push.len() <= 1 && joined.push.iter().all(|(_, offset, _)| *offset == 0),
         "compute push block is not a single range at offset 0"
     );
     let push: Vec<u8> = joined.push.into_iter().next().map(|(_, _, bytes)| bytes).unwrap_or_default();
+    let mut plan = joined.plan;
     let mut slots = BTreeMap::new();
     for (key, target) in joined.slots {
         let SlotTarget::Descriptor { set, binding, ty, .. } = target else { continue };
         ensure!(set == 0 && slots.insert(binding, (key, ty)).is_none(), "duplicate or foreign Weathering descriptor binding {binding}");
     }
     ensure!(slots.keys().copied().eq(0..12) && abi.lowered.descriptors.len() == 14
-        && pipeline.immutable_sampler_count(0) == 2,
+        && base.immutable_sampler_count(0) == 2,
         "Weathering {recipe:?} reflected descriptor coverage changed");
+    // Resolve every bound view first: they decide the lowered component types (AA3b,
+    // VUID-vkCmdDispatch-format-07753). Resolution may itself borrow the frame to upload data.
+    let mut resolved: BTreeMap<u32, NativeBinding> = BTreeMap::new();
+    check_slots(id.ordinal, &slots, |binding, key, _ty| {
+        // n1 supports slot 0 as stock does. A candidate in a table/class with a semantic
+        // miss must not be interpreted as a native binding to slot 0.
+        ensure!(key.slot != 0 || !link.misses.iter().any(|&(s, t, _)| s == key.stage && t == key.table),
+            "Weathering CS 5-{} binding {binding} {key:?} has an unresolved semantic slot", id.ordinal);
+        resolved.insert(binding, resolve(key, binding)?);
+        Ok(())
+    })?;
+    let (pipeline, abi) = {
+        let pipeline = select_variant(image, &device, effect, recipe, &base, &mut plan, &slots, &resolved)?;
+        let abi = pipeline.stages.first().context("Weathering variant has no stage")?.lowered.clone();
+        (pipeline, abi)
+    };
     // Resolution may itself borrow the frame to upload data. Finish all independent
     // checks before borrowing a recording or writing any descriptors.
     let mut resources: Vec<(NativeBinding, ImageUse)> = Vec::new();
@@ -493,13 +591,9 @@ fn record_stage(
     let mut writes: Vec<(u32, vk::DescriptorType, NativeBinding)> = Vec::new();
     let mut image_access = BTreeMap::new();
     check_slots(id.ordinal, &slots, |binding, key, ty| {
-        let planned = joined.plan.bindings.iter().find(|b| b.slot == Some(key)).context("Weathering slot lost its reflected binding")?;
-        // n1 supports slot 0 as stock does. A candidate in a table/class with a semantic
-        // miss must not be interpreted as a native binding to slot 0.
-        ensure!(key.slot != 0 || !link.misses.iter().any(|&(s, t, _)| s == key.stage && t == key.table),
-            "Weathering CS 5-{} binding {binding} {key:?} has an unresolved semantic slot", id.ordinal);
-        let view = resolve(key, binding)?;
-        validate_view(planned, &view, &limits)?;
+        let planned = plan.bindings.iter().find(|b| b.slot == Some(key)).context("Weathering slot lost its reflected binding")?;
+        let view = resolved.remove(&binding).context("Weathering binding was not resolved")?;
+        validate_view(planned, &view, &limits).with_context(|| format!("bound {view:?}"))?;
         if stage == ComputeStage::Classify && binding == 11 {
             ensure!(atomic && planned.detail == BindingDetail::AtomicImageR32Uint, "Weathering classifier binding 11 lacks R32_UINT atomic support");
             driver::check_classifier_flags(image, [groups[0], groups[1]], &view)?;
@@ -526,7 +620,7 @@ fn record_stage(
                 image_access.insert(*handle, (access, mounted));
             }
         } else if let NativeBinding::Buffer { owner, buffer, offset, range, .. } = &view {
-            ensure!(abi.lowered.descriptors.iter().any(|d| d.binding == binding && !d.writable),
+            ensure!(abi.descriptors.iter().any(|d| d.binding == binding && !d.writable),
                 "Weathering binding {binding} is not a read-only buffer");
             if *owner != "Weathering frame upload" {
                 buffer_reads.push(vk::DescriptorBufferInfo::default().buffer(*buffer).offset(*offset).range(*range));
@@ -786,5 +880,131 @@ mod tests {
         assert!(*ACCUMULATE_JOIN > *ACCUMULATE_SITE && *CLASSIFIER_JOIN > *CLASSIFIER_SITE);
         assert_eq!(ComputeStage::Accumulate.site(), (*ACCUMULATE_SITE));
         assert_eq!(ComputeStage::Classify.recipe(), Recipe::Classify);
+    }
+
+    // ---- AM: the bound views' component signature (AA3b) on the CS3146 mask and depth bindings ----
+
+    fn desc(binding: u32, kind: DescKind, byte: u32) -> sv_shader::Descriptor {
+        sv_shader::Descriptor {
+            set: 0, binding, kind,
+            source: sv_shader::ResourcePath { user_sgpr: 2, chain: vec![(0x10, false)], byte, dynamic: false },
+            writable: false, detail: BindingDetail::Single,
+        }
+    }
+
+    fn sampled(comp: Comp) -> DescKind {
+        DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: false, comp }
+    }
+
+    /// B199/B200 (the two masks, declared Uint by the static hints) and B447 (declared Float).
+    fn classifier_stage(masks: Comp, depth: Comp) -> sv_shader::Lowered {
+        sv_shader::Lowered {
+            stage: sv_shader::Stage::Compute,
+            key: sv_shader::StageKey { family: 5, ordinal: 3146 },
+            spirv: Vec::new(), workgroup: Some([16, 16, 1]), wave: sv_shader::WaveModel::Workgroup,
+            required_subgroup_size: None,
+            descriptors: vec![
+                desc(4, sampled(masks), 0x7e0),
+                desc(5, sampled(masks), 0x4c0),
+                desc(9, sampled(depth), 0x7f0),
+            ],
+            push: Default::default(), vertex_inputs: vec![], vertex_fetches: vec![], inputs: vec![], outputs: vec![],
+            uses_lds_dwords: 0, fingerprint: 0, notes: vec![], single_sample_contract: false,
+            requires_fragment_quad_control: false,
+        }
+    }
+
+    fn program(stage: &sv_shader::Lowered) -> StageProgram<'_> {
+        StageProgram { flags: vk::ShaderStageFlags::COMPUTE, lowered: stage, vertex_tables: vec![], user_end: 0 }
+    }
+
+    fn texfamily(format: vk::Format) -> NativeBinding {
+        use ash::vk::Handle;
+        NativeBinding::Image {
+            owner: "texfamily", role: chokes::ImageRole::Sampled,
+            image: vk::Image::from_raw(1), view: vk::ImageView::from_raw(2), format,
+            extent: vk::Extent3D { width: 4, height: 4, depth: 1 },
+            usage: vk::ImageUsageFlags::SAMPLED,
+            range: vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+            dimensions: (1, 1), clear: None, lease: Arc::new(()),
+        }
+    }
+
+    fn views(plan: &BindPlan, masks: vk::Format, depth: vk::Format) -> Vec<binder::BoundView> {
+        let of = |binding, format| binder::BoundView::of_native(binding, &texfamily(format)).expect("view");
+        let planned: Vec<u32> = plan.bindings.iter().map(|b| b.binding).collect();
+        assert_eq!(planned.len(), 3);
+        vec![of(planned[0], masks), of(planned[1], masks), of(planned[2], depth)]
+    }
+
+    #[test]
+    fn rgba8_uint_views_on_masks_and_depth_yield_a_uint_variant_that_passes_check_components() -> Result<()> {
+        let base = classifier_stage(Comp::Uint, Comp::Float);
+        let programs = [program(&base)];
+        let mut plan = binder::plan(&PassUserData::default(), &[], &programs)?;
+        let rgba = vk::Format::R8G8B8A8_UINT;
+        let bound = views(&plan, rgba, rgba);
+        // The masks already declare Uint; only the Float-declared B447 needs a hint.
+        let comps = binder::component_signature(&plan, &programs, &bound)?;
+        assert_eq!(comps.0.len(), 1);
+        assert_eq!((comps.0[0].comp, comps.0[0].path.as_str()), (Comp::Uint, base.descriptors[2].source.key().as_str()));
+        assert!(!comps.is_empty() && comps != binder::CompSignature::default());
+        // The base declaration refuses the Float-declared binding until the variant is adopted.
+        assert!(binder::check_components(&plan, &bound).is_err());
+        let variant = classifier_stage(Comp::Uint, Comp::Uint);
+        binder::specialize(&mut plan, &programs, &[program(&variant)])?;
+        binder::check_components(&plan, &bound)?;
+        for planned in &plan.bindings {
+            let native = texfamily(rgba);
+            validate_view(planned, &native, &vk::PhysicalDeviceLimits::default())?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn default_r16_uint_masks_and_float_depth_keep_the_base_pipeline_key() -> Result<()> {
+        let base = classifier_stage(Comp::Uint, Comp::Float);
+        let programs = [program(&base)];
+        let plan = binder::plan(&PassUserData::default(), &[], &programs)?;
+        let bound = views(&plan, vk::Format::R16_UINT, vk::Format::D32_SFLOAT);
+        let comps = binder::component_signature(&plan, &programs, &bound)?;
+        assert!(comps.is_empty());
+        assert_eq!(comps, binder::CompSignature::default());
+        binder::check_components(&plan, &bound)?;
+        let mask = plan.bindings.iter().find(|b| b.binding == bound[0].binding).expect("mask binding");
+        validate_view(mask, &texfamily(vk::Format::R16_UINT), &vk::PhysicalDeviceLimits::default())?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_float_view_on_a_uint_mask_still_refuses() -> Result<()> {
+        let base = classifier_stage(Comp::Uint, Comp::Float);
+        let programs = [program(&base)];
+        let plan = binder::plan(&PassUserData::default(), &[], &programs)?;
+        let bound = views(&plan, vk::Format::R8G8B8A8_UNORM, vk::Format::D32_SFLOAT);
+        // A Float view never produces a hint: the Uint declaration cannot be retyped to it.
+        assert!(binder::component_signature(&plan, &programs, &bound)?.is_empty());
+        let error = format!("{:#}", binder::check_components(&plan, &bound).unwrap_err());
+        assert!(error.contains("component type refusal") && error.contains("R8G8B8A8_UNORM"), "{error}");
+        let mask = plan.bindings.iter().find(|b| b.binding == bound[0].binding).expect("mask binding");
+        assert!(validate_view(mask, &texfamily(vk::Format::R8G8B8A8_UNORM), &vk::PhysicalDeviceLimits::default()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn integer_mask_views_must_be_color_aspect_of_the_declared_class() -> Result<()> {
+        let base = classifier_stage(Comp::Sint, Comp::Float);
+        let programs = [program(&base)];
+        let plan = binder::plan(&PassUserData::default(), &[], &programs)?;
+        let mask = plan.bindings.iter().find(|b| b.binding == views(&plan, vk::Format::R8_SINT, vk::Format::D32_SFLOAT)[0].binding).expect("mask");
+        let limits = vk::PhysicalDeviceLimits::default();
+        validate_view(mask, &texfamily(vk::Format::R8G8B8A8_SINT), &limits)?;
+        assert!(validate_view(mask, &texfamily(vk::Format::R8G8B8A8_UINT), &limits).is_err());
+        let mut stencil = texfamily(vk::Format::R8G8B8A8_SINT);
+        if let NativeBinding::Image { range, .. } = &mut stencil {
+            range.aspect_mask = vk::ImageAspectFlags::STENCIL;
+        }
+        assert!(validate_view(mask, &stencil, &limits).is_err());
+        Ok(())
     }
 }

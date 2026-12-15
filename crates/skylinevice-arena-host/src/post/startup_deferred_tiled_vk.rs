@@ -41,6 +41,49 @@ pub(crate) fn lower_pass_with_features(
     pass: TiledPass,
     enabled: EnabledShaderFeatures,
 ) -> Result<Vec<Lowered>> {
+    lower_pass_for(db, pass, enabled, &Default::default())
+}
+
+/// Engine-proven native view formats of integer tiled resources at lowering:
+/// (family, ordinal, user root, byte offset, view format). The declared component
+/// is `format_component` of the view (VUID-vkCmdDispatch-format-07753).
+const OWNER_VIEW_FORMATS: &[(u8, u32, u16, u32, vk::Format)] = &[
+    // CS277: 062F8FAB..062F9056 supplies the three full aliases at B9AAB00/08/10;
+    // 041FD1AF/22D/2A1 build R32_UINT, not the offline default Float.
+    (5, 277, 0, 0, vk::Format::R32_UINT),
+    (5, 277, 0, 0x10, vk::Format::R32_UINT),
+    (5, 277, 0, 0x20, vk::Format::R32_UINT),
+    // CS280 job 82: 04249875..A8 supplies C15 (R8_UINT). The secondary bindings at
+    // 0315F380/432 select D159 (R8_UINT) and D162 (R32_UINT).
+    (5, 280, 0, 0x1230, vk::Format::R8_UINT),
+    (5, 280, 2, 0x70, vk::Format::R8_UINT),
+    (5, 280, 2, 0xf0, vk::Format::R32_UINT),
+    // CS281: raw 32-bit tile masks, per-light flags and the derived output
+    // (derived_clusters binds R32_UINT texel views).
+    (5, 281, 0, 0x70, vk::Format::R32_UINT),
+    (5, 281, 2, 0, vk::Format::R32_UINT),
+    (5, 281, 2, 0x10, vk::Format::R32_UINT),
+];
+
+fn stage_flags(family: u8) -> Result<vk::ShaderStageFlags> {
+    Ok(match family {
+        0 => vk::ShaderStageFlags::VERTEX,
+        1 => vk::ShaderStageFlags::FRAGMENT,
+        5 => vk::ShaderStageFlags::COMPUTE,
+        _ => bail!("deferred tiled stage family {family} has no Vulkan stage"),
+    })
+}
+
+/// [`lower_pass_with_features`] for one bound-view component signature
+/// (`binder::CompSignature`, stage flags per lowered stage). Owners that resolve
+/// their views before lowering pass it here and keep it in their program/pipeline
+/// key; the signature wins over [`OWNER_VIEW_FORMATS`] and adds typed storage formats.
+pub(crate) fn lower_pass_for(
+    db: &EffectReadiness,
+    pass: TiledPass,
+    enabled: EnabledShaderFeatures,
+    comps: &crate::startup_sv_pixel_binding::binder::CompSignature,
+) -> Result<Vec<Lowered>> {
     let (technique, variation, expected): (&[u8], u8, &[(u8, u32)]) = match pass {
         TiledPass::Proxy(variation @ 0..=7) => {
             const PROXY: [[(u8, u32); 2]; 8] = [
@@ -119,32 +162,22 @@ pub(crate) fn lower_pass_with_features(
         .map(|id: StageId| {
             let input = sv_shader::fxdb::pass_stage_input(db, &picked.stages, id)?;
             let mut hints = sv_shader::reflect::ReflectOptions::default();
+            // AA3c: proven owner view formats give the component type; a bound-view
+            // signature (below) overrides them and adds typed storage formats.
+            for &(family, ordinal, user, offset, format) in OWNER_VIEW_FORMATS {
+                if (id.family, id.ordinal) == (family, ordinal) {
+                    hints.comp_hints.insert(
+                        ResourcePath::user(user, offset).key(),
+                        crate::startup_sv_pixel_binding::binder::format_component(format),
+                    );
+                }
+            }
             if id.family == 1 && matches!(id.ordinal, 343 | 344) {
+                // No proven view format at lowering: the MV-08 proxy owner lowers its
+                // own bound-view signature (light_live PROXY_VARIANTS).
                 hints.comp_hints.insert(ResourcePath::user(0, 0x20).key(), Comp::Uint);
             }
-            if id.family == 5 && id.ordinal == 277 {
-                // 062F8FAB..062F9056 supplies the three full aliases at B9AAB00/08/10.
-                // 041FD1AF/22D/2A1 build R32_UINT, not the offline default Float.
-                for offset in [0, 0x10, 0x20] {
-                    hints
-                        .comp_hints
-                        .insert(ResourcePath::user(0, offset).key(), Comp::Uint);
-                }
-            }
-            if (id.family, id.ordinal) == (5, 281) {
-                // Raw 32-bit tile masks, per-light flags and the derived output.
-                for (user, offset) in [(0, 0x70), (2, 0), (2, 0x10)] {
-                    hints.comp_hints.insert(ResourcePath::user(user, offset).key(), Comp::Uint);
-                }
-            }
-            if id.family == 5 && id.ordinal == 280 {
-                // Job 82: 04249875..A8 supplies C15 (R8_UINT). The secondary
-                // bindings at 0315F380/432 select D159 (R8_UINT) and D162
-                // (R32_UINT). Formatless stores need the view's numeric class.
-                for (user, offset) in [(0, 0x1230), (2, 0x70), (2, 0xf0)] {
-                    hints.comp_hints.insert(ResourcePath::user(user, offset).key(), Comp::Uint);
-                }
-            }
+            comps.apply(&mut hints, stage_flags(id.family)?);
             let decoded = sv_shader::decode::decode_program_general(input.code)?;
             let reflected = sv_shader::reflect::reflect(&decoded, &input, &hints)?;
             ensure!(reflected.bindings.iter().all(|b| b.sampler.is_none() || !(b.compare || b.unnormalized)),
@@ -363,6 +396,34 @@ impl Drop for TiledPipeline {
     }
 }
 
+/// SPIR-V capabilities gated by a core feature of the *enabled* device mask (the final
+/// `VkDeviceCreateInfo::pEnabledFeatures`, not physical-device support).
+fn check_core_feature_capability(cap: u32, enabled: &vk::PhysicalDeviceFeatures) -> Result<()> {
+    match cap {
+        // ImageGatherExtended: gathers with offsets (RDNA `image_gather4_lz_o`, CS131).
+        25 => ensure!(
+            enabled.shader_image_gather_extended != 0,
+            "tiled stage declares ImageGatherExtended (25) and needs enabled shaderImageGatherExtended"
+        ),
+        55 => ensure!(
+            enabled.shader_storage_image_read_without_format != 0,
+            "tiled stage needs shaderStorageImageReadWithoutFormat"
+        ),
+        56 => ensure!(
+            enabled.shader_storage_image_write_without_format != 0,
+            "tiled stage needs shaderStorageImageWriteWithoutFormat"
+        ),
+        // StorageImageExtendedFormats: typed storage images of R8/R16/RG formats (MV-08 proxy
+        // binding 14 USER[2]+0x70 as R8_UINT after the AA3b component variant).
+        49 => ensure!(
+            enabled.shader_storage_image_extended_formats != 0,
+            "tiled stage declares StorageImageExtendedFormats (49) and needs enabled shaderStorageImageExtendedFormats"
+        ),
+        cap => bail!("capability {cap} has no core feature gate"),
+    }
+    Ok(())
+}
+
 fn check_device(
     stage: &Lowered,
     instance: &Instance,
@@ -386,15 +447,12 @@ fn check_device(
             continue;
         }
         match stage.spirv[i + 1] {
+            35 => ensure!(
+                enabled.sample_rate_shading != 0,
+                "tiled stage needs sampleRateShading (VUID-VkShaderModuleCreateInfo-pCode-08740)"
+            ),
             1 | 43 | 46 | 47 | 50 => {} // Shader, SampledBuffer, ImageBuffer, ImageQuery.
-            55 => ensure!(
-                enabled.shader_storage_image_read_without_format != 0,
-                "tiled stage needs shaderStorageImageReadWithoutFormat"
-            ),
-            56 => ensure!(
-                enabled.shader_storage_image_write_without_format != 0,
-                "tiled stage needs shaderStorageImageWriteWithoutFormat"
-            ),
+            25 | 49 | 55 | 56 => check_core_feature_capability(stage.spirv[i + 1], enabled)?,
             61 => subgroup_ops |= vk::SubgroupFeatureFlags::BASIC,
             64 => subgroup_ops |= vk::SubgroupFeatureFlags::BALLOT,
             // FastMipMaps two-level variants exchange results between lanes.
@@ -1556,11 +1614,27 @@ impl PreparedTiledBindings {
         vertices: u32,
         instances: u32,
     ) -> Result<()> {
+        unsafe { self.draw_vertices_from(rec, vertices, instances, 0) }
+    }
+
+    /// [`Self::draw_vertices`] from `first_vertex` of the bound stream (the stock
+    /// `RendererDrawAuto` first-vertex register, e.g. the 062FB4BA portal reserve).
+    ///
+    /// # Safety
+    /// As [`Self::draw_vertices`]; the bound stream covers `first_vertex + vertices`.
+    pub(crate) unsafe fn draw_vertices_from(
+        self: &Arc<Self>,
+        rec: &mut Recording<'_>,
+        vertices: u32,
+        instances: u32,
+        first_vertex: u32,
+    ) -> Result<()> {
         self.validate_recording(rec, true)?;
         ensure!(vertices > 0 && instances > 0, "empty selected raster draw");
+        ensure!(first_vertex.checked_add(vertices).is_some(), "selected raster vertex range overflows");
         (rec.retain)(self.clone())?;
         self.encode(rec);
-        unsafe { rec.device.cmd_draw(rec.command, vertices, instances, 0, 0) };
+        unsafe { rec.device.cmd_draw(rec.command, vertices, instances, first_vertex, 0) };
         Ok(())
     }
 
@@ -1732,6 +1806,20 @@ mod tests {
             assert_eq!(d.kind, expected, "CS280 binding {binding}");
         }
         Ok(())
+    }
+
+    #[test]
+    fn image_gather_extended_admitted_only_with_enabled_feature() {
+        let off = vk::PhysicalDeviceFeatures::default();
+        let error = check_core_feature_capability(25, &off).unwrap_err().to_string();
+        assert!(error.contains("ImageGatherExtended (25)"), "{error}");
+        assert!(error.contains("shaderImageGatherExtended"), "{error}");
+        let on = vk::PhysicalDeviceFeatures::default().shader_image_gather_extended(true);
+        assert!(check_core_feature_capability(25, &on).is_ok());
+        // The gather gate does not admit the formatless storage capabilities.
+        assert!(check_core_feature_capability(55, &on).is_err());
+        assert!(check_core_feature_capability(56, &on).is_err());
+        assert!(check_core_feature_capability(24, &on).is_err());
     }
 
     #[test]

@@ -37,19 +37,50 @@ pub(crate) struct MeshInputs {
 
 #[derive(Debug, PartialEq)]
 enum Route {
-    Callback(usize),
     PathA(usize),
     Geometry(usize),
 }
 
+/// The alternate-draw global 0E381C58: with model flag `+0x31 & 0x80` it gates the
+/// `SetFrameContextModelIndex` 002C7580 pre-call (0009B250 000AA639, 002DD29A..AF).
+pub(super) const ALTERNATE_DRAW: u32 = 0x0E38_1C58;
+
+/// 0009B250 / 002DD29A..AF gate: `model+0x31 & 0x80 && [0E381C58] != 0`. When it holds stock
+/// calls 002C7580(itemIndex) and continues to the normal geometry selection (000AA649
+/// `jmp 0009BB22`, 002DF13E `jmp 002DD2B5`); the draw is not replaced.
+pub(super) fn needs_model_precall(mem: &dyn TitleMemory, model: usize) -> Result<bool> {
+    ensure!(model != 0, "missing depth model");
+    let flags = model
+        .checked_add(0x31)
+        .with_context(|| format!("model flag address overflow at {model:#x}"))?;
+    Ok(mem.u8_at(flags)? & 0x80 != 0 && mem.global_ptr(ALTERNATE_DRAW)? != 0)
+}
+
+/// Runs the gated 002C7580 pre-call for one draw, in draw order on the recording thread:
+/// the frame-context u32 store `index` at +0x5C (`native_renderer_context`). Returns whether
+/// the gate held. Without guest TLS the draw is refused by name (stock writes thread rows).
+pub(super) fn model_precall(
+    mem: &dyn TitleMemory,
+    image: usize,
+    model: usize,
+    index: u32,
+    tls: Option<usize>,
+) -> Result<bool> {
+    if !needs_model_precall(mem, model)? {
+        return Ok(false);
+    }
+    let tls = tls.with_context(|| {
+        format!("model {model:#x} index {index}: 002C7580 pre-call needs the recording thread's guest TLS")
+    })?;
+    let cells = crate::native_renderer_context::CameraCells::from_image(image);
+    // SAFETY: `tls` is the guest TLS of the title thread running this walk; the cells are the
+    // mapped title image's frame-context globals, written at the stock program point.
+    unsafe { crate::native_renderer_context::set_frame_context_model_index(&cells, tls, index) };
+    Ok(true)
+}
+
 fn route(mem: &dyn TitleMemory, model: usize, index: u32, tls: Option<usize>) -> Result<Route> {
     ensure!(model != 0, "missing depth model");
-    if mem.u8_at(model + 0x31)? & 0x80 != 0 {
-        let callback = mem.global_ptr(0x0E38_1C58)?;
-        if callback != 0 {
-            return Ok(Route::Callback(callback));
-        }
-    }
     // 0009BB22..34 indexes the emitted geometry, not the source geometry.
     let count = mem.u16_at(model + 0x36)?;
     ensure!(
@@ -71,7 +102,8 @@ fn route(mem: &dyn TitleMemory, model: usize, index: u32, tls: Option<usize>) ->
     Ok(Route::Geometry(geometry))
 }
 
-/// 0009BB00..76 selects the draw geometry after the material's source lookup.
+/// 0009BB00..76 selects the draw geometry after the material's source lookup. Selection only:
+/// the gated 002C7580 store belongs to the recording point ([`model_precall`]), not to planning.
 pub(super) fn shadow_geometry(
     mem: &dyn TitleMemory,
     item: Item,
@@ -79,9 +111,6 @@ pub(super) fn shadow_geometry(
 ) -> Result<usize> {
     match route(mem, item.model, item.output_index, tls)? {
         Route::Geometry(geometry) => Ok(geometry),
-        Route::Callback(callback) => {
-            bail!("shadow model {:#x} requires callback {callback:#x}", item.model)
-        }
         Route::PathA(geometry) => bail!("shadow geometry {geometry:#x} requires Path A"),
     }
 }
@@ -217,13 +246,19 @@ impl MeshStats {
         plan: &MaterialPlan<Arc<EffectReadiness>>,
     ) -> Result<Option<MeshInputs>> {
         let tls = guest_tls();
-        let geometry = match route(mem, item.model, item.output_index, tls)? {
-            Route::Callback(callback) => {
-                self.note("earlier_callback", || {
-                    format!("model={:#x} callback={callback:#x}", item.model)
-                });
+        // 000AA639: the gated pre-call runs first, then 0009BB22 selects the model's geometry.
+        match model_precall(mem, plan.image, item.model, item.output_index, tls) {
+            Ok(false) => {}
+            Ok(true) => self.note("model_precall", || {
+                format!("model={:#x} index={}", item.model, item.output_index)
+            }),
+            Err(error) => {
+                self.errors += 1;
+                self.note("model_precall_refused", || format!("{error:#}"));
                 return Ok(None);
             }
+        }
+        let geometry = match route(mem, item.model, item.output_index, tls)? {
             Route::PathA(geometry) => {
                 self.note("path_a", || format!("geometry={geometry:#x}"));
                 return Ok(None);
@@ -371,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn callback_precedes_remap_and_path_a_is_separate() -> Result<()> {
+    fn precall_gate_keeps_the_normal_geometry_and_path_a_is_separate() -> Result<()> {
         let mut mem = FakeMemory::default();
         let model = 0x10000;
         let tls = 0x50000;
@@ -384,19 +419,28 @@ mod tests {
             source_index: 0,
             output_index: 1,
         };
-        mem.put_u8(model + 0x31, 0x80)?;
-        mem.put_u64(mem.g(0x0E38_1C58), 123)?;
-        assert_eq!(route(&mem, model, 1, None)?, Route::Callback(123));
-        assert!(shadow_geometry(&mem, item, None).unwrap_err().to_string().contains("callback"));
-        mem.put_u8(model + 0x31, 0)?;
         mem.write(model + 0x36, &2u16.to_le_bytes())?;
         mem.put_u64(model + 8, 0x20000)?;
         mem.put_u64(0x20000, item.source_geometry as u64)?;
         mem.put_u64(0x20008, 0x30000)?;
+        // Gate off, then on: the same emitted geometry either way (000AA649 jmp 0009BB22).
+        assert!(!needs_model_precall(&mem, model)?);
+        assert_eq!(route(&mem, model, 1, None)?, Route::Geometry(0x30000));
+        mem.put_u8(model + 0x31, 0x80)?;
+        assert!(!needs_model_precall(&mem, model)?, "flag without the global");
+        mem.put_u64(mem.g(ALTERNATE_DRAW), 123)?;
+        assert!(needs_model_precall(&mem, model)?);
+        assert_eq!(route(&mem, model, 1, None)?, Route::Geometry(0x30000));
         assert_eq!(shadow_geometry(&mem, item, None)?, 0x30000);
+        // A gated draw without guest TLS is refused by name, before any store.
+        let error = model_precall(&mem, 0, model, 1, None).unwrap_err().to_string();
+        assert!(error.contains("002C7580") && error.contains("guest TLS"), "{error}");
+        mem.put_u8(model + 0x31, 0x7F)?;
+        assert!(!needs_model_precall(&mem, model)?);
+        assert!(!model_precall(&mem, 0, model, 1, None)?, "gate off: no store, no TLS needed");
+        assert!(needs_model_precall(&mem, usize::MAX).is_err());
         assert!(shadow_geometry(&mem, Item { output_index: 2, ..item }, None).is_err());
         assert!(route(&mem, model, 2, None).is_err());
-        assert_eq!(route(&mem, model, 1, None)?, Route::Geometry(0x30000));
         mem.put_u64(0x30038, 0x40000)?;
         assert!(route(&mem, model, 1, None).is_err());
         mem.put_u64(tls - 0xa78, 0x60000)?;

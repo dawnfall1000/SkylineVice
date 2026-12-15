@@ -247,6 +247,51 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_lod_lights_configs(
     .unwrap_or(2)
 }
 
+/// The retained horizon draw recipe at `destination` (`0x0B4234D0` / `0x0B4234D8`), for the
+/// MV-15 prelude recorder (P9 `BindRenderConfigurationToContext(.., [0B4234D8], [0A9123B7], 0)`).
+/// The guest cell stays cold natively; this is its CPU configuration.
+pub(crate) struct HorizonDrawRecipe {
+    pub readiness: Arc<EffectReadiness>,
+    pub vertex: StageId,
+    pub fragment: StageId,
+    pub ordinal: usize,
+    pub color: MapColorKey,
+    pub depth: DepthOnlyState,
+    /// The registered raster key; `None` = a default preset (the `0B4234D0` recipe).
+    pub raster_key: Option<[u8; 16]>,
+    pub color_format: Option<u8>,
+    pub depth_format: u8,
+    pub topology: u8,
+}
+
+pub(crate) fn horizon_recipe(image: usize, destination: usize) -> Result<HorizonDrawRecipe> {
+    let slot = DISTANT.lock().ok().context("DistantObjects configuration lock poisoned")?;
+    let owner = slot.as_ref().context("no retained DistantObjects configurations")?;
+    ensure!(owner.image == image, "DistantObjects configurations belong to image {:#x}", owner.image);
+    let recipe = owner
+        .horizon
+        .as_ref()
+        .context("horizon light configurations not retained (02532EEF not reached natively)")?
+        .iter()
+        .find(|r| r.destination == destination)
+        .with_context(|| format!("no retained horizon recipe for {destination:#x}"))?;
+    Ok(HorizonDrawRecipe {
+        readiness: Arc::clone(&owner.inputs.readiness),
+        vertex: recipe.pass.vertex,
+        fragment: recipe.pass.fragment,
+        ordinal: recipe.pass.ordinal,
+        color: recipe.color,
+        depth: recipe.depth,
+        raster_key: match recipe.raster {
+            DistantRaster::Registered(key) => Some(key),
+            DistantRaster::Default(_) => None,
+        },
+        color_format: recipe.color_format,
+        depth_format: recipe.depth_format,
+        topology: recipe.topology,
+    })
+}
+
 /// 0 runs the original raster registration, 1 continues with resource lookup,
 /// and 2 guards.
 ///

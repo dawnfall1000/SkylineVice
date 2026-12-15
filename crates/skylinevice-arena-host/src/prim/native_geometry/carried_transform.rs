@@ -46,7 +46,13 @@ pub(crate) fn composed(
     let at = proxy
         .checked_add(offset)
         .ok_or_else(|| anyhow::anyhow!("carried proxy matrix address overflow"))?;
-    let rows = raw_matrix(mem, at)?;
+    compose_record(mem, raw_matrix(mem, at)?, record)
+}
+
+/// Compose raw (still encoded) rows with the 3x4 record at `record`.
+/// A zero record keeps the rows. 00316CEB..00316E7F (00316860 TLS-A38h /
+/// TLS-A30h instance rows) runs the same SIMD sequence as 0031F060.
+pub(crate) fn compose_record(mem: &dyn TitleMemory, rows: Matrix, record: usize) -> Result<Matrix> {
     if record == 0 {
         return Ok(rows);
     }

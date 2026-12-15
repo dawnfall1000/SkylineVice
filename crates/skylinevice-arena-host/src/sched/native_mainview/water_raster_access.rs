@@ -191,7 +191,7 @@ impl<'a> View<'a> {
     }
 }
 
-pub(super) fn prepare(
+pub(crate) fn prepare(
     rec: &mut Recording<'_>,
     image: usize,
     inputs: &Inputs,

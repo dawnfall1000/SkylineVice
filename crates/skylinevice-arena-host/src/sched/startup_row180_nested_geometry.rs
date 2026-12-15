@@ -120,7 +120,7 @@ fn allocate() -> Result<[Arc<Root>; SLOT_COUNT]> {
                     device,
                     &memory,
                     BACKING_BYTES as u64,
-                    vk::BufferUsageFlags::UNIFORM_BUFFER,
+                    vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
                     vk::MemoryPropertyFlags::HOST_VISIBLE,
                 )
             }?;

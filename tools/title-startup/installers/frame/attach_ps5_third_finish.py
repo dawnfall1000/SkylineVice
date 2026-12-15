@@ -6,25 +6,26 @@ Package r21-p15. ELF VAs; PE RVA = VA + 0x10000. Static evidence only (original 
 `0x4000000000`). Its tail `06F70AC8..06F70B65` is instruction-for-instruction the same shape as the
 two tails that already have owners:
 
-| role                     | wrapper `01A1E520` | third copy `06F705E0` | owner (unchanged)                             |
+| role                     | wrapper `01A1E520` | third copy `06F705E0` | third-copy owner                              |
 |--------------------------|--------------------|-----------------------|-----------------------------------------------|
-| weak context hook cmp    | `01A1E52E`         | `06F70AD2`            | `skylinevice_guard_agcdirect_wrapper`         |
-| finish mode (`11F5120`)  | `01A1E551`         | `06F70AF5`            | `skylinevice_set_regular_finish_mode`         |
-| cleanup root load 1      | `01A1E57A`         | `06F70B22`            | `skylinevice_guard_agcdirect_cleanup(.., 0)`  |
-| cleanup root load 2      | `01A1E586`         | `06F70B2E`            | `skylinevice_guard_agcdirect_cleanup(.., 1)`  |
-| frame-end owner `01A1D7F0` | `01A1E599`       | `06F70B41`            | `skylinevice_finish_and_present_regular_frame` |
+| weak context hook cmp    | `01A1E52E`         | `06F70AD2`            | `skylinevice_guard_agcdirect_wrapper` (shared) |
+| finish mode (`11F5120`)  | `01A1E551`         | `06F70AF5`            | `skylinevice_set_world_frame_end_range` (U2)  |
+| cleanup root load 1      | `01A1E57A`         | `06F70B22`            | `skylinevice_guard_agcdirect_cleanup(.., 0)` (shared) |
+| cleanup root load 2      | `01A1E586`         | `06F70B2E`            | `skylinevice_guard_agcdirect_cleanup(.., 1)` (shared) |
+| frame-end owner `01A1D7F0` | `01A1E599`       | `06F70B41`            | `skylinevice_finish_and_present_world_frame` (U2) |
 
 Both tails read the same globals (weak symbol `0A3E9CC0`, cleanup cells `AF8D9F0/AF8D9F8`, timing
-owner `0E6B70A8`) and the stock tail jumps to `002EDA50` in both. The existing owners therefore serve
-this caller unchanged: each thunk is a byte-for-byte clone of its sibling in attach_ps5_arena.py
-(regular finish loop) and attach_ps5_prim_agcdirect.py, retargeted at the third copy. No new export.
+owner `0E6B70A8`) and the stock tail jumps to `002EDA50` in both. Each thunk is a byte-for-byte clone
+of its sibling in attach_ps5_arena.py (regular finish loop) and attach_ps5_prim_agcdirect.py,
+retargeted at the third copy.
 
-Behaviour (inference, not observed): `06F70B41` was first sampled at 182.5 s (world-load start), not
-in the menu. The owners refuse (INT 41 / UD2) unless the regular-frame admission, mode `0xBB`,
-restored camera and terminal primary write exist, none of which the third callback produces before
-this point; the arm therefore *stops at the focused operation* instead of falling into the stock
-legacy timer dereference at `01A1DA0F`. When the stock TLS renderer context is non-null the original
-call is replayed, exactly like the siblings.
+U2 (contract `docs/engine/boundary-coverage/batch-live1/S-ingame-frame-end.md` sections 2-3): job 64
+ends a *world* frame (begun by job 62 at `06F684EA`), which has no regular attachment pass, regular UI
+prepass or `0xBB` step. The regular owners (`skylinevice_set_regular_finish_mode`,
+`skylinevice_finish_and_present_regular_frame`) stay with `01A1E520` only; the mode and finish
+windows here call the two world-frame owners (`abi/startup_world_frame_end.rs`, new exports
+`EXPORTS`). The thunks are unchanged: native only when the stock TLS renderer context is null,
+else the original call is replayed; a false result stops at the UD2 after the named refusal.
 
 Install order: after `install_prim_agcdirect`; windows are disjoint from every other installer.
 """
@@ -46,12 +47,15 @@ from installers.symbols import ANYPS5_TLS_INDEX_RVA, pe_sym, sym
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-# Existing exports only (arena DLL export list unchanged).
+# Shared guards (existing exports) and the two U2 world-frame owners (new exports).
 EXPORT_WRAPPER = b"skylinevice_guard_agcdirect_wrapper"
 EXPORT_CLEANUP = b"skylinevice_guard_agcdirect_cleanup"
-EXPORT_MODE = b"skylinevice_set_regular_finish_mode"
-EXPORT_FINISH = b"skylinevice_finish_and_present_regular_frame"
-EXPORTS = ()  # nothing new
+EXPORT_MODE = b"skylinevice_set_world_frame_end_range"
+EXPORT_FINISH = b"skylinevice_finish_and_present_world_frame"
+# Regular owners of the 01A1E520 wrapper; the third copy no longer calls them.
+REGULAR_EXPORT_MODE = b"skylinevice_set_regular_finish_mode"
+REGULAR_EXPORT_FINISH = b"skylinevice_finish_and_present_regular_frame"
+EXPORTS = (EXPORT_MODE, EXPORT_FINISH)  # appended to the arena import list (attach_ps5_arena.py)
 
 # ELF VA, stock bytes.
 WEAK = (sym("cmp_weak_context_hook_third_copy"), "48833de6914703000f85e9010000")  # cmp [0A3E9CC0],0 ; jne 06F70CC9

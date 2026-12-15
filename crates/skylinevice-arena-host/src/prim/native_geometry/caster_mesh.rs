@@ -103,6 +103,7 @@ pub(crate) fn prepare(
                 enabled,
                 program,
                 &prepared.storage.plan,
+                &prepared.storage.writes,
                 interned,
                 std::slice::from_ref(target),
             )?;

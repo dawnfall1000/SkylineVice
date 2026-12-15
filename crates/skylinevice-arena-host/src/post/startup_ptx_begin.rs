@@ -24,13 +24,17 @@ use ash::vk;
 use std::collections::BTreeMap;
 type Endpoint = (Resource, Lease, vk::DescriptorBufferInfo, u32);
 
+/// Typed particle texel views (owner-created here and the dedicated typed roots).
+/// The lowering's component type follows it (AA3c).
+const TYPED_FORMAT: vk::Format = vk::Format::R32_UINT;
+
 fn texel(
     info: vk::DescriptorBufferInfo,
     lease: Lease,
     storage: bool,
     allocation: Option<&sv_vkcore::vk_buffers::OwnedBuffer>,
 ) -> Result<Endpoint> {
-    let format = vk::Format::R32_UINT;
+    let format = TYPED_FORMAT;
 
     let binding = NativeBinding::Buffer {
         owner: "ptx-prerender",
@@ -58,7 +62,7 @@ fn texel(
         Resource::Texel {
             view: v.view,
             format,
-            comp: sv_shader::Comp::Uint,
+            comp: crate::startup_sv_pixel_binding::binder::format_component(format),
             components: 1,
             storage,
         },
@@ -120,7 +124,7 @@ fn endpoint(
                 && matches!(
                     v.shape.class,
                     crate::startup_prim_rawview::ViewClass::Typed {
-                        format: vk::Format::R32_UINT,
+                        format: TYPED_FORMAT,
                         stride: 4,
                         ..
                     }
@@ -497,7 +501,7 @@ fn lower_typed(
     let input = sv_shader::fxdb::pass_stage_input(db, &pass.stages, id)?;
     let mut hints = sv_shader::reflect::ReflectOptions::default();
     for path in typed {
-        hints.comp_hints.insert(path.key(), sv_shader::Comp::Uint);
+        hints.comp_hints.insert(path.key(), crate::startup_sv_pixel_binding::binder::format_component(TYPED_FORMAT));
     }
     crate::startup_sv_pixel_binding::lower_stage_with_reflection(
         &input,

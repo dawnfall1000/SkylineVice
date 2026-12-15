@@ -26,6 +26,13 @@
 //! `+0x20` colour, `+0x28` depth) and pushes it. EndDisplay's pop and the holder's
 //! release (`08CF7240` -> `039CED50`) return the retain counts. Nothing here
 //! writes HAL state; bit 4 is set by stock BeginScene at `0050E1F0`.
+//!
+//! AD5: inside a native job 30 the job-scoped override (`native_post::job30_ui`) replaces the
+//! regular selection; without an engine view record for its target the cut takes the stock
+//! null-context route (named, logged once). AD5b: the override carries the step-4 records
+//! resolved to native scene attachments by identity (colour `[0BF1A5C0]` = attachment 7, depth
+//! `[0BF1A5C8]` = attachment 3 or `[0BF1A428]` = attachment 5); stock `0050E700` builds the
+//! RenderTarget from them and its holder retains/releases them as for the regular records.
 
 use std::num::NonZeroUsize;
 
@@ -50,14 +57,19 @@ pub(super) const STOCK_NULL: u32 = 0;
 pub(super) const RECORDS: u32 = 1;
 pub(super) const REFUSE: u32 = 2;
 
-/// The regular selection's records, for the receipt's current ordered UI frame.
+/// The records of the selected ordered UI target. AD5 (AB11 section 6): inside a native job 30
+/// the job-scoped override from its step-4 selection is read first (its records, or none); the
+/// regular callback's selection is used otherwise.
 fn selected_records() -> Result<Option<(NonZeroUsize, NonZeroUsize)>> {
+    if let Some(target) = crate::native_post::job30_ui::current_target() {
+        return Ok(target.records);
+    }
     WORKER_CONTEXT.with_borrow(|context| {
         let Some(frame) = context.first_frame.as_ref() else { return Ok(None) };
         let (Some(ui), Some(pass)) = (frame.regular_ui.as_ref(), frame.regular_pass.as_ref()) else {
             return Ok(None);
         };
-        if frame.mode != Some(0xbb) || ui.output.is_none() || ui.restored || pass.color_is_primary || ui.frame != pass.frame {
+        if !ui.admits(frame.mode, frame.commands.active().map(|active| active.key())) || ui.output.is_none() || ui.restored || pass.color_is_primary || ui.frame != pass.frame {
             return Ok(None);
         }
         ensure!(!ui.ordered_content.temps.is_active(), "BeginDisplay inside an active temporary group target is not mapped");
@@ -90,6 +102,18 @@ unsafe fn default_target(image: usize, hal: usize, rbp: usize, out: &mut [usize;
     }
     if word(hal + HAL_STACK_COUNT) != 0 {
         // Stock 0050E3CE: a non-empty surface stack skips the default target (jnz 0050E49B).
+        return Ok(STOCK_NULL);
+    }
+    if let Some(target) = crate::native_post::job30_ui::current_target()
+        && target.records.is_none()
+    {
+        log_once(
+            0x30,
+            &format!(
+                "job 30 view {} UI target {:?} has no engine view record: stock null-context route, nothing drawn",
+                target.view, target.arm
+            ),
+        );
         return Ok(STOCK_NULL);
     }
     match selected_records()? {

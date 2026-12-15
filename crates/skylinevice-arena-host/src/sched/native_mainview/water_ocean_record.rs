@@ -3,6 +3,7 @@
 use super::{
     services, water_interpolate, water_keyframes,
     water_masked::{Driver, Snapshot},
+    water_ocean_content,
     water_ocean_resources::{self, Access, Step},
     water_sim_grid,
 };
@@ -22,7 +23,11 @@ struct Grid {
 
 // Only a matching write makes a transform readable. The immutable
 // dictionary is published after eager upload on this graphics queue.
-fn validate_access(prior: &mut Vec<Access>, access: Access) -> Result<()> {
+fn validate_access(
+    prior: &mut Vec<Access>,
+    access: Access,
+    cross: &dyn Fn(Access) -> Result<u32, String>,
+) -> Result<()> {
     ensure!(access.image != vk::Image::null(), "missing ocean VkImage");
     if access.immutable {
         ensure!(!access.storage && !access.alias, "writable dictionary");
@@ -46,10 +51,17 @@ fn validate_access(prior: &mut Vec<Access>, access: Access) -> Result<()> {
             "ocean writer generation changed"
         );
     } else {
-        ensure!(
-            access.storage,
-            "ocean input needs a prior spectrum, transform or keyframe writer"
-        );
+        if !access.storage {
+            // A reused output of an earlier frame: contents are a valid
+            // ocean output when generation, format and alias match. The
+            // barrier comes from the image tracker in `transition`.
+            if let Err(why) = cross(access) {
+                anyhow::bail!(
+                    "ocean input needs a prior spectrum, transform or keyframe writer ({why})"
+                );
+            }
+            return Ok(());
+        }
         prior.push(access);
     }
     Ok(())
@@ -70,14 +82,19 @@ fn distinct(accesses: &[Access]) -> Result<()> {
     Ok(())
 }
 
-fn validate(grid: &Grid, rec: &Recording<'_>, writers: &mut Vec<Access>) -> Result<()> {
+fn validate(
+    image: usize,
+    grid: &Grid,
+    rec: &Recording<'_>,
+    writers: &mut Vec<Access>,
+) -> Result<()> {
     for step in &grid.steps {
         distinct(&step.accesses)?;
         step.bindings.validate_dispatch(rec, step.groups)?;
         // Validate reads before appending any write of this dispatch.
         for storage in [false, true] {
             for &a in step.accesses.iter().filter(|a| a.storage == storage) {
-                validate_access(writers, a).with_context(|| {
+                validate_access(writers, a, &|x| water_ocean_content::check(image, x, rec.key)).with_context(|| {
                     format!(
                         "CS{} {:?}",
                         if step.variation == 9 {
@@ -111,13 +128,18 @@ pub(super) fn transition(
         let initialized = chokes::drain_first_init_of(rec, image, access.image)?;
         if access.read_old && first && !initialized {
             let state = chokes::tracked_whole_access(image, access.image)?;
+            // The last use is a write, or (AF) an earlier frame's ocean writer left these
+            // contents and only reads followed (live2p: the water draw sampled it in between).
+            let written = state.is_some_and(|s| s.access.intersects(
+                vk::AccessFlags2::TRANSFER_WRITE | vk::AccessFlags2::SHADER_STORAGE_WRITE
+            ));
+            let provenance = if written { Ok(0) } else { water_ocean_content::check(image, access, rec.key) };
             ensure!(
-                state.is_some_and(|s| s.access.intersects(
-                    vk::AccessFlags2::TRANSFER_WRITE | vk::AccessFlags2::SHADER_STORAGE_WRITE
-                )),
-                "CS1446 prior primary contents unverified {:?} generation {} state {state:?}",
+                provenance.is_ok(),
+                "CS1446 prior primary contents unverified {:?} generation {} state {state:?} ({})",
                 access.image,
-                access.generation
+                access.generation,
+                provenance.err().unwrap_or_default()
             );
         }
     }
@@ -234,7 +256,7 @@ pub(super) fn record(
             ensure!(segment == rec.command, "ocean segment changed");
             ensure!(*frame.get_or_insert(key) == key, "ocean frame changed");
             for grid in &grids {
-                validate(grid, rec, &mut writers)?;
+                validate(image, grid, rec, &mut writers)?;
             }
             let mut barriers = 0;
             let mut count = 0;
@@ -252,6 +274,12 @@ pub(super) fn record(
                         step.bindings.dispatch(rec, step.groups)?;
                     }
                     for a in step.accesses.iter().filter(|a| a.storage) {
+                        let shader = if step.variation == 9 {
+                            1446
+                        } else {
+                            725 + step.variation as u32
+                        };
+                        water_ocean_content::record(image, *a, shader, key);
                         if matches!(step.variation, 3 | 4 | 9)
                             && matches!(a.format, vk::Format::R16_SFLOAT | vk::Format::R32_SFLOAT)
                         {
@@ -318,9 +346,10 @@ mod tests {
     #[test]
     fn only_a_matching_producer_authorizes_the_read() -> Result<()> {
         let mut prior = Vec::new();
-        assert!(validate_access(&mut prior, access(false)).is_err());
-        validate_access(&mut prior, access(true))?;
-        validate_access(&mut prior, access(false))?;
+        let none = |_: Access| Err("provenance: none".to_string());
+        assert!(validate_access(&mut prior, access(false), &none).is_err());
+        validate_access(&mut prior, access(true), &none)?;
+        validate_access(&mut prior, access(false), &none)?;
         for bad in [
             Access {
                 generation: 3,
@@ -331,10 +360,16 @@ mod tests {
                 ..access(false)
             },
         ] {
-            assert!(validate_access(&mut prior, bad).is_err());
+            assert!(validate_access(&mut prior, bad, &none).is_err());
         }
-        validate_access(&mut prior, access(true))?;
+        validate_access(&mut prior, access(true), &none)?;
         assert_eq!(prior.len(), 1);
+        // a read with no same-record writer needs earlier-frame provenance
+        let mut fresh = Vec::new();
+        let ok = |_: Access| Ok(727);
+        validate_access(&mut fresh, access(false), &ok)?;
+        assert!(fresh.is_empty());
+        assert!(validate_access(&mut fresh, access(false), &none).is_err());
         assert!(distinct(&[access(true), access(true)]).is_err());
         assert!(distinct(&[access(true), access(false)]).is_err());
         assert!(

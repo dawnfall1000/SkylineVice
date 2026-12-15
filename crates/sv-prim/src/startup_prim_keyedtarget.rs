@@ -781,6 +781,36 @@ pub struct NativeTexture {
     /// sampled; consumers that sample use `KeyedViews::sampled`.
     sampled_swizzle: vk::ComponentMapping,
     sampled_aspect: vk::ImageAspectFlags,
+    /// AL2: exact create-info of the image and its published views ([`factory_view_facts`]).
+    creation: KeyedViewCreation,
+}
+
+/// AL2: the create-info this owner used for one keyed image and its published sampled and
+/// attachment views (`create_texture`), so a native consumer can attest them exactly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyedViewCreation {
+    /// `VkImageCreateInfo::imageType` (tiling OPTIMAL, samples 1: fixed by `create_texture`).
+    pub image_type: vk::ImageType,
+    /// `VkImageViewCreateInfo::viewType` of every published view.
+    pub view_type: vk::ImageViewType,
+    /// Sampled view: format and `VkImageViewUsageCreateInfo::usage` (mapping
+    /// `KeyedImageInfo::sampled_swizzle`, aspect `sampled_aspect`, mips `0..mips`, all layers).
+    pub sampled: (vk::Format, vk::ImageUsageFlags),
+    /// Attachment view: format, view usage and aspect (identity mapping, mip 0, all layers).
+    pub attachment: Option<(vk::Format, vk::ImageUsageFlags, vk::ImageAspectFlags)>,
+}
+
+/// AL2: one published keyed image generation with its exact view create-info, its sampled
+/// and attachment views and a strong lease (taken under the registry lock).
+#[derive(Clone)]
+pub struct KeyedViewFacts {
+    pub image: vk::Image,
+    pub generation: u64,
+    pub info: KeyedImageInfo,
+    pub creation: KeyedViewCreation,
+    pub sampled: vk::ImageView,
+    pub attachment: Option<vk::ImageView>,
+    pub lease: Arc<dyn Send + Sync>,
 }
 
 impl NativeTexture {
@@ -943,6 +973,12 @@ pub unsafe fn create_texture(
             reinterpret_formats: reinterpret,
             sampled_swizzle: vkr.sampled_swizzle,
             sampled_aspect: vkr.sampled_aspect,
+            creation: KeyedViewCreation {
+                image_type: vkr.image_type,
+                view_type: vkr.view_type,
+                sampled: (plan.sampled.format, plan.sampled.usage),
+                attachment: plan.attachment.map(|view| (view.format, view.usage, vkr.attachment_aspect)),
+            },
         };
         let memory = instance.get_physical_device_memory_properties(physical);
         texture.memory = Some(
@@ -1186,6 +1222,8 @@ fn sampled_reinterpretations(root: vk::Format) -> &'static [vk::Format] {
 }
 
 struct Generation {
+    /// AL2: view create-info of the published image (`None` only for test fixtures).
+    creation: Option<KeyedViewCreation>,
     wrapper: Option<usize>,
     sampled: Option<vk::ImageView>,
     attachment: Option<vk::ImageView>,
@@ -1362,6 +1400,30 @@ pub fn packed_color_attachment_is_rgba8(
         // Argument-derived: the 0x73 colour attachment chose the shared RGBA8
         // stand-in (`create_texture` per-usage fallback), whoever the caller was.
         .is_some_and(|g| g.image == image && g.info.format == vk::Format::R8G8B8A8_UNORM))
+}
+
+/// AL2: the published generation of the `0386A690` factory root `(title, backing)` with its
+/// engine wrapper, with the exact create-info of its image and views and a strong lease, for
+/// owner attestations of native consumers. `None`: no native image for this backing, another
+/// wrapper, an expired lease or a generation published without create-info.
+pub fn factory_view_facts(title: usize, backing: usize, wrapper: usize) -> Result<Option<KeyedViewFacts>> {
+    let owned = TEXTURES.lock().ok().context("keyed texture registry poisoned")?;
+    let Some(g) = owned.get(&(title, backing)) else { return Ok(None) };
+    if g.wrapper != Some(wrapper) || g.image == vk::Image::null() {
+        return Ok(None);
+    }
+    let (Some(creation), Some(sampled), Some(lease)) = (g.creation, g.sampled, g.lease.upgrade()) else {
+        return Ok(None);
+    };
+    Ok(Some(KeyedViewFacts {
+        image: g.image,
+        generation: g.generation,
+        info: g.info,
+        creation,
+        sampled,
+        attachment: g.attachment.filter(|v| *v != vk::ImageView::null()),
+        lease,
+    }))
 }
 
 /// Only returns metadata for the exact published image generation.
@@ -1580,7 +1642,7 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
     let texture = with_startup_device(|instance, physical, device| unsafe {
         create_texture(instance, physical, device, &recipe)
     })?;
-    let (handle, views) = (texture.image, texture.handles);
+    let (handle, views, creation) = (texture.image, texture.handles, texture.creation);
     let info = KeyedImageInfo {
         format: texture.format, usage: texture.image_usage, extent: texture.extent,
         layers: texture.layers, mips: texture.mips,
@@ -1609,7 +1671,7 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
     owned.insert(
         (image, backing),
         Generation { caller, generation, image: handle, info, wrapper, sampled: views.sampled,
-            attachment: views.attachment, lease: weak },
+            attachment: views.attachment, lease: weak, creation: Some(creation) },
     );
     Ok(())
 }
@@ -2041,6 +2103,7 @@ mod tests {
     fn depth_generation(wrapper: usize, lease: &Arc<dyn Send + Sync>) -> Generation {
         use ash::vk::Handle;
         Generation {
+            creation: None,
             caller: 0x02F2_DC18, generation: 1, image: vk::Image::from_raw(201),
             wrapper: Some(wrapper), sampled: Some(vk::ImageView::from_raw(202)),
             attachment: Some(vk::ImageView::from_raw(203)), lease: Arc::downgrade(lease),
@@ -2303,6 +2366,7 @@ mod tests {
         let weak = Arc::downgrade(&lease);
         let view = vk::ImageView::from_raw(101);
         let mut generation = Generation {
+            creation: None,
             caller: 0, generation: 1, image: vk::Image::from_raw(100),
             wrapper: None, sampled: None, attachment: Some(view), lease: weak.clone(),
             info: KeyedImageInfo {

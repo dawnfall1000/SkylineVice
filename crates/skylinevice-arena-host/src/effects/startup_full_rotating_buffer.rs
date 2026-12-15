@@ -61,7 +61,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_full_rotating_buffer(
                     device,
                     &memory,
                     BUFFER_BYTES,
-                    vk::BufferUsageFlags::UNIFORM_BUFFER,
+                    vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
                     vk::MemoryPropertyFlags::HOST_VISIBLE,
                 )
             };

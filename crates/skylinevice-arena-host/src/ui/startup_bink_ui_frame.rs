@@ -523,6 +523,7 @@ impl BinkScriptQuadRoute {
             depth_format: inputs.depth_format,
             stencil_format,
             samples: vk::SampleCountFlags::TYPE_1,
+            overestimate: false,
         };
         let vertex = upload(inputs.vertices, vk::BufferUsageFlags::VERTEX_BUFFER)?;
         let requested = self.route.identity().clone();

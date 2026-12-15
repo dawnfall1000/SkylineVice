@@ -121,6 +121,10 @@ pub(crate) mod op {
     pub const FADE_MARK_DIRTY: u32 = 13;
     /// Deferred W3 frontier: log ELF site (p0) and requested mode byte (p1) before UD2.
     pub const STOP_STARTUP_CALLBACK: u32 = 14;
+    /// `018E5003` (AI2): the body of `CompositeRetailOrderedUiHdrOutput` 018E4F80 from `LABEL_7`
+    /// on (`native_post::ordered_hdr`); p0 = TLS pointer. Returns 0; the thunk resumes at the
+    /// stack-guard epilogue `018E612F`.
+    pub const ORDERED_HDR_BODY: u32 = 15;
 }
 
 use sv_frame::renderer_context::{Bound, ThreadRenderState, with_thread_render_state};
@@ -270,6 +274,12 @@ pub(super) unsafe fn dispatch(image: *const u8, operation: u32, p: [usize; 4]) -
         op::QR_DRAW => {
             unsafe { context_absent(p[0] as *const u8)? };
             unsafe { refuse_qr_draw(image) }
+        }
+        op::ORDERED_HDR_BODY => {
+            unsafe { context_absent(p[0] as *const u8)? };
+            let mut range = |range: u32| unsafe { switch_ordered_range(image, range as usize) }.map(|_| ());
+            // SAFETY: the byte-checked 018E5003 cut on the thread whose legacy context is absent.
+            unsafe { crate::native_post::ordered_hdr::run_live(image, &mut range) }
         }
         op::ABSENT_CONTEXT => {
             unsafe { context_absent(p[0] as *const u8)? };
@@ -514,6 +524,8 @@ pub(super) unsafe fn begin_wrapped_movie(image: *const u8, p: [usize; 4]) -> Res
                     && pass.depth.is_none(), "wrapped movie does not own the active color-only UI pass");
                 pass.validate_rebind(&frame.commands, target, 0)?;
                 let (lease, access) = pass.color.as_mut().context("missing movie color lease")?;
+                // AG: the reader image tracker's recording-order state is the barrier source.
+                lease.sync_access(access)?;
                 let color = lease.binding();
                 ensure!(color.title == target
                     && access.layout == vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
@@ -540,7 +552,8 @@ pub(super) unsafe fn begin_wrapped_movie(image: *const u8, p: [usize; 4]) -> Res
                     unsafe { record_load_scope(device, active.command_buffer(),
                         &[reuse_attachment(*color.image, color.range, *access, next)], &scope,
                         || Ok(()))?; }
-                    *access = next;
+                    // AG: recorded in the reader image tracker at record time.
+                    lease.record_access(access, next)?;
                 }
                 Ok(())
             })
@@ -805,6 +818,8 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
                 "fade is outside the ordinary pre-restore UI pass"
             );
             let (target, access) = pass.color.as_mut().context("missing fade color")?;
+            // AG: the reader image tracker's recording-order state is the barrier source.
+            target.sync_access(access)?;
             let binding = target.binding();
             ensure!(
                 binding.title == bound.color
@@ -887,10 +902,59 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
                     _vertices: buffer,
                 }),
             )?;
+            // AG: the fade's attachment state, recorded in the reader image tracker now.
+            target.commit_access(*access)?;
             Ok(())
         })
     })?;
     Ok(0)
+}
+
+// ---------------------------------------------------------------------------
+// AD5d: job 30's ordered-UI scope on the thread render state; its fades take record_fade.
+// ---------------------------------------------------------------------------
+
+/// Job 30 step 4 on the absent context's native state: the explicit colour/depth binding with
+/// the target-bound flag (`+0x1222C = 1`). Returns the whole state before the bind.
+pub(super) fn job_scope_bind(color: usize, depth: usize) -> Result<ThreadRenderState> {
+    with_state(|state| {
+        let saved = state.clone();
+        state.bind(color, depth, true);
+        Ok(saved)
+    })
+}
+
+/// Job 30 close: the thread render state returns to what it was before [`job_scope_bind`], so
+/// the regular callback of the same recording sees exactly the state it sees without job 30.
+pub(super) fn job_scope_restore(saved: ThreadRenderState) {
+    with_thread_render_state(|state| {
+        let thread = state.thread;
+        *state = saved;
+        state.thread = thread;
+    });
+}
+
+/// `sub_5251F00` draw block `05251F70` (non-weak arm, pseudoc 05251F00): `if (+0x1222C) push`,
+/// `SelectRenderPhaseColorTargets(ctx, 1, &v509, 1)`, `SelectRenderPhaseDepthTarget(ctx, 0, 1, 0)`,
+/// `+0x1222C = 1`, `RetailFadeDraw 08C10070`, then `PopRendererStateStack` only on the pushed
+/// path. The fade itself is the regular owner ([`record_fade`]) on the open job-30 scope.
+pub(super) unsafe fn job_scope_fade(image: *const u8, tls: *const u8, colour: usize) -> Result<bool> {
+    let pushed = with_state(|state| {
+        let dirty = state.dirty;
+        if dirty {
+            state.push();
+        }
+        state.bind(colour, 0, true);
+        Ok(dirty)
+    })?;
+    let drawn = unsafe { record_fade(image, tls) }.map(|status| {
+        let fade = f32::from_bits(unsafe { image.add(fade_value() + SHIFT).cast::<u32>().read_unaligned() });
+        status == 0 && fade_alpha(fade).is_some()
+    });
+    let popped = if pushed { with_state(|state| state.pop()) } else { Ok(()) };
+    let drawn = drawn?;
+    popped?;
+    Ok(drawn)
 }
 
 #[cfg(test)]

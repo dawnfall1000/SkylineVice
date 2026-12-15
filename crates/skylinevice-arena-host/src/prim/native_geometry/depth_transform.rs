@@ -70,6 +70,16 @@ pub(crate) fn ordinary_member_pair(
     relative_alternate_pair(mem, camera, pair)
 }
 
+/// The member pair after 00330780 together with the classifier planes that
+/// 002EB080 derives from its current matrix inside 00316860 / 00309B60 (A3).
+pub(crate) fn ordinary_member_pair_planes(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    member: usize,
+) -> Result<AlternatePair> {
+    AlternatePair::new(mem, camera, member_transform::ordinary(mem, member)?)
+}
+
 /// 0638B474/517 pass the parent pair through 0638B780 to +40h.
 /// 07D129A9 substitutes both matrices only for the inline child override.
 pub(crate) fn alternate_child_pair(
@@ -79,13 +89,91 @@ pub(crate) fn alternate_child_pair(
     tls: usize,
     item: usize,
 ) -> Result<[u8; 128]> {
+    relative_alternate_pair(mem, camera, alternate_child_matrices(mem, obj, tls, item)?)
+}
+
+/// 07D12840 pair and the planes 002EB080 derives from its current matrix (A3 route A).
+pub(crate) fn alternate_child_pair_planes(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    obj: usize,
+    tls: usize,
+    item: usize,
+) -> Result<AlternatePair> {
+    AlternatePair::new(mem, camera, alternate_child_matrices(mem, obj, tls, item)?)
+}
+
+/// 0032AF00's own incoming pair (0638B474/517 -> 0638B780 -> +40h), without
+/// the 07D129A9 child override that only 07D12840 applies (A3 route E/G).
+/// The 0032B052 special route keeps it through 00330780.
+pub(crate) fn alternate_parent_pair_planes(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    obj: usize,
+    tls: usize,
+) -> Result<AlternatePair> {
+    AlternatePair::new(mem, camera, alternate_parent::pair(mem, obj, tls)?)
+}
+
+/// The pair 003324B0 receives: camera-relative 0469 records, the classifier
+/// planes 002EB080 derives from its current matrix, and the raw (still
+/// encoded) matrices for the 00316860 instance composition.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AlternatePair {
+    pub(crate) relative: [u8; 128],
+    pub(crate) planes: Matrix,
+    pub(crate) raw: [Matrix; 2],
+}
+
+impl AlternatePair {
+    pub(crate) fn new(mem: &dyn TitleMemory, camera: usize, raw: [Matrix; 2]) -> Result<Self> {
+        Ok(Self {
+            relative: relative_alternate_pair(mem, camera, raw)?,
+            planes: pair_planes(mem, camera, &raw)?,
+            raw,
+        })
+    }
+
+    /// 00316CC9 (00318044 copy): a plain geometry below the TLS-A28h count
+    /// composes the received current matrix with `[TLS-A38h] + index*30h`
+    /// and the previous with `[TLS-A30h] + index*30h`, then 003170B8 passes
+    /// that local pair to 002EB080 for both the planes and the draw records.
+    /// `None` keeps the received pair (0031716A).
+    pub(crate) fn instanced(
+        &self,
+        mem: &dyn TitleMemory,
+        camera: usize,
+        rows: Option<(usize, usize)>,
+    ) -> Result<Self> {
+        let Some((current, previous)) = rows else {
+            return Ok(*self);
+        };
+        let raw = [
+            carried_transform::compose_record(mem, self.raw[0], current)?,
+            carried_transform::compose_record(mem, self.raw[1], previous)?,
+        ];
+        Self::new(mem, camera, raw)
+    }
+}
+
+fn alternate_child_matrices(
+    mem: &dyn TitleMemory,
+    obj: usize,
+    tls: usize,
+    item: usize,
+) -> Result<[Matrix; 2]> {
     let flags = item.checked_add(0x29c).ok_or_else(|| anyhow::anyhow!("child flags overflow"))?;
-    let pair = if mem.u8_at(flags)? & 1 != 0 {
-        alternate_override::pair(mem, item)?
+    if mem.u8_at(flags)? & 1 != 0 {
+        alternate_override::pair(mem, item)
     } else {
-        alternate_parent::pair(mem, obj, tls)?
-    };
-    relative_alternate_pair(mem, camera, pair)
+        alternate_parent::pair(mem, obj, tls)
+    }
+}
+
+/// 002EB080 re-decodes the current matrix of the pair it receives. The
+/// previous matrix only travels to the draw.
+fn pair_planes(mem: &dyn TitleMemory, camera: usize, pair: &[Matrix; 2]) -> Result<Matrix> {
+    local_planes(mem, camera, decode(pair[0]))
 }
 
 fn relative_alternate_pair(

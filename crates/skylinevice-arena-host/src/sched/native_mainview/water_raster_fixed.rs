@@ -149,6 +149,7 @@ pub(super) fn build(
         depth_format: vk::Format::D32_SFLOAT,
         stencil_format: vk::Format::UNDEFINED,
         samples: vk::SampleCountFlags::TYPE_1,
+        overestimate: false,
     };
     // SAFETY: the caller passes the active renderer's enabled feature snapshot
     // and retains the pipeline with the recording.
@@ -209,6 +210,7 @@ pub(super) fn build_ortho(
         depth_format: vk::Format::UNDEFINED,
         stencil_format: vk::Format::UNDEFINED,
         samples: vk::SampleCountFlags::TYPE_1,
+        overestimate: false,
     };
     // SAFETY: the renderer supplies its enabled features and retains the
     // linked shaders and graphics pipeline through the recorded strip.

@@ -117,6 +117,10 @@ impl Drop for Dispatch {
     }
 }
 
+/// The BC1 atlas alias view the dispatch writes; the lowering's component type and
+/// typed storage format follow it (AA3c).
+const OUTPUT_FORMAT: vk::Format = vk::Format::R32G32_UINT;
+
 fn pipeline(image: usize, fast: bool) -> Result<Arc<Pipeline>> {
     if let Some(p) = PIPELINES.lock().ok().context("BC1 cache poisoned")?[usize::from(fast)].clone()
     {
@@ -141,10 +145,10 @@ fn pipeline(image: usize, fast: bool) -> Result<Arc<Pipeline>> {
     );
     let output_path = ResourcePath::user(0, 0x20);
     let mut reflection = sv_shader::reflect::ReflectOptions::default();
-    reflection.comp_hints.insert(output_path.key(), Comp::Uint);
+    reflection.comp_hints.insert(output_path.key(), crate::startup_sv_pixel_binding::binder::format_component(OUTPUT_FORMAT));
     reflection.storage_formats.insert(
         output_path.key(),
-        sv_shader::reflect::StorageImageFormat::Rg32Uint,
+        crate::startup_sv_pixel_binding::binder::storage_image_format(OUTPUT_FORMAT).context("BC1 output format has no typed storage declaration")?,
     );
     let code = sv_shader::lower_with_reflection(&input, &Options::default(), &reflection)?;
     ensure!(
@@ -172,7 +176,7 @@ fn pipeline(image: usize, fast: bool) -> Result<Arc<Pipeline>> {
             DescKind::StorageImage {
                 dim: ImageDim::D2,
                 arrayed: false,
-                comp: Comp::Uint,
+                comp: crate::startup_sv_pixel_binding::binder::format_component(OUTPUT_FORMAT),
             },
             output_path,
             true,
@@ -458,7 +462,7 @@ unsafe fn route(
         role: ImageRole::Sampled,
         image: atlas.image,
         view: dst_view,
-        format: vk::Format::R32G32_UINT,
+        format: OUTPUT_FORMAT,
         extent: vk::Extent3D {
             width: 330,
             height: 330,

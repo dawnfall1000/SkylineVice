@@ -189,6 +189,12 @@ impl RevealSamplingInput {
     pub fn sampled(&self) -> &ImageInput {
         &self.sampled
     }
+    /// The CS280 content dependency of `sampled`. A second descriptor of the
+    /// same scene13 image (0CDE1598 `USER[2]+0x3e0`) binds it from this same
+    /// lease and receipt, as a sampled read.
+    pub fn dependency(&self) -> &Arc<WrittenDependency> {
+        &self.dependency
+    }
     fn validate(&self, frame: super::super::interface::FrameIdentity) -> Result<()> {
         require_frame(self.frame, frame)?;
         sv_frame::startup_scene_registry::validate_scene13_source(&self.source, self.expected)?;

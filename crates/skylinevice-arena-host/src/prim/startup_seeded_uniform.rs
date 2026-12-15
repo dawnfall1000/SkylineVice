@@ -193,7 +193,7 @@ unsafe fn produce(image: usize, record: usize, spill: usize, rbp: usize) -> Resu
                 device,
                 &memory,
                 bytes,
-                vk::BufferUsageFlags::UNIFORM_BUFFER,
+                vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
                 vk::MemoryPropertyFlags::HOST_VISIBLE,
             )?
         };

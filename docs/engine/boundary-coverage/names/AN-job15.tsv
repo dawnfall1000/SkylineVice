@@ -1,0 +1,6 @@
+va	name	kind	comment
+011F5D6D	RunRetailSecondaryTemporalReconstruction_StorePhaseInput08	site	mov [CDC68D0+lane*8+0x1118], r14: CDC68D0[lane+547] = TemporalReconstructionInputReference08 (ELF bytes verified, zword site 011F5D50); replayed by native_post::job15
+011F5D78	RunRetailSecondaryTemporalReconstruction_CallPostChain	site	call RenderFrameWithTemporalReconstruction 03837D00, edi = *(u32*)(a1+8); return address 011F5D7D = entry::CALLER_SECONDARY
+011F5D94	RunRetailSecondaryTemporalReconstruction_ClearActiveCamera	site	mov qword [fs:0-0x20], 0 (active camera); replayed by native_post::job15
+0A3E9CC8	RetailSecondaryTemporalPostCallWeakCell	global	weak hook cell tested at 011F5D7D after the post call (two hook calls when nonzero); also read by 0816D650 at entry; inference: instrumentation hook like ThirdFinishWeakCell
+0D1707DD	SecondaryTemporalSkipSub816D650Byte	global	byte tested before 011F5E6B: zero makes RunRetailSecondaryTemporalReconstruction call sub_816D650(0, 0); inference from 011F5B30 pseudo-C only

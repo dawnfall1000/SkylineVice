@@ -24,6 +24,7 @@ use std::sync::{
 };
 use sv_frame::resource_access::{AccessState, AspectClass, SubRange, Want};
 use sv_prim::bind_tables::ring::{FrameRing, RingSlice};
+use crate::startup_sv_pixel_binding::binder;
 use sv_shader::{Comp, DescKind, Lowered, Options, ResourcePath};
 use sv_vkcore::vk_buffers::OwnedBuffer;
 
@@ -33,6 +34,9 @@ mod plane_owner_tests;
 
 #[path = "cascade_record/programs.rs"]
 mod programs;
+#[cfg(test)]
+#[path = "cascade_record/comp_signature_tests.rs"]
+mod comp_signature_tests;
 #[path = "cascade_record/receipt_joins.rs"]
 mod receipt_joins;
 pub use receipt_joins::{
@@ -480,14 +484,16 @@ impl QuadUpload {
     ) -> Result<Option<Arc<Self>>> {
         let slice = upload_plane_prefix(ring, quads)?;
         let bound_bytes = slice.range;
+        // The plane is read through a uniform texel descriptor only: restrict the view's usage to it.
         let view = unsafe {
-            device.create_buffer_view(
-                &vk::BufferViewCreateInfo::default()
-                    .buffer(slice.buffer)
-                    .format(vk::Format::R32G32B32A32_SFLOAT)
-                    .offset(slice.offset)
-                    .range(bound_bytes),
-                None,
+            sv_vkcore::vk_device::create_texel_buffer_view(
+                device,
+                slice.buffer,
+                Some(sv_prim::bind_tables::ring::VkRingMemory::USAGE),
+                vk::Format::R32G32B32A32_SFLOAT,
+                slice.offset,
+                bound_bytes,
+                vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER,
             )
         }?;
         Ok(Some(Arc::new(Self {
@@ -565,6 +571,52 @@ pub fn reveal_scalars(ring: &mut FrameRing, quad_count: u32) -> Result<Vec<RingS
             ring.write(&scalar, 4)
         })
         .collect()
+}
+/// A typed texel view created over one immutable ring publication. Only this
+/// owner destroys the view; recordings retain it through completion.
+pub struct RingTexelView {
+    device: Device,
+    pub slice: RingSlice,
+    pub view: vk::BufferView,
+    pub format: vk::Format,
+}
+impl RingTexelView {
+    /// # Safety
+    /// `slice` belongs to `device`'s ring (created with UNIFORM_TEXEL_BUFFER
+    /// usage), its bytes stay immutable through every use, and the caller checked
+    /// `format`'s UNIFORM_TEXEL_BUFFER buffer feature on the physical device.
+    pub unsafe fn create(device: &Device, slice: RingSlice, format: vk::Format, texel_bytes: u64) -> Result<Arc<Self>> {
+        ensure!(
+            slice.buffer != vk::Buffer::null() && texel_bytes != 0 && slice.range != 0
+                && slice.range % texel_bytes == 0,
+            "ring texel view range {:#x} is not a multiple of the {texel_bytes}-byte texel",
+            slice.range
+        );
+        // Ring texel views serve a uniform texel descriptor; the ring buffer also carries STORAGE_TEXEL usage that
+        // formats such as R32G32B32_SFLOAT lack (VUID-VkBufferViewCreateInfo-format-08779).
+        let view = unsafe {
+            sv_vkcore::vk_device::create_texel_buffer_view(
+                device,
+                slice.buffer,
+                Some(sv_prim::bind_tables::ring::VkRingMemory::USAGE),
+                format,
+                slice.offset,
+                slice.range,
+                vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER,
+            )
+        }?;
+        Ok(Arc::new(Self {
+            device: device.clone(),
+            slice,
+            view,
+            format,
+        }))
+    }
+}
+impl Drop for RingTexelView {
+    fn drop(&mut self) {
+        unsafe { self.device.destroy_buffer_view(self.view, None) }
+    }
 }
 impl Drop for QuadUpload {
     fn drop(&mut self) {
@@ -701,6 +753,10 @@ impl WrittenDependency {
     }
     pub(crate) fn is_produced(&self) -> bool {
         self.produced.load(Ordering::Acquire)
+    }
+    /// Content publication a consumer's ImageInput/BufferSpan must carry.
+    pub fn publication(&self) -> NonZeroU64 {
+        self.publication
     }
     pub(crate) fn mark_retired(
         &self,
@@ -847,6 +903,194 @@ impl ImageInput {
         )?;
         Ok(())
     }
+    /// Write-only storage use. An untracked range has no contents to keep, so
+    /// it is discarded (UNDEFINED -> GENERAL after all earlier memory writes,
+    /// covering aliased placements). A tracked range keeps its layout edge.
+    fn overwrite_on(&self, rec: &mut Recording<'_>, image_base: usize) -> Result<()> {
+        let state = AccessState {
+            layout: vk::ImageLayout::GENERAL,
+            stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+            access: vk::AccessFlags2::SHADER_STORAGE_WRITE,
+        };
+        let range = SubRange {
+            mip0: self.range.base_mip_level,
+            mips: self.range.level_count,
+            layer0: self.range.base_array_layer,
+            layers: self.range.layer_count,
+            aspect: AspectClass::Color,
+        };
+        ensure!(
+            self.range.aspect_mask == vk::ImageAspectFlags::COLOR,
+            "write-only storage overwrite needs a color range, got {:?}",
+            self.range.aspect_mask
+        );
+        let dims = Some((self.total_mips, self.total_layers));
+        let runs = startup_reader_chokes::tracked_runs(image_base, self.image)?;
+        if range_untracked(self.range, &runs) {
+            startup_reader_chokes::apply_image_discard(
+                rec,
+                image_base,
+                self.image,
+                self.format,
+                dims,
+                range,
+                state,
+                &self.lease,
+            )?;
+        } else {
+            startup_reader_chokes::apply_image_access(
+                rec,
+                image_base,
+                self.image,
+                self.format,
+                dims,
+                Some(range),
+                Want::State(state),
+                &self.lease,
+            )?;
+        }
+        Ok(())
+    }
+    /// Channel-preserving storage write: the lowered stage reads each texel
+    /// only to write its unselected channels back (RDNA partial-dmask store),
+    /// so the bound range keeps its previous contents. Tracked contents
+    /// transition from their tracked layout (never UNDEFINED). A range that
+    /// never had contents is first offered to its creating owner's pending
+    /// first-init clear; otherwise it is cleared once to zero here (stock
+    /// preserves the allocation's contents there; a native allocation has
+    /// none), then used as GENERAL storage read/write.
+    fn preserve_on(
+        &self,
+        rec: &mut Recording<'_>,
+        image_base: usize,
+        path: &ResourcePath,
+    ) -> Result<()> {
+        let runs = startup_reader_chokes::tracked_runs(image_base, self.image)?;
+        if preserved_contents_plan(self.range, &runs)? == PreservedPlan::FirstUseClear {
+            ensure_first_use_clearable(self)?;
+            let owner_cleared =
+                startup_reader_chokes::drain_first_init_of(rec, image_base, self.image)?;
+            let runs = startup_reader_chokes::tracked_runs(image_base, self.image)?;
+            let cleared_here = if owner_cleared
+                && preserved_contents_plan(self.range, &runs)? == PreservedPlan::Tracked
+            {
+                false
+            } else {
+                self.clear_first_use(rec, image_base)?;
+                true
+            };
+            let (image, format, range) = (self.image, self.format, self.range);
+            sv_core::startup_guard_log::observe_once(
+                "shadow channel-preserving storage first use",
+                image.as_raw(),
+                || {
+                    format!(
+                        "{path:?} image {image:?} {format:?} mip{}+{} layer{}+{}: no previous contents; \
+                         {} before the read-modify-write dispatch (stock preserves allocation contents)",
+                        range.base_mip_level,
+                        range.level_count,
+                        range.base_array_layer,
+                        range.layer_count,
+                        if cleared_here {
+                            "cleared to zero"
+                        } else {
+                            "initialised by its owner's pending first-init clear"
+                        }
+                    )
+                },
+            );
+        }
+        self.use_on(rec, image_base, true, true)
+    }
+    /// UNDEFINED -> TRANSFER_DST_OPTIMAL (discard: nothing to keep, after all
+    /// earlier memory writes), vkCmdClearColorImage of exactly the bound
+    /// range. The tracker then holds CLEAR/TRANSFER_WRITE, so the following
+    /// use_on emits the TRANSFER_DST -> GENERAL compute read/write barrier.
+    fn clear_first_use(&self, rec: &mut Recording<'_>, image_base: usize) -> Result<()> {
+        let state = AccessState {
+            layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            stage: vk::PipelineStageFlags2::CLEAR,
+            access: vk::AccessFlags2::TRANSFER_WRITE,
+        };
+        startup_reader_chokes::apply_image_discard(
+            rec,
+            image_base,
+            self.image,
+            self.format,
+            Some((self.total_mips, self.total_layers)),
+            SubRange {
+                mip0: self.range.base_mip_level,
+                mips: self.range.level_count,
+                layer0: self.range.base_array_layer,
+                layers: self.range.layer_count,
+                aspect: AspectClass::Color,
+            },
+            state,
+            &self.lease,
+        )?;
+        // All-zero bits are zero in every float, UNORM/SNORM and integer
+        // interpretation of the clear color union.
+        unsafe {
+            rec.device.cmd_clear_color_image(
+                rec.command,
+                self.image,
+                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                &vk::ClearColorValue { uint32: [0; 4] },
+                &[self.range],
+            )
+        };
+        Ok(())
+    }
+}
+
+/// How a channel-preserving storage write gets its previous contents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PreservedPlan {
+    /// Every bound cell has tracked contents (any earlier frame or pass).
+    Tracked,
+    /// No bound cell ever had contents: clear once before the dispatch.
+    FirstUseClear,
+}
+
+/// Partially tracked ranges are refused by name: a clear would destroy the
+/// tracked cells and an UNDEFINED transition would discard them.
+fn preserved_contents_plan(
+    range: vk::ImageSubresourceRange,
+    runs: &[(u32, u32, u32, u32, Option<vk::ImageLayout>)],
+) -> Result<PreservedPlan> {
+    if require_tracked_image_range(range, runs).is_ok() {
+        return Ok(PreservedPlan::Tracked);
+    }
+    ensure!(
+        range.level_count != 0 && range.layer_count != 0,
+        "empty channel-preserving storage range"
+    );
+    ensure!(
+        range_untracked(range, runs),
+        "channel-preserving storage range mip{}+{} layer{}+{} is only partly tracked; \
+         neither a clear nor an UNDEFINED transition keeps the tracked cells",
+        range.base_mip_level,
+        range.level_count,
+        range.base_array_layer,
+        range.layer_count
+    );
+    Ok(PreservedPlan::FirstUseClear)
+}
+
+/// vkCmdClearColorImage needs a color image created with TRANSFER_DST.
+fn ensure_first_use_clearable(image: &ImageInput) -> Result<()> {
+    ensure!(
+        image.range.aspect_mask == vk::ImageAspectFlags::COLOR,
+        "first-use clear needs a color range, got {:?}",
+        image.range.aspect_mask
+    );
+    ensure!(
+        image.usage.contains(vk::ImageUsageFlags::TRANSFER_DST),
+        "first-use clear of {:?} needs TRANSFER_DST usage, image has {:?}",
+        image.image,
+        image.usage
+    );
+    Ok(())
 }
 
 /// Immutable mounted texture publication. This preserves the existing upload
@@ -933,14 +1177,80 @@ pub enum InputUse {
         path: ResourcePath,
         upload: Arc<QuadUpload>,
     },
+    /// A typed texel view of immutable host-written ring bytes (the CS123 light
+    /// arrays 7DB0A16B / 8360B569, 0643B3A0 `UploadAndBindTransientBufferViewDcb`).
+    /// Host visibility as [`InputUse::Ring`]; the view is owned by `texel`.
+    RingTexel {
+        path: ResourcePath,
+        texel: Arc<RingTexelView>,
+    },
+    /// Contents written earlier in this frame's recording by `producer`, an
+    /// earlier processing dispatch whose output is the same backing image
+    /// through a different wrapper (so neither its view, lease nor receipt is
+    /// this binding's). Admission is the image tracker's tracked contents over
+    /// the whole bound range at record time; only processing programs use it.
+    Tracked {
+        path: ResourcePath,
+        image: ImageInput,
+        producer: ProcessingSite,
+        storage: bool,
+        write: bool,
+    },
+    /// An image another native owner published earlier in this frame (scene
+    /// depth, G-buffers, water targets, engine defaults) joined by engine
+    /// semantic `hash`. CS121/CS122 may also bind a read-write aux storage
+    /// view whose previous contents stock keeps; the classifier CS123..CS130
+    /// and the reveal CS137..CS154 admit it read-only only
+    /// ([`scene_input_admitted`]). Admission is the image tracker's contents
+    /// over the whole bound range at record time; an untracked range is
+    /// refused by name, never UNDEFINED-discarded.
+    SceneImage {
+        path: ResourcePath,
+        image: ImageInput,
+        hash: u32,
+        storage: bool,
+        write: bool,
+    },
+    /// Read-only bytes of another native owner (the A146 rotating root, the
+    /// scene tail buffer, frame rows) behind a conservative all-prior-writes
+    /// to compute-read barrier. Classifier (CS121..CS130) and reveal only.
+    SceneBuffer {
+        path: ResourcePath,
+        buffer: crate::startup_reader_draws::BufferSlice,
+        hash: u32,
+    },
+}
+
+/// Scene-input admission policy (brief X decision 1): CS121/CS122 keep their
+/// read-write scene views; the classifier CS123..CS130 and the reveal
+/// CS137..CS154 admit sampled / read-only scene inputs under the same tracker
+/// rule (contents for every bound cell at record time, never discarded).
+/// Every other program refuses scene inputs.
+pub(super) fn scene_input_admitted(program: ShadowProgram, usage: &InputUse) -> bool {
+    use ClassifierKernel::{UnifiedClearRaster, UnifiedClearRay};
+    match usage {
+        InputUse::SceneImage { write, .. } => match program {
+            ShadowProgram::Classifier(UnifiedClearRaster | UnifiedClearRay) => true,
+            ShadowProgram::Classifier(_) | ShadowProgram::Reveal(_) => !*write,
+            _ => false,
+        },
+        InputUse::SceneBuffer { .. } => {
+            matches!(program, ShadowProgram::Classifier(_) | ShadowProgram::Reveal(_))
+        }
+        _ => true,
+    }
 }
 impl InputUse {
     fn path(&self) -> &ResourcePath {
         match self {
             Self::Buffer { path, .. }
             | Self::Image { path, .. }
+            | Self::Tracked { path, .. }
+            | Self::SceneImage { path, .. }
+            | Self::SceneBuffer { path, .. }
             | Self::MountedSample { path, .. }
             | Self::Ring { path, .. }
+            | Self::RingTexel { path, .. }
             | Self::Planes { path, .. } => path,
         }
     }
@@ -970,6 +1280,10 @@ pub struct PreparedCompute {
     groups: [u32; 3],
     mounted_publication: NonZeroU64,
     writable_paths: Vec<ResourcePath>,
+    /// Reflected storage images the lowered SPIR-V only writes (never reads),
+    /// and those it rewrites while preserving unselected channels. Only these
+    /// may be admitted without an earlier content producer this frame.
+    storage_writes: StorageWrites,
     indirect_limits: [u32; 3],
     balance: Option<(Arc<super::interface::SelectedPass>, Arc<()>)>,
     frame: Option<super::interface::FrameIdentity>,
@@ -977,6 +1291,8 @@ pub struct PreparedCompute {
         reveal_adapter::PipelineIdentity,
         Arc<reveal_adapter::RevealSamplingInput>,
     )>,
+    /// Component signature the program was lowered for (AA3c; empty = owner hints only).
+    comps: binder::CompSignature,
 }
 fn fnv(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf29ce484222325, |h, b| {
@@ -1116,6 +1432,8 @@ impl PreparedCompute {
         if let Some((code, _)) = &transformed {
             input.code = code;
         }
+        // Owner hints for paths no typed view covers (unsigned shadow buffers).
+        // The bound views' component signature overrides them below (AA3c).
         let mut hints = hints.clone();
         match program {
             ShadowProgram::Classifier(k) => {
@@ -1130,7 +1448,7 @@ impl PreparedCompute {
             }
             _ => {}
         }
-        let lowered = crate::startup_sv_pixel_binding::lower_stage_with_reflection(
+        let mut lowered = crate::startup_sv_pixel_binding::lower_stage_with_reflection(
             &input,
             &Options::default(),
             &hints,
@@ -1146,10 +1464,58 @@ impl PreparedCompute {
         );
         require_original_stage_without_arrays(&lowered)?;
         let mut packet = make(&lowered)?;
+        ensure!(
+            matches!(program, ShadowProgram::Processing(_))
+                || !packet.uses.iter().any(|u| matches!(u, InputUse::Tracked { .. })),
+            "tracked same-backing admission is limited to processing dispatches"
+        );
+        if let Some(refused) = packet
+            .uses
+            .iter()
+            .find(|u| !scene_input_admitted(program, u))
+        {
+            bail!(
+                "scene input {:?} not admitted for {program:?}: CS121/CS122 may keep read-write \
+                 scene views; CS123..CS130 and CS137..CS154 admit read-only scene inputs only",
+                refused.path()
+            );
+        }
         if let Some(s) = &source {
             s.bind(&lowered, &mut packet)?;
         }
-        validate_packet(&packet)?;
+        // AA3c: the declared Sampled Type follows the resolved native views
+        // (VUID-vkCmdDispatch-format-07753). A differing signature lowers its
+        // variant lazily; the packet adopts its declarations, then the shared
+        // component refusal checks every bound view before any pipeline exists.
+        let comps = dispatch_signature(&packet.bindings)
+            .with_context(|| format!("{program:?} component signature"))?;
+        let variant_hints = signature_hints(&hints, &packet.bindings, &comps);
+        if variant_hints.comp_hints != hints.comp_hints
+            || variant_hints.storage_formats != hints.storage_formats
+        {
+            let variant = crate::startup_sv_pixel_binding::lower_stage_with_reflection(
+                &input,
+                &Options::default(),
+                &variant_hints,
+                device.shader_features,
+            )
+            .with_context(|| format!("{program:?} component variant {comps:?}"))?;
+            adopt_components(&lowered, &variant, &mut packet.bindings)
+                .with_context(|| format!("{program:?} component variant {comps:?}"))?;
+            super::log_once(
+                &format!("cascade-comp-variant-{program:?}-{source_selector}-{comps:?}"),
+                || format!("MV-08 {program:?} selector={source_selector} lowered component variant {comps:?}"),
+            );
+            lowered = variant;
+        }
+        let refused = component_refusals(&packet.bindings);
+        ensure!(
+            refused.is_empty(),
+            "{program:?} selector={source_selector}: {}",
+            refused.join("; ")
+        );
+        let storage_writes = StorageWrites::of(&lowered);
+        validate_packet(&packet, &storage_writes)?;
         let writable_paths = lowered
             .descriptors
             .iter()
@@ -1184,10 +1550,12 @@ impl PreparedCompute {
             groups,
             mounted_publication,
             writable_paths,
+            storage_writes,
             indirect_limits,
             balance: None,
             frame: source.as_ref().map(|s| s.frame()),
             reveal: transformed.map(|(_, key)| (key, source.expect("checked source"))),
+            comps,
         })
     }
     /// Prepare mandatory CS124 through the GPU sibling's source-pinned N1
@@ -1225,7 +1593,8 @@ impl PreparedCompute {
                 && selected.numeric_identity[0].source == selected.selection.stages[0],
             "CS124 selected source differs from its immutable transformed identity"
         );
-        validate_packet(&packet)?;
+        // The balance stage keeps its producer requirement for every image.
+        validate_packet(&packet, &StorageWrites::default())?;
         let list = selected
             .descriptors(0)
             .iter()
@@ -1305,15 +1674,21 @@ impl PreparedCompute {
             groups,
             mounted_publication,
             writable_paths,
+            storage_writes: StorageWrites::default(),
             indirect_limits,
             balance: Some((selected.selection.clone(), classifier.identity.clone())),
             frame: Some(frame),
             reveal: None,
+            comps: binder::CompSignature::default(),
         })
     }
 
     pub fn program(&self) -> ShadowProgram {
         self.program
+    }
+    /// Bound-view component signature of the lowered program (AA3c).
+    pub(crate) fn component_signature(&self) -> &binder::CompSignature {
+        &self.comps
     }
 }
 
@@ -1423,17 +1798,179 @@ fn validate_balance_selection(
     Ok(())
 }
 
-fn validate_packet(packet: &BindingPacket) -> Result<()> {
+// ------------------------------------------------------------------ component signature (AA3c)
+
+/// Combined depth/stencil formats: the numeric class depends on the view
+/// aspect, which a `Resource` does not carry. Left to the owner's declaration.
+fn aspect_dependent(format: vk::Format) -> bool {
+    matches!(
+        format,
+        vk::Format::D16_UNORM_S8_UINT | vk::Format::D24_UNORM_S8_UINT | vk::Format::D32_SFLOAT_S8_UINT
+    )
+}
+
+/// Typed view facts of one resolved binding: (format, declared comp, storage image).
+fn typed_view(resource: &Resource) -> Option<(vk::Format, Comp, bool)> {
+    match *resource {
+        Resource::Image { format, comp, storage, .. } => Some((format, comp, storage)),
+        Resource::Texel { format, comp, .. } => Some((format, comp, false)),
+        _ => None,
+    }
+    .filter(|(format, ..)| *format != vk::Format::UNDEFINED && !aspect_dependent(*format))
+}
+
+/// Component signature of one cascade dispatch from its resolved native views:
+/// every non-Float view by resource path (compute stage), with the typed
+/// storage format of a static integer storage image. Views of one path must
+/// share a numeric class; a disagreement is a named refusal.
+fn dispatch_signature(bindings: &[Binding]) -> Result<binder::CompSignature> {
+    let stage = vk::ShaderStageFlags::COMPUTE.as_raw();
+    let mut hints: std::collections::BTreeMap<String, (Comp, Option<vk::Format>)> =
+        Default::default();
+    let mut conflicts = Vec::new();
+    for b in bindings {
+        let Some((format, _, storage)) = typed_view(&b.resource) else {
+            continue;
+        };
+        let comp = binder::format_component(format);
+        let typed = (storage && !b.source.dynamic && binder::storage_image_format(format).is_some())
+            .then_some(format);
+        let key = b.source.key();
+        match hints.get_mut(&key) {
+            // One declaration per path: the numeric class must agree.
+            Some((previous, _)) if *previous != comp => conflicts.push(format!(
+                "{key}: bound views disagree ({previous:?} and {comp:?} {format:?})"
+            )),
+            // A typed storage format is kept only while every view of the path is
+            // that same typed storage view (a sampled view keeps its own contract).
+            Some((_, kept)) => {
+                if *kept != typed {
+                    *kept = None;
+                }
+            }
+            None => {
+                hints.insert(key, (comp, typed));
+            }
+        }
+    }
+    ensure!(conflicts.is_empty(), "{}", conflicts.join("; "));
+    Ok(binder::CompSignature(
+        hints
+            .into_iter()
+            .filter(|(_, (comp, _))| *comp != Comp::Float)
+            .map(|(path, (comp, storage))| binder::CompHint { stage, path, comp, storage })
+            .collect(),
+    ))
+}
+
+/// Owner hints with the bound types winning: a path bound to a Float view
+/// drops any hard-coded integer hint; the signature adds every integer view.
+/// Hard-coded hints survive only for paths without a typed view.
+fn signature_hints(
+    base: &sv_shader::reflect::ReflectOptions,
+    bindings: &[Binding],
+    comps: &binder::CompSignature,
+) -> sv_shader::reflect::ReflectOptions {
+    let mut hints = base.clone();
+    for b in bindings {
+        if let Some((format, ..)) = typed_view(&b.resource)
+            && binder::format_component(format) == Comp::Float
+        {
+            hints.comp_hints.remove(&b.source.key());
+        }
+    }
+    comps.apply(&mut hints, vk::ShaderStageFlags::COMPUTE);
+    hints
+}
+
+fn with_comp(kind: &DescKind, value: Comp) -> DescKind {
+    let mut kind = kind.clone();
+    if let DescKind::SampledImage { comp, .. }
+    | DescKind::StorageImage { comp, .. }
+    | DescKind::TexelBuffer { comp, .. } = &mut kind
+    {
+        *comp = value;
+    }
+    kind
+}
+
+/// The packet was resolved against `base`; adopt the component declarations
+/// of `variant` (the same stage lowered for the bound signature). Any other
+/// interface difference is a named refusal, so the resolved bindings stay valid.
+fn adopt_components(base: &Lowered, variant: &Lowered, bindings: &mut [Binding]) -> Result<()> {
+    ensure!(
+        base.push == variant.push
+            && base.workgroup == variant.workgroup
+            && base.descriptors.len() == variant.descriptors.len(),
+        "component variant changed the stage interface"
+    );
+    for (bd, vd) in base.descriptors.iter().zip(&variant.descriptors) {
+        ensure!(
+            bd.set == vd.set
+                && bd.binding == vd.binding
+                && bd.source == vd.source
+                && bd.writable == vd.writable
+                && bd.detail == vd.detail
+                && with_comp(&bd.kind, Comp::Float) == with_comp(&vd.kind, Comp::Float),
+            "component variant changed descriptor {} ({:?} -> {:?})",
+            bd.binding,
+            bd.kind,
+            vd.kind
+        );
+    }
+    for b in bindings.iter_mut() {
+        let Some(declared) = variant
+            .descriptors
+            .iter()
+            .find(|d| d.binding == b.binding && d.source == b.source)
+            .and_then(|d| binder::declared_component(&d.kind))
+        else {
+            continue;
+        };
+        if let Resource::Image { comp, .. } | Resource::Texel { comp, .. } = &mut b.resource {
+            *comp = declared;
+        }
+    }
+    Ok(())
+}
+
+/// Shared component-type refusal for the resolved dispatch: every typed view's
+/// numeric class must equal its declaration. All mismatches are reported together.
+fn component_refusals(bindings: &[Binding]) -> Vec<String> {
+    let mut refused = Vec::new();
+    for b in bindings {
+        let Some((format, declared, _)) = typed_view(&b.resource) else {
+            continue;
+        };
+        let bound = binder::format_component(format);
+        if bound != declared {
+            let line = format!(
+                "component type refusal: binding {} {} declares {declared:?}, bound view {format:?} is {bound:?}",
+                b.binding,
+                b.source.key()
+            );
+            if !refused.contains(&line) {
+                refused.push(line);
+            }
+        }
+    }
+    refused
+}
+
+fn validate_packet(packet: &BindingPacket, writes: &StorageWrites) -> Result<()> {
     for binding in &packet.bindings {
         if matches!(binding.resource, Resource::Sampler(_)) {
             continue;
         }
+        let mut why = Vec::new();
+        let matched = packet.uses.iter().filter(|u| u.path() == &binding.source).any(|u| {
+            validate_one(binding, u, writes)
+                .map_err(|e| why.push(format!("{e:#}")))
+                .is_ok()
+        });
         ensure!(
-            packet
-                .uses
-                .iter()
-                .any(|u| u.path() == &binding.source && validate_one(binding, u).is_ok()),
-            "shadow binding {:?} has no matching retained range/publication",
+            matched,
+            "shadow binding {:?} has no matching retained range/publication {why:?}",
             binding.source
         );
     }
@@ -1442,14 +1979,14 @@ fn validate_packet(packet: &BindingPacket) -> Result<()> {
             packet
                 .bindings
                 .iter()
-                .any(|b| usage.path() == &b.source && validate_one(b, usage).is_ok()),
+                .any(|b| usage.path() == &b.source && validate_one(b, usage, writes).is_ok()),
             "shadow dependency {:?} is not an actually bound resource",
             usage.path()
         );
     }
     Ok(())
 }
-fn validate_one(binding: &Binding, usage: &InputUse) -> Result<()> {
+fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> Result<()> {
     match (usage, binding.resource) {
         (
             InputUse::Buffer {
@@ -1492,10 +2029,11 @@ fn validate_one(binding: &Binding, usage: &InputUse) -> Result<()> {
         }
         (
             InputUse::Image {
+                path,
                 image,
                 dependency,
                 storage,
-                ..
+                write,
             },
             Resource::Image {
                 info,
@@ -1522,8 +2060,81 @@ fn validate_one(binding: &Binding, usage: &InputUse) -> Result<()> {
                 "shadow image view lacks effective usage"
             );
             ensure!(
-                dependency.is_some(),
+                dependency.is_some()
+                    || overwrites_without_producer(path, *storage, *write, &writes.write_only)
+                    || preserves_previous_contents(path, *storage, *write, writes),
                 "shadow image input/output has no real initialization/producer dependency"
+            );
+        }
+        (
+            InputUse::Tracked { image, storage, .. },
+            Resource::Image {
+                info,
+                format,
+                storage: actual,
+                ..
+            },
+        ) => {
+            image.validate()?;
+            ensure!(
+                image.view == info.image_view
+                    && image.format == format
+                    && storage == &actual
+                    && Arc::ptr_eq(&image.lease, &binding.lease),
+                "tracked shadow image binding/owner mismatch"
+            );
+            let expected = if *storage {
+                vk::ImageUsageFlags::STORAGE
+            } else {
+                vk::ImageUsageFlags::SAMPLED
+            };
+            ensure!(
+                image.usage.contains(expected),
+                "tracked shadow image view lacks effective usage"
+            );
+        }
+        (
+            InputUse::SceneImage {
+                image,
+                storage,
+                write,
+                hash,
+                ..
+            },
+            Resource::Image {
+                info,
+                format,
+                storage: actual,
+                ..
+            },
+        ) => {
+            image.validate()?;
+            ensure!(
+                image.view == info.image_view
+                    && image.format == format
+                    && storage == &actual
+                    && (*storage || !*write)
+                    && Arc::ptr_eq(&image.lease, &binding.lease),
+                "scene image {hash:08x} binding/owner mismatch"
+            );
+            let expected = if *storage {
+                vk::ImageUsageFlags::STORAGE
+            } else {
+                vk::ImageUsageFlags::SAMPLED
+            };
+            ensure!(
+                image.usage.contains(expected),
+                "scene image {hash:08x} view lacks effective usage"
+            );
+        }
+        (InputUse::SceneBuffer { buffer, hash, .. }, Resource::Buffer(info)) => {
+            ensure!(
+                buffer.buffer == info.buffer
+                    && buffer.offset == info.offset
+                    && buffer.range == info.range
+                    && buffer.range != 0
+                    && Arc::ptr_eq(&buffer.lease, &binding.lease),
+                "scene buffer {hash:08x} binding/range/lease mismatch"
             );
         }
         (
@@ -1564,6 +2175,23 @@ fn validate_one(binding: &Binding, usage: &InputUse) -> Result<()> {
                     && info.range == slice.range
                     && Arc::ptr_eq(&slice.lease, &binding.lease),
                 "shadow ring bytes do not match bound publication"
+            );
+        }
+        (
+            InputUse::RingTexel { texel, .. },
+            Resource::Texel {
+                view,
+                format,
+                storage: false,
+                ..
+            },
+        ) => {
+            ensure!(
+                view == texel.view && format == texel.format && {
+                    let expected: Lease = texel.clone();
+                    Arc::ptr_eq(&expected, &binding.lease)
+                },
+                "ring texel binding is not this exact typed view publication"
             );
         }
         (InputUse::Planes { upload, .. }, resource) => {
@@ -1621,14 +2249,40 @@ pub struct PreparedInitialization {
     kernel: ClassifierKernel,
     owner: Arc<ClassifierOwner>,
     pass: PreparedCompute,
+    outputs: Vec<(InitializationOutput, OutputPublication)>,
+}
+/// One storage image 0643AC90 hands the clear for writing (aux record views,
+/// BE85BF0), joined to its reflected descriptor by engine semantic `hash`.
+#[derive(Clone)]
+pub struct InitializationOutput {
+    pub hash: u32,
+    pub path: ResourcePath,
+    pub image: ImageInput,
+}
+/// A storage image the recorded clear wrote: the publication CS123/CS124 and
+/// the reveal consume, with the receipt of this exact command segment.
+#[derive(Clone)]
+pub struct InitializedImage {
+    pub hash: u32,
+    pub path: ResourcePath,
+    pub image: ImageInput,
+    pub written: Arc<WrittenDependency>,
 }
 pub struct ArgumentsInitialized {
     frame: super::interface::FrameIdentity,
     kernel: ClassifierKernel,
     owner: Arc<ClassifierOwner>,
     dependency: WrittenDependency,
+    written: Vec<InitializedImage>,
 }
 impl ArgumentsInitialized {
+    /// Storage images written by the clear, in reflected descriptor order.
+    pub fn written(&self) -> &[InitializedImage] {
+        &self.written
+    }
+    pub(crate) fn owner(&self) -> &Arc<ClassifierOwner> {
+        &self.owner
+    }
     pub(crate) fn try_retire(
         &mut self,
         owner: &mut sv_frame::startup_frame_commands::FrameCommands,
@@ -1647,10 +2301,14 @@ impl PreparedInitialization {
     pub(crate) fn owner(&self) -> &Arc<ClassifierOwner> {
         &self.owner
     }
+    /// `outputs` are every storage image the selected stage writes besides the
+    /// owned buffers; each must be the exact bound view, and no reflected
+    /// written image may be left without its publication.
     pub fn prepare(
         frame: super::interface::FrameIdentity,
         owner: Arc<ClassifierOwner>,
         pass: PreparedCompute,
+        outputs: Vec<InitializationOutput>,
     ) -> Result<Self> {
         pass.preflight_frame(frame)?;
         let ShadowProgram::Classifier(
@@ -1668,11 +2326,45 @@ impl PreparedInitialization {
         for (path, field) in classifier_bindings(k) {
             require_owned_binding(&pass, path, owner.field(field)?)?;
         }
+        for o in &outputs {
+            o.image.validate()?;
+            ensure!(
+                pass.writable_paths.contains(&o.path)
+                    && pass.uses.iter().any(|u| written_image(u).is_some_and(|(p, i)| {
+                        p == &o.path
+                            && i.engine_backing == o.image.engine_backing
+                            && i.publication == o.image.publication
+                            && i.image == o.image.image
+                            && i.view == o.image.view
+                            && same_range(i.range, o.image.range)
+                            && Arc::ptr_eq(&i.lease, &o.image.lease)
+                    })),
+                "initialization output {:08x} {:?} is not the bound written view",
+                o.hash,
+                o.path
+            );
+        }
+        for u in &pass.uses {
+            if let Some((path, _)) = written_image(u) {
+                ensure!(
+                    outputs.iter().filter(|o| &o.path == path).count() == 1,
+                    "written initialization image {path:?} has no single publication"
+                );
+            }
+        }
+        let outputs = outputs
+            .into_iter()
+            .map(|o| {
+                let p = next_output_publication(o.image.publication)?;
+                Ok((o, p))
+            })
+            .collect::<Result<Vec<_>>>()?;
         Ok(Self {
             frame,
             kernel: k,
             owner,
             pass,
+            outputs,
         })
     }
     /// # Safety
@@ -1695,13 +2387,14 @@ impl PreparedInitialization {
             rec,
             image_base,
             &self.pass.uses,
+            &self.pass.storage_writes,
             Some(&self.owner),
             queue_family,
         )?;
         (rec.retain)(self.owner.clone())?;
         retain_inputs(rec, &self.pass)?;
         self.owner.recording.claim(0, 1)?;
-        transition_inputs(rec, image_base, &self.pass.uses)?;
+        transition_inputs(rec, image_base, &self.pass.uses, &self.pass.storage_writes)?;
         unsafe { self.pass.bound.dispatch(rec, self.pass.groups) }?;
         self.owner.recording.publish(2);
         let dependency = unsafe {
@@ -1712,12 +2405,56 @@ impl PreparedInitialization {
                 WrittenResource::Buffer(self.owner.arguments.handle().as_raw()),
             )
         }?;
+        let mut written = Vec::with_capacity(self.outputs.len());
+        for (o, publication) in self.outputs {
+            let mut image = o.image;
+            image.publication = publication.value();
+            // SAFETY: the dispatch above wrote this exact bound view on this
+            // segment; its lease is retained by retain_inputs.
+            let receipt = unsafe {
+                WrittenDependency::after_write(
+                    rec,
+                    image.publication,
+                    queue_family,
+                    image.written_resource(),
+                )
+            }?;
+            written.push(InitializedImage {
+                hash: o.hash,
+                path: o.path,
+                image,
+                written: Arc::new(receipt),
+            });
+        }
         Ok(ArgumentsInitialized {
             frame: self.frame,
             kernel: self.kernel,
             owner: self.owner,
             dependency,
+            written,
         })
+    }
+}
+
+/// A storage image use the dispatch writes (fresh write-only overwrite or a
+/// kept-contents scene view).
+fn written_image(u: &InputUse) -> Option<(&ResourcePath, &ImageInput)> {
+    match u {
+        InputUse::Image {
+            path,
+            image,
+            storage: true,
+            write: true,
+            ..
+        }
+        | InputUse::SceneImage {
+            path,
+            image,
+            storage: true,
+            write: true,
+            ..
+        } => Some((path, image)),
+        _ => None,
     }
 }
 
@@ -1892,7 +2629,14 @@ impl PreparedClassification {
         for p in &self.passes {
             p.bound.validate_recording(rec, false)?;
             p.bound.validate_grid(p.groups)?;
-            preflight_dependencies(rec, image_base, &p.uses, Some(&self.owner), queue_family)?;
+            preflight_dependencies(
+                rec,
+                image_base,
+                &p.uses,
+                &p.storage_writes,
+                Some(&self.owner),
+                queue_family,
+            )?;
         }
         (rec.retain)(self.owner.clone())?;
         (rec.retain)(self.quads.clone())?;
@@ -1902,7 +2646,7 @@ impl PreparedClassification {
         self.owner.recording.claim(2, 3)?;
         let mut commands = 0;
         for p in &self.passes {
-            transition_inputs(rec, image_base, &p.uses)?;
+            transition_inputs(rec, image_base, &p.uses, &p.storage_writes)?;
             unsafe { p.bound.dispatch(rec, p.groups) }?;
             commands += 1;
         }
@@ -2203,7 +2947,14 @@ impl PreparedReveal {
             self.owner.arguments.span.indirect_offset(slot)?;
             p.bound
                 .validate_indirect(rec, &argument_slice, argument_usage, slot.offset())?;
-            preflight_dependencies(rec, image_base, &p.uses, Some(&self.owner), queue_family)?;
+            preflight_dependencies(
+                rec,
+                image_base,
+                &p.uses,
+                &p.storage_writes,
+                Some(&self.owner),
+                queue_family,
+            )?;
         }
         (rec.retain)(self.owner.clone())?;
         if let Some(upload) = &self.plane_upload {
@@ -2214,7 +2965,7 @@ impl PreparedReveal {
         }
         self.owner.recording.claim(4, 5)?;
         for (i, p) in self.passes.iter().enumerate() {
-            transition_inputs(rec, image_base, &p.uses)?;
+            transition_inputs(rec, image_base, &p.uses, &p.storage_writes)?;
             let slot = RevealSlot::new(i as u32)?;
             // The shared prepared owner retains both descriptor and argument
             // leases and emits the precise COMPUTE storage-write -> DRAW_INDIRECT
@@ -2358,9 +3109,16 @@ impl PreparedDirectional {
         require_recording(rec)?;
         self.pass.bound.validate_recording(rec, false)?;
         self.pass.bound.validate_grid(self.pass.groups)?;
-        preflight_dependencies(rec, image_base, &self.pass.uses, None, queue_family)?;
+        preflight_dependencies(
+            rec,
+            image_base,
+            &self.pass.uses,
+            &self.pass.storage_writes,
+            None,
+            queue_family,
+        )?;
         retain_inputs(rec, &self.pass)?;
-        transition_inputs(rec, image_base, &self.pass.uses)?;
+        transition_inputs(rec, image_base, &self.pass.uses, &self.pass.storage_writes)?;
         unsafe { self.pass.bound.dispatch(rec, self.pass.groups) }?;
         let mut primary = self.destination;
         primary.publication = self.output_publication.0;
@@ -2487,6 +3245,7 @@ fn preflight_dependencies(
     rec: &Recording<'_>,
     image_base: usize,
     uses: &[InputUse],
+    writes: &StorageWrites,
     internal: Option<&Arc<ClassifierOwner>>,
     queue_family: u32,
 ) -> Result<()> {
@@ -2529,7 +3288,7 @@ fn preflight_dependencies(
                     "immutable mounted sample requires its real upload graphics family"
                 );
             }
-            InputUse::Ring { .. } | InputUse::Planes { .. } => {}
+            InputUse::Ring { .. } | InputUse::RingTexel { .. } | InputUse::Planes { .. } => {}
             InputUse::Image {
                 image,
                 dependency: Some(d),
@@ -2550,12 +3309,367 @@ fn preflight_dependencies(
                 let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
                 require_tracked_image_range(image.range, &runs)?;
             }
-
+            // Reflected write-only storage: the dispatch overwrites the bound
+            // range and never reads it, so no earlier content producer exists.
+            // transition_inputs discards an untracked range (UNDEFINED -> GENERAL).
+            InputUse::Image {
+                path,
+                image,
+                dependency: None,
+                storage,
+                write,
+            } if overwrites_without_producer(path, *storage, *write, &writes.write_only) => {
+                image.validate()?;
+            }
+            // Channel-preserving storage write (partial-dmask store lowered as
+            // OpImageRead + OpImageWrite at one coordinate): it needs the
+            // image's previous contents, not a producer this frame. Tracked
+            // contents (any earlier frame or pass) keep their layout edge; a
+            // never-written range gets one zero clear in transition_inputs.
+            InputUse::Image {
+                path,
+                image,
+                dependency: None,
+                storage,
+                write,
+            } if preserves_previous_contents(path, *storage, *write, writes) => {
+                image.validate()?;
+                let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
+                if preserved_contents_plan(image.range, &runs)
+                    .with_context(|| format!("{path:?} channel-preserving storage write"))?
+                    == PreservedPlan::FirstUseClear
+                {
+                    ensure_first_use_clearable(image)
+                        .with_context(|| format!("{path:?} channel-preserving first use"))?;
+                }
+            }
+            // Same backing written by an earlier dispatch of this frame: the
+            // tracker must hold contents for every bound cell; never UNDEFINED.
+            InputUse::Tracked {
+                path,
+                image,
+                producer,
+                ..
+            } => {
+                image.validate()?;
+                let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
+                require_tracked_image_range(image.range, &runs).with_context(|| {
+                    format!(
+                        "{path:?} producer {:#x}#{}",
+                        producer.source_va, producer.invocation
+                    )
+                })?;
+            }
+            // Another native owner's earlier publication: its tracked
+            // contents are the admission; never synthesize a first layout.
+            InputUse::SceneImage {
+                path, image, hash, ..
+            } => {
+                image.validate()?;
+                let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
+                require_tracked_image_range(image.range, &runs)
+                    .with_context(|| format!("{path:?} scene semantic {hash:08x}"))?;
+            }
+            InputUse::SceneBuffer { buffer, hash, .. } => ensure!(
+                buffer.buffer != vk::Buffer::null() && buffer.range != 0,
+                "scene buffer {hash:08x} has no native allocation"
+            ),
             _ => bail!("shadow input has no producer completion"),
         }
     }
     Ok(())
 }
+/// A storage image use may lack an earlier producer only when the lowered
+/// stage writes it and never reads it.
+fn overwrites_without_producer(
+    path: &ResourcePath,
+    storage: bool,
+    write: bool,
+    write_only: &[ResourcePath],
+) -> bool {
+    storage && write && write_only.contains(path)
+}
+
+/// No cell of `range` carries tracked contents (absent or UNDEFINED).
+fn range_untracked(
+    range: vk::ImageSubresourceRange,
+    runs: &[(u32, u32, u32, u32, Option<vk::ImageLayout>)],
+) -> bool {
+    let mip_end = range.base_mip_level.saturating_add(range.level_count);
+    let layer_end = range.base_array_layer.saturating_add(range.layer_count);
+    !runs.iter().any(|(m, mc, l, lc, state)| {
+        state.is_some_and(|s| s != vk::ImageLayout::UNDEFINED)
+            && *m < mip_end
+            && range.base_mip_level < m.saturating_add(*mc)
+            && *l < layer_end
+            && range.base_array_layer < l.saturating_add(*lc)
+    })
+}
+
+/// Reflected writable storage images whose lowered SPIR-V variable is only
+/// loaded into OpImageWrite or a size query. Any other use (OpImageRead,
+/// texel pointers/atomics, access chains, copies, calls) counts as a read.
+pub(super) fn write_only_storage_paths(lowered: &Lowered) -> Vec<ResourcePath> {
+    storage_paths_with(lowered, StorageAccess::WriteOnly)
+}
+
+/// Reflected writable storage images the lowered SPIR-V rewrites while
+/// preserving unselected channels (partial-dmask store lowered as
+/// OpImageRead + OpImageWrite of the same texel). They need the image's
+/// previous contents, not a producer this frame.
+pub(super) fn channel_preserving_storage_paths(lowered: &Lowered) -> Vec<ResourcePath> {
+    storage_paths_with(lowered, StorageAccess::ChannelPreserving)
+}
+
+fn storage_paths_with(lowered: &Lowered, access: StorageAccess) -> Vec<ResourcePath> {
+    lowered
+        .descriptors
+        .iter()
+        .filter(|d| d.writable && matches!(d.kind, DescKind::StorageImage { .. }))
+        .filter(|d| spirv_storage_access(&lowered.spirv, d.set, d.binding) == access)
+        .map(|d| d.source.clone())
+        .collect()
+}
+
+/// Storage outputs of one prepared dispatch that may lack an earlier
+/// content producer this frame, decided from the lowered SPIR-V.
+#[derive(Clone, Debug, Default)]
+pub(super) struct StorageWrites {
+    /// Overwritten, never read: an untracked range is discarded.
+    pub(super) write_only: Vec<ResourcePath>,
+    /// Read only to write unselected channels back: previous contents kept.
+    pub(super) preserving: Vec<ResourcePath>,
+}
+impl StorageWrites {
+    fn of(lowered: &Lowered) -> Self {
+        Self {
+            write_only: write_only_storage_paths(lowered),
+            preserving: channel_preserving_storage_paths(lowered),
+        }
+    }
+}
+
+/// A channel-preserving storage write has no producer this frame; its
+/// admission is the image's tracked previous contents (or a first-use clear).
+fn preserves_previous_contents(
+    path: &ResourcePath,
+    storage: bool,
+    write: bool,
+    writes: &StorageWrites,
+) -> bool {
+    storage && write && writes.preserving.contains(path)
+}
+
+/// How a lowered stage accesses one storage image binding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StorageAccess {
+    /// Only OpImageWrite (plus size queries): contents are overwritten.
+    WriteOnly,
+    /// Every OpImageRead feeds, through composite extract/construct/shuffle/
+    /// insert/copy only, the texel of an OpImageWrite to the same image at
+    /// the same coordinate id: an RDNA partial-dmask store that keeps the
+    /// unselected channels of each written texel.
+    ChannelPreserving,
+    /// Any other use, an unwritten or unparseable binding.
+    ReadsContents,
+}
+
+#[cfg(test)]
+fn spirv_binding_write_only(words: &[u32], set: u32, binding: u32) -> bool {
+    spirv_storage_access(words, set, binding) == StorageAccess::WriteOnly
+}
+
+/// Id operands of a value-forwarding composite instruction (literal indices
+/// excluded). Their result is derived from these operands only.
+fn forwarding_operands(i: &[u32]) -> Option<&[u32]> {
+    const OP_VECTOR_SHUFFLE: u32 = 79;
+    const OP_COMPOSITE_CONSTRUCT: u32 = 80;
+    const OP_COMPOSITE_EXTRACT: u32 = 81;
+    const OP_COMPOSITE_INSERT: u32 = 82;
+    const OP_COPY_OBJECT: u32 = 83;
+    match i[0] & 0xffff {
+        OP_VECTOR_SHUFFLE | OP_COMPOSITE_INSERT if i.len() >= 5 => Some(&i[3..5]),
+        OP_COMPOSITE_CONSTRUCT if i.len() >= 3 => Some(&i[3..]),
+        OP_COMPOSITE_EXTRACT | OP_COPY_OBJECT if i.len() >= 4 => Some(&i[3..4]),
+        _ => None,
+    }
+}
+
+pub(super) fn spirv_storage_access(words: &[u32], set: u32, binding: u32) -> StorageAccess {
+    use StorageAccess::*;
+    const OP_NAME: u32 = 5;
+    const OP_MEMBER_NAME: u32 = 6;
+    const OP_ENTRY_POINT: u32 = 15;
+    const OP_DECORATE: u32 = 71;
+    const OP_MEMBER_DECORATE: u32 = 72;
+    const OP_VARIABLE: u32 = 59;
+    const OP_LOAD: u32 = 61;
+    const OP_IMAGE_READ: u32 = 98;
+    const OP_IMAGE_WRITE: u32 = 99;
+    const OP_IMAGE_QUERY_SIZE_LOD: u32 = 103;
+    const OP_IMAGE_QUERY_SIZE: u32 = 104;
+    const DESCRIPTOR_SET: u32 = 34;
+    const BINDING: u32 = 33;
+    let Some(body) = words.get(5..) else {
+        return ReadsContents;
+    };
+    let mut insts = Vec::new();
+    let mut at = 0;
+    while at < body.len() {
+        let count = (body[at] >> 16) as usize;
+        if count == 0 || at + count > body.len() {
+            return ReadsContents;
+        }
+        insts.push(&body[at..at + count]);
+        at += count;
+    }
+    let mut sets = std::collections::BTreeMap::new();
+    let mut bindings = std::collections::BTreeMap::new();
+    for i in &insts {
+        if i[0] & 0xffff == OP_DECORATE && i.len() >= 4 {
+            match i[2] {
+                DESCRIPTOR_SET => {
+                    sets.insert(i[1], i[3]);
+                }
+                BINDING => {
+                    bindings.insert(i[1], i[3]);
+                }
+                _ => {}
+            }
+        }
+    }
+    let vars: Vec<u32> = bindings
+        .iter()
+        .filter(|(id, b)| **b == binding && sets.get(*id) == Some(&set))
+        .map(|(id, _)| *id)
+        .collect();
+    let [var] = vars.as_slice() else {
+        return ReadsContents;
+    };
+    let var = *var;
+    let mut images = std::collections::BTreeSet::new();
+    for i in &insts {
+        if i[0] & 0xffff == OP_LOAD && i.len() >= 4 && i[3] == var {
+            images.insert(i[2]);
+        }
+    }
+    // Plain reads of this image (no image operands): result id -> coordinate.
+    let mut reads = std::collections::BTreeMap::new();
+    for i in &insts {
+        if i[0] & 0xffff == OP_IMAGE_READ && i.len() == 5 && images.contains(&i[3]) {
+            reads.insert(i[2], i[4]);
+        }
+    }
+    // Values derived from a read only by forwarding: id -> originating read.
+    let mut derived: std::collections::BTreeMap<u32, u32> =
+        reads.keys().map(|r| (*r, *r)).collect();
+    loop {
+        let mut changed = false;
+        for i in &insts {
+            let Some(operands) = forwarding_operands(i) else {
+                continue;
+            };
+            let roots: std::collections::BTreeSet<u32> =
+                operands.iter().filter_map(|w| derived.get(w).copied()).collect();
+            match roots.len() {
+                0 => {}
+                1 => {
+                    let root = *roots.iter().next().expect("one root");
+                    match derived.insert(i[2], root) {
+                        None => changed = true,
+                        Some(old) if old != root => return ReadsContents,
+                        Some(_) => {}
+                    }
+                }
+                // Channels of two different texels mixed into one value.
+                _ => return ReadsContents,
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let mut written = false;
+    let mut preserved = std::collections::BTreeSet::new();
+    for i in &insts {
+        let op = i[0] & 0xffff;
+        // Debug/annotation records name ids without accessing them; type and
+        // constant declarations cannot reference a variable or loaded value.
+        if matches!(
+            op,
+            OP_NAME | OP_MEMBER_NAME | OP_ENTRY_POINT | OP_DECORATE | OP_MEMBER_DECORATE
+        ) || (19..=46).contains(&op)
+            || (48..=50).contains(&op)
+        {
+            continue;
+        }
+        let allowed = match op {
+            OP_LOAD if i.len() >= 4 && i[3] == var => Some(3),
+            OP_VARIABLE if i.len() >= 3 && i[2] == var => Some(2),
+            OP_IMAGE_WRITE if i.len() >= 2 && images.contains(&i[1]) => {
+                written = true;
+                Some(1)
+            }
+            OP_IMAGE_READ if reads.contains_key(&i.get(2).copied().unwrap_or(0)) => Some(3),
+            OP_IMAGE_QUERY_SIZE | OP_IMAGE_QUERY_SIZE_LOD
+                if i.len() >= 4 && images.contains(&i[3]) =>
+            {
+                Some(3)
+            }
+            _ => None,
+        };
+        // Result ids of OpLoad (word 2) are the tracked values themselves.
+        let skip_result = (op == OP_LOAD && allowed.is_some()).then_some(2);
+        for (k, w) in i.iter().enumerate().skip(1) {
+            if Some(k) == allowed || Some(k) == skip_result {
+                continue;
+            }
+            if *w == var || images.contains(w) {
+                return ReadsContents;
+            }
+        }
+        // Uses of read-derived values: forwarding operands, or the texel of
+        // the write back to the same image at the read's coordinate.
+        // (Forwarding operands were already followed by the derivation pass.)
+        if forwarding_operands(i).is_some() {
+            continue;
+        }
+        if op == OP_IMAGE_READ && reads.contains_key(&i[2]) {
+            if derived.contains_key(&i[4]) {
+                return ReadsContents;
+            }
+            continue;
+        }
+        if op == OP_IMAGE_WRITE && i.len() >= 4 && images.contains(&i[1]) {
+            if derived.contains_key(&i[1]) || derived.contains_key(&i[2]) {
+                return ReadsContents;
+            }
+            if let Some(root) = derived.get(&i[3]) {
+                if reads.get(root) != Some(&i[2]) {
+                    return ReadsContents;
+                }
+                preserved.insert(*root);
+            }
+            if i[4..].iter().any(|w| derived.contains_key(w)) {
+                return ReadsContents;
+            }
+            continue;
+        }
+        if i.iter().skip(1).any(|w| derived.contains_key(w)) {
+            return ReadsContents;
+        }
+    }
+    if !written {
+        ReadsContents
+    } else if reads.is_empty() {
+        WriteOnly
+    } else if reads.keys().all(|r| preserved.contains(r)) {
+        ChannelPreserving
+    } else {
+        ReadsContents
+    }
+}
+
 fn require_tracked_image_range(
     range: vk::ImageSubresourceRange,
     runs: &[(u32, u32, u32, u32, Option<vk::ImageLayout>)],
@@ -2595,11 +3709,19 @@ fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
     for u in &p.uses {
         let l = match u {
             InputUse::Buffer { lease, .. } => lease,
-            InputUse::Image { image, .. } => &image.lease,
+            InputUse::Image { image, .. }
+            | InputUse::Tracked { image, .. }
+            | InputUse::SceneImage { image, .. } => &image.lease,
+            InputUse::SceneBuffer { buffer, .. } => &buffer.lease,
             InputUse::MountedSample { sample, .. } => sample.lease(),
             InputUse::Ring { slice, .. } => &slice.lease,
             InputUse::Planes { upload, .. } => {
                 (rec.retain)(upload.clone())?;
+                continue;
+            }
+            // The view owner also holds the ring slice (and its page lease).
+            InputUse::RingTexel { texel, .. } => {
+                (rec.retain)(texel.clone())?;
                 continue;
             }
         };
@@ -2607,10 +3729,41 @@ fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
     }
     Ok(())
 }
-fn transition_inputs(rec: &mut Recording<'_>, image_base: usize, uses: &[InputUse]) -> Result<()> {
+fn transition_inputs(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    uses: &[InputUse],
+    writes: &StorageWrites,
+) -> Result<()> {
     for u in uses {
         match u {
             InputUse::Image {
+                path,
+                image,
+                storage: true,
+                write: true,
+                ..
+            } if writes.write_only.contains(path) => image.overwrite_on(rec, image_base)?,
+            InputUse::Image {
+                path,
+                image,
+                storage: true,
+                write: true,
+                dependency: None,
+            } if writes.preserving.contains(path) => image.preserve_on(rec, image_base, path)?,
+            InputUse::Image {
+                image,
+                storage,
+                write,
+                ..
+            }
+            | InputUse::Tracked {
+                image,
+                storage,
+                write,
+                ..
+            }
+            | InputUse::SceneImage {
                 image,
                 storage,
                 write,
@@ -2619,45 +3772,54 @@ fn transition_inputs(rec: &mut Recording<'_>, image_base: usize, uses: &[InputUs
             // FrameRing flushes non-coherent ranges before submit. Its lease pins
             // actual bytes; implicit host-write submission visibility applies.
             InputUse::MountedSample { .. } => {} // already uploaded; never UNDEFINED-discard it
-            InputUse::Ring { .. } | InputUse::Planes { .. } => {}
+            InputUse::Ring { .. } | InputUse::RingTexel { .. } | InputUse::Planes { .. } => {}
             InputUse::Buffer {
                 span,
                 buffer,
                 write,
                 ..
-            } => {
-                // Conservative source includes every actual previous queue use;
-                // destination is precise compute storage/read access, separately
-                // from the indirect-command read below. No host readback involved.
-                let barrier = vk::BufferMemoryBarrier2::default()
-                    .src_stage_mask(
-                        vk::PipelineStageFlags2::ALL_COMMANDS | vk::PipelineStageFlags2::HOST,
-                    )
-                    .src_access_mask(vk::AccessFlags2::MEMORY_WRITE | vk::AccessFlags2::HOST_WRITE)
-                    .dst_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
-                    .dst_access_mask(
-                        vk::AccessFlags2::SHADER_READ
-                            | if *write {
-                                vk::AccessFlags2::SHADER_WRITE
-                            } else {
-                                vk::AccessFlags2::empty()
-                            },
-                    )
-                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                    .buffer(*buffer)
-                    .offset(span.offset)
-                    .size(span.bytes);
-                unsafe {
-                    rec.device.cmd_pipeline_barrier2(
-                        rec.command,
-                        &vk::DependencyInfo::default().buffer_memory_barriers(&[barrier]),
-                    )
-                };
+            } => buffer_barrier(rec, *buffer, span.offset, span.bytes, *write),
+            InputUse::SceneBuffer { buffer, .. } => {
+                buffer_barrier(rec, buffer.buffer, buffer.offset, buffer.range, false)
             }
         }
     }
     Ok(())
+}
+
+/// Conservative source includes every actual previous queue use and host
+/// writes; destination is the precise compute storage read (and write) of
+/// this dispatch, separate from any indirect-command read. No host readback.
+fn buffer_barrier(
+    rec: &mut Recording<'_>,
+    buffer: vk::Buffer,
+    offset: u64,
+    size: u64,
+    write: bool,
+) {
+    let barrier = vk::BufferMemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS | vk::PipelineStageFlags2::HOST)
+        .src_access_mask(vk::AccessFlags2::MEMORY_WRITE | vk::AccessFlags2::HOST_WRITE)
+        .dst_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+        .dst_access_mask(
+            vk::AccessFlags2::SHADER_READ
+                | if write {
+                    vk::AccessFlags2::SHADER_WRITE
+                } else {
+                    vk::AccessFlags2::empty()
+                },
+        )
+        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .buffer(buffer)
+        .offset(offset)
+        .size(size);
+    unsafe {
+        rec.device.cmd_pipeline_barrier2(
+            rec.command,
+            &vk::DependencyInfo::default().buffer_memory_barriers(&[barrier]),
+        )
+    };
 }
 
 #[cfg(test)]

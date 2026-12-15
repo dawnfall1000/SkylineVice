@@ -31,7 +31,7 @@ pub(crate) mod mesh_prewarm;
 #[path = "mesh_samplers.rs"]
 pub(super) mod mesh_samplers;
 #[path = "mesh_frame_row.rs"]
-pub(super) mod mesh_frame_row;
+pub(crate) mod mesh_frame_row;
 #[path = "mesh_shared_buffer.rs"]
 mod mesh_shared_buffer;
 #[path = "mesh_shared_texture.rs"]
@@ -65,6 +65,23 @@ mod model_census;
 #[cfg(test)]
 #[path = "direct_census.rs"]
 mod direct_census;
+
+/// A mesh draw input with no native owner (a read slot classified stock or unresolved), found
+/// before the draw records any command: the caller omits the draw by name and continues.
+#[derive(Debug)]
+pub(crate) struct DrawInputOmission(pub String);
+
+impl std::fmt::Display for DrawInputOmission {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for DrawInputOmission {}
+
+pub(crate) fn is_input_omission(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| cause.is::<DrawInputOmission>())
+}
 
 const HANDLED: u32 = 1; // attach_ps5_menu_emitters: return to the original caller.
 const CTX_WORK: usize = 0x12124;
@@ -366,6 +383,8 @@ struct ProgramKey {
     technique: usize,
     variation: usize,
     selection: mesh_draw::Selection,
+    /// Bound non-Float views of the draw (empty: the default every prewarm lowers).
+    comps: binder::CompSignature,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -385,6 +404,21 @@ pub(crate) struct Program {
     pub(crate) pass: MeshPass,
     pub(super) bank_offsets: Option<(u32, u32)>,
     model_cull: Option<Arc<sv_shader::Lowered>>,
+}
+
+impl Program {
+    /// Diagnostic identity (GPU breadcrumbs): effect/technique/variation/selection and the
+    /// lowered stage keys of this mesh pass.
+    pub(crate) fn describe(&self) -> String {
+        format!(
+            "effect={:#x} technique={:#x} variation={} selection={:?} stages=[{}]",
+            self.key.effect,
+            self.key.technique,
+            self.key.variation,
+            self.key.selection,
+            self.pass.stages.iter().map(|s| format!("{:?}:{}", s.flags, s.lowered.key)).collect::<Vec<_>>().join(", ")
+        )
+    }
 }
 
 #[derive(Default)]
@@ -412,7 +446,7 @@ fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, entry: &crate::startu
         (|| -> Result<_> {
             let selected = entry.pass(key.technique, key.variation).context("missing mesh variation")?;
             let lower = || prepared.map_or_else(
-                || mesh_draw::lower_mesh_variant(ready, &selected.stages, enabled, key.selection), Ok);
+                || mesh_draw::lower_mesh_variant_with(ready, &selected.stages, enabled, key.selection, &key.comps), Ok);
             let (pass, bank_offsets) = if key.selection == mesh_draw::Selection::Cleared {
                 let offsets = proxy_contract::offsets(ready, entry, selected)?;
                 let pass = lower()?;
@@ -492,8 +526,43 @@ pub(crate) fn depth_program(
         technique: usize::from(selector),
         variation: relative as usize,
         selection,
+        comps: binder::CompSignature::default(),
     };
     program(&key, ready, entry, enabled)
+}
+
+/// The cached variant of `program` lowered for `comps` (first use lowers it).
+fn component_variant(program: &Program, comps: binder::CompSignature, enabled: EnabledShaderFeatures) -> Result<Arc<Program>> {
+    let ready = program._ready.clone();
+    let entry = ready.effects().iter().find(|e| e.ordinal == program.key.effect)
+        .context("component variant effect left the mounted readiness")?;
+    let key = ProgramKey { comps, ..program.key.clone() };
+    self::program(&key, &ready, entry, enabled)
+}
+
+/// Choose the program for the views `views` binds to `plan`: the default program when every view
+/// matches it, otherwise its component variant with `plan` specialized to the variant's types.
+/// The shared component check runs on the result; a mismatch refuses the draw by name.
+fn component_program(
+    enabled: EnabledShaderFeatures, program: &Program, plan: &BindPlan, views: &[binder::BoundView],
+) -> Result<Option<(Arc<Program>, BindPlan)>> {
+    let programs: Vec<_> = program.pass.stages.iter().map(|stage| stage.program()).collect();
+    let comps = binder::component_signature(plan, &programs, views).context("mesh component signature")?;
+    if comps.is_empty() || comps == program.key.comps {
+        binder::check_components(plan, views).context("mesh bound views")?;
+        return Ok(None);
+    }
+    let variant = component_variant(program, comps.clone(), enabled)
+        .with_context(|| format!("mesh component variant {comps:?}"))?;
+    let variant_programs: Vec<_> = variant.pass.stages.iter().map(|stage| stage.program()).collect();
+    let mut plan = plan.clone();
+    binder::specialize(&mut plan, &programs, &variant_programs)?;
+    binder::check_components(&plan, views).context("mesh bound views")?;
+    sv_core::startup_guard_log::observe_once("mesh component variant", program.key.effect as u64, || {
+        format!("effect={} technique={} variation={} {:?} signature {comps:?}",
+            program.key.effect, program.key.technique, program.key.variation, program.key.selection)
+    });
+    Ok(Some((variant, plan)))
 }
 
 pub(super) fn cascade_push(plan: &mut BindPlan, strides: &std::collections::BTreeMap<u32,u32>)
@@ -553,11 +622,17 @@ fn cascade_depth_key(mut key: [u8; 24], depth: vk::Format, stencil: vk::Format) 
 }
 
 /// Range 54 uses depth alone. MV-07 owns two colors and optional depth.
+/// `writes` are the draw's resolved descriptors: their views select the component variant.
 pub(super) fn cascade_pipeline(
     device: &Device, enabled: EnabledShaderFeatures, program: &Program,
-    plan: &BindPlan, state: InternerState, views: &[(u64, NativeBinding)],
+    plan: &BindPlan, writes: &[draws::DescriptorWrite], state: InternerState, views: &[(u64, NativeBinding)],
 ) -> Result<Arc<SvPipeline>> {
     ensure!(program.key.device == device.handle(), "foreign cascade mesh program");
+    let specialized = component_program(enabled, program, plan, &binder::bound_views(writes))?;
+    let (program, plan) = match &specialized {
+        Some((variant, plan)) => (&**variant, plan),
+        None => (program, plan),
+    };
     let targets = cascade_targets(views)?;
     let (attach, _, _) = attachment_info(&targets)?;
     let mut state = state;
@@ -572,10 +647,16 @@ pub(super) fn depth_pipeline(
     enabled: EnabledShaderFeatures,
     program: &Program,
     plan: &BindPlan,
+    writes: &[draws::DescriptorWrite],
     state: InternerState,
     format: vk::Format,
 ) -> Result<Arc<SvPipeline>> {
     ensure!(program.key.device == device.handle(), "depth mesh program belongs to another device");
+    let specialized = component_program(enabled, program, plan, &binder::bound_views(writes))?;
+    let (program, plan) = match &specialized {
+        Some((variant, plan)) => (&**variant, plan),
+        None => (program, plan),
+    };
     ensure!(format == vk::Format::D32_SFLOAT_S8_UINT, "unsupported depth mesh format {format:?}");
     let key = PipelineKey {
         program: program.key.clone(),
@@ -640,6 +721,7 @@ fn build_cached(
         blend: &blends, blend_constants: state.blend_constants.map(f32::from_bits), depth: &ds,
         color_formats: &attach.colors, depth_format: attach.depth, stencil_format: attach.stencil,
         samples: vk::SampleCountFlags::TYPE_1,
+        overestimate: false,
     };
     // Build without holding the route lock: the global sampler count can acquire the renderer pool.
     let built = Arc::new(build(&fixed)?);
@@ -756,7 +838,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 (None, Some(_)) => mesh_draw::Selection::Model,
                 (None, None) => mesh_draw::Selection::Direct,
                 _ => bail!("conflicting mesh selection producers"),
-            } };
+            }, comps: binder::CompSignature::default() };
         let program = program(&program_key, &ready, entry, enabled).context("mesh program")?;
         let programs: Vec<_> = program.pass.stages.iter().map(|stage| stage.program()).collect();
         let mut plan = binder::plan_with_inline(&user, &keys, &programs).with_context(|| {
@@ -889,8 +971,12 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                         shared.unwrap_or(SlotView::Null)
                     }
                     Classified::View(view) => view,
-                    Classified::Stock => bail!("{key:?} record={:#x}: stock console view", unsafe { draws::block_slot_record(ctx, *key) }),
-                    Classified::Unresolved(why) => bail!("{key:?} record={:#x}: {why}", unsafe { draws::block_slot_record(ctx, *key) }),
+                    // A read slot without a native view: the draw is omitted by name before any
+                    // of its commands are recorded (AGENTS: independent world draws continue).
+                    Classified::Stock => return Err(DrawInputOmission(format!("{key:?} record={:#x}: stock console view",
+                        unsafe { draws::block_slot_record(ctx, *key) })).into()),
+                    Classified::Unresolved(why) => return Err(DrawInputOmission(format!("{key:?} record={:#x}: {why}",
+                        unsafe { draws::block_slot_record(ctx, *key) })).into()),
                 }
             } else {
                 SlotView::Null
@@ -909,7 +995,8 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let request = PipelineRequest { image, ctx, pass: label.handle, recipe: 0, primitive: 4,
             call: DrawCall::Auto { vertex_count: count, first_vertex: 0, instances: 1 }, index_type: None,
             color_formats: &attach.colors, depth_format: attach.depth, extent, slots: &views };
-        let mut plan = binder::bind_request_views(&request, &programs, plan)
+        // Component types are checked below, after the draw's signature selects its program.
+        let mut plan = binder::bind_request_views_deferred(&request, &programs, plan)
             .with_context(|| format!("mesh bind views slot records {:?}", proxy_primary::records(ctx, &views)))?;
         let list_word = primary.map(|draw| draw.word).or(model.as_ref().map(|_| 0x1000_0000));
         let mut terrain_commands = Vec::new();
@@ -969,8 +1056,18 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             let (_, sampler_caps) = binder::sampler_device(rec.device).context("mesh sampler device")?;
             Some(crate::startup_state_registry::sampler_bank(rec.device, &sampler_caps, image).context("mesh sampler bank")?)
         } else { None };
+        // The views this draw binds decide its declared component types (VUID-*-format-07753).
+        let mut bound = binder::slot_views(&plan, &views);
+        bound.extend(binder::bound_views(&extra));
+        let program = match component_program(enabled, &program, &plan, &bound)? {
+            Some((variant, specialized)) => {
+                plan = specialized;
+                variant
+            }
+            None => program,
+        };
         let key = PipelineKey {
-            program: program_key, state: state.clone(), attach: attach.clone(), layout: binder::signature(&plan),
+            program: program.key.clone(), state: state.clone(), attach: attach.clone(), layout: binder::signature(&plan),
         };
         let pipeline = pipeline(rec.device, enabled, key, &program.pass, &plan).context("mesh graphics pipeline")?;
         let mut native = NativePipeline { pipeline: pipeline.pipeline, layout: pipeline.layouts.pipeline_layout,
@@ -1372,7 +1469,7 @@ mod tests {
     fn changed_state_key_selects_another_pipeline() {
         let mut key = PipelineKey {
             layout: (vec![(2, vk::DescriptorType::SAMPLED_IMAGE, 16, vk::ShaderStageFlags::FRAGMENT, None)], vec![], vec![]),
-            program: ProgramKey { image: 1, device: vk::Device::null(), readiness: 2, effect: 3, technique: 4, variation: 0, selection: mesh_draw::Selection::Direct },
+            program: ProgramKey { image: 1, device: vk::Device::null(), readiness: 2, effect: 3, technique: 4, variation: 0, selection: mesh_draw::Selection::Direct, comps: binder::CompSignature::default() },
             attach: Attachments { colors: vec![vk::Format::R8G8B8A8_UNORM], depth: vk::Format::UNDEFINED, stencil: vk::Format::UNDEFINED },
             state: InternerState { color_key: [0; 0x44], depth_key: [0; 24], raster_key: [0; 16], write_mask: 15,
                 stencil_reference: 0, blend_constants: [0; 4] },
@@ -1390,7 +1487,21 @@ mod tests {
         assert_eq!(cache.get(&key), Some(&1));
         key.state.write_mask = 7;
         assert_eq!(cache.get(&key), None);
-        assert_eq!(*cache.entry(key).or_insert(2), 2);
+        assert_eq!(*cache.entry(key.clone()).or_insert(2), 2);
         assert_eq!(cache.len(), 2);
+        // A draw binding a UINT view selects its own lowered program and pipeline.
+        let uint = binder::CompSignature(vec![binder::CompHint {
+            stage: vk::ShaderStageFlags::MESH_EXT.as_raw(), path: "USER[2]+0x40".into(), comp: sv_shader::Comp::Uint, storage: None,
+        }]);
+        let mut variant = key.clone();
+        variant.program.comps = uint.clone();
+        assert_eq!(cache.get(&variant), None);
+        let programs = HashMap::from([(key.program.clone(), 1)]);
+        assert_eq!(programs.get(&variant.program), None);
+        let mut sint = variant.clone();
+        sint.program.comps.0[0].comp = sv_shader::Comp::Sint;
+        assert_ne!(sint, variant);
+        variant.program.comps = binder::CompSignature::default();
+        assert_eq!(cache.get(&variant), Some(&2));
     }
 }

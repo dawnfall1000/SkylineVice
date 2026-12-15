@@ -173,6 +173,17 @@ static CONSUMER: LazyLock<Mutex<Consumer>> = LazyLock::new(|| {
     if let Err(error) = registry.register(fn_va, owner) {
         eprintln!("SkylineVice frame graph: decoration job owner {fn_va:#010x} not registered: {error:#}");
     }
+    // U3 W0: job 30 (RecordRetailOrderedUiCompositePass_Phase30Job) under its body VA 02DA4F70;
+    // the dispatcher resolves the record's thunk 02DA4F60 to it.
+    let (fn_va, owner) = crate::native_post::job30::owner();
+    if let Err(error) = registry.register(fn_va, owner) {
+        eprintln!("SkylineVice frame graph: job 30 owner {fn_va:#010x} not registered: {error:#}");
+    }
+    // AN: job 15 (RunRetailSecondaryTemporalReconstruction 011F5B30), the in-game post chain call.
+    let (fn_va, owner) = crate::native_post::job15::owner();
+    if let Err(error) = registry.register(fn_va, owner) {
+        eprintln!("SkylineVice frame graph: job 15 owner {fn_va:#010x} not registered: {error:#}");
+    }
     for (fn_va, owner) in crate::native_geometry::native_jobs() {
         if let Err(error) = registry.register(fn_va, owner) {
             eprintln!("SkylineVice frame graph: geometry job owner {fn_va:#010x} not registered: {error:#}");
@@ -295,7 +306,16 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
                     crate::native_mainview::rt_frame::stage(env.image, tls, job.flags);
                 }
                 crate::native_mainview::water_jobs::observe(image as usize, tls, &job);
-                let mut outcome = consumer.dispatcher.dispatch(&mut ctx);
+                let read5 = |va: u32| -> Option<[u8; 5]> {
+                    // Mapped title image: ELF VA + PE_BIAS (the record's function is inside it).
+                    Some(unsafe {
+                        image
+                            .add(va as usize + sv_frame::frame_graph::gates::PE_BIAS)
+                            .cast::<[u8; 5]>()
+                            .read_unaligned()
+                    })
+                };
+                let mut outcome = consumer.dispatcher.dispatch_with(&mut ctx, &read5);
                 if matches!(outcome, sv_frame::frame_graph::Outcome::SkippedUnowned) {
                     match job.fn_va {
                         0x0315CB70 => {

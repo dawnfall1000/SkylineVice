@@ -149,7 +149,14 @@ pub(super) fn acquire(m: &dyn TitleMemory, image: usize, backing: usize) -> Resu
         } else {
             None
         };
-        if writer.is_some() || initialized(owner.image.format, whole) {
+        // The first-clear receipt survives read-only uses (image tracker), so a later frame that
+        // reads the untouched clear again still has its proof (live2u frame 2, records 4/5).
+        let cleared = writer.is_none()
+            && owner.image.format == vk::Format::R32_SFLOAT
+            && whole.is_some()
+            && crate::startup_reader_chokes::initial_transfer(image, owner.image.image)?
+                .is_some_and(|t| t.format == vk::Format::R32_SFLOAT);
+        if writer.is_some() || initialized(owner.image.format, whole) || cleared {
             let view = acquire_sampled_view(image, record, Some(backing)).with_context(|| {
                 format!("wetupdate source {backing:#x} record {record:#x} writer={writer:?} state={whole:?}")
             })?;

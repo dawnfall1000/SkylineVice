@@ -12,7 +12,7 @@ pub enum GateUse { MainView, Post, Both }
 #[derive(Clone, Copy, Debug)]
 pub struct GateCell { pub va: u32, pub name: Option<&'static str>, pub used_by: GateUse }
 
-pub const GATE_CELL_COUNT: usize = 119;
+pub const GATE_CELL_COUNT: usize = 120;
 
 /// Cells in ascending VA order; index = slot in `EngineGlobals::cells`.
 #[rustfmt::skip]
@@ -56,6 +56,7 @@ pub static GATE_CELLS: [GateCell; GATE_CELL_COUNT] = [
     GateCell { va: 0x0B3F3DB0, name: None, used_by: GateUse::MainView },
     GateCell { va: 0x0B3F3DD4, name: Some("g_retailSrMasterEnable"), used_by: GateUse::MainView },
     GateCell { va: 0x0B3F3E90, name: Some("RetailSrRuntimeEnable"), used_by: GateUse::MainView },
+    GateCell { va: 0x0B423420, name: Some("LodHorizonLightRecordCount"), used_by: GateUse::MainView },
     GateCell { va: 0x0B423424, name: None, used_by: GateUse::MainView },
     GateCell { va: 0x0B423498, name: None, used_by: GateUse::MainView },
     GateCell { va: 0x0B4234A0, name: None, used_by: GateUse::MainView },

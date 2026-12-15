@@ -1,0 +1,1706 @@
+//! Range 82 (MV-16), the async arm of `MainViewRenderPhase_ExecuteJob` 0369E590 at
+//! 036ABB35..036BAFAD (contract N sections 1-4, brief P3):
+//!
+//! * 036ABB35 `00227890` declares accesses only (no GPU work): its objects are the native
+//!   classifier owner, BE85BF0, the packed-scene companion and two scene inputs; native owners
+//!   record their own barriers, the title-object row is emitted through `decl::REVEAL`.
+//! * 036ABBAD `test byte [bank+0x61B0], 1` / 036ABBFC `owner+0x108 == 1` /
+//!   036BA9AB `test byte [bank+0x61B0], 4` select the arm (`select::shadow_resolve`).
+//! * 036BABDB `DispatchShadowRevealTiles` 0643D350: 18 indirect dispatches CS137..CS154 reading
+//!   the classifier's own 800-byte argument buffer (`ClassifierOwner::field(0x10)`) at `32*i`,
+//!   per-variant scalar `i + 32*quadCount` (00AF7035), bindings joined by semantic hash.
+//!
+//! Inputs from other owners arrive through seams this module owns ([`publish_classified`]
+//! for the range-70 classifier, [`publish_cs280`] for the job-82 CS280 scene13 / A4A0
+//! content receipts, [`publish_scene13`] for an integrated `Scene13Plan`) and one
+//! integration point for P1's 560-byte block ([`SHADOW_PAYLOAD_INTEGRATION_POINT`]). Every
+//! missing input is collected and reported together; no partial reveal is submitted.
+use super::cascade_record::{
+    self as shadow, ArgumentsProduced, BindingPacket, ClassifierOwner, DeviceInputs, ImageInput,
+    InitializedImage, InputUse, MountedSample, PreparedCompute, PreparedReveal, QuadUpload,
+    ShadowResult, WrittenDependency, WrittenResource, reveal_adapter::RevealSamplingInput,
+};
+use super::interface::FrameIdentity;
+use super::shadow_arguments::{ARGUMENT_STRIDE, REVEAL_SLOTS, RevealSlot};
+use super::title::{self, Addr, TitleRead};
+use crate::{
+    native_geometry::title_mem::{ImageMemory, TitleMemory},
+    native_mainview::services,
+    startup_deferred_tiled_vk::{Binding, Resource},
+    startup_prim_keyedtarget as keyed,
+    startup_reader_chokes::{NativeBinding, Recording},
+    startup_reader_draws::Table,
+};
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk::{self, Handle};
+use std::collections::BTreeMap;
+use std::num::NonZeroU64;
+use std::sync::{Arc, Mutex};
+use sv_frame::FrameGeneration;
+use sv_frame::frame_graph::JobCtx;
+use sv_prim::bind_tables::ring::RingSlice;
+use sv_shader::{DescKind, ImageDim};
+
+/// `cascadeshadows_rendering` (owner+0x08); technique selector byte owner+0x85.
+const RENDERING_EFFECT: &str = "cascadeshadows_rendering";
+const RENDERING_SELECTOR: u64 = 0x85;
+/// 036BABDB `call DispatchShadowRevealTiles`.
+pub(super) const REVEAL_SITE: u32 = 0x036B_ABDB;
+/// 036ABB35 `call 00227890` (access declarations only).
+pub(super) const DECLARE_SITE: u32 = 0x036A_BB35;
+/// `g_retailSceneTailTextureA4A0` (F807710A, owner word +0x98).
+const A4A0_CELL: u32 = 0x0BF1_A4A0;
+/// `RetailPackedSceneColorWritableCompanion` (99822A87, owner word +0x7A).
+const PACKED_COMPANION_CELL: u32 = 0x0BF1_A408;
+/// `CascadeShadowCompositeColorView` (BE8, sampled alias of the BF0 backing).
+const COMPOSITE_COLOR_VIEW: u32 = 0x0BE8_5BE8;
+/// `RetailImOptionalContextImage`: 0092F9B0's cascade fallback (observed null).
+const OPTIONAL_CONTEXT_IMAGE: u32 = 0x0E76_9EE8;
+/// `PrimTexfamilyStandaloneCellA` (cascade colour 0 wrapper; gates both colours).
+const CASCADE_COLOR_A: u32 = 0x0BE8_5BD0;
+/// `byte_CDC7A0C`: forces the standalone cascade colours (0092F9B0:158).
+const CASCADE_COLOR_FORCE: u32 = 0x0CDC_7A0C;
+/// `RetailCascadeDepthWrapperBank+0x10` (the optional keyed sibling, 0092F9B0:167).
+const CASCADE_DEPTH_WRAPPER: u32 = 0x0BE8_5BB8;
+/// `g_retailSceneReconstructionDepthSampledAlias` (AAB0CCB1 raw record).
+const STENCIL_ALIAS: u32 = 0x0D6F_ABF8;
+
+/// P1 integration point: `shadow_payload.rs` (brief P1) is not on this branch. To integrate,
+/// implement [`cascade_constants`] as
+/// `super::shadow_payload::payloads(title, image, owner, aux)?` and return its 560-byte
+/// `37F2F968` block (as of the last `064398F0` before 036BABDB).
+pub const SHADOW_PAYLOAD_INTEGRATION_POINT: &str =
+    "37F2F968 560-byte block: P1 `shadow_payload::payloads(title, image, owner, aux)` not \
+     integrated on this branch (cascade_reveal_live.rs SHADOW_PAYLOAD_INTEGRATION_POINT)";
+
+fn cascade_constants(t: &dyn TitleRead, image: usize, owner: u64, aux: u64) -> Result<Vec<u8>> {
+    let p = super::shadow_payload::payloads(t, image, owner, aux)?;
+    ensure!(p.reveal_slot != 0, "word_BE85DC4 is 0: stock does not publish 37F2F968");
+    Ok(p.reveal_constants.to_vec())
+}
+
+/// Bytes of the 064398F0 record (`PublishTransientShaderConstantRecord(.., 560)`).
+pub const CASCADE_CONSTANT_BYTES: usize = 0x230;
+
+// ------------------------------------------------------------------ seams
+
+/// The range-70 classifier of this frame (CS121/122 clear + CS123..CS130), as P2 records it
+/// in `cascade_live.rs`. `primary` is the D21DC24E (BE85BF0) image the clear wrote, taken from
+/// `ArgumentsInitialized::written()` before the receipt is consumed by
+/// `PreparedClassification::record`; it is the shared `ImageInput` of the clear and the reveal.
+pub(super) struct Classified {
+    pub key: FrameGeneration,
+    pub frame: FrameIdentity,
+    pub owner: Arc<ClassifierOwner>,
+    pub quads: Arc<QuadUpload>,
+    pub produced: ArgumentsProduced,
+    pub primary: InitializedImage,
+}
+
+static CLASSIFIED: Mutex<Option<Classified>> = Mutex::new(None);
+
+/// P2 calls this once per frame after `PreparedClassification::record` (row 99). Replacing
+/// an older frame drops its Arcs; the recording retains every lease it used.
+#[allow(dead_code)]
+pub(super) fn publish_classified(c: Classified) -> Result<()> {
+    ensure!(
+        c.primary.hash == 0xD21D_C24E,
+        "classifier publication primary is {:08x}, not D21DC24E (BE85BF0)",
+        c.primary.hash
+    );
+    *CLASSIFIED
+        .lock()
+        .map_err(|_| anyhow::anyhow!("reveal classifier slot poisoned"))? = Some(c);
+    Ok(())
+}
+
+fn take_classified(key: FrameGeneration, frame: FrameIdentity) -> Result<Classified> {
+    let mut slot = CLASSIFIED
+        .lock()
+        .map_err(|_| anyhow::anyhow!("reveal classifier slot poisoned"))?;
+    match slot.take() {
+        Some(c) if c.key == key && c.frame == frame => Ok(c),
+        Some(c) => bail!(
+            "range-70 classifier belongs to another frame ({:?}/{:?}, reveal {key:?}/{frame:?})",
+            c.key,
+            c.frame
+        ),
+        None => bail!(
+            "no range-70 CS123..CS130 classification published this frame \
+             (cascade_live must call cascade_reveal_live::publish_classified after row 99)"
+        ),
+    }
+}
+
+/// The scene13 (`C042D08`, BC56297B `common+0x218`) sampled primary with its CS280 content
+/// receipt, published by the CS280 owner (`integration::Scene13Plan`) for this frame.
+static SCENE13: Mutex<Option<(FrameGeneration, Arc<RevealSamplingInput>)>> = Mutex::new(None);
+
+#[allow(dead_code)]
+pub(super) fn publish_scene13(key: FrameGeneration, source: Arc<RevealSamplingInput>) -> Result<()> {
+    *SCENE13
+        .lock()
+        .map_err(|_| anyhow::anyhow!("reveal scene13 slot poisoned"))? = Some((key, source));
+    Ok(())
+}
+
+fn scene13(key: FrameGeneration, frame: FrameIdentity) -> Result<Arc<RevealSamplingInput>> {
+    {
+        let slot = SCENE13
+            .lock()
+            .map_err(|_| anyhow::anyhow!("reveal scene13 slot poisoned"))?;
+        match slot.as_ref() {
+            Some((k, s)) if *k == key && s.frame() == frame => return Ok(s.clone()),
+            _ => {}
+        }
+    }
+    // The live CS280 owner (job 82, depth_processing.rs) published its receipt.
+    let slot = CS280
+        .lock()
+        .map_err(|_| anyhow::anyhow!("CS280 receipt slot poisoned"))?;
+    let receipts = slot.as_ref().context(
+        "scene13 C042D08 (BC56297B) has no CS280 content receipt this frame \
+         (no native CS280 recorded at 0315EA73)",
+    )?;
+    ensure!(
+        receipts.key == key,
+        "scene13 CS280 receipt belongs to frame {:?}, reveal {key:?}",
+        receipts.key
+    );
+    let r = receipts
+        .scene13
+        .as_ref()
+        .map_err(|e| anyhow::anyhow!("scene13 CS280 receipt: {e}"))?;
+    RevealSamplingInput::from_source(
+        frame,
+        r.source.clone(),
+        r.source.identity(),
+        r.dependency.publication(),
+        r.dependency.clone(),
+    )
+}
+
+/// The reveal outputs (BF0/BE8 primary and the packed-scene companion) for their consumers
+/// (`0092F9B0`, weathering `0633B210`, later `0C0369F4` readers).
+static REVEALED: Mutex<Option<(FrameGeneration, FrameIdentity, ShadowResult)>> = Mutex::new(None);
+
+#[allow(dead_code)]
+pub(super) fn with_result<R>(
+    key: FrameGeneration,
+    frame: FrameIdentity,
+    f: impl FnOnce(&ShadowResult) -> R,
+) -> Result<R> {
+    let slot = REVEALED
+        .lock()
+        .map_err(|_| anyhow::anyhow!("reveal result slot poisoned"))?;
+    let (k, fr, result) = slot.as_ref().context("no shadow reveal recorded")?;
+    ensure!(*k == key && *fr == frame, "shadow reveal result belongs to another frame");
+    Ok(f(result))
+}
+
+// ------------------------------------------------------------------ pure plan
+
+/// One of the 18 `DcbDispatchIndirectWithStateFlush(ctx, owner+0x10, 32*i)` calls.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RevealDispatch {
+    pub slot: RevealSlot,
+    /// CS137 + i.
+    pub ordinal: u32,
+    /// Byte offset into the 800-byte argument buffer (`32*i`); 12 bytes are read.
+    pub offset: u64,
+    /// The 00AF7035 constant `i + 32*quadCount` (0643D350:101-107).
+    pub scalar: u32,
+}
+
+/// Stock order of 0643D350's loop; no per-frame gating inside (always 18).
+pub fn dispatch_plan(quad_count: u32) -> Result<Vec<RevealDispatch>> {
+    (0..REVEAL_SLOTS)
+        .map(|i| {
+            let slot = RevealSlot::new(i)?;
+            Ok(RevealDispatch {
+                slot,
+                ordinal: 137 + i,
+                offset: u64::from(i) * ARGUMENT_STRIDE,
+                scalar: slot.variation_constant(quad_count)?,
+            })
+        })
+        .collect()
+}
+
+/// What feeds one semantic the reveal stages reflect (contract N sections 3 and 7,
+/// contract Q section 2: all 34 semantics N did not map).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Role {
+    /// ClassifierOwner field: list owner+0x28 (7BBDA276), counters sampled owner+0x48 (5D608F34).
+    Owned(u32),
+    /// D21DC24E: BE85BF0 storage, the CS121/122 clear's written image.
+    Primary,
+    /// 99822A87: `RetailPackedSceneColorWritableCompanion` storage.
+    Companion,
+    /// F807710A: A4A0 sampled, `*(*(*0BF1A4A0+8)+0x28)`, with the live CS280 receipt.
+    TailA4A0,
+    /// 277A0A74: CPU planes (BE7EF20), the same `QuadUpload` CS123 classified.
+    Planes,
+    /// 00AF7035: per-variant 4-byte scalar.
+    Scalar,
+    /// 37F2F968: 560-byte 064398F0 block.
+    CascadeConstants,
+    /// A6D779F9: lane frame row.
+    FrameRow,
+    /// 07487391: camera projection P.
+    Camera,
+    /// 314B8C17: A286 projection row.
+    Projection,
+    /// Engine wrapper cell bound as `*(*(*cell+8)+0x28)` (BindIndexedFrameTexture 0092A540,
+    /// 0092A310, 00927560, 0164E8DE, 0164DB80:1537): a sampled read-only scene input of
+    /// the native owner of that view record. `word` is the engine semantic id cell.
+    Wrapper { cell: u32, word: u32 },
+    /// 0092F9B0:157-188 cascade colour: `cell` (PrimTexfamilyStandaloneCellA/B) when
+    /// `CellA != 0 && (byte CDC7A0C || bank flags & 0x40)`, else
+    /// `RetailImOptionalContextImage`.
+    CascadeColor { cell: u32, word: u32 },
+    /// 0092F9B0:167-170 cascade depth: wrapper `RetailCascadeDepthWrapperBank+0x10`
+    /// (0BE85BB8), else `RetailImOptionalContextImage`.
+    CascadeDepth { word: u32 },
+    /// AAB0CCB1: raw record `g_retailSceneReconstructionDepthSampledAlias` (D6FABF8).
+    Stencil,
+    /// 0CDE1598 `USER[2]+0x3e0`: the scene13 image again (00931B10:162), bound from the
+    /// same lease and CS280 receipt as BC56297B.
+    Scene13Direct,
+    /// Static asset texture `*cell`, view record `+0x28`, through its native texture owner
+    /// (mounted TXD or the record registry).
+    Mounted { cell: u32, word: u32, array: bool },
+    /// Table-A CPU frame row (0048742C, A96F368C) or the A146 rotating root (6E8725E4),
+    /// the same owners CS280 and the mesh draws use (`compute_frame_buffer`).
+    FrameBuffer { word: u32 },
+    /// 668CBC76: native SCENE_STORAGE (`cascade_live::tail_slice`).
+    Tail,
+    /// E9DA8713: mode-two geometry extra span snapshot (`geometry_views::model_extra`).
+    GeometryExtra { word: u32 },
+    /// Class-3 CPU block ring-written from title memory (B78C557C, BE3CE20).
+    CpuBlock { cell: u32, bytes: usize, word: u32 },
+    /// Id word read live: 0 = stock binds nothing (logged once); nonzero = no native owner,
+    /// the stage is refused by name (brief X decision 2).
+    NoOwner { word: u32, what: &'static str },
+    /// Named refusal: the engine resource is not recovered (contract Q open items).
+    Refused(&'static str),
+}
+
+const WATER_BANK: &str = "water scene bank BF695F8 word (016523F0:105-135): which of the four \
+     water images it selects is not recovered (Q open 5)";
+const CASCADE_BANK: &str = "cascade scene-state bank view (00930E30:195-300): bank member not \
+     recovered (Q open 5)";
+const RT_DIRECTIONAL: &str = "rtdirectionalshadows owner input (0299DE70:151-155): binder not \
+     located (Q open 6)";
+
+/// BC56297B `common+0x218` (scene13) is intercepted by `reveal_adapter`, never joined here.
+pub const ROLES: [(u32, Role); 45] = [
+    (0x7BBD_A276, Role::Owned(0x28)),
+    (0x5D60_8F34, Role::Owned(0x48)),
+    (0xD21D_C24E, Role::Primary),
+    (0x9982_2A87, Role::Companion),
+    (0xF807_710A, Role::TailA4A0),
+    (0x277A_0A74, Role::Planes),
+    (0x00AF_7035, Role::Scalar),
+    (0x37F2_F968, Role::CascadeConstants),
+    (0xA6D7_79F9, Role::FrameRow),
+    (0x0748_7391, Role::Camera),
+    (0x314B_8C17, Role::Projection),
+    // Q 2.1 frame images.
+    (0xFE00_AECB, Role::Wrapper { cell: 0x0D6F_ABC0, word: 0x0C03_69C2 }),
+    (0x25CD_C3C1, Role::Wrapper { cell: 0x0D6F_ABC8, word: 0x0C03_69C4 }),
+    (0x8FDE_7540, Role::Wrapper { cell: 0x0D6F_ABD0, word: 0x0C03_69C6 }),
+    (0x819F_BAEC, Role::Wrapper { cell: 0x0D6F_ABD8, word: 0x0C03_69C8 }),
+    (0x26AC_6217, Role::Wrapper { cell: 0x0D6F_ABE8, word: 0x0C03_69CA }),
+    (0x4CE9_4B63, Role::Wrapper { cell: 0x0BF1_A428, word: 0x0C03_69D0 }),
+    (0xAAB0_CCB1, Role::Stencil),
+    (0xC596_7399, Role::Wrapper { cell: 0x0D6F_FDE0, word: 0x0C03_69CC }),
+    (0x0CDE_1598, Role::Scene13Direct),
+    (0xC6F8_AAEE, Role::Wrapper { cell: 0x0BE4_5AE0, word: 0x0C03_6AC4 }),
+    (0x12A7_C75B, Role::Mounted { cell: 0x0C03_6BD0, word: 0x0C03_6ACC, array: true }),
+    (0x64CD_CF0B, Role::Mounted { cell: 0x0C37_AB28, word: 0x0C37_AB0C, array: false }),
+    // Q 2.2 buffers.
+    (0x6E87_25E4, Role::FrameBuffer { word: 0x0C03_6A94 }),
+    (0x0048_742C, Role::FrameBuffer { word: 0x0C03_6A96 }),
+    (0xE9DA_8713, Role::GeometryExtra { word: 0x0E63_9EB8 }),
+    (0x598E_AD6B, Role::NoOwner { word: 0x0BF8_F622, what: "geometry free-list ordinal 9 span" }),
+    (
+        0x7216_1051,
+        Role::Refused(
+            "R32_UINT G-buffer fill count [0BF6DFA0]: job 74 count dispatch (012059F0) is \
+             logged-and-skipped natively, no GPU producer (Q open 7)",
+        ),
+    ),
+    (0xB2D1_C3BC, Role::NoOwner { word: 0x0C37_C5EA, what: "ped-skin rotating slot table C37C600" }),
+    (0x124C_2194, Role::NoOwner { word: 0x0C37_AB04, what: "ped-skin hair key bank root C37AB18" }),
+    (0xB78C_557C, Role::CpuBlock { cell: 0x0BE3_CE20, bytes: CPU_BLOCK_B78C557C_BYTES, word: 0x0BE4_542E }),
+    // Q 2.3 stage-specific bindings.
+    (0x668C_BC76, Role::Tail),
+    (0xA96F_368C, Role::FrameBuffer { word: 0x0C03_6A9C }),
+    (0xE108_D4E3, Role::CascadeColor { cell: 0x0BE8_5BD0, word: 0x0BE8_5DE0 }),
+    (0x7FF6_261C, Role::CascadeColor { cell: 0x0BE8_5BD8, word: 0x0BE8_5DE2 }),
+    (0x36D8_D85F, Role::CascadeDepth { word: 0x0BE8_5DE4 }),
+    (0x7826_2FB4, Role::Refused(CASCADE_BANK)),
+    (0x8144_66D0, Role::Refused(CASCADE_BANK)),
+    (0x11C7_55B3, Role::Refused(WATER_BANK)),
+    (0x1C19_0CD1, Role::Refused(WATER_BANK)),
+    (0x47EC_835D, Role::Refused(WATER_BANK)),
+    (0x9E85_79C5, Role::Refused(WATER_BANK)),
+    (0xBB02_FEF2, Role::Wrapper { cell: 0x0C04_2D10, word: 0x0C03_6AAE }),
+    (0x0165_AF8A, Role::Refused(RT_DIRECTIONAL)),
+    (0x42B2_34AF, Role::Refused(RT_DIRECTIONAL)),
+];
+
+/// BE3CE20 bytes ring-written for B78C557C: the reveal reads dwords +0xADC, +0xAE0 and
+/// +0xB10 (contract Q 2.2); the stock record size is not recovered, so the binding covers
+/// the read footprint rounded to 16 bytes.
+const CPU_BLOCK_B78C557C_BYTES: usize = 0xB20;
+
+pub fn role(hash: u32) -> Option<Role> {
+    ROLES
+        .iter()
+        .find(|(h, _)| *h == hash)
+        .map(|(_, r)| *r)
+}
+
+/// The engine semantic id cell a role's binder reads (u16, `slot = id >> 2`).
+fn word_cell(role: Role) -> Option<u32> {
+    match role {
+        Role::Wrapper { word, .. }
+        | Role::CascadeColor { word, .. }
+        | Role::CascadeDepth { word }
+        | Role::Mounted { word, .. }
+        | Role::FrameBuffer { word }
+        | Role::GeometryExtra { word }
+        | Role::CpuBlock { word, .. }
+        | Role::NoOwner { word, .. } => Some(word),
+        _ => None,
+    }
+}
+
+// ------------------------------------------------------------------ CS280 receipts
+
+/// `g_retailSceneFirstWritableFloatBacking` storage companion (CEB1404A, `USER[2]+0x130`).
+const SCENE13_STORAGE_CELL: u32 = 0x0BF1_A430;
+/// `g_retailSceneTailTextureA4A0` storage companion (82C35A4D, `USER[2]+0x70`).
+const A4A0_STORAGE_CELL: u32 = 0x0BF1_A4A8;
+/// 0315EA73 `RecordScheduledItemComputeDispatch` of CS280 in 0315CB80 (pass record
+/// `B+5` stored to ctx+0x12198 at 0315E5DD; 0315FDA9 / 03160092 are B+12 / B+13,
+/// CS287 / CS288).
+pub(crate) const CS280_SITE: u32 = 0x0315_EA73;
+
+/// One storage image the recorded CS280 dispatch wrote, by its engine source cell.
+pub(crate) struct Cs280Write {
+    pub cell: u32,
+    pub hash: Option<u32>,
+    pub image: vk::Image,
+}
+
+struct Scene13Receipt {
+    source: sv_frame::startup_scene_registry::Scene13SourceLease,
+    dependency: Arc<WrittenDependency>,
+}
+
+struct A4a0Receipt {
+    backing: u64,
+    image: vk::Image,
+    dependency: Arc<WrittenDependency>,
+}
+
+struct Cs280Receipts {
+    key: FrameGeneration,
+    scene13: Result<Scene13Receipt, String>,
+    a4a0: Result<A4a0Receipt, String>,
+}
+
+static CS280: Mutex<Option<Cs280Receipts>> = Mutex::new(None);
+
+fn written<'a>(writes: &'a [Cs280Write], cell: u32) -> Result<&'a Cs280Write> {
+    let mut found = writes.iter().filter(|w| w.cell == cell);
+    let w = found
+        .next()
+        .with_context(|| format!("CS280 has no storage write of [{cell:08X}]"))?;
+    ensure!(found.next().is_none(), "CS280 writes [{cell:08X}] twice");
+    Ok(w)
+}
+
+fn scene13_receipt(rec: &Recording<'_>, family: u32, writes: &[Cs280Write]) -> Result<Scene13Receipt> {
+    let w = written(writes, SCENE13_STORAGE_CELL)?;
+    let generation = {
+        let owners = sv_frame::startup_scene_registry::SCENE_TARGETS
+            .lock()
+            .map_err(|_| anyhow::anyhow!("scene owners poisoned"))?;
+        owners[13]
+            .as_ref()
+            .context("scene13 source unpublished")?
+            .output_generation
+    };
+    let source = sv_frame::startup_scene_registry::acquire_scene13_source(
+        NonZeroU64::new(generation).context("zero scene13 output generation")?,
+    )?;
+    let (p, s) = (source.primary(), source.storage());
+    ensure!(
+        w.image == s.image && w.image == p.image,
+        "CS280 [{SCENE13_STORAGE_CELL:08X}] image {:?} is not the scene13 owner image {:?}/{:?}",
+        w.image,
+        p.image,
+        s.image
+    );
+    let publication = shadow::next_output_publication(p.backing_identity)?.value();
+    // SAFETY: called right after CS280 recorded its storage write of this exact image on
+    // `rec`'s command segment; the prepared bindings retain the producer leases.
+    let dependency = Arc::new(unsafe {
+        WrittenDependency::after_write(
+            rec,
+            publication,
+            family,
+            WrittenResource::Image {
+                backing: p.backing_identity.get(),
+                image: p.image.as_raw(),
+            },
+        )
+    }?);
+    Ok(Scene13Receipt { source, dependency })
+}
+
+fn a4a0_receipt(
+    rec: &Recording<'_>,
+    t: &dyn TitleRead,
+    family: u32,
+    writes: &[Cs280Write],
+) -> Result<A4a0Receipt> {
+    let w = written(writes, A4A0_STORAGE_CELL)?;
+    let wrapper = t.u64(Addr::Global(A4A0_CELL))?;
+    ensure!(wrapper != 0, "[0BF1A4A0] null");
+    let backing = t.u64(Addr::Ptr(wrapper + 8))?;
+    ensure!(backing != 0, "[0BF1A4A0]+8 null");
+    let publication = shadow::next_output_publication(NonZeroU64::MIN)?.value();
+    // SAFETY: as scene13_receipt; the A4A0 companion [0BF1A4A8] is a view of the same
+    // backing the sampled alias F807710A reads (ConstructTextureViewOfExistingBacking).
+    let dependency = Arc::new(unsafe {
+        WrittenDependency::after_write(
+            rec,
+            publication,
+            family,
+            WrittenResource::Image {
+                backing,
+                image: w.image.as_raw(),
+            },
+        )
+    }?);
+    Ok(A4a0Receipt {
+        backing,
+        image: w.image,
+        dependency,
+    })
+}
+
+/// Job 82 CS280 (`depth_processing.rs`) calls this right after its dispatch recorded:
+/// the content receipts of scene13 (BC56297B / 0CDE1598) and A4A0 (F807710A). CS280 is
+/// the unique writer of both in 0315CB80 (no CS275 dispatch is recorded there).
+pub(crate) fn publish_cs280(
+    rec: &Recording<'_>,
+    image: usize,
+    family: u32,
+    writes: &[Cs280Write],
+) -> Result<()> {
+    let key = rec.key.context("CS280 receipt needs the frame owner")?;
+    let t = title::LiveTitle { image };
+    let scene13 = scene13_receipt(rec, family, writes).map_err(|e| format!("scene13: {e:#}"));
+    let a4a0 = a4a0_receipt(rec, &t, family, writes).map_err(|e| format!("A4A0: {e:#}"));
+    let summary = format!(
+        "CS280 ({CS280_SITE:08X}) receipts key={key:?} command={:?} writes={:?} scene13={} a4a0={}",
+        rec.command,
+        writes
+            .iter()
+            .map(|w| (format!("{:08X}", w.cell), w.hash.map(|h| format!("{h:08x}")), w.image))
+            .collect::<Vec<_>>(),
+        match &scene13 {
+            Ok(r) => format!("publication {}", r.dependency.publication()),
+            Err(e) => e.clone(),
+        },
+        match &a4a0 {
+            Ok(r) => format!(
+                "backing={:#x} image={:?} publication {}",
+                r.backing,
+                r.image,
+                r.dependency.publication()
+            ),
+            Err(e) => e.clone(),
+        },
+    );
+    super::log_once("mv16-cs280-receipts", || summary.clone());
+    let failed: Vec<String> = [scene13.as_ref().err(), a4a0.as_ref().err()]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect();
+    *CS280
+        .lock()
+        .map_err(|_| anyhow::anyhow!("CS280 receipt slot poisoned"))? = Some(Cs280Receipts {
+        key,
+        scene13,
+        a4a0,
+    });
+    ensure!(failed.is_empty(), "CS280 receipts not published: {failed:?}");
+    Ok(())
+}
+
+// ------------------------------------------------------------------ sources
+
+/// One resolved input, or the named reason it is not.
+#[derive(Clone)]
+pub(super) enum Source {
+    Image {
+        input: ImageInput,
+        dependency: Option<Arc<WrittenDependency>>,
+    },
+    /// Sampled read-only scene input admitted by the image tracker's contents.
+    Scene(ImageInput),
+    /// Read-only bytes of another native owner.
+    Buffer(crate::startup_reader_draws::BufferSlice),
+    /// Immutable mounted TXD sample.
+    Mounted {
+        sample: MountedSample,
+        binding: NativeBinding,
+    },
+    Ring(RingSlice),
+    Refused(String),
+}
+
+fn frame_identity(parity: u32, key: FrameGeneration) -> Result<FrameIdentity> {
+    let m = ImageMemory::live()?;
+    Ok(FrameIdentity {
+        view: sv_frame::renderer_context::thread_context_id(),
+        selected_scene_row: m.global(title::SCENE_STATE) as u64
+            + u64::from(parity ^ 1) * title::SCENE_STATE_STRIDE,
+        publication: u64::from(key.epoch()),
+    })
+}
+
+fn active_frame() -> Result<FrameGeneration> {
+    let mut key = None;
+    services::with_job_recording(&mut |rec| {
+        key = rec.key;
+        Ok(())
+    })?;
+    key.context("MV-16 reveal frame owner")
+}
+
+pub(super) fn native_image(b: &NativeBinding, backing: u64, publication: NonZeroU64) -> Result<ImageInput> {
+    let NativeBinding::Image {
+        image,
+        view,
+        format,
+        extent,
+        usage,
+        range,
+        dimensions,
+        lease,
+        ..
+    } = b
+    else {
+        bail!("native binding is a buffer: {b:?}")
+    };
+    let input = ImageInput {
+        engine_backing: backing,
+        publication,
+        image: *image,
+        view: *view,
+        format: *format,
+        usage: *usage,
+        range: *range,
+        total_mips: dimensions.0,
+        total_layers: dimensions.1,
+        backing_extent: [extent.width, extent.height],
+        lease: lease.clone(),
+    };
+    input.validate()?;
+    Ok(input)
+}
+
+/// A view record a title cell holds, resolved through the native record registry.
+fn cell_view(t: &dyn TitleRead, image: usize, cell: u32, publication: NonZeroU64) -> Result<ImageInput> {
+    let record = t.u64(Addr::Global(cell))?;
+    ensure!(record != 0, "[{cell:08X}] null");
+    let binding = crate::startup_reader_chokes::resolve_binding(image, record as usize)?
+        .with_context(|| format!("[{cell:08X}] = {record:#x} has no native owner"))?;
+    let backing = t.u64(Addr::Ptr(record + 8)).unwrap_or(record);
+    native_image(&binding, if backing != 0 { backing } else { record }, publication)
+}
+
+/// `*(*(*cell+8)+0x28)`: the view record an engine wrapper cell selects (the shape every
+/// frame binder of contract Q 2.1 uses), resolved through the record registry and then
+/// the keyed target factory's inline sampled view of the same wrapper. A null wrapper is
+/// refused by name: stock then binds a default slot that has no joined native owner here.
+///
+/// A wrapper that is a native scene-target publication (`SCENE_TARGETS[i].publication[0]`,
+/// startup_output) but not owned by the first two routes resolves by that identity
+/// ([`scene_target_view`]); its primary is the sampled view.
+pub(super) fn wrapper_view(t: &dyn TitleRead, image: usize, cell: u32, publication: NonZeroU64) -> Result<ImageInput> {
+    let resolved = wrapper_view_records(t, image, cell, publication);
+    let Err(error) = resolved else { return resolved };
+    let wrapper = t.u64(Addr::Global(cell)).unwrap_or(0);
+    match scene_target_view(wrapper, publication) {
+        Ok(Some(hit)) if !hit.companion => Ok(hit.input),
+        Ok(Some(hit)) => Err(error.context(format!(
+            "[{cell:08X}] = {wrapper:#x} is SCENE_TARGETS[{}] companion, not a sampled primary",
+            hit.index
+        ))),
+        Ok(None) => Err(error),
+        Err(e) => Err(error.context(format!("scene target identity: {e:#}"))),
+    }
+}
+
+/// One native scene-target publication a title value names.
+pub(super) struct SceneTargetHit {
+    pub index: usize,
+    /// `publication[1]` (storage companion) rather than `publication[0]` (sampled primary).
+    pub companion: bool,
+    pub input: ImageInput,
+}
+
+/// Identity lookup of `value` in the native scene-target registry: `startup_output`
+/// publishes `SCENE_TARGETS[i].publication = [primary.title, companion.title, sampled]` and
+/// the engine cell holds one of those addresses (same join as `lookup_scene_color` and the
+/// depth-processing storage owner). `Ok(None)`: `value` is not a native publication. The
+/// primary is bound as its sampled view, the companion as its storage view.
+pub(super) fn scene_target_view(value: u64, publication: NonZeroU64) -> Result<Option<SceneTargetHit>> {
+    if value == 0 {
+        return Ok(None);
+    }
+    let owners = sv_frame::startup_scene_registry::SCENE_TARGETS
+        .lock()
+        .map_err(|_| anyhow::anyhow!("scene owners poisoned"))?;
+    let mut hits = owners.iter().enumerate().filter_map(|(i, o)| {
+        let o = o.as_ref()?;
+        let at = o.publication[..2].iter().position(|&p| p != 0 && p as u64 == value)?;
+        Some((i, at == 1, o))
+    });
+    let Some((index, companion, owner)) = hits.next() else {
+        return Ok(None);
+    };
+    ensure!(hits.next().is_none(), "scene target publication {value:#x} is ambiguous");
+    let [target] = owner.target.targets() else {
+        bail!("SCENE_TARGETS[{index}] publication {value:#x} is not one published target")
+    };
+    let view = if companion { target.companion() } else { target.primary() };
+    ensure!(
+        view.title as u64 == value,
+        "SCENE_TARGETS[{index}] publication {value:#x} is stale (view title {:#x})",
+        view.title
+    );
+    let lease: crate::startup_reader_chokes::Lease = owner.target.clone();
+    let input = ImageInput {
+        engine_backing: value,
+        publication,
+        image: *view.image,
+        view: *view.view,
+        format: view.format,
+        usage: if companion {
+            vk::ImageUsageFlags::STORAGE
+        } else {
+            vk::ImageUsageFlags::SAMPLED
+        },
+        range: view.range,
+        total_mips: view.range.base_mip_level + view.range.level_count,
+        total_layers: view.range.base_array_layer + view.range.layer_count,
+        backing_extent: [view.extent.width, view.extent.height],
+        lease,
+    };
+    input.validate()?;
+    Ok(Some(SceneTargetHit { index, companion, input }))
+}
+
+fn wrapper_view_records(t: &dyn TitleRead, image: usize, cell: u32, publication: NonZeroU64) -> Result<ImageInput> {
+    let wrapper = t.u64(Addr::Global(cell))?;
+    ensure!(
+        wrapper != 0,
+        "[{cell:08X}] null wrapper: stock binds its default slot (no native default owner joined)"
+    );
+    let backing = t.u64(Addr::Ptr(wrapper + 8))?;
+    ensure!(backing != 0, "[{cell:08X}] wrapper {wrapper:#x} has no backing");
+    let record = t.u64(Addr::Ptr(backing + 0x28))?;
+    ensure!(record != 0, "[{cell:08X}] backing {backing:#x} has no view record");
+    let binding = match crate::startup_reader_chokes::resolve_binding(image, record as usize) {
+        Ok(Some(b)) => b,
+        registry => keyed::sampled_wrapper(image, backing as usize, wrapper as usize, record as usize)?
+            .with_context(|| {
+                format!(
+                    "[{cell:08X}] wrapper={wrapper:#x} backing={backing:#x} record={record:#x}: no \
+                     native owner (registry: {:?}, keyed sampled view: none)",
+                    registry.map(|b| b.is_some()).map_err(|e| format!("{e:#}"))
+                )
+            })?,
+    };
+    native_image(&binding, backing, publication)
+        .with_context(|| format!("[{cell:08X}] wrapper={wrapper:#x} record={record:#x}"))
+}
+
+/// A4A0 (`*(*(*cell+8)+0x28)`) sampled, carrying the CS280 content receipt of this frame.
+pub(super) fn tail_a4a0(
+    t: &dyn TitleRead,
+    image: usize,
+    key: FrameGeneration,
+    publication: NonZeroU64,
+) -> Source {
+    let resolved = (|| -> Result<Source> {
+        let mut input = wrapper_view(t, image, A4A0_CELL, publication)?;
+        let slot = CS280
+            .lock()
+            .map_err(|_| anyhow::anyhow!("CS280 receipt slot poisoned"))?;
+        let receipts = slot
+            .as_ref()
+            .context("no CS280 (job 82, 0315EA73) recorded natively this frame")?;
+        ensure!(
+            receipts.key == key,
+            "CS280 receipt belongs to frame {:?}, reveal {key:?}",
+            receipts.key
+        );
+        let r = receipts.a4a0.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
+        ensure!(
+            r.backing == input.engine_backing && r.image == input.image,
+            "CS280 wrote backing {:#x} image {:?}, the sampled A4A0 view is backing {:#x} image {:?}",
+            r.backing,
+            r.image,
+            input.engine_backing,
+            input.image
+        );
+        input.publication = r.dependency.publication();
+        Ok(Source::Image {
+            input,
+            dependency: Some(r.dependency.clone()),
+        })
+    })();
+    resolved.unwrap_or_else(|e| Source::Refused(format!("A4A0: {e:#}")))
+}
+
+/// 0092F9B0:157-170. Colour: CellA != 0 and (`byte CDC7A0C` or bank flags bit 0x40) selects
+/// the standalone cells, else `RetailImOptionalContextImage`; depth: bank+0x10 wrapper or the
+/// same optional image.
+fn cascade_bank(t: &dyn TitleRead, image: usize, parity: u32, role: Role, publication: NonZeroU64) -> Source {
+    let resolved = (|| -> Result<ImageInput> {
+        let optional = t.u64(Addr::Global(OPTIONAL_CONTEXT_IMAGE))?;
+        match role {
+            Role::CascadeColor { cell, .. } => {
+                let a = t.u64(Addr::Global(CASCADE_COLOR_A))?;
+                let forced = t.u8(Addr::Global(CASCADE_COLOR_FORCE))?;
+                let flags = t.u32(Addr::Global(title::scene_flags_va(parity)))?;
+                ensure!(
+                    a != 0 && (forced != 0 || flags & 0x40 != 0),
+                    "stock binds RetailImOptionalContextImage [0E769EE8]={optional:#x} \
+                     (CellA={a:#x} CDC7A0C={forced} flags={flags:#x}); no native owner joined"
+                );
+                wrapper_view(t, image, cell, publication)
+            }
+            Role::CascadeDepth { .. } => {
+                let w = t.u64(Addr::Global(CASCADE_DEPTH_WRAPPER))?;
+                ensure!(
+                    w != 0,
+                    "[0BE85BB8] null: stock binds RetailImOptionalContextImage [0E769EE8]={optional:#x}; \
+                     no native owner joined"
+                );
+                wrapper_view(t, image, CASCADE_DEPTH_WRAPPER, publication)
+            }
+            _ => bail!("{role:?} is not a cascade bank role"),
+        }
+    })();
+    match resolved {
+        Ok(input) => Source::Scene(input),
+        Err(e) => Source::Refused(format!("{e:#}")),
+    }
+}
+
+/// AAB0CCB1 (00927560:~346 `BindRetailSampledRecordBySemantic`): the raw record of
+/// `g_retailSceneReconstructionDepthSampledAlias`. Stock documents it as a Uint
+/// stencil-only view (sv-shader temporal.rs:678) but the reveal reflects `comp: Float`;
+/// which view the lowered reveal needs is open (Q open 2). Resolved, logged once with the
+/// view facts, refused by name: binding either view could sample the wrong aspect.
+fn stencil(t: &dyn TitleRead, image: usize) -> Source {
+    let facts = (|| -> Result<String> {
+        let value = t.u64(Addr::Global(STENCIL_ALIAS))?;
+        let mut out = format!("[0D6FABF8]={value:#x}");
+        for (name, record) in [("cell value", value as usize), ("cell", image + title::PE_BIAS + STENCIL_ALIAS as usize)] {
+            if record == 0 {
+                continue;
+            }
+            match crate::startup_reader_chokes::resolve_binding_with_view_type(image, record) {
+                Ok(Some((NativeBinding::Image { format, range, usage, .. }, ty))) => out.push_str(&format!(
+                    " {name}={record:#x}: {format:?} aspect={:?} usage={usage:?} view={ty:?}",
+                    range.aspect_mask
+                )),
+                Ok(Some((b, _))) => out.push_str(&format!(" {name}={record:#x}: buffer {b:?}")),
+                Ok(None) => out.push_str(&format!(" {name}={record:#x}: no native owner")),
+                Err(e) => out.push_str(&format!(" {name}={record:#x}: {e:#}")),
+            }
+        }
+        Ok(out)
+    })()
+    .unwrap_or_else(|e| format!("{e:#}"));
+    super::log_once("mv16-aab0ccb1-view", || format!("MV-16 AAB0CCB1 USER[2]+0x1c0 reflected Float: {facts}"));
+    Source::Refused(format!(
+        "AAB0CCB1 {facts}: depth-alias vs stencil view of the lowered reveal not confirmed (Q open 2)"
+    ))
+}
+
+/// Static asset texture through its native owner: the record registry, else the mounted
+/// TXD dictionary (`[record+0x18]` token), as other material textures resolve.
+fn mounted(
+    t: &dyn TitleRead,
+    image: usize,
+    frame: FrameIdentity,
+    cell: u32,
+    array: bool,
+    publication: NonZeroU64,
+) -> Result<Source> {
+    let texture = t.u64(Addr::Global(cell))?;
+    ensure!(texture != 0, "[{cell:08X}] texture null");
+    let record = t.u64(Addr::Ptr(texture + 0x28))?;
+    ensure!(record != 0, "[{cell:08X}] texture {texture:#x} has no view record");
+    let expected = if array {
+        vk::ImageViewType::TYPE_2D_ARRAY
+    } else {
+        vk::ImageViewType::TYPE_2D
+    };
+    if let Some((binding, ty)) =
+        crate::startup_reader_chokes::resolve_binding_with_view_type(image, record as usize)?
+    {
+        ensure!(
+            ty.is_none_or(|ty| ty == expected),
+            "[{cell:08X}] record {record:#x} is a {ty:?} view, reveal expects {expected:?}"
+        );
+        return native_image(&binding, texture, publication).map(Source::Scene);
+    }
+    let token = t.u64(Addr::Ptr(record + 0x18))?;
+    let binding = crate::native_geometry::dictionary_image(
+        Some(texture as usize),
+        record as usize,
+        token as usize,
+        expected,
+    )
+    .with_context(|| format!("[{cell:08X}] texture={texture:#x} record={record:#x}"))?;
+    let NativeBinding::Image { extent, .. } = &binding else {
+        bail!("mounted texture resolved to a buffer")
+    };
+    let access = super::record::Access::Image {
+        publication: super::record::Publication {
+            frame,
+            generation: frame.publication,
+        },
+        binding: binding.clone(),
+        dimensions: [extent.width, extent.height],
+        stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+        access: vk::AccessFlags2::SHADER_SAMPLED_READ,
+        layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        reads_old: true,
+    };
+    let sample = MountedSample::from_classifier_access(frame, &access)?;
+    Ok(Source::Mounted { sample, binding })
+}
+
+/// Stock semantic word (u16) of every role with an engine id cell.
+pub(super) fn semantic_words(t: &dyn TitleRead) -> BTreeMap<u32, Result<u16, String>> {
+    ROLES
+        .iter()
+        .filter_map(|(hash, role)| {
+            let cell = word_cell(*role)?;
+            let mut b = [0; 2];
+            Some((
+                *hash,
+                t.bytes(Addr::Global(cell), &mut b)
+                    .map(|_| u16::from_le_bytes(b))
+                    .map_err(|e| format!("[{cell:08X}]: {e:#}")),
+            ))
+        })
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn sources(
+    ctx: &mut JobCtx<'_>,
+    t: &dyn TitleRead,
+    image: usize,
+    key: FrameGeneration,
+    frame: FrameIdentity,
+    parity: u32,
+    base: u32,
+    owner: u64,
+    classified: Option<&Classified>,
+    source13: Option<&Arc<RevealSamplingInput>>,
+    words: &BTreeMap<u32, Result<u16, String>>,
+    max_range: u64,
+) -> Result<(BTreeMap<u32, Source>, Vec<RingSlice>)> {
+    use crate::native_geometry::depth_lists;
+    use crate::native_mainview::camera as view;
+    let publication = NonZeroU64::new(frame.publication).context("zero frame publication")?;
+    let env = services::job_env()?;
+    let tls = env.tls as usize;
+    let m = ImageMemory::live()?;
+    let mut out = BTreeMap::new();
+    out.insert(
+        0xD21D_C24E,
+        match classified {
+            Some(c) => Source::Image {
+                input: c.primary.image.clone(),
+                dependency: Some(c.primary.written.clone()),
+            },
+            None => Source::Refused("BE85BF0 primary: no range-70 clear/classifier publication".into()),
+        },
+    );
+    out.insert(
+        0x9982_2A87,
+        match cell_view(t, image, PACKED_COMPANION_CELL, publication) {
+            // Written by the reveal; the lowered SPIR-V decides whether a producer is needed
+            // (write-only / channel-preserving admission in PreparedCompute).
+            Ok(input) => Source::Image { input, dependency: None },
+            Err(e) => Source::Refused(format!("packed companion: {e:#}")),
+        },
+    );
+    out.insert(0xF807_710A, tail_a4a0(t, image, key, publication));
+    out.insert(
+        0x0CDE_1598,
+        match source13 {
+            Some(s) => Source::Image {
+                input: s.sampled().clone(),
+                dependency: Some(s.dependency().clone()),
+            },
+            None => Source::Refused("scene13 C042D08 has no CS280 content receipt this frame".into()),
+        },
+    );
+    let word = |hash: u32| -> Result<u16> {
+        words
+            .get(&hash)
+            .with_context(|| format!("{hash:08x} has no semantic word"))?
+            .clone()
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    };
+    let mut cpu_blocks: Vec<(u32, Result<Vec<u8>>)> = Vec::new();
+    let mut extras = Vec::new();
+    for (hash, role) in ROLES {
+        let source = match role {
+            Role::Wrapper { cell, .. } => match wrapper_view(t, image, cell, publication) {
+                Ok(input) => Source::Scene(input),
+                Err(e) => Source::Refused(format!("{e:#}")),
+            },
+            Role::CascadeColor { .. } | Role::CascadeDepth { .. } => {
+                cascade_bank(t, image, parity, role, publication)
+            }
+            Role::Stencil => stencil(t, image),
+            Role::Mounted { cell, array, .. } => match word(hash) {
+                Ok(0) => Source::Refused(format!("{hash:08x} word is 0: stock binds no texture")),
+                Ok(_) => mounted(t, image, frame, cell, array, publication)
+                    .unwrap_or_else(|e| Source::Refused(format!("{e:#}"))),
+                Err(e) => Source::Refused(format!("{e:#}")),
+            },
+            Role::FrameBuffer { .. } => match word(hash) {
+                Ok(0) => Source::Refused(format!("{hash:08x} word is 0: stock binds no frame row")),
+                Ok(id) => {
+                    let key = crate::startup_reader_draws::SlotKey {
+                        stage: 0,
+                        table: Table::A,
+                        slot: id >> 2,
+                        dword: 0,
+                    };
+                    match crate::native_geometry::compute_frame_buffer(&m, tls, image, key) {
+                        Ok(Some(b)) => Source::Buffer(b),
+                        Ok(None) => Source::Refused(format!("A{} has no native frame row", id >> 2)),
+                        Err(e) => Source::Refused(format!("{e:#}")),
+                    }
+                }
+                Err(e) => Source::Refused(format!("{e:#}")),
+            },
+            Role::Tail => match super::cascade_live::live_scene_storage()
+                .and_then(|o| super::cascade_live::tail_slice(t, max_range, o))
+            {
+                Ok(b) => Source::Buffer(b),
+                Err(e) => Source::Refused(format!("{e:#}")),
+            },
+            Role::GeometryExtra { .. } => match word(hash) {
+                Ok(id) if id != 0 => {
+                    extras.push((hash, id >> 2));
+                    continue;
+                }
+                Ok(_) => Source::Refused(format!("{hash:08x} word is 0: stock binds no span")),
+                Err(e) => Source::Refused(format!("{e:#}")),
+            },
+            Role::CpuBlock { cell, bytes, .. } => {
+                cpu_blocks.push((
+                    hash,
+                    match word(hash) {
+                        Ok(0) => Err(anyhow::anyhow!("{hash:08x} word is 0: stock binds no block")),
+                        Ok(_) => (|| {
+                            let mut b = vec![0; bytes];
+                            t.bytes(Addr::Global(cell), &mut b)?;
+                            Ok(b)
+                        })(),
+                        Err(e) => Err(e),
+                    },
+                ));
+                continue;
+            }
+            Role::NoOwner { what, .. } => match word(hash) {
+                Ok(0) => {
+                    super::log_once(&format!("mv16-no-owner-{hash:08x}"), || {
+                        format!("MV-16 {hash:08x} ({what}) word is 0: stock binds nothing this frame")
+                    });
+                    Source::Refused(format!(
+                        "{hash:08x} ({what}) word is 0: stock binds nothing, the reflected \
+                         descriptor has no source"
+                    ))
+                }
+                Ok(id) => Source::Refused(format!(
+                    "{hash:08x} ({what}) word {id:#x}: no native owner, stage refused"
+                )),
+                Err(e) => Source::Refused(format!("{e:#}")),
+            },
+            Role::Refused(why) => Source::Refused(why.to_owned()),
+            _ => continue,
+        };
+        out.insert(hash, source);
+    }
+    if !extras.is_empty() {
+        let mut resolved = Vec::new();
+        services::with_job_recording(&mut |rec| {
+            for &(hash, slot) in &extras {
+                resolved.push((
+                    hash,
+                    match crate::sched::startup_instance_culling::model_extra(image, rec, slot) {
+                        Ok(Some(b)) => Source::Buffer(b),
+                        Ok(None) => Source::Refused(format!("{hash:08x} slot {slot} is not the E9DA8713 span")),
+                        Err(e) => Source::Refused(format!("{e:#}")),
+                    },
+                ));
+            }
+            Ok(())
+        })?;
+        out.extend(resolved);
+    }
+    let aux = t.u64(Addr::Global(0x0C16_7830))?;
+    let mut rows: Vec<(u32, Result<Vec<u8>>)> = vec![(
+        0x37F2_F968,
+        cascade_constants(t, image, owner, aux).and_then(|b| {
+            ensure!(b.len() == CASCADE_CONSTANT_BYTES, "37F2F968 block is {} bytes", b.len());
+            Ok(b)
+        }),
+    )];
+    rows.push((
+        0x0748_7391,
+        (|| -> Result<Vec<u8>> {
+            let active = m.u64_at(tls - 0x20)? as usize;
+            ensure!(active != 0, "missing active camera");
+            let mut bytes = [0; view::SNAPSHOT_BYTES];
+            m.read(active, &mut bytes)?;
+            let camera = view::CameraSnapshot::from_bytes(&bytes)?;
+            Ok(view::transform_and_projection(&camera).1.to_vec())
+        })(),
+    ));
+    rows.push((0x314B_8C17, depth_lists::projection_row(&m, tls).map(|r| r.to_vec())));
+    rows.extend(cpu_blocks);
+    let quad_count = classified.map(|c| c.quads.count()).unwrap_or(0);
+    let (_, ring) = crate::native_mainview::job::services(ctx).context("MV-16 reveal ring")?;
+    ring.enter_frame(key);
+    for (hash, bytes) in rows {
+        let source = match bytes {
+            Ok(b) if !b.is_empty() && b.len() as u64 <= max_range => {
+                Source::Ring(ring.ring.write(&b, b.len() as u64)?)
+            }
+            Ok(b) => Source::Refused(format!("{hash:08x} row of {} bytes outside the storage range", b.len())),
+            Err(e) => Source::Refused(format!("{e:#}")),
+        };
+        out.insert(hash, source);
+    }
+    let scalars = shadow::reveal_scalars(&mut ring.ring, quad_count)?;
+    ring.flush()?;
+    let e = super::cascade_body::Env {
+        t,
+        image,
+        base,
+        key,
+        frame,
+    };
+    let mut cache = None;
+    out.insert(
+        0xA6D7_79F9,
+        match super::cascade_body::frame_row(ctx, &e, &mut cache)? {
+            Ok(slice) => Source::Ring(slice),
+            Err(why) => Source::Refused(why),
+        },
+    );
+    Ok((out, scalars))
+}
+
+/// Every reflected semantic of the 18 selected stages that has no source, by stage. Read
+/// from the stock slot links (no lowering), so a missing scene13 source does not hide them.
+/// A role with an engine id cell must name the linked slot (`word >> 2`), as cascade_live
+/// cross-checks `Word::Global`.
+fn unresolved(
+    links: &[BTreeMap<String, (Table, u16, Option<u32>)>],
+    sources: &BTreeMap<u32, Source>,
+    words: &BTreeMap<u32, Result<u16, String>>,
+) -> Vec<String> {
+    let sampled = shadow::reveal_adapter::sampled_path().key();
+    let mut out = Vec::new();
+    for (i, stage) in links.iter().enumerate() {
+        for (path, (table, slot, hash)) in stage {
+            if *path == sampled {
+                continue;
+            }
+            let why = match hash {
+                None => Some(format!("{table:?}[{slot}] has no engine semantic id")),
+                Some(h) => match role(*h) {
+                    None => Some(format!("{h:08x} has no native binder")),
+                    Some(r) => match words.get(h) {
+                        Some(Ok(w)) if *w != 0 && w >> 2 != *slot => Some(format!(
+                            "{h:08x} {r:?}: engine word {w:#x} is not linked slot {slot}"
+                        )),
+                        _ => match r {
+                            Role::Owned(_) | Role::Planes | Role::Scalar => None,
+                            _ => match sources.get(h) {
+                                Some(Source::Refused(why)) => Some(format!("{h:08x}: {why}")),
+                                Some(_) => None,
+                                None => Some(format!("{h:08x} not resolved")),
+                            },
+                        },
+                    },
+                },
+            };
+            if let Some(why) = why {
+                out.push(format!("CS{} {path}: {why}", 137 + i));
+            }
+        }
+    }
+    out
+}
+
+// ------------------------------------------------------------------ packet
+
+/// A sampled image descriptor of a mounted sample (2D or 2D array, never storage).
+pub(super) fn mounted_resource(binding: &NativeBinding, kind: &DescKind) -> Result<Resource> {
+    let NativeBinding::Image { view, format, range, .. } = binding else {
+        bail!("mounted sample is a buffer")
+    };
+    let DescKind::SampledImage {
+        dim: ImageDim::D2,
+        arrayed,
+        ms: false,
+        comp,
+    } = *kind
+    else {
+        bail!("mounted sample reflected as {kind:?}")
+    };
+    Ok(Resource::Image {
+        info: vk::DescriptorImageInfo::default()
+            .image_view(*view)
+            .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+        format: *format,
+        comp,
+        dim: ImageDim::D2,
+        arrayed,
+        multisampled: false,
+        storage: false,
+        mip_count: range.level_count,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn packet(
+    ordinal: u32,
+    lowered: &sv_shader::Lowered,
+    links: &BTreeMap<String, (Table, u16, Option<u32>)>,
+    sources: &BTreeMap<u32, Source>,
+    scalar: &RingSlice,
+    owner: &Arc<ClassifierOwner>,
+    quads: &Arc<QuadUpload>,
+    strides: &BTreeMap<u32, Result<u32, String>>,
+) -> Result<BindingPacket> {
+    let sampled = shadow::reveal_adapter::sampled_path();
+    let mut bound = BTreeMap::new();
+    let mut bindings = Vec::new();
+    let mut uses = Vec::new();
+    let mut errors = Vec::new();
+    for d in &lowered.descriptors {
+        if matches!(d.kind, DescKind::Sampler { static_words: Some(_) }) || d.source == sampled {
+            continue;
+        }
+        let key = d.source.key();
+        let link = links.get(&key).copied();
+        let result = (|| -> Result<()> {
+            let (_, _, hash) = link.context("unlinked descriptor")?;
+            let hash = hash.context("descriptor semantic has no engine id")?;
+            let role = role(hash).with_context(|| format!("{hash:08x} has no native binder"))?;
+            bound.insert(d.binding, hash);
+            match role {
+                Role::Owned(field) => {
+                    let buffer = owner.field(field)?;
+                    bindings.push(buffer.binding(d.source.clone(), d.binding, &d.kind)?);
+                    uses.push(buffer.input(d.source.clone(), d.writable, None));
+                }
+                Role::Planes => {
+                    ensure!(!d.writable, "{hash:08x} planes reflected writable");
+                    bindings.push(quads.binding(d.source.clone(), d.binding, &d.kind)?);
+                    uses.push(InputUse::Planes {
+                        path: d.source.clone(),
+                        upload: quads.clone(),
+                    });
+                }
+                Role::Scalar => ring_binding(d, scalar, hash, &mut bindings, &mut uses)?,
+                _ => match sources.get(&hash).with_context(|| format!("{hash:08x} not resolved"))? {
+                    Source::Refused(why) => bail!("{hash:08x} {role:?}: {why}"),
+                    Source::Ring(slice) => ring_binding(d, slice, hash, &mut bindings, &mut uses)?,
+                    Source::Scene(input) => {
+                        let (resource, storage) = super::cascade_live::image_resource(input, &d.kind)?;
+                        ensure!(
+                            !storage && !d.writable,
+                            "{hash:08x} {role:?} scene input reflected as {:?} writable={}",
+                            d.kind,
+                            d.writable
+                        );
+                        bindings.push(Binding {
+                            resource,
+                            lease: input.lease.clone(),
+                            binding: d.binding,
+                            source: d.source.clone(),
+                        });
+                        uses.push(InputUse::SceneImage {
+                            path: d.source.clone(),
+                            image: input.clone(),
+                            hash,
+                            storage: false,
+                            write: false,
+                        });
+                    }
+                    Source::Buffer(buffer) => {
+                        ensure!(
+                            d.kind == DescKind::StorageBuffer && !d.writable,
+                            "{hash:08x} {role:?} bound as {:?} writable={}",
+                            d.kind,
+                            d.writable
+                        );
+                        bindings.push(Binding {
+                            resource: Resource::Buffer(
+                                vk::DescriptorBufferInfo::default()
+                                    .buffer(buffer.buffer)
+                                    .offset(buffer.offset)
+                                    .range(buffer.range),
+                            ),
+                            lease: buffer.lease.clone(),
+                            binding: d.binding,
+                            source: d.source.clone(),
+                        });
+                        uses.push(InputUse::SceneBuffer {
+                            path: d.source.clone(),
+                            buffer: buffer.clone(),
+                            hash,
+                        });
+                    }
+                    Source::Mounted { sample, binding } => {
+                        ensure!(!d.writable, "{hash:08x} mounted texture reflected writable");
+                        let NativeBinding::Image { lease, .. } = binding else {
+                            bail!("{hash:08x} mounted texture is a buffer")
+                        };
+                        bindings.push(Binding {
+                            resource: mounted_resource(binding, &d.kind)?,
+                            lease: lease.clone(),
+                            binding: d.binding,
+                            source: d.source.clone(),
+                        });
+                        uses.push(InputUse::MountedSample {
+                            path: d.source.clone(),
+                            sample: sample.clone(),
+                        });
+                    }
+                    Source::Image { input, dependency } => {
+                        let (resource, storage) = super::cascade_live::image_resource(input, &d.kind)?;
+                        ensure!(
+                            storage == matches!(role, Role::Primary | Role::Companion),
+                            "{hash:08x} {role:?} reflected as {:?}",
+                            d.kind
+                        );
+                        ensure!(storage || !d.writable, "{hash:08x} sampled image reflected writable");
+                        bindings.push(Binding {
+                            resource,
+                            lease: input.lease.clone(),
+                            binding: d.binding,
+                            source: d.source.clone(),
+                        });
+                        uses.push(InputUse::Image {
+                            path: d.source.clone(),
+                            image: input.clone(),
+                            dependency: dependency.clone(),
+                            storage,
+                            write: d.writable,
+                        });
+                    }
+                },
+            }
+            Ok(())
+        })();
+        if let Err(e) = result {
+            errors.push(format!("{key} {link:?}: {e:#}"));
+        }
+    }
+    let mut push = vec![0; lowered.push.dwords as usize];
+    for f in &lowered.push.fields {
+        if f.name == "user" {
+            continue;
+        }
+        let stride = (|| -> Result<u32> {
+            let local: u32 = f
+                .name
+                .strip_prefix("buffer_stride_")
+                .and_then(|v| v.parse().ok())
+                .context("unsupported push field")?;
+            ensure!(f.dwords == 1 && (f.at as usize) < push.len(), "stride field outside the push block");
+            let hash = bound.get(&local).with_context(|| format!("local {local} has no joined semantic"))?;
+            let stride = strides
+                .get(hash)
+                .with_context(|| format!("{hash:08x} has no buffer stride source"))?
+                .as_ref()
+                .map_err(|e| anyhow::anyhow!("{hash:08x} stride: {e}"))?;
+            ensure!(*stride != 0, "{hash:08x} buffer stride is 0");
+            Ok(*stride)
+        })();
+        match stride {
+            Ok(s) => push[f.at as usize] = s,
+            Err(e) => errors.push(format!("{f:?}: {e:#}")),
+        }
+    }
+    ensure!(errors.is_empty(), "CS{ordinal} bindings {errors:?}");
+    Ok(BindingPacket {
+        bindings,
+        push,
+        uses,
+    })
+}
+
+fn ring_binding(
+    d: &sv_shader::Descriptor,
+    slice: &RingSlice,
+    hash: u32,
+    bindings: &mut Vec<Binding>,
+    uses: &mut Vec<InputUse>,
+) -> Result<()> {
+    ensure!(
+        d.kind == DescKind::StorageBuffer && !d.writable,
+        "{hash:08x} CPU row bound as {:?} writable={}",
+        d.kind,
+        d.writable
+    );
+    bindings.push(Binding {
+        resource: Resource::Buffer(
+            vk::DescriptorBufferInfo::default()
+                .buffer(slice.buffer)
+                .offset(slice.offset)
+                .range(slice.range),
+        ),
+        lease: slice.lease.clone(),
+        binding: d.binding,
+        source: d.source.clone(),
+    });
+    uses.push(InputUse::Ring {
+        path: d.source.clone(),
+        slice: slice.clone(),
+    });
+    Ok(())
+}
+
+/// Byte strides of the owned buffers (native raw view shapes of owner+0x28 / +0x48, as
+/// `cascade_live` reads them) and the 4-byte scalar row.
+pub(super) fn strides(t: &dyn TitleRead, image: usize, owner: u64) -> BTreeMap<u32, Result<u32, String>> {
+    let mut out = BTreeMap::new();
+    // 668CBC76: native SCENE_STORAGE words (cascade_live SCENE_STORAGE_STRIDE);
+    // E9DA8713: the mode-two geometry extra span stride (geometry_views `extra`).
+    out.insert(0x668C_BC76, Ok(4));
+    out.insert(0xE9DA_8713, Ok(48));
+    for (hash, role) in ROLES {
+        let Role::Owned(field @ (0x28 | 0x48)) = role else { continue };
+        let stride = (|| -> Result<u32> {
+            let view = t.u64(Addr::Ptr(owner + u64::from(field)))?;
+            ensure!(view != 0, "owner+{field:#x} raw view null");
+            let shape = sv_prim::startup_prim_rawview::acquire(image, view as usize)?
+                .with_context(|| format!("owner+{field:#x} raw view {view:#x} is not native"))?
+                .shape;
+            Ok(shape.class.element_stride())
+        })();
+        out.insert(hash, stride.map_err(|e| format!("{e:#}")));
+    }
+    out
+}
+
+// ------------------------------------------------------------------ record
+
+/// The 00227890 accesses (036ABB35). Native owners record their own barriers; the title-object
+/// row (A4A0) is declared through S1. Logged once with what was declared.
+fn declare(ctx: &mut JobCtx<'_>, t: &dyn TitleRead, image: usize) {
+    let declared = match super::decl::emit(ctx, t, image, &super::decl::REVEAL, super::decl::Step::RevealInputs) {
+        Ok(n) => format!("{n} title-owned declarations"),
+        Err(e) => format!("declarations not emitted: {e:#}"),
+    };
+    super::log_once("mv16-00227890", || {
+        format!(
+            "MV-16 00227890 ({DECLARE_SITE:08X}): owner+0x28 list (133), BE85BF0 (133), packed \
+             companion (133), BE85BA8+0x10 (131), TemporalReconstructionInputReference08 (129), \
+             owner+0x18 (134): native owners record their barriers; {declared}"
+        )
+    });
+}
+
+/// MV-16 `AsyncReveal` arm: 0643D350 natively. Returns the number of recorded dispatches.
+pub(super) fn record(
+    ctx: &mut JobCtx<'_>,
+    t: &dyn TitleRead,
+    image: usize,
+    parity: u32,
+    owner: u64,
+) -> Result<u32> {
+    declare(ctx, t, image);
+    let key = active_frame()?;
+    let frame = frame_identity(parity, key)?;
+    let base = title::scene_flags_va(parity) - title::SCENE_FLAGS as u32;
+    let selector = t.u8(Addr::Ptr(owner + RENDERING_SELECTOR))?;
+    let max_range = {
+        let guard = crate::vk_device::lock_renderer_pool()?;
+        let pool = guard.as_ref().context("reveal renderer")?;
+        u64::from(
+            unsafe { pool.owner.instance.get_physical_device_properties(pool.physical) }
+                .limits
+                .max_storage_buffer_range,
+        )
+    };
+    // Collect every prerequisite before refusing (AGENTS: report missing slots together).
+    let mut missing = Vec::new();
+    let classified = take_classified(key, frame).map_err(|e| missing.push(format!("classifier: {e:#}"))).ok();
+    let source13 = scene13(key, frame).map_err(|e| missing.push(format!("{e:#}"))).ok();
+    let words = semantic_words(t);
+    let (sources, scalars) = sources(
+        ctx,
+        t,
+        image,
+        key,
+        frame,
+        parity,
+        base,
+        owner,
+        classified.as_ref(),
+        source13.as_ref(),
+        &words,
+        max_range,
+    )?;
+    let db = crate::startup_post_services::effect_readiness(RENDERING_EFFECT)?;
+    let links = (0..REVEAL_SLOTS as usize)
+        .map(|i| super::cascade_live::linked_stage_paths(&db, image, RENDERING_EFFECT, u16::from(selector), i))
+        .collect::<Result<Vec<_>>>()?;
+    missing.extend(unresolved(&links, &sources, &words));
+    let quad_count = classified.as_ref().map(|c| c.quads.count());
+    let owner_async = t.u8(Addr::Ptr(owner + title::CLASSIFIER_ASYNC)).map_err(|e| format!("{e:#}"));
+    let owner_ray = t.u8(Addr::Ptr(owner + 0x124)).map_err(|e| format!("{e:#}"));
+    let word_log: Vec<String> = words
+        .iter()
+        .map(|(h, w)| match w {
+            Ok(w) => format!("{h:08x}={w:#x}"),
+            Err(e) => format!("{h:08x}:{e}"),
+        })
+        .collect();
+    super::log_once("mv16-reveal-inputs", || {
+        format!(
+            "MV-16 0643D350 selector={selector} owner={owner:#x} owner+0x108={owner_async:?} \
+             owner[0x124]={owner_ray:?} quads={quad_count:?} key={key:?} words={word_log:?} missing={missing:?}"
+        )
+    });
+    ensure!(
+        missing.is_empty(),
+        "MV-16 DispatchShadowRevealTiles ({REVEAL_SITE:08X}) refused, not recorded: {missing:?}"
+    );
+    let (c, source13) = (
+        classified.context("classifier checked above")?,
+        source13.context("scene13 checked above")?,
+    );
+    let plan = dispatch_plan(c.quads.count())?;
+    let strides = strides(t, image, owner);
+    let publication = NonZeroU64::new(frame.publication).context("zero frame publication")?;
+    let primary = c.primary.image.clone();
+    let companion = match sources.get(&0x9982_2A87) {
+        Some(Source::Image { input, .. }) => input.clone(),
+        _ => bail!("packed companion checked above"),
+    };
+    let mut sampled_primary = cell_view(t, image, COMPOSITE_COLOR_VIEW, publication)
+        .context("BE85BE8 sampled alias of the BF0 backing")?;
+    sampled_primary.publication = primary.publication;
+    let (prepared, family) = {
+        let guard = crate::vk_device::lock_renderer_pool()?;
+        let pool = guard.as_ref().context("reveal renderer")?;
+        let mounted = NonZeroU64::new(Arc::as_ptr(&db) as u64).context("mounted publication")?;
+        let mut passes = Vec::with_capacity(plan.len());
+        for (d, scalar) in plan.iter().zip(&scalars) {
+            let inputs = DeviceInputs {
+                instance: &pool.owner.instance,
+                physical: pool.physical,
+                device: &pool.device,
+                features: &pool.core_features,
+                shader_features: pool.enabled_shader_features,
+            };
+            let stage = &links[d.slot.index() as usize];
+            passes.push(
+                PreparedCompute::prepare_reveal(
+                    inputs,
+                    &db,
+                    mounted,
+                    d.slot,
+                    u16::from(selector),
+                    frame,
+                    source13.clone(),
+                    &Default::default(),
+                    |lowered| packet(d.ordinal, lowered, stage, &sources, scalar, &c.owner, &c.quads, &strides),
+                )
+                .with_context(|| format!("CS{} selector={selector}", d.ordinal))?,
+            );
+        }
+        let outputs = [
+            shadow::next_output_publication(primary.publication)?,
+            shadow::next_output_publication(companion.publication)?,
+        ];
+        (
+            PreparedReveal::prepare(
+                frame,
+                c.owner.clone(),
+                passes,
+                c.quads.count(),
+                Some(c.quads.clone()),
+                primary,
+                sampled_primary,
+                outputs,
+                companion,
+            )?,
+            pool.family,
+        )
+    };
+    let mut prepared = Some(prepared);
+    let mut produced = Some(c.produced);
+    let mut result = None;
+    services::with_job_recording(&mut |rec| {
+        ensure!(rec.key == Some(key), "MV-16 recording changed before the reveal");
+        let reveal = prepared.take().context("reveal recorded twice")?;
+        let produced = produced.take().context("classifier receipt consumed twice")?;
+        // SAFETY: frame-owned range 82 compute segment outside rendering on the renderer
+        // family; every input was resolved above and the arguments receipt is this frame's.
+        result = Some(unsafe { reveal.record(rec, image, produced, family) }?);
+        Ok(())
+    })?;
+    let result = result.context("reveal not recorded")?;
+    let commands = result.commands.get();
+    super::log_once("mv16-reveal-recorded", || {
+        format!(
+            "MV-16 CS137..154 recorded {commands} indirect dispatches (args owner+0x10 at 32*i, quads={}) \
+             BF0 publication={} companion={:?} key={key:?}",
+            plan.first().map(|d| d.scalar >> 5).unwrap_or(0),
+            result.primary.publication,
+            result.companion.as_ref().map(|c| c.publication)
+        )
+    });
+    *REVEALED
+        .lock()
+        .map_err(|_| anyhow::anyhow!("reveal result slot poisoned"))? = Some((key, frame, result));
+    Ok(commands)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dispatch_plan_is_stock_18_indirect_slots() {
+        let plan = dispatch_plan(7).unwrap();
+        assert_eq!(plan.len(), 18);
+        for (i, d) in plan.iter().enumerate() {
+            assert_eq!(d.slot.index(), i as u32);
+            assert_eq!(d.ordinal, 137 + i as u32);
+            assert_eq!(d.offset, 32 * i as u64);
+            assert_eq!(d.scalar, i as u32 + 32 * 7);
+        }
+        // Last indirect read ends at 0x22C inside the 800-byte buffer.
+        let last = plan.last().unwrap();
+        assert_eq!(last.offset + 12, 0x22C);
+        assert!(last.offset + 12 <= super::super::shadow_arguments::ARGUMENT_BYTES);
+        assert_eq!(dispatch_plan(350).unwrap()[17].scalar, 17 + 32 * 350);
+        assert!(dispatch_plan(351).is_err());
+    }
+
+    #[test]
+    fn roles_cover_contract_n_reveal_semantics() {
+        assert_eq!(role(0x7BBD_A276), Some(Role::Owned(0x28)));
+        assert_eq!(role(0x5D60_8F34), Some(Role::Owned(0x48)));
+        assert_eq!(role(0xD21D_C24E), Some(Role::Primary));
+        assert_eq!(role(0x9982_2A87), Some(Role::Companion));
+        assert_eq!(role(0xF807_710A), Some(Role::TailA4A0));
+        assert_eq!(role(0x277A_0A74), Some(Role::Planes));
+        assert_eq!(role(0x00AF_7035), Some(Role::Scalar));
+        assert_eq!(role(0x37F2_F968), Some(Role::CascadeConstants));
+        // scene13 is the adapter's intercepted path, never a joined role.
+        assert_eq!(role(0xBC56_297B), None);
+        assert_eq!(role(0xF937_ECB3), None);
+    }
+
+    /// Contract Q section 2: every one of the 34 semantics outside contract N's roles.
+    #[test]
+    fn roles_cover_all_34_contract_q_semantics() {
+        const Q: [u32; 34] = [
+            0xFE00_AECB, 0x25CD_C3C1, 0x8FDE_7540, 0x819F_BAEC, 0x26AC_6217, 0x4CE9_4B63,
+            0xAAB0_CCB1, 0xC596_7399, 0x0CDE_1598, 0xC6F8_AAEE, 0x12A7_C75B, 0x64CD_CF0B,
+            0x6E87_25E4, 0x0048_742C, 0xE9DA_8713, 0x598E_AD6B, 0x7216_1051, 0xB2D1_C3BC,
+            0x124C_2194, 0xB78C_557C, 0x668C_BC76, 0xA96F_368C, 0xE108_D4E3, 0x7FF6_261C,
+            0x36D8_D85F, 0x7826_2FB4, 0x8144_66D0, 0x11C7_55B3, 0x1C19_0CD1, 0x47EC_835D,
+            0x9E85_79C5, 0xBB02_FEF2, 0x0165_AF8A, 0x42B2_34AF,
+        ];
+        let mut seen = std::collections::BTreeSet::new();
+        for (h, _) in ROLES {
+            assert!(seen.insert(h), "{h:08x} listed twice");
+        }
+        for h in Q {
+            assert!(role(h).is_some(), "{h:08x} has no role");
+        }
+        assert_eq!(ROLES.len(), 11 + Q.len());
+        // G-buffers 0..3 and Motion1 through the BindIndexedFrameTexture wrapper cells.
+        assert_eq!(role(0xFE00_AECB), Some(Role::Wrapper { cell: 0x0D6F_ABC0, word: 0x0C03_69C2 }));
+        assert_eq!(role(0x26AC_6217), Some(Role::Wrapper { cell: 0x0D6F_ABE8, word: 0x0C03_69CA }));
+        assert_eq!(role(0x4CE9_4B63), Some(Role::Wrapper { cell: 0x0BF1_A428, word: 0x0C03_69D0 }));
+        assert_eq!(role(0x0CDE_1598), Some(Role::Scene13Direct));
+        // The three ped-skin / free-list ids read their word live.
+        for h in [0x598E_AD6B, 0xB2D1_C3BC, 0x124C_2194] {
+            assert!(matches!(role(h), Some(Role::NoOwner { .. })), "{h:08x}");
+        }
+        assert_eq!(CS280_SITE, 0x0315_EA73);
+    }
+
+    #[test]
+    fn unresolved_checks_engine_word_against_the_linked_slot() {
+        let mut stage = BTreeMap::new();
+        stage.insert("g".to_owned(), (Table::B, 5, Some(0xFE00_AECB)));
+        let mut sources = BTreeMap::new();
+        sources.insert(0xFE00_AECB, Source::Refused("unused".into()));
+        let mut words = BTreeMap::new();
+        words.insert(0xFE00_AECB, Ok((6u16 << 2) | 1));
+        let out = unresolved(&[stage.clone()], &sources, &words);
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert!(out[0].contains("is not linked slot 5"), "{out:?}");
+        words.insert(0xFE00_AECB, Ok((5u16 << 2) | 1));
+        let out = unresolved(&[stage], &sources, &words);
+        assert!(out[0].ends_with("fe00aecb: unused"), "{out:?}");
+    }
+
+    #[test]
+    fn unresolved_names_every_missing_semantic_by_stage() {
+        let mut stage = BTreeMap::new();
+        stage.insert("a".to_owned(), (Table::C, 1, Some(0x7BBD_A276)));
+        stage.insert("b".to_owned(), (Table::D, 2, Some(0xF807_710A)));
+        stage.insert("c".to_owned(), (Table::D, 3, Some(0x1234_5678)));
+        stage.insert("d".to_owned(), (Table::D, 4, None));
+        stage.insert(shadow::reveal_adapter::sampled_path().key(), (Table::D, 5, Some(0xBC56_297B)));
+        let mut sources = BTreeMap::new();
+        sources.insert(0xF807_710A, Source::Refused("no receipt".into()));
+        let out = unresolved(&[stage.clone(), stage], &sources, &BTreeMap::new());
+        assert_eq!(out.len(), 6, "{out:?}");
+        assert!(out[0].starts_with("CS137 b: f807710a: no receipt"), "{out:?}");
+        assert!(out.iter().any(|m| m.starts_with("CS138 c: 12345678 has no native binder")));
+        assert!(!out.iter().any(|m| m.contains("bc56297b")));
+    }
+}

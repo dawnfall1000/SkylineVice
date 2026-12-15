@@ -20,6 +20,9 @@ use frame_end_deferred::{DeferredReleases, stamp_ring_is_native};
 #[path = "startup_regular_present_tail.rs"]
 mod regular_present_tail;
 use regular_present_tail::RegularPresentTail;
+/// Third-copy (job 64 `06F705E0`) world-frame end owners and the job-62 world-frame primary (U2).
+#[path = "startup_world_frame_end.rs"]
+pub(crate) mod world_frame_end;
 
 struct RegularTimingDone(FrameGeneration);
 

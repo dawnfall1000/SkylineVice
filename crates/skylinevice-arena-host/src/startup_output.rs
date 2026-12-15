@@ -95,7 +95,7 @@ mod startup_prim_agcdirect;
 #[path = "abi/startup_default_cells_host.rs"]
 pub(crate) mod default_cells;
 #[path = "abi/startup_arena_regular_composition.rs"]
-mod startup_arena_regular_composition;
+pub(crate) mod startup_arena_regular_composition;
 #[path = "abi/startup_app_listeners.rs"]
 pub(crate) mod startup_app_listeners;
 #[path = "abi/startup_legacy_descriptor_pools.rs"]
@@ -127,7 +127,7 @@ mod startup_map_warmup;
 #[path = "post/startup_lod_lights_effect.rs"]
 pub(crate) mod startup_lod_lights_effect;
 #[path = "post/startup_lod_lights_configs.rs"]
-mod startup_lod_lights_configs;
+pub(crate) mod startup_lod_lights_configs;
 #[path = "sched/startup_trail_intersect.rs"]
 mod startup_trail_intersect;
 #[path = "effects/startup_output/startup_trail_geometry.rs"]
@@ -227,7 +227,7 @@ pub(crate) mod startup_effect_params;
 #[path = "effects/startup_shader_instance.rs"]
 pub(crate) mod startup_shader_instance;
 #[path = "sched/startup_row180_tail.rs"]
-mod startup_row180_tail;
+pub(crate) mod startup_row180_tail;
 #[path = "abi/startup_unlit_publication.rs"]
 mod startup_unlit_publication;
 #[path = "sched/startup_row180_weathering.rs"]
@@ -1713,6 +1713,7 @@ impl StartupFirstFrame {
         self.roots = None;
         self.primary_prepare_pending = false;
         self.regular_pass = None;
+        self.world_frame = None;
         self.regular_snapshot = None;
         self.regular_ui = None;
         if self.worker_defaults.is_some() {
@@ -1764,9 +1765,8 @@ impl StartupFirstFrame {
         }
         self.submission = Some((output, result));
         self.lighting.accept(submitted.key())?;
-        if let Some(pass) = &self.regular_pass {
-            pass.commit_submission(submitted)?;
-        }
+        // AG: the regular attachments' accesses are in the reader image tracker since record
+        // time; the queue acceptance above dropped that recording's journal (nothing to publish).
         ensure!(presented, "native present requires output recovery");
         Ok(output_generation)
     }
@@ -3217,7 +3217,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_dimensions(
                 device,
                 &memory,
                 SCENE_DIMENSION_BYTES as u64,
-                vk::BufferUsageFlags::UNIFORM_BUFFER,
+                vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
                 vk::MemoryPropertyFlags::HOST_VISIBLE,
             )?;
             buffer.write_full(&bytes)?;
@@ -3270,7 +3270,7 @@ pub extern "sysv64" fn skylinevice_create_startup_scene_storage(
         })?;
         let binding = vk::DescriptorBufferInfo::default().buffer(buffer.handle()).range(size);
         let owner = owner.insert(PublishedSceneStorage {
-            generation, count, _buffer: buffer, binding, publication: [0; 2],
+            generation, count, _buffer: std::sync::Arc::new(buffer), binding, publication: [0; 2],
         });
         owner.publication = [
             std::ptr::from_ref(&owner._buffer).addr(),
@@ -4125,6 +4125,11 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_device_stage(
             // registry and the cell stays null.
             unsafe { crate::startup_state_registry::claim_sampler_table(image.addr()) }
                 .context("claim the retired sampler descriptor table")?;
+            // AG2: the reader image tracker's per-recording journal follows recording abort /
+            // acceptance, and (AG) it is the one access record of the regular / scene attachments.
+            crate::startup_reader_chokes::register_recording_journal();
+            sv_frame::startup_regular_targets::register_attachment_access(
+                image.addr(), regular_attachment_access, record_regular_attachment_access);
             eprintln!(
                 "SkylineVice installed native renderer context {key:?} on {:?}; native sampler table owner claimed [0E3BECD0]",
                 config.worker
@@ -4382,6 +4387,27 @@ pub(crate) fn rotating_roots_for_draw(image: usize, ctx: usize) -> Option<Startu
 /// a declaration/projection entry or enqueue for a future frame.
 pub(crate) fn try_resource_access_recording(image: usize, work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
     reader_recorder(image, work)
+}
+
+/// AG: whole-image reader-tracker state of a regular / scene attachment image. A tracked image
+/// without one whole-image state (per-subresource runs) cannot serve the whole-image barriers.
+fn regular_attachment_access(image: usize, vk_image: vk::Image) -> Result<Option<sv_frame::resource_access::AccessState>> {
+    match crate::startup_reader_chokes::tracked_whole_access(image, vk_image)? {
+        Some(state) => Ok(Some(state)),
+        None => {
+            ensure!(
+                !crate::startup_reader_chokes::image_tracked(image, vk_image)?,
+                "the reader tracker holds per-subresource states (no whole-image access)"
+            );
+            Ok(None)
+        }
+    }
+}
+
+/// AG: record-time state of a regular / scene attachment image (journaled against the
+/// recording open on this thread).
+fn record_regular_attachment_access(image: usize, vk_image: vk::Image, state: sv_frame::resource_access::AccessState) -> Result<()> {
+    crate::startup_reader_chokes::adopt_layout(image, vk_image, state.layout, state.stage, state.access)
 }
 
 fn reader_recorder(_image: usize, work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
@@ -5112,7 +5138,15 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_frame(
     let later = WORKER_CONTEXT.with_borrow(|context| context.first_frame.is_some());
     if later {
         return effect_bridge_result("non-admitted frame begin", || unsafe {
-            begin_owned_frame_with(image, timing_owner, tick, true, false)
+            let began = begin_owned_frame_with(image, timing_owner, tick, true, false)?;
+            // U2 (S 3.2 item 3): job 62's world-frame begin (06F684EA) also acquires and clears the
+            // primary lease of (output generation, frame.output_slot), so every world frame has one.
+            if began && let Err(error) = startup_regular_finish::world_frame_end::begin_world_frame_primary(image) {
+                crate::startup_frame_admission::finished();
+                abort_unsubmitted_frame_end();
+                return Err(error.context("world frame primary lease at the job-62 begin 06F684EA"));
+            }
+            Ok(began)
         })
         .unwrap_or(false);
     }
@@ -5351,6 +5385,8 @@ unsafe fn begin_owned_frame_with(
                 roots: None,
                 primary: None,
                 regular_pass: None,
+                job30_ui_pass: None,
+                world_frame: None,
                 regular_snapshot: None,
                 regular_ui: None,
                 regular_inherited_defaults: None,
@@ -5902,8 +5938,8 @@ pub(crate) unsafe fn record_regular_attachments_with_clear(
                 && frame.pending_scissor.extent.width >= area.extent.width
                 && frame.pending_scissor.extent.height >= area.extent.height,
                 "regular attachment clear does not cover the committed output");
-            let color_previous = color_target.previous_access(&mut frame.commands)?;
-            let depth_previous = depth_target.previous_access(&mut frame.commands)?;
+            let color_previous = color_target.previous_access()?;
+            let depth_previous = depth_target.previous_access()?;
             let selected_clear = RegularColorClear {
                 area, range: color_target.binding().range, rgba: clear,
                 coverage: crate::startup_clear::ClearCoverage::FullPixelsAndSamples,
@@ -6057,7 +6093,7 @@ unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, dep
             "selected-primary clear does not cover the committed output");
         let depth_selection = match depth_target {
             Some(target) => {
-                let previous = target.previous_access(&mut frame.commands)?;
+                let previous = target.previous_access()?;
                 Some(SelectedRegularTarget { title_view: depth, target, previous })
             }
             None => None,
@@ -6314,8 +6350,14 @@ pub unsafe extern "sysv64" fn skylinevice_activate_post_primary_camera(
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         // No native composite consumes camera bindings this frame: each
         // operation does what the retargeted stock instruction did.
+        // The native-primary arm serves the regular UI route (its camera bindings feed the
+        // native composite). A world frame (job 62 begin, U2) also holds a primary lease but
+        // no native consumer of these camera bindings: it takes the stock-equivalent arm.
         let has_primary = WORKER_CONTEXT.with_borrow(|context| {
-            context.first_frame.as_ref().is_some_and(|frame| frame.primary.is_some())
+            context
+                .first_frame
+                .as_ref()
+                .is_some_and(|frame| frame.primary.is_some() && frame.world_frame.is_none())
         });
         if !has_primary {
             let activate = unsafe {

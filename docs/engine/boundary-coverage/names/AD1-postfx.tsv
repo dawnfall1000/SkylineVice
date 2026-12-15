@@ -1,0 +1,21 @@
+va	name	kind	comment
+012DE6D0	RecordPostfxFullscreenPass	function	AD1 (was sub_12DE6D0). (a1 1392 B record, a2 96 B record, a3 colour destination or 0 = keep current, a4 input record, a5 postfx relative pass = BindRenderConfigurationToContext variation r9d, a6 render-configuration record). Applies 012DE9B0 state, stores (1/w,1/h,0,0) from u16 a4+0x38 at a2+0x40, binds a4+0x28 at postfx dictionary semantic E2184FED (only [BF0E700]==2) and RetailDefaultBlackOpaque2dSlot at D5B8A0FD, then 012DE850. Native: post/native_post/rec_postfx.rs postfx_pass.
+012DE850	RecordPostfxFullscreenPassToTarget	function	AD1 (was sub_12DE850). a3!=0: SelectRenderPhaseColorTargets(ctx,1,&a3,1), no depth, ctx+74284=1, +74674|=0x40, +74020=1; uv offset a8 / scale a9 (null = 0 / 1) into 0197AF70. Also called directly from 03847A92, 0384AD23, 0384D7D4.
+012DE9B0	ApplyPostfxPassFixedState	function	AD1 (was sub_12DE9B0). raster byte [A91CCD4] -> ctx+1221C, colour word [A91CCD6] -> ctx+12228, depth word [A91CCD8] -> ctx+1221E, blend constants (1,1,1,1) -> ctx+121C0, sample mask ~0 -> ctx+12210, stencil reference 255 -> ctx+12218.
+0197AF70	BuildMenuPostfxConstantsAndBindings	function	AD1 alias RecordPostfxFullscreenDrawWithConfiguration: existing name kept but misleading. Writes a2+0..0x30 and +0x58, publishes 96 B (67716450) and 1392 B (4EE7C63F) only when [BF0E700]==2, BindRenderConfigurationToContext(effect+C68,+C70,ctx,record a4,selector byte a5=[A91CCDA],variation r9=012DE6D0 a5), then 0197B3A0 draws.
+0197B3A0	ConsumeColdRetailImPositionRecipeAndAggregate	function	AD1 alias DrawPostfxFullscreenTriangleFromColdPositions: IM position recipe + StartupImPredecessorColdAggregate stream (stride 8), primitive 5, RendererDrawAuto(ctx,3,first 3): cold records 3..5 (0,0),(0,2),(2,0).
+0A91CCD4	PostfxPassRasterStateId	global	AD1. u8 raster state id applied by 012DE9B0 (runtime; ELF init 0xFF).
+0A91CCD6	PostfxPassColorStateId	global	AD1. u16 colour/blend state id applied by 012DE9B0 (runtime; ELF init 0x01FF).
+0A91CCD8	PostfxPassDepthStateId	global	AD1. u16 depth-stencil state id applied by 012DE9B0 (runtime; ELF init 0x01FF).
+0A91CCDA	PostfxTechniqueSelector	global	AD1. u8 technique selector of postfx technique PostFx (6E413D11); startup_row179_postfx MAIN_SELECTOR.
+0BF0E700	PostfxSemanticPhase	global	AD1. u32; 2 = postfx semantic dictionaries (BF0E6C8/BF0E6D0 constants, BF0E6E0/BF0E6E8 textures) published; startup_row179_postfx MAIN_PHASE.
+0BED1F04	EntityMaskPostFxMaskTechnique	global	AD1. u8 technique index of EntityMask PostFxMask (4337BFFE), set by 029A0F70.
+0BED1F08	EntityMaskConstantsSlot	global	AD1. u16 LookupClassedFxdbSemanticId(21248024, 3): 32 B record of 0646CA00.
+0BED1F18	EntityMaskFirstInputSlot	global	AD1. u16 LookupClassedFxdbSemanticId(7E7EACCD, 0): 0646CA00 a1+0x28.
+0BED1F1A	EntityMaskSecondInputSlot	global	AD1. u16 LookupClassedFxdbSemanticId(C26192EB, 0): 0646CA00 a2+0x28.
+0A91C11A	Row180ImBlitDrawTechnique	global	AD1. u8 technique index of im blit_draw (AFFD2FC6) for g_row180ImEffectObject, set by 02992DC0; used by 064A9C80.
+0BF0BFA8	Row180ImBlitTextureSlot	global	AD1. u16 LookupClassedFxdbSemanticId(212469A4, 0): 064A9C80 source.
+0BF0BFAA	Row180ImBlitConstantsSlot	global	AD1. u16 LookupClassedFxdbSemanticId(7E6FE9B6, 3): 064A9C80 96 B record.
+0BED1F60	ImBlitDrawTechnique	global	AD1. u8 technique index of im blit_draw (AFFD2FC6) for g_ImEffect_0BED1F58, set by 029A0F70; used by 06463960.
+0BED1F62	ImBlitTextureSlot	global	AD1. u16 LookupClassedFxdbSemanticId(212469A4, 0): 06463960 source.
+0BED1F64	ImBlitConstantsSlot	global	AD1. u16 LookupClassedFxdbSemanticId(7E6FE9B6, 3): 06463960 96 B record.

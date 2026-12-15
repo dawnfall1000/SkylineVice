@@ -34,6 +34,13 @@ use crate::startup_sync_owner::{PAUSE_LIMIT, PauseGuard, WAIT_SLICE, describe_st
 pub const LANES: usize = 16;
 /// E3BED00 holds 13 published lanes (0851A0E1..0851A0F9).
 pub const PUBLISHED_LANES: usize = 13;
+/// Native-only lane for `FrameCommands::submit` recordings that carry no
+/// engine lane (Z2). Outside the 13 published lanes: no engine reader loads
+/// it, no E3BED00 slot exists for it, and no stock producer issues on it
+/// (lanes 8..=12 are the aggregate ticket lanes, 13..=15 were unused).
+/// Engine-lane frame submissions (`submit_engine_lane`, lane 0 for the
+/// regular and world presents) hand their owners to that lane's stamp instead.
+pub const FRAME_COMPLETION_LANE: usize = 13;
 const COUNTER_MASK: u64 = (1 << 56) - 1;
 fn label_base_rva() -> usize {
     sv_core::sym!("ReaderDeferredSkylineviceReaderDeferredRangesImageOperand1") + 0x10000
@@ -241,6 +248,48 @@ impl CompletionLedger {
         Ok((stamp, result))
     }
 
+    /// `submit_gpu_after` from the lane's current ledger counter, for native-only
+    /// lanes that have no engine publication cell (FRAME_COMPLETION_LANE).
+    pub fn submit_gpu_next<T>(
+        &mut self,
+        lane: usize,
+        submit: impl FnOnce(GpuStamp) -> Result<T>,
+    ) -> Result<(GpuStamp, T)> {
+        ensure!(lane < LANES, "invalid completion lane {lane}");
+        let previous = join(lane, self.lane(lane)?.issued);
+        self.submit_gpu_after(previous, submit)
+    }
+
+    /// The device that owns the installed timelines.
+    pub(crate) fn timeline_device(&self) -> Option<vk::Device> {
+        self.gpu.as_ref().map(|gpu| gpu.device.handle())
+    }
+
+    /// Z2 hand-off: keep every owner until `stamp` completes. Infallible once
+    /// the stamp is known: on an unknown stamp or a failed timeline read the
+    /// owners are returned untouched, so the caller can keep them on its own
+    /// fence instead of dropping GPU-used resources.
+    pub(crate) fn retain_all(
+        &mut self,
+        stamp: u64,
+        owners: Vec<Arc<dyn Send + Sync>>,
+    ) -> std::result::Result<(), (Vec<Arc<dyn Send + Sync>>, anyhow::Error)> {
+        let complete = match self.is_complete(stamp) {
+            Ok(Some(complete)) => complete,
+            Ok(None) => return Err((owners, anyhow::anyhow!("retain on unknown stamp {stamp:#x}"))),
+            Err(error) => return Err((owners, error)),
+        };
+        let (lane, counter) = split(stamp);
+        for owner in owners {
+            if complete {
+                self.graveyard.push(owner);
+            } else {
+                self.lanes[lane].retained.push((counter, owner));
+            }
+        }
+        Ok(())
+    }
+
     /// A GPU stamp that was never submitted can never signal; later stamps on
     /// that lane would wait forever. Poison the lane so readers refuse.
     pub fn fail_gpu(&mut self, stamp: u64) {
@@ -415,6 +464,51 @@ pub fn refresh_completion() -> Result<()> {
 /// Observe engine completion without exposing the ledger or accepting a callback.
 pub fn query_completion(stamp: u64) -> Result<Option<bool>> {
     with_ledger(|ledger| ledger.is_complete(stamp))
+}
+
+/// Bounded wait-for-stamp (the `sub_255CC0` equivalent without the title
+/// image, watchdog pause or stock result write), for native waiters on any
+/// thread. Waits outside the ledger lock in `WAIT_SLICE` slices on the gating
+/// lane timeline and refreshes the ledger (releasing retained owners) after
+/// each slice. `Ok(true)`: complete; `Ok(false)`: still pending at `timeout`.
+pub fn wait_for_stamp(stamp: u64, timeout: std::time::Duration) -> Result<bool> {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        let gate = with_ledger(|ledger| match ledger.is_complete(stamp)? {
+            None => bail!("stamp {stamp:#x} was not issued by a native producer"),
+            Some(true) => Ok(None),
+            Some(false) => Ok(Some(
+                ledger
+                    .gate(stamp)
+                    .zip(ledger.gpu.as_ref().map(|gpu| gpu.device.clone())),
+            )),
+        })?;
+        let Some(gate) = gate else { return Ok(true) };
+        let now = std::time::Instant::now();
+        if now >= deadline {
+            return Ok(false);
+        }
+        let slice = (deadline - now).min(WAIT_SLICE);
+        match gate {
+            Some(((semaphore, value), device)) => {
+                let semaphores = [semaphore];
+                let values = [value];
+                match unsafe {
+                    device.wait_semaphores(
+                        &vk::SemaphoreWaitInfo::default()
+                            .semaphores(&semaphores)
+                            .values(&values),
+                        slice.as_nanos() as u64,
+                    )
+                } {
+                    Ok(()) | Err(vk::Result::TIMEOUT) => {}
+                    Err(error) => return Err(error).context("wait for completion timeline"),
+                }
+            }
+            // No GPU half (host test fakes): poll.
+            None => std::thread::sleep(slice.min(std::time::Duration::from_millis(1))),
+        }
+    }
 }
 
 /// Integration: call once from the native device stage after the logical
@@ -1028,6 +1122,55 @@ mod tests {
         assert!(weak.upgrade().is_some());
         ledger.take_graveyard().bury();
         assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
+    fn retain_all_returns_owners_on_unknown_stamp() {
+        let mut ledger = CompletionLedger::default();
+        let owner: Arc<dyn Send + Sync> = Arc::new(3u8);
+        let weak = Arc::downgrade(&owner);
+        let (returned, _) = ledger.retain_all(join(FRAME_COMPLETION_LANE, 4), vec![owner]).unwrap_err();
+        assert_eq!(returned.len(), 1, "owners come back, never dropped");
+        drop(returned);
+        assert!(weak.upgrade().is_none());
+        let stamp = ledger.issue_fake(FRAME_COMPLETION_LANE);
+        let owner: Arc<dyn Send + Sync> = Arc::new(4u8);
+        let weak = Arc::downgrade(&owner);
+        assert!(ledger.retain_all(stamp, vec![owner]).is_ok());
+        ledger.take_graveyard().bury();
+        assert!(weak.upgrade().is_some(), "retained until the stamp completes");
+        ledger.fake_signal[FRAME_COMPLETION_LANE] = 1;
+        ledger.refresh().unwrap();
+        ledger.take_graveyard().bury();
+        assert!(weak.upgrade().is_none());
+    }
+
+    /// Z2: owners handed to a frame stamp are released by its completion,
+    /// observed from another thread, and a waiter on a third thread returns.
+    #[test]
+    fn handed_off_owners_release_on_stamp_completion_from_another_thread() {
+        let _serial = tests_support::serial();
+        let lane = FRAME_COMPLETION_LANE;
+        let stamp = tests_support::process_issue_pending(lane);
+        let owners: Vec<Arc<dyn Send + Sync>> = vec![Arc::new(1u8), Arc::new(2u16)];
+        let weaks: Vec<_> = owners.iter().map(Arc::downgrade).collect();
+        with_ledger(|ledger| ledger.retain_all(stamp, owners).map_err(|(_, error)| error)).unwrap();
+        refresh_completion().unwrap();
+        assert!(weaks.iter().all(|w| w.upgrade().is_some()), "pending stamp keeps owners");
+        let waiter = std::thread::spawn(move || wait_for_stamp(stamp, std::time::Duration::from_secs(2)));
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            tests_support::process_complete(lane, stamp);
+            tests_support::process_refresh();
+        })
+        .join()
+        .unwrap();
+        assert!(waiter.join().unwrap().unwrap(), "waiter sees the completion");
+        assert!(weaks.iter().all(|w| w.upgrade().is_none()), "owners released by completion");
+        let pending = tests_support::process_issue_pending(lane);
+        assert!(!wait_for_stamp(pending, std::time::Duration::from_millis(30)).unwrap(), "bounded");
+        tests_support::process_complete(lane, pending);
+        assert!(wait_for_stamp(join(lane, 0x00ff_ffff), std::time::Duration::ZERO).is_err(), "never issued");
     }
 
     #[test]

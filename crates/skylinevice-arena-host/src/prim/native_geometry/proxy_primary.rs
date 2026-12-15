@@ -145,6 +145,13 @@ fn submit(
     }));
     let reason = match outcome {
         Ok(Ok(())) => return HANDLED,
+        Ok(Err(err)) if crate::native_geometry::mesh_route::is_input_omission(&err) => {
+            crate::native_geometry::depth_lists::draw_break::skipped("primary mesh draw skipped", (label.effect, label.pass, label.stage), || {
+                format!("{branch}: draw omitted (no command recorded), stock draw not run: {err:#} effect={:?} technique={:?} pass={:?} stage={:x?}",
+                    label.effect, label.technique, label.pass, label.stage)
+            });
+            return HANDLED;
+        }
         Ok(Err(err)) => format!("{} [{err:#}]", err.root_cause()),
         Err(_) => "primary mesh draw panicked".into(),
     };

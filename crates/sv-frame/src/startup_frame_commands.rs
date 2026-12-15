@@ -1,10 +1,12 @@
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use crate::startup_frame_completion::{CompletionLedger, FRAME_COMPLETION_LANE, GpuStamp, with_ledger};
 use crate::startup_recording_labels::{BANKS as SLOT_COUNT, RecordingLabels};
 
 mod c3;
@@ -83,6 +85,127 @@ pub enum GenerationStatus {
     Aborted,
 }
 
+/// Z2: where the GPU use of one recording generation stands, for waiters on
+/// any thread that only kept its `FrameGeneration` (lease holder identity).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SubmissionState {
+    /// Open on its recording thread, or only an accepted prefix is queued:
+    /// its owners are still in the slot and no final stamp exists.
+    Recording,
+    /// Final submission queued. `Some(stamp)`: its owners were handed to the
+    /// completion ledger and release when this stamp completes. `None`: no
+    /// completion stamp (owner without `enable_completion_stamps`, or the
+    /// hand-off of an engine-lane submission is still in progress).
+    Submitted(Option<u64>),
+    /// Fence observed, aborted, slot reused, or owner dropped: holds nothing.
+    Released,
+}
+
+/// Latest generation per (owner, slot). Older generations of a slot are
+/// released by construction: `begin` reuses a slot only after its pending
+/// fence signalled or its recording was aborted.
+static SUBMISSIONS: Mutex<BTreeMap<(u64, usize), (u64, SubmissionState)>> =
+    Mutex::new(BTreeMap::new());
+
+thread_local! {
+    /// Recordings open on this thread, most recent last.
+    static OPEN_RECORDINGS: RefCell<Vec<FrameGeneration>> = const { RefCell::new(Vec::new()) };
+}
+
+fn record_state(frame: FrameGeneration, state: SubmissionState) {
+    let mut map = SUBMISSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    let entry = map.entry((frame.owner, frame.slot)).or_insert((frame.generation, state));
+    if entry.0 <= frame.generation {
+        *entry = (frame.generation, state);
+    }
+}
+
+fn forget_owner(owner: u64) {
+    SUBMISSIONS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|(known, _), _| *known != owner);
+}
+
+/// Breadcrumb command buffers of the open recordings (only populated when breadcrumbs are active).
+static BREADCRUMB_COMMANDS: Mutex<Vec<(FrameGeneration, vk::CommandBuffer)>> = Mutex::new(Vec::new());
+
+/// The primary command buffer recording `frame`, when breadcrumbs are active.
+pub fn breadcrumb_command(frame: FrameGeneration) -> Option<vk::CommandBuffer> {
+    if !sv_vkcore::vk_diag::active() {
+        return None;
+    }
+    BREADCRUMB_COMMANDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|(known, _)| *known == frame)
+        .map(|(_, command)| *command)
+}
+
+fn open_breadcrumb(frame: FrameGeneration, command: vk::CommandBuffer) {
+    if sv_vkcore::vk_diag::active() {
+        let mut open = BREADCRUMB_COMMANDS.lock().unwrap_or_else(|e| e.into_inner());
+        open.retain(|(known, _)| *known != frame);
+        open.push((frame, command));
+    }
+}
+
+fn open_recording(frame: FrameGeneration) {
+    OPEN_RECORDINGS.with_borrow_mut(|open| {
+        open.retain(|known| *known != frame);
+        open.push(frame);
+    });
+}
+
+fn close_recording(frame: FrameGeneration) {
+    if sv_vkcore::vk_diag::active() {
+        BREADCRUMB_COMMANDS.lock().unwrap_or_else(|e| e.into_inner()).retain(|(known, _)| *known != frame);
+    }
+    OPEN_RECORDINGS.with_borrow_mut(|open| open.retain(|known| *known != frame));
+}
+
+/// The recording most recently begun or resumed on this thread and not yet
+/// submitted or aborted. A lease handed out while it records names it as holder.
+pub fn current_recording() -> Option<FrameGeneration> {
+    OPEN_RECORDINGS.with_borrow(|open| open.last().copied())
+}
+
+/// AG2: a recording-lifetime hook (abort or queue acceptance of `frame`).
+pub type RecordingHook = fn(FrameGeneration);
+static RECORDING_HOOKS: Mutex<Vec<(RecordingHook, RecordingHook)>> = Mutex::new(Vec::new());
+
+/// AG2: register `on_abort` (run after [`FrameCommands::abort`] discarded a recording, once its
+/// retained owners were released) and `on_accepted` (run after the graphics queue accepted a
+/// final or segment submission of the recording). Owners with recording-order state (the reader
+/// image tracker's per-recording journal) restore or drop it here. Idempotent per pair.
+pub fn register_recording_hooks(on_abort: RecordingHook, on_accepted: RecordingHook) {
+    let mut hooks = RECORDING_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
+    if !hooks
+        .iter()
+        .any(|(abort, accepted)| std::ptr::fn_addr_eq(*abort, on_abort) && std::ptr::fn_addr_eq(*accepted, on_accepted))
+    {
+        hooks.push((on_abort, on_accepted));
+    }
+}
+
+fn run_recording_hooks(frame: FrameGeneration, aborted: bool) {
+    let hooks: Vec<(RecordingHook, RecordingHook)> =
+        RECORDING_HOOKS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    for (on_abort, on_accepted) in hooks {
+        if aborted { on_abort(frame) } else { on_accepted(frame) }
+    }
+}
+
+/// Holder state of `frame`, from any thread.
+pub fn submission_state(frame: FrameGeneration) -> SubmissionState {
+    let map = SUBMISSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    match map.get(&(frame.owner, frame.slot)) {
+        Some(&(generation, state)) if generation == frame.generation => state,
+        _ => SubmissionState::Released,
+    }
+}
+
 /// Aborted generations kept per slot. Older aborts move `abort_floor` up, and
 /// every generation at or below the floor that is not known retired-by-submit
 /// becomes an unknown, which refuses instead of guessing.
@@ -98,6 +221,8 @@ struct Slot {
     segment_pending: bool,
     prefix_accepted: bool,
     fence_used: bool,
+    /// Completion stamp of the final submission of `issued` (Z2 hand-off).
+    stamp: Option<u64>,
     retained: Vec<Arc<dyn Send + Sync>>,
     retained_ids: HashSet<usize>,
     c3: c3::C3Bank,
@@ -148,6 +273,9 @@ pub struct FrameCommands {
     c3: Option<c3::C3Config>,
     active: Option<RecordingFrame>,
     declaration_coverage: Option<crate::resource_access::CoverageScope>,
+    /// Z2: final submissions signal a completion-ledger stamp and hand their
+    /// retained owners to it (`enable_completion_stamps`).
+    completion_stamps: bool,
     poisoned: bool,
 }
 
@@ -180,6 +308,7 @@ impl FrameCommands {
             c3: None,
             active: None,
             declaration_coverage: None,
+            completion_stamps: false,
             poisoned: false,
         };
         unsafe {
@@ -222,6 +351,30 @@ impl FrameCommands {
             "recording labels must be enabled once, before frame begin");
         self.recording_labels = Some(Arc::new(unsafe { RecordingLabels::new(&self.device, properties)? }));
         Ok(())
+    }
+
+    /// Z2: every final `submit` also signals a stamp on FRAME_COMPLETION_LANE
+    /// (engine-lane submissions use their lane stamp), and the recording's
+    /// retained owners move to the completion ledger at submit, so any thread
+    /// that refreshes the ledger releases them when the GPU work completes.
+    /// The slot fence stays for this owner's own slot reuse and C3 recycling.
+    /// Requires the process ledger timelines on this owner's device.
+    pub fn enable_completion_stamps(&mut self) -> Result<()> {
+        let device = with_ledger(|ledger| Ok(ledger.timeline_device()))?;
+        ensure!(
+            device == Some(self.device.handle()),
+            "completion timelines are not installed on this frame owner's device"
+        );
+        self.completion_stamps = true;
+        Ok(())
+    }
+
+    /// Completion stamp the final submission of `frame` handed its owners to.
+    pub fn completion_stamp(&self, frame: FrameGeneration) -> Option<u64> {
+        let slot = self.slots.get(frame.slot)?;
+        (frame.owner == self.owner && slot.issued == frame.generation)
+            .then_some(slot.stamp)
+            .flatten()
     }
 
     /// Poll the exact bank generation without waiting. After bank reuse the
@@ -271,6 +424,7 @@ impl FrameCommands {
         }
         slot.issued = generation;
         slot.prefix_accepted = false;
+        slot.stamp = None;
         let frame = RecordingFrame {
             key: FrameGeneration {
                 owner: self.owner,
@@ -287,6 +441,17 @@ impl FrameCommands {
         }
         self.declaration_coverage = Some(crate::resource_access::CoverageScope::begin(frame.key()));
         self.active = Some(frame);
+        record_state(frame.key, SubmissionState::Recording);
+        open_breadcrumb(frame.key, frame.command);
+        open_recording(frame.key);
+        if self.completion_stamps && crate::startup_frame_completion::ledger_lock_free() {
+            // Release handed-off owners whose stamps completed since the last frame.
+            if let Err(error) = crate::startup_frame_completion::refresh_completion() {
+                sv_core::startup_guard_log::observe_once("frame begin completion refresh", 0, || {
+                    format!("SkylineVice frame begin: completion ledger refresh failed: {error:#}")
+                });
+            }
+        }
         Ok(Some(frame))
     }
 
@@ -295,12 +460,25 @@ impl FrameCommands {
     }
 
     /// Keep a producer's backing until the matching recording is aborted or
-    /// its own submission fence signals.
+    /// its submission completes (its completion stamp with
+    /// `enable_completion_stamps`, otherwise its own slot fence).
     pub fn retain(
         &mut self,
         frame: FrameGeneration,
         owner: Arc<dyn Send + Sync>,
     ) -> Result<()> {
+        if self.active.is_none_or(|active| active.key != frame)
+            && frame.owner == self.owner
+            && let Some(slot) = self.slots.get(frame.slot)
+            && slot.issued == frame.generation
+            && (slot.pending == Some(frame.generation) || slot.completed >= frame.generation)
+        {
+            bail!(
+                "frame owner retained after submission of {frame:?} (completion stamp {:?}): \
+                 owners must be retained while the frame records",
+                slot.stamp
+            );
+        }
         self.require_active(frame)?;
         self.slots[frame.slot].retain(owner);
         Ok(())
@@ -345,15 +523,22 @@ impl FrameCommands {
                 .reset_command_buffer(recording.command, vk::CommandBufferResetFlags::empty())
         } {
             self.poisoned = true;
+            close_recording(frame);
             self.slots[frame.slot].note_aborted(frame.generation);
+            // The recording never reaches the queue either way: its tracked state is restored.
+            run_recording_hooks(frame, true);
             return Err(error).context("abort frame command buffer");
         }
+        close_recording(frame);
+        record_state(frame, SubmissionState::Released);
         let slot = &mut self.slots[frame.slot];
         slot.clear_retained();
         // Discard rather than recycle an aborted generation. An accepted prefix has already
         // been waited before an active recording can abort; external snapshots may still pin it.
         slot.c3 = c3::C3Bank::default();
         slot.note_aborted(frame.generation);
+        // AG2: after the leases dropped, so an image they retired is skipped by the restore.
+        run_recording_hooks(frame, true);
         Ok(())
     }
 
@@ -366,7 +551,7 @@ impl FrameCommands {
     pub(crate) unsafe fn submit_segment(
         &mut self, frame: FrameGeneration, sync: vk::SubmitInfo<'_>,
     ) -> Result<()> {
-        unsafe { self.queue_recording(frame, sync, true) }
+        unsafe { self.queue_recording(frame, sync, true, None) }
     }
 
     /// Wait on the accepted prefix (bounded by the caller's watchdog), then
@@ -403,6 +588,8 @@ impl FrameCommands {
                 &vk::DependencyInfo::default().memory_barriers(&barriers));
         }
         self.active = Some(RecordingFrame { key: frame, command: slot.command });
+        open_breadcrumb(frame, slot.command);
+        open_recording(frame);
         Ok(())
     }
 
@@ -425,23 +612,105 @@ impl FrameCommands {
     /// Finish all rendering scopes and satisfy Vulkan submission, semaphore,
     /// pNext and resource lifetime rules. Retain external submitted resources
     /// through GPU completion, or register them with `retain`.
+    ///
+    /// With `enable_completion_stamps` the same `vkQueueSubmit` carries a
+    /// second, command-free batch that signals the FRAME_COMPLETION_LANE
+    /// timeline value: a semaphore signal of `vkQueueSubmit` covers every
+    /// command earlier in submission order, so the stamp completes with this
+    /// recording. The recording's owners then move to that stamp. Must not be
+    /// called with the completion ledger held (`submit_engine_lane` uses
+    /// `submit_unstamped` + `hand_off`).
     pub unsafe fn submit(
         &mut self,
         frame: FrameGeneration,
         sync: vk::SubmitInfo<'_>,
     ) -> Result<SubmittedFrame> {
-        unsafe { self.queue_recording(frame, sync, false) }?;
+        if !self.completion_stamps {
+            unsafe { self.queue_recording(frame, sync, false, None) }?;
+            return Ok(SubmittedFrame(frame));
+        }
+        // The ledger mutex is not reentrant: a caller already inside it must
+        // use submit_unstamped + hand_off with its own stamp.
+        ensure!(
+            crate::startup_frame_completion::ledger_lock_free(),
+            "stamped frame submit of {frame:?} inside the completion ledger lock"
+        );
+        with_ledger(|ledger| {
+            let (stamp, ()) = ledger.submit_gpu_next(FRAME_COMPLETION_LANE, |stamp| unsafe {
+                self.queue_recording(frame, sync, false, Some(stamp))
+            })?;
+            self.hand_off(ledger, frame, stamp.stamp);
+            Ok(SubmittedFrame(frame))
+        })
+    }
+
+    /// Final submission whose completion stamp the caller signals in `sync`
+    /// (an engine lane). Follow with `hand_off` under the same ledger lock.
+    ///
+    /// # Safety
+    /// As `submit`.
+    pub(crate) unsafe fn submit_unstamped(
+        &mut self,
+        frame: FrameGeneration,
+        sync: vk::SubmitInfo<'_>,
+    ) -> Result<SubmittedFrame> {
+        unsafe { self.queue_recording(frame, sync, false, None) }?;
         Ok(SubmittedFrame(frame))
+    }
+
+    /// Z2 step 2: move the final submission's retained owners to `stamp`. The
+    /// slot keeps no second strong reference; `refresh_completion` on any
+    /// thread drops them once the stamp completes. Only if the ledger cannot
+    /// take them (unknown stamp, failed timeline read) do they stay on the
+    /// slot fence, logged once; the submission itself already succeeded.
+    pub(crate) fn hand_off(&mut self, ledger: &mut CompletionLedger, frame: FrameGeneration, stamp: u64) {
+        let slot = &mut self.slots[frame.slot];
+        if frame.owner != self.owner
+            || slot.issued != frame.generation
+            || slot.pending != Some(frame.generation)
+        {
+            sv_core::startup_guard_log::observe_once("frame owner hand-off", frame.generation, || {
+                format!("SkylineVice frame hand-off of {frame:?} to stamp {stamp:#x} has no matching final submission")
+            });
+            return;
+        }
+        slot.stamp = Some(stamp);
+        slot.retained_ids.clear();
+        let owners = std::mem::take(&mut slot.retained);
+        match ledger.retain_all(stamp, owners) {
+            Ok(()) => record_state(frame, SubmissionState::Submitted(Some(stamp))),
+            Err((owners, error)) => {
+                sv_core::startup_guard_log::observe_once("frame owner hand-off refused", stamp, || {
+                    format!("SkylineVice frame {frame:?}: completion ledger refused stamp {stamp:#x} ({error:#}); its {} owner(s) stay on the slot fence", owners.len())
+                });
+                for owner in owners {
+                    slot.retain(owner);
+                }
+            }
+        }
     }
 
     unsafe fn queue_recording(
         &mut self, frame: FrameGeneration, mut sync: vk::SubmitInfo<'_>, segment: bool,
+        completion: Option<GpuStamp>,
     ) -> Result<()> {
         let recording = self.require_active(frame)?;
         ensure!(sync.command_buffer_count == 0, "frame submit accepts synchronization only");
+        // Opt-in GPU timestamps: report the earlier frames that have completed.
+        sv_vkcore::vk_diag::report_timestamps();
         let slot = &mut self.slots[frame.slot];
         let submitted = unsafe {
             (|| -> Result<()> {
+                sv_vkcore::vk_diag::mark(
+                    recording.command,
+                    sv_vkcore::vk_diag::Crumb {
+                        label: if segment { "frame segment submit" } else { "frame submit" },
+                        va: 0,
+                        invocation: 0,
+                        frame_generation: frame.generation,
+                        phase: sv_vkcore::vk_diag::Phase::Submit,
+                    },
+                );
                 self.device
                     .end_command_buffer(recording.command)
                     .context("end frame command buffer")?;
@@ -454,17 +723,35 @@ impl FrameCommands {
                 // Point into this stack frame only for the duration of queue_submit.
                 sync.command_buffer_count = 1;
                 sync.p_command_buffers = &recording.command;
-                self.device
-                    .queue_submit(self.graphics_queue, &[sync], slot.fence)
-                    .context("submit frame command buffer")
+                match completion {
+                    None => self.device.queue_submit(self.graphics_queue, &[sync], slot.fence),
+                    Some(stamp) => {
+                        // Command-free trailing batch: its timeline signal waits for
+                        // all earlier work in submission order, the recording included.
+                        let semaphores = [stamp.semaphore];
+                        let values = [stamp.value];
+                        let mut timeline =
+                            vk::TimelineSemaphoreSubmitInfo::default().signal_semaphore_values(&values);
+                        let signal = vk::SubmitInfo::default()
+                            .signal_semaphores(&semaphores)
+                            .push_next(&mut timeline);
+                        self.device.queue_submit(self.graphics_queue, &[sync, signal], slot.fence)
+                    }
+                }
+                .inspect_err(|e| sv_vkcore::vk_diag::note_result(*e))
+                .context("submit frame command buffer")
             })()
         };
         self.active = None;
+        close_recording(frame);
         if !segment || submitted.is_err() {
             self.declaration_coverage = None;
         }
         if submitted.is_err() {
             self.poisoned = true;
+            // AG2: the queue refused the recording (since its last accepted prefix): none of its
+            // tracked state took effect.
+            run_recording_hooks(frame, true);
         }
         submitted?;
         slot.fence_used = true;
@@ -473,7 +760,10 @@ impl FrameCommands {
             slot.prefix_accepted = true;
         } else {
             slot.pending = Some(frame.generation);
+            record_state(frame, SubmissionState::Submitted(None));
         }
+        // AG2: accepted work cannot be rolled back; its recording-order state is final.
+        run_recording_hooks(frame, false);
         Ok(())
     }
 
@@ -555,9 +845,13 @@ impl FrameCommands {
             Some(ns) => match unsafe { self.device.wait_for_fences(&[slot.fence], true, ns) } {
                 Ok(()) => true,
                 Err(vk::Result::TIMEOUT) => false,
-                Err(error) => return Err(error).context("wait for frame completion"),
+                Err(error) => {
+                    sv_vkcore::vk_diag::note_result(error);
+                    return Err(error).context("wait for frame completion");
+                }
             },
             None => unsafe { self.device.get_fence_status(slot.fence) }
+                .inspect_err(|e| sv_vkcore::vk_diag::note_result(*e))
                 .context("poll frame completion")?,
         };
         if complete {
@@ -565,6 +859,10 @@ impl FrameCommands {
             slot.pending = None;
             slot.clear_retained();
             slot.c3.retire();
+            record_state(
+                FrameGeneration { owner: self.owner, epoch: 0, slot: index, generation },
+                SubmissionState::Released,
+            );
         }
         Ok(complete)
     }
@@ -572,6 +870,9 @@ impl FrameCommands {
 
 impl Drop for FrameCommands {
     fn drop(&mut self) {
+        let owner = self.owner;
+        OPEN_RECORDINGS.with_borrow_mut(|open| open.retain(|known| known.owner != owner));
+        forget_owner(owner);
         // Stack storage keeps teardown allocation-free, including partial initialization.
         let mut fences = [vk::Fence::null(); SLOT_COUNT];
         let mut count = 0;
@@ -587,7 +888,8 @@ impl Drop for FrameCommands {
                     .device
                     .wait_for_fences(&fences[..count], true, u64::MAX)
                 {
-                    Ok(()) | Err(vk::Result::ERROR_DEVICE_LOST) => {}
+                    Ok(()) => {}
+                    Err(vk::Result::ERROR_DEVICE_LOST) => sv_vkcore::vk_diag::report_device_lost(),
                     // Pending work could still execute. Leave the Vulkan
                     // objects allocated on this exceptional path.
                     Err(_) => {
@@ -631,6 +933,31 @@ mod tests {
         stamp_declaration(first, resource, &lease, Range::Whole);
         assert!(project_declaration(first, resource, &lease, Range::Whole, None).is_empty());
         assert!(project_declaration(second, resource, &lease, Range::Whole, None).is_empty());
+    }
+    #[test]
+    fn submission_registry_names_only_the_current_generation() {
+        // Owner ids no real FrameCommands mints (NEXT_OWNER counts from 1).
+        let owner = u64::MAX - 7;
+        let first = FrameGeneration { owner, epoch: 3, slot: 1, generation: 4 };
+        let later = FrameGeneration { generation: 5, epoch: 6, ..first };
+        assert_eq!(submission_state(first), SubmissionState::Released, "unknown owner holds nothing");
+        record_state(first, SubmissionState::Recording);
+        open_recording(first);
+        assert_eq!(current_recording(), Some(first));
+        assert_eq!(submission_state(first), SubmissionState::Recording);
+        close_recording(first);
+        assert_eq!(current_recording(), None);
+        record_state(first, SubmissionState::Submitted(Some(0x0d00_0000_0000_0009)));
+        assert_eq!(submission_state(first), SubmissionState::Submitted(Some(0x0d00_0000_0000_0009)));
+        // The slot was reused: the older generation's fence had signalled.
+        record_state(later, SubmissionState::Recording);
+        assert_eq!(submission_state(first), SubmissionState::Released);
+        assert_eq!(submission_state(later), SubmissionState::Recording);
+        // A late update for an older generation never overrides the newer one.
+        record_state(first, SubmissionState::Released);
+        assert_eq!(submission_state(later), SubmissionState::Recording);
+        forget_owner(owner);
+        assert_eq!(submission_state(later), SubmissionState::Released);
     }
     use ash::Entry;
     use crate::worker_recording::{NextFrame, NextFrameRefusal};

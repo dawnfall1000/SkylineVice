@@ -1,0 +1,348 @@
+//! Unit tests of the shared `06492830` owner (`lut_bake.rs`): the AO1 section 94 selector, the
+//! 2704 B record (offsets from the ELF stores `06492DF8..06493224`), the bound-image set and the
+//! refusal list.
+
+use super::*;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+const O: usize = 0x2_0000_0000;
+const L: usize = 0x3_0000_0000;
+const TEX: usize = 0x4_0000_0000;
+const T: u64 = 0x5_0000_0000;
+
+#[derive(Default)]
+struct Mem(BTreeMap<usize, u8>);
+
+impl Mem {
+    fn put(&mut self, at: usize, bytes: &[u8]) {
+        for (i, b) in bytes.iter().enumerate() {
+            self.0.insert(at + i, *b);
+        }
+    }
+    fn u8(&mut self, at: usize, v: u8) {
+        self.put(at, &[v]);
+    }
+    fn u16(&mut self, at: usize, v: u16) {
+        self.put(at, &v.to_le_bytes());
+    }
+    fn u32(&mut self, at: usize, v: u32) {
+        self.put(at, &v.to_le_bytes());
+    }
+    fn f32(&mut self, at: usize, v: f32) {
+        self.put(at, &v.to_le_bytes());
+    }
+    fn u64(&mut self, at: usize, v: u64) {
+        self.put(at, &v.to_le_bytes());
+    }
+    fn read(&self, at: usize, out: &mut [u8]) -> Result<()> {
+        for (i, b) in out.iter_mut().enumerate() {
+            *b = self.0.get(&(at + i)).copied().unwrap_or(0);
+        }
+        Ok(())
+    }
+    /// A texture object at `at`: view `[+28]`, backing `[view+8]`, width `u16[+3A]`.
+    fn texture(&mut self, at: usize, width: u16) {
+        let view = at + 0x1000;
+        self.u64(at + 0x28, view as u64);
+        self.u64(view + 8, (at + 0x2000) as u64);
+        self.u16(at + 0x3A, width);
+    }
+}
+
+fn f(bytes: &[u8], at: usize) -> f32 {
+    f32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
+}
+
+fn layer(t: u8, n: i32) -> [u8; LAYER_BYTES] {
+    let mut r = [0u8; LAYER_BYTES];
+    r[0x880] = t;
+    r[0x884..0x888].copy_from_slice(&n.to_le_bytes());
+    r
+}
+
+fn call(target: u64, s1: bool) -> LutCall {
+    LutCall { site: 0x0384_8176, layer: L, target, target_cell: 0x97F0, s1, edge: 33, pass: 0x9C }
+}
+
+/// A receiver with a 33-edge fallback texture, 16 slots `4+j`, base slot = slot 15, T slot 9,
+/// record slot 11, and selector bytes `100 + i`.
+fn receiver() -> Mem {
+    let mut m = Mem::default();
+    m.u64(O + o::FALLBACK_33, TEX as u64);
+    m.texture(TEX, 33);
+    for j in 0..LAYERS {
+        m.u16(O + o::LAYER_SLOTS + 2 * j, 4 + j as u16);
+    }
+    m.u16(O + o::TARGET_SLOT, 9);
+    m.u16(O + o::RECORD_SLOT, 11);
+    for i in 0..32 {
+        m.u8(O + o::SELECTORS + i, 100 + i as u8);
+    }
+    m.u64(T as usize + 8, 0x6_0000_0000);
+    m
+}
+
+fn evaluate_on(m: &Mem, c: LutCall) -> LutBake {
+    let read = |at: usize, out: &mut [u8]| m.read(at, out);
+    evaluate(&Reader(&read), O, c).unwrap()
+}
+
+// ---------------------------------------------------------------- selector
+
+#[test]
+fn selector_rule_is_unchanged() {
+    let idx = config_index;
+    assert_eq!(idx(0, 0, true, false, false), 7, "special");
+    assert_eq!(idx(0, 0, false, false, false), 6, "identity");
+    assert_eq!(idx(0, -3, false, true, false), 6, "identity ignores S1");
+    assert_eq!([idx(0, 4, false, false, false), idx(0, 5, false, false, false), idx(0, 9, false, false, false)], [0, 1, 2]);
+    assert_eq!([idx(0, 4, false, true, false), idx(0, 8, false, true, false), idx(0, 16, false, true, false)], [3, 4, 5]);
+    assert_eq!(idx(1, 0, false, false, false), 0, "t != 0, n <= 0: Blend4");
+    assert_eq!(idx(0, 16, false, false, true), 12, "Blend16 compute");
+    assert_eq!(idx(0, 0, false, false, true), 16, "identity compute");
+    assert_eq!(idx(1, 4, false, false, true), 19, "t 1: WithBaseLayer bank");
+    assert_eq!(idx(1, 5, false, true, true), 23, "S1, t=1: no constructor recipe");
+    assert_eq!(idx(1, 0, true, false, true), 26, "special with t 1 and T");
+    assert_eq!(config_stage(16).unwrap().0, 0xA153_3E32);
+    assert_eq!(config_stage(19).unwrap().1, "LUT3DBlend4LayersWithBaseLayerCompute CS952");
+    assert!(config_stage(8).is_none() && config_stage(9).is_none() && config_stage(22).is_none());
+    assert_eq!(groups(33), [5, 5, 33]);
+}
+
+#[test]
+fn selection_reads_t_n_and_the_first_ordered_special_entry() {
+    let s = selection(&layer(0, 0), true, false);
+    assert_eq!((s.index, s.j, s.special, s.compute), (16, 6, None, true));
+    let mut r = layer(0, 0);
+    r[0x180..0x184].copy_from_slice(&SPECIAL_LAYER.to_le_bytes());
+    r[0x190..0x194].copy_from_slice(&f32::NAN.to_le_bytes());
+    assert_eq!(selection(&r, true, false).special, None, "NaN strength fails (vucomiss; jbe)");
+    r[0x190..0x194].copy_from_slice(&0.5f32.to_le_bytes());
+    let s = selection(&r, true, true);
+    assert_eq!((s.special, s.j, s.index), (Some(3), 7, 17));
+    // Entry 0 is not a candidate; entry 16 is.
+    let mut r = layer(0, 2);
+    r[0..4].copy_from_slice(&SPECIAL_LAYER.to_le_bytes());
+    r[0x10..0x14].copy_from_slice(&1.0f32.to_le_bytes());
+    assert_eq!(selection(&r, false, false).j, 0);
+    r[0x800..0x804].copy_from_slice(&SPECIAL_LAYER.to_le_bytes());
+    r[0x810..0x814].copy_from_slice(&1.0f32.to_le_bytes());
+    assert_eq!(selection(&r, false, false).special, Some(16));
+    // t unmasked.
+    assert_eq!(selection(&layer(2, 4), true, false).index, 28);
+}
+
+// ---------------------------------------------------------------- record
+
+fn graded_layer(t: u8) -> [u8; LAYER_BYTES] {
+    let mut r = layer(t, 3);
+    r[0x888..0x88C].copy_from_slice(&0.5f32.to_le_bytes());
+    for j in 0..LAYERS {
+        let e = 0x80 * j;
+        let v = |k: usize| (j * 100 + k) as f32;
+        for (k, at) in [0x90usize, 0xB4, 0xB8, 0xBC, 0xC0, 0xC4, 0xC8, 0xD0, 0xD4, 0xD8, 0xDC, 0xE0, 0xE4, 0xE8, 0xEC, 0xF0].iter().enumerate() {
+            r[e + at..e + at + 4].copy_from_slice(&v(k).to_le_bytes());
+        }
+        // Exponent input: -2 (< -1 -> 0.25), 0.5 (exp2 1 = 2), 3 (min 1 -> exp2 2 = 4), else 0 (1).
+        let x: f32 = match j {
+            0 => -2.0,
+            1 => 0.5,
+            2 => 3.0,
+            _ => 0.0,
+        };
+        r[e + 0xCC..e + 0xD0].copy_from_slice(&x.to_le_bytes());
+    }
+    r
+}
+
+#[test]
+fn record_fill_follows_the_06492830_stores() {
+    let l = graded_layer(0);
+    let rec = fill_record(&RecordInputs { layer: &l, edge: 33, layer_widths: None, base_width: None });
+    let b = &rec.bytes;
+    assert_eq!(b.len(), RECORD_BYTES);
+    let mut sum = 0.0f32;
+    for j in 0..LAYERS {
+        let (r, base) = (16 * j, (j * 100) as f32);
+        let w = 0.5 * base;
+        sum = w + sum;
+        assert_eq!([f(b, r), f(b, r + 4), f(b, r + 8), f(b, r + 12)], [w, 0.0, 0.0, 0.0], "weight {j}");
+        assert_eq!([f(b, 0x110 + r), f(b, 0x114 + r), f(b, 0x118 + r), f(b, 0x11C + r)], [base + 1.0, base + 2.0, base + 3.0, base + 1.0]);
+        assert_eq!([f(b, 0x210 + r), f(b, 0x214 + r), f(b, 0x218 + r), f(b, 0x21C + r)], [base + 4.0, base + 5.0, base + 6.0, base + 4.0]);
+        assert_eq!([f(b, 0x310 + r), f(b, 0x31C + r), f(b, 0x410 + r), f(b, 0x41C + r)], [base + 7.0, base + 10.0, base + 11.0, base + 14.0]);
+        let exponent = match j {
+            0 => 0.25,
+            1 => 2.0,
+            2 => 4.0,
+            _ => 1.0,
+        };
+        for k in 0..4 {
+            assert_eq!(f(b, 0x510 + r + 4 * k), exponent, "exponent {j}");
+            assert_eq!(f(b, 0x610 + r + 4 * k), base + 15.0, "broadcast {j}");
+        }
+    }
+    assert_eq!(f(b, 0x100), if sum < 0.0 { 1.0 } else { 1.0 - sum.min(1.0) });
+    assert_eq!(f(b, 0x100), 0.0, "sum > 1 clamps the base weight to 0");
+    assert_eq!(&b[0x104..0x110], &[0; 12]);
+    assert_eq!(&b[0x710..0x720], &[0; 16], "no special entry");
+    assert_eq!(f(b, 0x720), (1.0f64 / 32.0) as f32);
+    assert_eq!(i32::from_le_bytes(b[0x724..0x728].try_into().unwrap()), 33);
+    // T null, t 0: the extent lanes are not stored; the gaps are stack bytes stock never writes.
+    assert_eq!(
+        rec.defined,
+        vec![0..0x728, 0x730..0x780, 0x790..0x7E0, 0x7F0..0x840, 0x860..0x8B0, 0x8C0..0x910, 0x920..0x970]
+    );
+    assert!(b[0x728..].iter().all(|&x| x == 0));
+}
+
+#[test]
+fn record_fill_negative_sum_special_entry_and_extent_lanes() {
+    let mut l = graded_layer(1);
+    l[0x888..0x88C].copy_from_slice(&(-0.001f32).to_le_bytes());
+    let e = 0x80 * 5;
+    l[e..e + 4].copy_from_slice(&SPECIAL_LAYER.to_le_bytes());
+    l[e + 0x10..e + 0x14].copy_from_slice(&0.75f32.to_le_bytes());
+    for (k, v) in [1.5f32, 2.5, 3.5, 4.5].iter().enumerate() {
+        l[e + 0x20 + 4 * k..e + 0x24 + 4 * k].copy_from_slice(&v.to_le_bytes());
+    }
+    let widths: [u16; LAYERS] = std::array::from_fn(|j| 17 + j as u16);
+    let rec = fill_record(&RecordInputs { layer: &l, edge: 33, layer_widths: Some(widths), base_width: Some(65) });
+    let b = &rec.bytes;
+    assert_eq!(f(b, 0x100), 1.0, "negative sum (vcmpltss sum, 0) selects 1.0");
+    assert_eq!([f(b, 0x710), f(b, 0x714), f(b, 0x718), f(b, 0x71C)], [1.5, 2.5, 3.5, 0.75], "(e[20], e[24], e[28], e[10])");
+    // With the base (t != 0) its extent lanes at 0xA80 replace layer 15's (same offset).
+    for j in 0..LAYERS - 1 {
+        let w = f32::from(widths[j]);
+        let at = 0x990 + 16 * j;
+        assert_eq!([f(b, at), f(b, at + 4), f(b, at + 8), f(b, at + 12)], [(w - 1.0) / w, 0.5 / w, 0.0, 0.0]);
+    }
+    assert_eq!([f(b, 0xA80), f(b, 0xA84), f(b, 0xA88), f(b, 0xA8C)], [64.0 / 65.0, 0.5 / 65.0, 0.0, 0.0]);
+    assert_eq!(rec.defined[rec.defined.len() - 2..], [0x920..0x970, 0x990..0xA90], "0x970..0x990 stays undefined");
+}
+
+// ---------------------------------------------------------------- one call over title memory
+
+#[test]
+fn evaluate_reads_the_fixture_layer_bindings_and_widths() {
+    let mut m = receiver();
+    m.put(L, &graded_layer(0));
+    m.u32(L + 0x884, 0);
+    // Layer 2 has its own texture; the others fall back to [O+20] (edge 33).
+    let own = TEX + 0x10_0000;
+    m.texture(own, 9);
+    m.u64(L + 0x88 + 0x80 * 2, own as u64);
+    m.u16(O + o::LAYER_SLOTS + 2 * 7, 0);
+    // Effect technique table: selector 116 (config 16) -> first pass 0x1A3.
+    let effect = 0x7_0000_0000usize;
+    m.u64(O + o::EFFECT, effect as u64);
+    m.u64(effect + 0xC68, (effect + 0x100) as u64);
+    m.u32(effect + 0x100 + 4 * 116, 0x1A3 << 15 | 0x7FFF);
+    let bake = evaluate_on(&m, call(T, false));
+    assert_eq!((bake.selection.index, bake.selector, bake.first_pass), (16, 116, Some(0x1A3)));
+    assert_eq!(bake.target_backing, 0x6_0000_0000);
+    assert_eq!((bake.target_slot, bake.record_slot), (9, 11));
+    assert_eq!(bake.textures.len(), LAYERS, "t 0: no base");
+    assert!(!bake.textures[2].fallback && bake.textures[2].texture == own && bake.textures[3].fallback);
+    let rec = &bake.record.bytes;
+    assert_eq!(f(rec, 0x990 + 16 * 2), 8.0 / 9.0);
+    assert_eq!(f(rec, 0x990), 32.0 / 33.0);
+    // Slot 0 binds nothing.
+    assert_eq!(bake.bound().len(), LAYERS - 1);
+    assert!(bake.bound().iter().all(|t| t.j != 7));
+    // Raster arm: no extent lanes, no target reads.
+    let raster = evaluate_on(&m, call(0, false));
+    assert_eq!((raster.selection.index, raster.target_backing, raster.first_pass), (6, 0, None));
+    assert!(!raster.record.defined.iter().any(|r| r.contains(&0x990)));
+}
+
+#[test]
+fn base_layer_rebinds_slot_15_for_t_1() {
+    let mut m = receiver();
+    let mut l = graded_layer(1);
+    let base = TEX + 0x20_0000;
+    l[8..16].copy_from_slice(&(base as u64).to_le_bytes());
+    m.put(L, &l);
+    m.texture(base, 65);
+    m.u16(O + o::BASE_SLOT, 4 + 15);
+    let bake = evaluate_on(&m, call(T, false));
+    assert_eq!(bake.selection.index, 19, "t 1, n 3: Blend4 WithBaseLayer");
+    assert_eq!(bake.textures.len(), LAYERS + 1);
+    let bound = bake.bound();
+    assert_eq!(bound.len(), LAYERS, "the base supersedes layer 15 on its slot");
+    assert_eq!((bound[LAYERS - 1].j, bound[LAYERS - 1].texture), (LAYERS, base));
+    assert_eq!(f(&bake.record.bytes, 0xA80), 64.0 / 65.0);
+}
+
+#[test]
+fn null_texture_is_an_error_not_a_guess() {
+    let mut m = receiver();
+    m.u64(O + o::FALLBACK_33, 0);
+    m.put(L, &layer(0, 0));
+    let read = |at: usize, out: &mut [u8]| m.read(at, out);
+    let error = evaluate(&Reader(&read), O, call(T, false)).unwrap_err();
+    assert!(format!("{error:#}").contains("receiver fallback are null"), "{error:#}");
+}
+
+// ---------------------------------------------------------------- refusals
+
+/// Owners that know some views and the target.
+struct Owners {
+    sampled: Vec<usize>,
+    target: bool,
+}
+
+fn resolved(owner: &str) -> ResolvedImage {
+    ResolvedImage { owner: owner.into(), image: vk::Image::null(), view: vk::ImageView::null(), lease: Arc::new(()) }
+}
+
+impl LutOwners for Owners {
+    fn sampled(&self, texture: &LutTexture, _: u16) -> Result<ResolvedImage> {
+        if self.sampled.contains(&texture.view) { Ok(resolved("texfamily")) } else { bail!("no owner of view {:#x}", texture.view) }
+    }
+    fn storage(&self, target: u64, _: u64, pass: u16) -> Result<ResolvedImage> {
+        ensure!(self.target && pass == 0x9C, "no bank owner of {target:#x}");
+        Ok(resolved("postfx bank ID 0x17"))
+    }
+}
+
+fn row(m: &Mem, calls: &[LutCall], owners: &dyn LutOwners) -> RowReport {
+    let read = |at: usize, out: &mut [u8]| m.read(at, out);
+    run_row(&Reader(&read), O, calls, owners).unwrap()
+}
+
+#[test]
+fn refusal_lists_every_missing_owner_with_its_record() {
+    let mut m = receiver();
+    m.put(L, &layer(0, 0));
+    let own = TEX + 0x10_0000;
+    m.texture(own, 33);
+    m.u64(L + 0x88 + 0x80 * 4, own as u64);
+    let calls = [call(T, false), call(0, false)];
+    // Nothing resolves: T and both distinct views are named, the raster call refuses by arm.
+    let report = row(&m, &calls, &Owners { sampled: vec![], target: false });
+    let compute = &report.lines[0];
+    assert!(compute.contains("MissingPublication") && compute.contains("T [O+97F0]") && compute.contains("0398B1D0"), "{compute}");
+    assert!(compute.contains(&format!("view {:#x}", own + 0x1000)) && compute.contains(&format!("view {:#x}", TEX + 0x1000)), "{compute}");
+    assert!(compute.contains("layer 4") && compute.contains("layer 15") && compute.contains("(receiver fallback)"), "{compute}");
+    assert!(report.lines[1].contains("raster arm"), "{}", report.lines[1]);
+    // Only the own texture missing: T is not listed, the remaining miss is.
+    let report = row(&m, &calls[..1], &Owners { sampled: vec![TEX + 0x1000], target: true });
+    let line = &report.lines[0];
+    assert!(!line.contains("T [O+97F0]") && line.contains("layer 4 texture") && !line.contains("layer 5 texture"), "{line}");
+    // Everything resolved: the dispatch frontier is named (no silent success).
+    let report = row(&m, &calls[..1], &Owners { sampled: vec![TEX + 0x1000, own + 0x1000], target: true });
+    assert!(report.lines[0].contains(DISPATCH_FRONTIER) && report.lines[0].contains("16 bound layer images"), "{}", report.lines[0]);
+    // The unowned context names every input too.
+    let report = row(&m, &calls[..1], &Unowned);
+    assert!(report.lines[0].contains("no native image registry"), "{}", report.lines[0]);
+}
+
+#[test]
+fn configuration_past_the_constructor_rows_refuses_by_index() {
+    let mut m = receiver();
+    m.put(L, &layer(1, 5));
+    m.u64(L + 8, TEX as u64);
+    let report = row(&m, &[call(T, true)], &Owners { sampled: vec![TEX + 0x1000], target: true });
+    assert!(report.lines[0].contains("config 23") && report.lines[0].contains("past the constructor rows"), "{}", report.lines[0]);
+}

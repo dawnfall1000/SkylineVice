@@ -19,9 +19,14 @@ pub const CASCADE_RENDERING_EFFECT_CELL: u32 = 0x0BE8_5DB0;
 pub const IM_EFFECT_CELL: u32 = 0x0BDA_F828;
 
 /// Range-81 gate cells (pass-table cells, sampled in `EngineGlobals`).
+/// `dword 0BDAF814`: visible im-record count (036B7B6C, the im block gate).
 pub const CONTEXT_RECORD_COUNT: u32 = 0x0BDA_F814;
-pub const CONTEXT_MODE: u32 = 0x0BF0_BFC0;
-pub const CONTEXT_DIVERSION_FLAG: u32 = 0x0B42_3424;
+/// `dword 0BF0BFC0 == 1` disables the horizon prelude (036B7B3C).
+pub const HORIZON_DISABLE: u32 = super::horizon_lights::DISABLE_CELL;
+/// `dword 0B423420`: horizon light records (036B7B54).
+pub const HORIZON_LIGHT_COUNT: u32 = super::horizon_lights::LIGHT_COUNT_CELL;
+/// `dword 0B423424`: horizon visible-index capacity (036B7B5F).
+pub const HORIZON_INDEX_CAPACITY: u32 = super::horizon_lights::INDEX_CAPACITY_CELL;
 
 /// `deferred_tiled` technique 1 variations the tiled job selects. The pass
 /// record of variation `v` is `technique pass base + 0x18 * v` (062F8E55:
@@ -127,20 +132,27 @@ pub fn tile_classification(s: &LightingSnapshot) -> bool {
     s.aux_record_ready && s.scene_flags & 1 != 0
 }
 
-/// Range 71/82 shadow resolve (036ABBF0, 036BA937..9B3).
+/// Range 82 shadow resolve, 0369E590 036ABBAD..036BA9B3 in stock order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ShadowResolve {
+    /// 036ABBAD `test byte [bank+0x61B0], 1; je 036ABC96`: cascade shadows off this frame;
+    /// neither the composite nor the reveal runs (only 00227890's declarations precede it).
+    Off,
+    /// Owner null or `owner+0x108 != 1` (036ABBF0..036ABC03): 036ABC5A calls
     /// `RenderCascadeShadowComposite` 0644C9C0 (MV-09).
     Composite,
-    /// Async classifier: label wait, then `DispatchShadowRevealTiles` 0643D350
-    /// in range 82 (MV-16).
+    /// Async classifier and bank flag bit 2 (036BA9AB): `DispatchShadowRevealTiles`
+    /// 0643D350 at 036BABDB (MV-16).
     AsyncReveal,
-    /// Async classifier without the reveal flag: 036BA9B9 arm (not mapped).
+    /// Async classifier, bit 2 clear: the inline directional finalizer 036BA9B9 + 06439800.
     AsyncOther,
 }
 
 pub fn shadow_resolve(s: &LightingSnapshot) -> ShadowResolve {
-    if s.classifier_owner == 0 || s.classifier_async != 1 {
+    // Both flag tests read the same bank `0BE85980 + 0x3360*(dword 0BED0A50 ^ 1)`.
+    if s.scene_flags & 1 == 0 {
+        ShadowResolve::Off
+    } else if s.classifier_owner == 0 || s.classifier_async != 1 {
         ShadowResolve::Composite
     } else if s.scene_flags & 4 != 0 {
         ShadowResolve::AsyncReveal
@@ -149,27 +161,34 @@ pub fn shadow_resolve(s: &LightingSnapshot) -> ShadowResolve {
     }
 }
 
-/// Range-81 block (036B7B3C..036B8771): `PrepareDeferredLightingContextWork`
-/// x2, `im` records, `SubmitDeferredLightingFullscreenHelper` x2.
+/// Range-81 im block (036B7B6C..036B9071): `PrepareDeferredLightingContextWork`, the `im`
+/// records and their `SubmitDeferredLightingFullscreenHelper` meshes. Independent of the horizon
+/// prelude ([`horizon_prelude`]), which runs in front of it and rejoins at 036B7B6C.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ContextBlock {
     /// `dword 0BDAF814 == 0`: jump to 036B9071.
     Off,
-    /// `BF0BFC0 != 1 && B423420 != 0 && B423424 != 0`: jump to 036BAC12.
-    Diverted,
     On { records: u32 },
 }
 
-pub fn context_block_gate(g: &EngineGlobals) -> bool {
-    g.dword(CONTEXT_RECORD_COUNT).map(|count| count != 0).unwrap_or(false)
+/// The horizon prelude gate 036B7B3C..036B7B66 in stock order:
+/// `BF0BFC0 != 1 && B423420 != 0 && B423424 != 0` -> 036BAC12.
+pub fn horizon_prelude(g: &EngineGlobals) -> bool {
+    let dword = |va| g.dword(va).unwrap_or(0);
+    super::horizon_lights::prelude_selected(
+        dword(HORIZON_DISABLE),
+        dword(HORIZON_LIGHT_COUNT),
+        dword(HORIZON_INDEX_CAPACITY),
+    )
 }
 
-pub fn context_block(g: &EngineGlobals, s: &LightingSnapshot) -> ContextBlock {
-    let dword = |va| g.dword(va).unwrap_or(0);
-    if dword(CONTEXT_MODE) != 1 && s.context_diversion_count != 0 && dword(CONTEXT_DIVERSION_FLAG) != 0 {
-        return ContextBlock::Diverted;
-    }
-    match dword(CONTEXT_RECORD_COUNT) {
+/// Range 81 records work when either arm is selected (the prelude never replaces the block).
+pub fn context_block_gate(g: &EngineGlobals) -> bool {
+    horizon_prelude(g) || g.dword(CONTEXT_RECORD_COUNT).map(|count| count != 0).unwrap_or(false)
+}
+
+pub fn context_block(g: &EngineGlobals) -> ContextBlock {
+    match g.dword(CONTEXT_RECORD_COUNT).unwrap_or(0) {
         0 => ContextBlock::Off,
         records => ContextBlock::On { records },
     }
@@ -182,6 +201,8 @@ pub struct LightingPlan {
     pub prepass: CascadePrepass,
     pub classification: bool,
     pub resolve: ShadowResolve,
+    /// Range-81 horizon prelude (036BAC12), independent of `context`.
+    pub horizon_prelude: bool,
     pub context: ContextBlock,
     /// Laser arm assuming a nonzero light count (the count itself comes from
     /// the tiled CPU worklists, which are not native yet).
@@ -195,7 +216,8 @@ impl LightingPlan {
             prepass: cascade_prepass(s),
             classification: tile_classification(s),
             resolve: shadow_resolve(s),
-            context: context_block(g, s),
+            horizon_prelude: horizon_prelude(g),
+            context: context_block(g),
             laser_if_lit: laser_arm(1, s),
         }
     }

@@ -59,20 +59,27 @@ fn camera(camera: &Option<StartupCameraBindings>) -> Option<UiCamera> {
     camera.as_ref().map(|camera| UiCamera { step: camera.step })
 }
 
+/// AD5d: while job 30's ordered-UI scope is open the UI owners see its attachment pair as the
+/// selected pass; the frame's own `regular_pass` is never touched by the job.
+fn job30_scope_open(frame: &crate::startup_worker_context::StartupFirstFrame) -> bool {
+    frame.regular_ui.as_ref().is_some_and(|ui| ui.is_job30())
+}
+
 fn with_context(work: &mut dyn FnMut(&UiContext<'_>)) {
     WORKER_CONTEXT.with_borrow(|context| {
-        let first_frame = context.first_frame.as_ref().map(|frame| UiFrame {
+        let first_frame = context.first_frame.as_ref().map(|frame| { let job30 = job30_scope_open(frame); UiFrame {
             owner: frame.owner,
             mode: frame.mode,
+            early_job_recording: frame.commands.active().map(|active| active.key()),
             next_frame: frame.next_frame_cursor(),
             output_slot: frame.output_slot,
             pending_scissor: frame.pending_scissor,
             regular_snapshot: frame.regular_snapshot,
             commands: &frame.commands,
             regular_ui: &frame.regular_ui,
-            regular_pass: &frame.regular_pass,
+            regular_pass: if job30 { &frame.job30_ui_pass } else { &frame.regular_pass },
             camera: camera(&frame.camera),
-        });
+        } });
         work(&UiContext {
             binding: context.binding,
             slot: &context.slot,
@@ -89,20 +96,21 @@ fn with_context_mut(work: &mut dyn FnMut(&mut UiContextMut<'_>)) {
             .as_ref()
             .and_then(|frame| frame.primary.as_ref())
             .map(|(output, _)| OutputLender(Arc::clone(output)));
-        let first_frame = context.first_frame.as_mut().map(|frame| UiFrameMut {
+        let first_frame = context.first_frame.as_mut().map(|frame| { let job30 = job30_scope_open(frame); UiFrameMut {
             owner: frame.owner,
             mode: frame.mode,
+            early_job_recording: frame.commands.active().map(|active| active.key()),
             next_frame: frame.next_frame_cursor(),
             output_slot: frame.output_slot,
             pending_scissor: frame.pending_scissor,
             regular_snapshot: frame.regular_snapshot,
             commands: &mut frame.commands,
             regular_ui: &mut frame.regular_ui,
-            regular_pass: &mut frame.regular_pass,
+            regular_pass: if job30 { &mut frame.job30_ui_pass } else { &mut frame.regular_pass },
             regular_inherited_defaults: &mut frame.regular_inherited_defaults,
             primary: lender.as_ref().map(|lender| lender as &dyn RegularOutputLender),
             camera: camera(&frame.camera),
-        });
+        } });
         work(&mut UiContextMut {
             binding: context.binding,
             slot: &context.slot,

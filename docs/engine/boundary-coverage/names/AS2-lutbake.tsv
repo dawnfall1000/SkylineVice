@@ -1,0 +1,6 @@
+va	name	kind	comment
+0398B0A0	CreatePostFxLutVolumeBank	function	AS2: thirteen calls of 0398B1D0 over receiver O+9788+8k (volumes) / rsi=O+97F0+8k (writable views), pass intervals A4009C (k=0..7,10), AE00AE (k=8,11), B700B7 (k=9,12). Evidence: ELF 0398B0A0..0398B1CF. Native owner skylinevice_publish_postfx_transient_bank (startup_transient_postfx.rs).
+0398B1D0	CreatePostFxLutVolumeAndWritableView	function	AS2: 0386A690 keyed 33x33x33 format 0x0A volume (request 0x210021/0x21, rbp-0x5E) stored to the volume cell, then ConstructTextureViewOfExistingBacking 01BC9780 at 0398B28C writes the writable view (T of RecordPostFxLutBake 06492830) into the alias cell. Evidence: ELF 0398B1D0..0398B2AD.
+0398B28C	PostFxLutWritableViewConstructSite	site	AS2: call ConstructTextureViewOfExistingBacking 01BC9780 creating the writable LUT view [O+97F0+8k] / [L+9830] / [L+9848] over the volume backing.
+06492DF8	RecordPostFxLutBakeRecordFill	site	AS2: start of the 2704 B (0xA90) record fill at rbp-0xAC0 (ends 06493224; published at 06493267 to class-3 slot u16[O+9922]). Ported in native_post/lut_bake.rs fill_record; gaps 0x728/0x780/0x7E0/0x840..0x860/0x8B0/0x910/0x970..0x990 are never written by stock.
+06493827	RecordPostFxLutBakeComputeDispatch	site	AS2: RecordScheduledItemComputeDispatch(ctx, (a5+7)>>3, (a5+7)>>3, a5) = 5x5x33 at edge 33.

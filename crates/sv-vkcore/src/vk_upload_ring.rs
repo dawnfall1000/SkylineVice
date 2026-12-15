@@ -561,7 +561,8 @@ impl UploadQueue {
             return Ok(());
         }
         let device = &self.arena.0.device;
-        self.completed = unsafe { device.get_semaphore_counter_value(self.timeline)? };
+        self.completed = unsafe { device.get_semaphore_counter_value(self.timeline) }
+            .inspect_err(|e| crate::vk_diag::note_result(*e))?;
         for flight in &mut self.flights {
             if flight.value <= self.completed {
                 flight.copies.clear();
@@ -587,7 +588,8 @@ impl UploadQueue {
         let wait = vk::SemaphoreWaitInfo::default()
             .semaphores(&semaphores)
             .values(&values);
-        unsafe { self.arena.0.device.wait_semaphores(&wait, u64::MAX)? };
+        unsafe { self.arena.0.device.wait_semaphores(&wait, u64::MAX) }
+            .inspect_err(|e| crate::vk_diag::note_result(*e))?;
         self.collect()?;
         Ok(true)
     }
@@ -660,7 +662,7 @@ impl UploadQueue {
                 command,
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
-            )?;
+            )?; #[allow(unused_unsafe)] unsafe { crate::vk_diag::mark_begin(command) };
             // Queue submission makes preceding host writes available (after
             // any required noncoherent flush). The barriers below deal with
             // the destination's GPU dependencies and image layouts.
@@ -681,7 +683,8 @@ impl UploadQueue {
                     .command_buffer_infos(&commands)
                     .signal_semaphore_infos(&signals)],
                 vk::Fence::null(),
-            )?;
+            )
+            .inspect_err(|e| crate::vk_diag::note_result(*e))?;
         }
         flight.copies.append(copies);
         flight.value = value;
@@ -705,6 +708,7 @@ impl Drop for UploadQueue {
                 .semaphores(&semaphores)
                 .values(&values);
             let result = unsafe { device.wait_semaphores(&wait, u64::MAX) };
+            crate::vk_diag::note(&result);
             if !matches!(result, Ok(()) | Err(vk::Result::ERROR_DEVICE_LOST)) {
                 // Vulkan could not prove completion. Preserve the in-use
                 // objects even if shutdown runs out of host memory.

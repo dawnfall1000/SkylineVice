@@ -10,7 +10,7 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex};
-use sv_shader::{BindingDetail, Comp, DescKind, ImageDim, Options, ResourcePath};
+use sv_shader::{BindingDetail, DescKind, ImageDim, Options, ResourcePath};
 
 const EFFECT: &str = "terrain_virtual_texture";
 static LOOKUP: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
@@ -60,6 +60,10 @@ pub(super) fn prebuild(db: &EffectReadiness) -> Result<()> {
     Ok(())
 }
 
+/// The BA48 lookup view the process pass samples (240x135, `0643D8A0` format byte 0x2A).
+/// The lowering's component type follows it (AA3c).
+const LOOKUP_FORMAT: vk::Format = vk::Format::R32_UINT;
+
 fn build_recipe(db: &EffectReadiness, list: bool) -> Result<Arc<Recipe>> {
     // 0643D935 publishes technique feedback. 0354A9C4/AC6B pick rows
     // +0x30/+0x48 relative to its first pass row.
@@ -93,7 +97,7 @@ fn build_recipe(db: &EffectReadiness, list: bool) -> Result<Arc<Recipe>> {
     // 2690 reads those bytes in a later, synchronized dispatch.
     reflection.packed_r8_uint.insert(table.key());
     if !list {
-        reflection.comp_hints.insert(second.key(), Comp::Uint);
+        reflection.comp_hints.insert(second.key(), crate::startup_sv_pixel_binding::binder::format_component(LOOKUP_FORMAT));
     }
     let lower = crate::startup_sv_pixel_binding::lower_stage_with_reflection(
         &input, &Options::default(), &reflection, Default::default(),
@@ -116,7 +120,7 @@ fn build_recipe(db: &EffectReadiness, list: bool) -> Result<Arc<Recipe>> {
                     dim: ImageDim::D2,
                     arrayed: false,
                     ms: false,
-                    comp: Comp::Uint,
+                    comp: crate::startup_sv_pixel_binding::binder::format_component(LOOKUP_FORMAT),
                 },
                 false,
             ),
@@ -304,8 +308,8 @@ unsafe fn route(image: usize, batch: usize, groups: [u32; 3], site: u32) -> Resu
         let source = unsafe { binding(image, cell(image, *LOOKUP)) }?
             .context("terrain feedback input BA48 is not native")?;
         ensure!(
-            matches!(source, NativeBinding::Image { format: vk::Format::R32_UINT, extent, usage, range, .. }
-            if extent.width == 240 && extent.height == 135 && extent.depth == 1 && range.base_mip_level == 0
+            matches!(source, NativeBinding::Image { format, extent, usage, range, .. }
+            if format == LOOKUP_FORMAT && extent.width == 240 && extent.height == 135 && extent.depth == 1 && range.base_mip_level == 0
               && range.level_count == 1 && range.layer_count == 1 && usage.contains(vk::ImageUsageFlags::SAMPLED)),
             "terrain feedback BA48 is not the 240x135 R32_UINT lookup"
         );

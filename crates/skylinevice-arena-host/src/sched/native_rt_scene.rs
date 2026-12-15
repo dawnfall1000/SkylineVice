@@ -73,6 +73,21 @@ impl NativeRtScene {
         self.registry.collect()
     }
 
+    /// Drop BLAS of geometries no frame referenced for `RT_IDLE_FRAMES` frames (live2z: 9k BLAS,
+    /// model builds use fresh per-frame snapshot keys (rt_model_build `generation`), so nothing older
+    /// than the frames in flight is reused; reusing keys across frames lost the device in live3c;
+    /// 2.4 GB, never evicted; `Registry::evict_idle` had no live caller). In-flight frames keep
+    /// what they reference; the BLAS is destroyed when the last holder retires.
+    fn evict_idle_frames(&mut self, now: u64) {
+        const RT_IDLE_FRAMES: u64 = 2;
+        let dropped = self.registry.evict_idle(now, RT_IDLE_FRAMES);
+        if dropped != 0 {
+            sv_core::startup_guard_log::observe_once("RT idle BLAS evicted", 0, || {
+                format!("{dropped} idle geometries evicted at frame {now} (idle > {RT_IDLE_FRAMES})")
+            });
+        }
+    }
+
     /// Record after native list snapshot collection, before selected RT consumers. All consumers
     /// must use the returned SceneLease only with this exact native recording generation.
     /// # Safety
@@ -83,6 +98,7 @@ impl NativeRtScene {
         ensure!(self.pending.is_none(), "RT scene already recorded in unresolved recording");
         ensure!(self.submitted.len() < self.max_frames, "RT shared-completion frame budget occupied");
         let recording = commands.active().context("RT needs active native recording")?;
+        self.evict_idle_frames(key.frame);
         let pending = unsafe { scene::record(&mut self.registry, key, recording.command_buffer(), upload, input, stages)? };
         self.primary_only = false;
         self.retain_scene(commands, recording.key(), pending)
@@ -108,6 +124,7 @@ impl NativeRtScene {
         ensure!(self.pending.is_none(), "RT scene already recorded before model builds");
         ensure!(self.submitted.len() < self.max_frames, "RT shared-completion frame budget occupied");
         let recording = commands.active().context("RT model build outside a frame")?;
+        self.evict_idle_frames(key.frame);
         unsafe { self.registry.record_required_bottoms(key, recording.command_buffer(), upload, geometries) }
     }
 

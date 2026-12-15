@@ -16,7 +16,7 @@ const F_ROWS: &[(u32, u32, usize)] = &[(0x0C03_6B24, 0x0C03_5430, 0x290)];
 
 /// For an empty read-only slot. The draw builder copies the selected bytes
 /// into its frame upload before the title thread resumes.
-pub(in crate::native_geometry) fn resolve(
+pub(crate) fn resolve(
     mem: &dyn TitleMemory,
     tls_base: usize,
     key: draws::SlotKey,

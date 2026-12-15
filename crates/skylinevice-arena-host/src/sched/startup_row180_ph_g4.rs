@@ -513,7 +513,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_ph_g4_nested_geometry(
                         device,
                         &memory,
                         GEOMETRY_BYTES,
-                        vk::BufferUsageFlags::UNIFORM_BUFFER,
+                        vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
                         vk::MemoryPropertyFlags::HOST_VISIBLE,
                     )
                 }?));

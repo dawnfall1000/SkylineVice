@@ -189,6 +189,12 @@ impl PendingUnlit {
 /// Words the guarded static initializer at 02C1EBB5 stores at 0E3D1ED8 before
 /// 02C1EBFD interns them: stream-0 position (format 6) and one stream-0 attribute.
 const AUTHORED_WORDS: [u32; 2] = [0x0000_0300, 0x1001_8301];
+
+/// The `Row180UnlitWarmupLayout` declaration words (`0252B410` packing), for the native consumers
+/// of the `im` pass-93 draws (MV-15 im records).
+pub(crate) const fn unlit_layout_words() -> [u32; 2] {
+    AUTHORED_WORDS
+}
 fn authored_words_cell() -> usize {
     SHIFT + sv_core::sym!("Row180UnlitWarmupAuthoredWordsCell")
 }

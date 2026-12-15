@@ -72,6 +72,11 @@ impl Row180Geometry {
         self.index.handle()
     }
 
+    /// The two buffer leases, for a job recording's `retain` (through its fence).
+    pub(crate) fn leases(&self) -> [crate::startup_reader_chokes::Lease; 2] {
+        [self.vertex.clone(), self.index.clone()]
+    }
+
     /// Binding uses 24-byte vertex records and UINT16 indices. Keep these
     /// references through the submission fence, including across teardown.
     pub(crate) fn retain_for_recording(
@@ -82,6 +87,25 @@ impl Row180Geometry {
         commands.retain(frame, self.vertex.clone())?;
         commands.retain(frame, self.index.clone())
     }
+}
+
+/// The retained Vulkan buffers of bank mesh `mesh_index` (builder order
+/// F28, F30, F38, F40) for the live `image`. `Ok(None)`: that mesh or one of
+/// its streams has no native buffer (stock-owned or failed allocation).
+pub(crate) fn geometry(image: usize, mesh_index: usize) -> Result<Option<Row180Geometry>> {
+    ensure!(mesh_index < 4, "row 180 mesh index {mesh_index} outside the bank");
+    let state = BANK.lock().ok().context("row 180 geometry owner poisoned")?;
+    let Some(bank) = state.active.as_ref().filter(|bank| bank.image == image) else {
+        return Ok(None);
+    };
+    let Some(Mesh { buffers: [Some(vertex), Some(index)], .. }) = &bank.meshes[mesh_index] else {
+        return Ok(None);
+    };
+    Ok(Some(Row180Geometry {
+        vertex: vertex.clone(),
+        index: index.clone(),
+        index_count: COUNTS[mesh_index][1],
+    }))
 }
 
 unsafe fn read<T: Copy>(base: usize, offset: usize) -> T {

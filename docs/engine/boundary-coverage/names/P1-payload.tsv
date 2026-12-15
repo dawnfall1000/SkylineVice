@@ -1,0 +1,7 @@
+va	name	kind	comment
+064398F0	PublishCascadeShadowRevealCameraConstants	function	P1: sets active camera +0x6CC=1 and fs:-0xA40=1; camera +0x714==1 -> ActivateViewportCore 0196C4A0, else rebuilds +0x80..0xBF (mirror +0x2C0) and calls ComputeDerivedCameraMatrices 01959C50 + UpdateRendererForActiveCamera 0195A3D0; then ActivateRetailCameraConstants 01969FC0 on a 0x730 camera copy and builds the 0x230-byte 37F2F968 record published to word_BE85DC4. Native port: post/native_lighting/shadow_payload.rs (callees not ported).
+0BE85DC4	g_cascadeShadowRevealConstantsSemanticId	global	P1: u16 class-3 semantic id of FXDB hash 37F2F968 (0x230 bytes, from 064398F0); 0 = record not published. Read by CS123 USER[2]+0x148 and CS137..154 USER[4]+0x58/+0x88 (contract N).
+0643A3D9	PublishCascadeShadowRevealCameraConstants_CascadeRowsMemcpy	site	P1: memcpy(D+0x130, scene bank +0x5F74, count<<6), count = signed dword scene bank +0x6034; count 4 overwrites the view*projection rows at D+0x1F0; count > 4 overruns the stack canary.
+0643A4D9	PublishCascadeShadowRevealCameraConstants_ViewportRebuild	site	P1: camera +0x714 != 1 arm: ortho-style rows +0x80..0xBF from +0x550..+0x55C, +0x6D0/+0x6D4, +0x6F8/+0x6FC; copied to +0x2C0..+0x2FF.
+0BE7EF20	CascadeShadowRevealCpuPayload	global	P1 (existing name kept): 0298FF80 copies 16-byte planes (4 per scene quad, <= 1400) here; uploaded as 277A0A74 typed buffer stride 16.
+0BE846A0	CascadeShadowRevealPayloadQuadCount	global	P1 (existing name kept): 0298FF80 stores planes/4 (signed), <= 350.

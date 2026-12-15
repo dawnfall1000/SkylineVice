@@ -54,6 +54,17 @@ class MainView(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(decode_transfers(Calls(code), START + len(self.code) + 1))
 
+    def test_rows_join_by_seq_not_position(self):
+        # The native plan is in execution order (K1 re-homes seq 276-283 after 251).
+        second = dict(self.row, seq="2", first_call_va="0369E595", last_call_va="0369E595", repeat="1")
+        rust2 = self.rust.replace("seq: 1,", "seq: 2,").replace("0x0369E590", "0x0369E595").replace(
+            "0x0369E59A", "0x0369E595").replace("repeat: 2", "repeat: 1")
+        code = bytes.fromhex("e8 0a000000 e8 11000000 e8 00000000")
+        calls = list(reconcile([self.row, second], rust2 + "\n" + self.rust, Calls(code)))
+        self.assertEqual([(x[0], x[2]) for x in calls], [(1, "0369E590"), (1, "0369E59A"), (2, "0369E595")])
+        with self.assertRaises(ValueError):
+            list(reconcile([self.row, second], self.rust + "\n" + self.rust, Calls(code)))
+
     def test_omitted_or_changed_call(self):
         for rust, code in [("", self.code), (self.rust, self.code[:-1]),
                            (self.rust, self.code[:-4] + bytes.fromhex("01000000")),

@@ -161,7 +161,37 @@ pub(in crate::native_geometry) fn billboard_stride(
         } else {
             bail!("unknown billboard stream {key:?}")
         };
-        ensure!(owner != 0, "missing billboard owner {key:?}");
+        if owner == 0 {
+            // 063487D0 (~1897..1907): a null +0x68 owner stores a null V# pointer into the
+            // slot; the stream then reads zeros. Native: the null descriptor (nullDescriptor).
+            let pool = crate::vk_device::lock_renderer_pool()?;
+            ensure!(
+                pool.as_ref()
+                    .context("missing billboard renderer")?
+                    .enabled_shader_features
+                    .null_descriptor(),
+                "billboard stream {key:?} with a null owner requires nullDescriptor"
+            );
+            drop(pool);
+            sv_core::startup_guard_log::observe_once("billboard null stream owner", u64::from(key.slot), || {
+                format!("billboard stream {key:?}: null owner, bound as the null descriptor (stock null V#)")
+            });
+            return Ok((
+                DescriptorWrite {
+                    set: 0,
+                    binding: b.binding,
+                    ty: b.ty,
+                    sampler: vk::Sampler::null(),
+                    resource: DescriptorResource::Buffer(BufferSlice {
+                        buffer: vk::Buffer::null(),
+                        offset: 0,
+                        range: vk::WHOLE_SIZE,
+                        lease: std::sync::Arc::new(()),
+                    }),
+                },
+                0,
+            ));
+        }
         let at = owner.checked_add(0x28).context("billboard view overflow")?;
         (view(image, m.u64_at(at)? as usize)?, None)
     };

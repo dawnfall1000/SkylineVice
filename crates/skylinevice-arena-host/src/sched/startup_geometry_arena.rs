@@ -6,7 +6,9 @@ use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 
 use crate::vk_device::lock_renderer_pool;
-use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
+use crate::startup_frame_commands::{
+    FrameCommands, FrameGeneration, SubmissionState, current_recording, submission_state,
+};
 
 const BANK_ALIGNMENT: u64 = 64 * 1024;
 static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
@@ -279,6 +281,20 @@ impl GeometrySlot {
         Ok(Some(writes.into_iter().map(|(_, access)| access).collect()))
     }
 
+    /// Z2: why this slot cannot start a CPU phase now. `None`: free. Holder
+    /// states are read from the frame-submission registry at call time.
+    pub(crate) fn blocker(&self) -> Result<Option<SlotBlocker>> {
+        let access = self.lock()?;
+        let base = self.span.address();
+        if access.cpu_active {
+            return Ok(Some(SlotBlocker { base, cpu_active: true, holders: Vec::new() }));
+        }
+        let Some(lease) = access.gpu.upgrade() else { return Ok(None) };
+        let holders = lease.holders.snapshot(submission_state);
+        drop(lease);
+        Ok(Some(SlotBlocker { base, cpu_active: false, holders }))
+    }
+
     /// Start a real CPU access phase after the prior frame leases are retired.
     /// Busy leaves the old generation intact. Hold the returned guard across
     /// the actual writes and any stock pointer publication for this phase.
@@ -342,6 +358,57 @@ pub(crate) struct GeometrySlotGeneration {
 
 pub(crate) struct GeometryGpuUse {
     _slot: Arc<GeometrySlot>,
+    /// Z2 lease holder identity: the recordings that retained this lease.
+    holders: HolderLog,
+}
+
+/// One recording that retained a lease, with its state when observed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct LeaseHolder {
+    pub(crate) frame: FrameGeneration,
+    pub(crate) state: SubmissionState,
+}
+
+/// Why a rotation target is busy (`GeometrySlot::blocker`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct SlotBlocker {
+    pub(crate) base: usize,
+    pub(crate) cpu_active: bool,
+    pub(crate) holders: Vec<LeaseHolder>,
+}
+
+/// Bounded record of the recording generations that retained one lease. The
+/// stamp of each is resolved through the frame-submission registry, which the
+/// submit hand-off fills: the lease is also retained wrapped (instance records
+/// inside a `NativeBinding` lease), where no per-owner submit callback reaches it.
+#[derive(Default)]
+pub(crate) struct HolderLog(Mutex<Vec<FrameGeneration>>);
+
+const HOLDER_HISTORY: usize = 16;
+
+impl HolderLog {
+    /// Record `frame`, dropping released and the oldest entries past the cap.
+    pub(crate) fn note(&self, frame: FrameGeneration, state: impl Fn(FrameGeneration) -> SubmissionState) {
+        let mut frames = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if frames.contains(&frame) {
+            return;
+        }
+        frames.retain(|known| state(*known) != SubmissionState::Released);
+        if frames.len() >= HOLDER_HISTORY {
+            frames.remove(0);
+        }
+        frames.push(frame);
+    }
+
+    /// Holders that may still use the lease on the GPU.
+    pub(crate) fn snapshot(&self, state: impl Fn(FrameGeneration) -> SubmissionState) -> Vec<LeaseHolder> {
+        let frames = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        frames
+            .iter()
+            .map(|&frame| LeaseHolder { frame, state: state(frame) })
+            .filter(|holder| holder.state != SubmissionState::Released)
+            .collect()
+    }
 }
 
 impl GeometrySlotGeneration {
@@ -363,7 +430,9 @@ impl GeometrySlotGeneration {
             "geometry binding outside its registered slot"
         );
         let info = span.storage_info(arena.storage.device.handle())?;
-        commands.retain(frame, self.gpu_use()?)?;
+        let lease = self.gpu_use()?;
+        lease.holders.note(frame, submission_state);
+        commands.retain(frame, lease)?;
         Ok(info)
     }
 
@@ -376,10 +445,16 @@ impl GeometrySlotGeneration {
         let lease = access.gpu.upgrade().unwrap_or_else(|| {
             let lease = Arc::new(GeometryGpuUse {
                 _slot: self.slot.clone(),
+                holders: HolderLog::default(),
             });
             access.gpu = Arc::downgrade(&lease);
             lease
         });
+        // Handed out while a recording is open on this thread: that recording
+        // retains it (directly or inside a binding lease).
+        if let Some(frame) = current_recording() {
+            lease.holders.note(frame, submission_state);
+        }
         Ok(lease)
     }
 }
@@ -497,5 +572,38 @@ impl Drop for MappedStorage {
                 *live = None;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod geometry_arena_tests {
+    use super::*;
+
+    #[test]
+    fn geometry_arena_holder_log_names_live_holders_only() {
+        let a = FrameGeneration::synthetic(9, 1);
+        let b = FrameGeneration::synthetic(9, 2);
+        let state = |frame: FrameGeneration| match frame.generation() {
+            1 => SubmissionState::Submitted(Some(0x0d00_0000_0000_0001)),
+            2 => SubmissionState::Recording,
+            _ => SubmissionState::Released,
+        };
+        let log = HolderLog::default();
+        log.note(a, state);
+        log.note(a, state);
+        log.note(b, state);
+        assert_eq!(log.snapshot(state), vec![
+            LeaseHolder { frame: a, state: state(a) },
+            LeaseHolder { frame: b, state: SubmissionState::Recording },
+        ]);
+        // Released holders are pruned and never reported.
+        let released = |_| SubmissionState::Released;
+        assert!(log.snapshot(released).is_empty());
+        log.note(FrameGeneration::synthetic(9, 3), released);
+        assert_eq!(log.0.lock().unwrap().len(), 1);
+        for generation in 10..10 + HOLDER_HISTORY as u64 + 4 {
+            log.note(FrameGeneration::synthetic(9, generation), |_| SubmissionState::Recording);
+        }
+        assert_eq!(log.0.lock().unwrap().len(), HOLDER_HISTORY, "bounded");
     }
 }

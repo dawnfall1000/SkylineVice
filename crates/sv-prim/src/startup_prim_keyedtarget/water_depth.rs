@@ -111,6 +111,7 @@ mod tests {
 
     fn generation(wrapper: usize, lease: &Arc<dyn Send + Sync>) -> Generation {
         Generation {
+            creation: None,
             wrapper: Some(wrapper),
             image: vk::Image::from_raw(1),
             sampled: Some(vk::ImageView::from_raw(2)),

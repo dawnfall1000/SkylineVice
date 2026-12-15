@@ -21,7 +21,34 @@ pub(super) fn tree_pair(pass: usize, mesh: u32, pixel: Option<u32>) -> bool {
     matches!((pass, mesh, pixel), (26, 6401 | 6471, Some(6423)) | (22, 6441, Some(6390)) | (26, 6442, Some(6391)))
 }
 
-fn verify(packet: &Packet) -> Result<PassUserData> {
+/// What `verify` admitted from the pass link: the program identities and
+/// the start of the two-dword private scalar window.
+struct Admitted {
+    user: PassUserData,
+    scalar: u8,
+    mesh: (u8, u32, u64),
+    pixel: (u8, u32, u64),
+}
+
+// Every alpha caster pair seen so far shares one structure: a two-dword
+// private scalar window owned by block 0, one D2 image bank with its count in
+// the pixel stage, the fixed +430h sampler and one id-1 scalar whose first
+// dword is the T32 heap index. Admit pairs by that structure, not by program
+// hash, and refuse anything else by name.
+fn scalar_window(window: Option<(u8, u8)>, owner: Option<u8>) -> Result<u8> {
+    let (start, width) = window.context("alpha caster has no private scalar window")?;
+    ensure!(
+        width == 2,
+        "alpha caster scalar window at {start} is {width} dwords wide, expected 2"
+    );
+    ensure!(
+        owner == Some(0),
+        "alpha caster scalar window block 2 owner is {owner:?}, expected block 0"
+    );
+    Ok(start)
+}
+
+fn verify(packet: &Packet) -> Result<Admitted> {
     let plan = &packet.plan;
     let linked = &packet
         .linked
@@ -43,55 +70,6 @@ fn verify(packet: &Packet) -> Result<PassUserData> {
     else {
         bail!("missing caster alpha mesh or pixel stage")
     };
-    let (mesh_key, pixel_key, scalar) = match (plan.name, plan.pass_ordinal) {
-        // PS203 PC10 reads USER[9]. PC30 selects the +430h sampler.
-        ("standard_inst_dynamictint", 19) => (
-            (0, 112, 0x9777_d55c_899a_8548u64),
-            (1, 203, 0xf414_238a_fad0_fc79u64),
-            8,
-        ),
-        ("grass_batch_wind", 9) => (
-            (0, 484, 0x4ab8_a4fe_7fee_753eu64),
-            (1, 490, 0x8d48_a7c0_3915_b965u64),
-            10,
-        ),
-        ("standard_fur_ground", 33) => (
-            (0, 4643, 0xfb30_22de_6329_608au64),
-            (1, 177, 0xd2b3_1409_b953_7fe8u64),
-            8,
-        ),
-        ("standard", 35) => (
-            (0, 2679, 0x718c_64d0_e8ec_d9b3u64),
-            (1, 2971, 0x98e3_25c3_d0d0_50aeu64),
-            10,
-        ),
-        ("prop_batch", 39) => (
-            (0, 1852, 0xa318_95d4_7815_6bfbu64),
-            (1, 1986, 0xea4f_44a7_e67f_76cau64),
-            8,
-        ),
-        ("trees_standard", 26) if vertex.ordinal == 6442 => (
-            (0, 6442, 0xe75e_86e8_2edf_2a76u64),
-            (1, 6391, 0x5cc0_c16e_4a9a_a6dcu64),
-            10,
-        ),
-        ("trees_standard", 22) => (
-            (0, 6441, 0x2fd6_8b68_42dc_074bu64),
-            (1, 6390, 0xe915_4eb7_a8df_258fu64),
-            10,
-        ),
-        ("prop_batch", 35) => (
-            (0, 1850, 0x758f_5572_d4d6_10e1u64),
-            (1, 1984, 0x6548_1def_4090_dcf1u64),
-            8,
-        ),
-        (_, pass) if tree_pair(pass, vertex.ordinal, Some(pixel.ordinal)) => (
-            (0, vertex.ordinal, 0x44de_197f_8e4e_c60c),
-            (1, 6423, 0xbf92_e745_4832_86c0),
-            10,
-        ),
-        _ => bail!("unknown alpha pair"),
-    };
     ensure!(
         entry.ordinal == plan.effect_ordinal
             && pass.ordinal == plan.pass_ordinal
@@ -101,21 +79,81 @@ fn verify(packet: &Packet) -> Result<PassUserData> {
         plan.name,
         plan.pass_ordinal
     );
-    for (stage, expected) in [(*vertex, mesh_key), (*pixel, pixel_key)] {
+    let mut keys = [(0, 0, 0); 2];
+    for (key, stage) in keys.iter_mut().zip([*vertex, *pixel]) {
         let input = sv_shader::fxdb::pass_stage_input(&plan.readiness, &pass.stages, stage)?;
-        let actual = (stage.family, stage.ordinal, sv_shader::fnv1a64(input.code));
-        ensure!(
-            actual == expected,
-            "unserved alpha caster program {actual:x?}"
-        );
+        *key = (stage.family, stage.ordinal, sv_shader::fnv1a64(input.code));
     }
     let user = PassUserData::from_link_bytes(linked.user)?;
+    let scalar = scalar_window(linked_scalar_window(&linked.user), user.block_owner(2))?;
+    Ok(Admitted {
+        user,
+        scalar,
+        mesh: keys[0],
+        pixel: keys[1],
+    })
+}
+
+/// The pixel stage's runtime image bank: the original (pre-remap) bindings of
+/// the one `RuntimeSampledImageArray` and its `RuntimeSampledImageCount`.
+fn image_bank(descriptors: &[sv_shader::Descriptor]) -> Result<(u32, u32)> {
+    use sv_shader::{BindingDetail, ImageDim};
+    let arrays: Vec<_> = descriptors
+        .iter()
+        .filter(|d| matches!(d.detail, BindingDetail::RuntimeSampledImageArray { .. }))
+        .collect();
+    let array = match arrays.as_slice() {
+        [] => bail!("alpha caster pixel has no runtime image bank"),
+        [one] => *one,
+        many => bail!(
+            "alpha caster pixel has {} runtime image banks at bindings {:?}",
+            many.len(),
+            many.iter().map(|d| d.binding).collect::<Vec<_>>()
+        ),
+    };
     ensure!(
-        linked_scalar_window(&linked.user) == Some((scalar, 2)) && user.block_owner(2) == Some(0),
-        "unexpected alpha caster scalar window {:?}",
-        linked.user
+        array.detail
+            == (BindingDetail::RuntimeSampledImageArray {
+                entry_bytes: 32,
+                dim: ImageDim::D2,
+            }),
+        "alpha caster image bank binding {} is {:?}, expected 32-byte D2 entries",
+        array.binding,
+        array.detail
     );
-    Ok(user)
+    let counts: Vec<_> = descriptors
+        .iter()
+        .filter(|d| matches!(d.detail, BindingDetail::RuntimeSampledImageCount { .. }))
+        .collect();
+    let count = match counts.as_slice() {
+        [] => bail!("alpha caster image bank {} has no count", array.binding),
+        [one] => *one,
+        many => bail!(
+            "alpha caster pixel has {} image bank counts at bindings {:?}",
+            many.len(),
+            many.iter().map(|d| d.binding).collect::<Vec<_>>()
+        ),
+    };
+    ensure!(
+        count.detail
+            == (BindingDetail::RuntimeSampledImageCount {
+                array_binding: array.binding,
+            }),
+        "alpha caster image bank count binding {} names {:?}, expected array {}",
+        count.binding,
+        count.detail,
+        array.binding
+    );
+    Ok((array.binding, count.binding))
+}
+
+/// PC30 selects the fixed 16-byte sampler at +430h; nothing else may remain.
+fn fixed_sampler(claims: &[(u32, u32, bool)]) -> Result<()> {
+    ensure!(
+        matches!(claims, [(_, 67, false)]),
+        "alpha caster sampler claims {claims:?}, expected only the +430h sampler"
+    );
+    Ok(())
 }
 
 fn private_record(ops: &[MaterialOp]) -> Result<(u32, Vec<u8>)> {
@@ -123,10 +161,11 @@ fn private_record(ops: &[MaterialOp]) -> Result<(u32, Vec<u8>)> {
         MaterialOp::PendingScalar { id, bytes, .. } => Some((*id, bytes)),
         _ => None,
     });
-    let (id, bytes) = scalars.next().context("missing alpha scalar")?;
+    let (id, bytes) = scalars.next().context("alpha caster material has no private scalar")?;
+    ensure!(id == 1, "alpha caster private scalar has id {id}, expected 1");
     ensure!(
-        id == 1 && scalars.next().is_none(),
-        "expected one alpha scalar with id 1"
+        scalars.next().is_none(),
+        "alpha caster material has more than one private scalar"
     );
     // PC10 reads only the first dword. PC1C and PC38 use it as a T32 index.
     let mut row = bytes.clone();
@@ -143,7 +182,8 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     record: u32,
     limits: &vk::PhysicalDeviceLimits,
 ) -> Result<Vec<DescriptorWrite>> {
-    let user = verify(packet)?;
+    let admitted = verify(packet)?;
+    let user = &admitted.user;
     let (heap, row) = private_record(&packet.plan.ops)?;
     let image = packet.plan.image;
     let texture = material_image(
@@ -161,20 +201,6 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         "alpha T32 is not an image"
     );
 
-    let mut next = plan.clone();
-    // PS2971 uses local bindings 4..6 after the extra F84 read.
-    let first = match (packet.plan.name, packet.plan.pass_ordinal) {
-        ("standard", 35) => 4,
-        ("grass_batch_wind", 9) => 2,
-        _ => 3,
-    };
-    let (array, count) =
-        model_material::claim_bank(&mut next, PIXEL, first, first + 2, sv_shader::ImageDim::D2, false)?;
-    next.bindings
-        .iter_mut()
-        .find(|b| b.binding == array)
-        .context("missing alpha image bank")?
-        .source = Source::CascadePixelImages(1);
     let pixel = packet
         .program
         .as_ref()
@@ -184,12 +210,38 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         .iter()
         .find(|s| s.flags == PIXEL)
         .context("missing alpha pixel program")?;
-    let claims = mesh_samplers::claim(&user, &mut next, &[pixel.program()])?;
-    // PC30 selects the fixed 16-byte sampler at +430h.
-    ensure!(
-        matches!(claims.as_slice(), [(_, 67, false)]),
-        "alpha caster sampler {claims:?}"
+    // The bank's local bindings come from the pixel reflection: PS2971
+    // places it after an extra F84 read, so the program's own numbering is used.
+    let (first, last) = image_bank(&pixel.lowered.descriptors)?;
+    let mut next = plan.clone();
+    let (array, count) =
+        model_material::claim_bank(&mut next, PIXEL, first, last, sv_shader::ImageDim::D2, false)?;
+    next.bindings
+        .iter_mut()
+        .find(|b| b.binding == array)
+        .context("missing alpha image bank")?
+        .source = Source::CascadePixelImages(1);
+    let claims = mesh_samplers::claim(user, &mut next, &[pixel.program()])?;
+    fixed_sampler(&claims)?;
+    let p = &packet.plan;
+    let key = sv_shader::fnv1a64(
+        format!("{}:{}:{:?}:{:?}", p.name, p.pass_ordinal, admitted.mesh, admitted.pixel).as_bytes(),
     );
+    sv_core::startup_guard_log::observe_once("alpha caster pair admitted", key, || {
+        format!(
+            "effect={} ordinal={} pass={} mesh={}-{} {:016x} pixel={}-{} {:016x} scalar={} bank={first}/{last}",
+            p.name,
+            p.effect_ordinal,
+            p.pass_ordinal,
+            admitted.mesh.0,
+            admitted.mesh.1,
+            admitted.mesh.2,
+            admitted.pixel.0,
+            admitted.pixel.1,
+            admitted.pixel.2,
+            admitted.scalar,
+        )
+    });
     let device = {
         let pool = crate::vk_device::lock_renderer_pool()?;
         pool.as_ref()
@@ -262,5 +314,207 @@ mod tests {
         assert!(private_record(&[scalar(0, &[0; 4])]).is_err());
         assert!(private_record(&[scalar(1, &[0; 3])]).is_err());
         assert!(private_record(&[scalar(1, &[0; 4]), scalar(1, &[0; 4])]).is_err());
+    }
+
+    fn bank_descriptors() -> Vec<sv_shader::Descriptor> {
+        use sv_shader::{BindingDetail, DescKind, Descriptor, ImageDim, ResourcePath};
+        let bank = ResourcePath {
+            user_sgpr: 0,
+            chain: vec![(16, true)],
+            byte: 0,
+            dynamic: true,
+        };
+        // PS4246 (standard_vehicle_2lyr_cutout pass 90): bindings 3/4/5.
+        vec![
+            Descriptor {
+                set: 0,
+                binding: 3,
+                writable: false,
+                kind: DescKind::SampledImage {
+                    dim: ImageDim::D2,
+                    arrayed: false,
+                    ms: false,
+                    comp: sv_shader::Comp::Float,
+                },
+                detail: BindingDetail::RuntimeSampledImageArray {
+                    entry_bytes: 32,
+                    dim: ImageDim::D2,
+                },
+                source: bank.clone(),
+            },
+            Descriptor {
+                set: 0,
+                binding: 4,
+                writable: false,
+                kind: DescKind::Sampler { static_words: None },
+                detail: BindingDetail::Single,
+                source: ResourcePath {
+                    user_sgpr: 0,
+                    chain: vec![(0, false)],
+                    byte: 0x430,
+                    dynamic: false,
+                },
+            },
+            Descriptor {
+                set: 0,
+                binding: 5,
+                writable: false,
+                kind: DescKind::StorageBuffer,
+                detail: BindingDetail::RuntimeSampledImageCount { array_binding: 3 },
+                source: bank,
+            },
+        ]
+    }
+
+    #[test]
+    fn image_bank_follows_reflection() -> Result<()> {
+        let mut d = bank_descriptors();
+        assert_eq!(image_bank(&d)?, (3, 5));
+        // A program that numbers the bank differently derives its own bindings.
+        d[0].binding = 4;
+        d[1].binding = 3;
+        d[2].binding = 6;
+        d[2].detail = sv_shader::BindingDetail::RuntimeSampledImageCount { array_binding: 4 };
+        assert_eq!(image_bank(&d)?, (4, 6));
+        Ok(())
+    }
+
+    fn refusal<T: std::fmt::Debug>(r: Result<T>) -> String {
+        format!("{:#}", r.expect_err("expected a named refusal"))
+    }
+
+    #[test]
+    fn image_bank_refuses_by_name() {
+        use sv_shader::{BindingDetail, ImageDim};
+        let base = bank_descriptors();
+        let mut d = base.clone();
+        d.remove(0);
+        assert!(refusal(image_bank(&d)).contains("no runtime image bank"));
+        let mut d = base.clone();
+        let mut extra = d[0].clone();
+        extra.binding = 9;
+        d.push(extra);
+        assert!(refusal(image_bank(&d)).contains("2 runtime image banks at bindings [3, 9]"));
+        let mut d = base.clone();
+        d[0].detail = BindingDetail::RuntimeSampledImageArray {
+            entry_bytes: 32,
+            dim: ImageDim::D1,
+        };
+        assert!(refusal(image_bank(&d)).contains("expected 32-byte D2 entries"));
+        let mut d = base.clone();
+        d[0].detail = BindingDetail::RuntimeSampledImageArray {
+            entry_bytes: 16,
+            dim: ImageDim::D2,
+        };
+        assert!(refusal(image_bank(&d)).contains("expected 32-byte D2 entries"));
+        let mut d = base.clone();
+        d.remove(2);
+        assert!(refusal(image_bank(&d)).contains("image bank 3 has no count"));
+        let mut d = base.clone();
+        let mut extra = d[2].clone();
+        extra.binding = 7;
+        d.push(extra);
+        assert!(refusal(image_bank(&d)).contains("2 image bank counts"));
+        let mut d = base;
+        d[2].detail = BindingDetail::RuntimeSampledImageCount { array_binding: 2 };
+        assert!(refusal(image_bank(&d)).contains("expected array 3"));
+    }
+
+    #[test]
+    fn scalar_window_is_structural() -> Result<()> {
+        // Table rows used both starts; the structure supplies either.
+        assert_eq!(scalar_window(Some((8, 2)), Some(0))?, 8);
+        assert_eq!(scalar_window(Some((10, 2)), Some(0))?, 10);
+        assert!(refusal(scalar_window(None, Some(0))).contains("no private scalar window"));
+        assert!(refusal(scalar_window(Some((10, 3)), Some(0))).contains("3 dwords wide, expected 2"));
+        assert!(refusal(scalar_window(Some((10, 2)), None)).contains("expected block 0"));
+        assert!(refusal(scalar_window(Some((10, 2)), Some(1))).contains("expected block 0"));
+        Ok(())
+    }
+
+    #[test]
+    fn sampler_requires_only_the_fixed_430h_entry() {
+        assert!(fixed_sampler(&[(4, 67, false)]).is_ok());
+        for claims in [&[][..], &[(4, 67, true)], &[(4, 66, false)], &[(4, 67, false), (5, 67, false)]] {
+            assert!(refusal(fixed_sampler(claims)).contains("expected only the +430h sampler"));
+        }
+    }
+
+    #[test]
+    fn private_scalar_refuses_by_name() {
+        assert!(refusal(private_record(&[])).contains("no private scalar"));
+        assert!(refusal(private_record(&[scalar(2, &[0; 4])])).contains("has id 2, expected 1"));
+        assert!(
+            refusal(private_record(&[scalar(1, &[0; 4]), scalar(1, &[0; 4])]))
+                .contains("more than one private scalar")
+        );
+    }
+
+    /// Every pair the former hash table admitted, plus the live1c vehicle
+    /// cutout, derives the bank its row encoded (`first`, `first + 2`).
+    #[test]
+    #[ignore = "requires local retail shader archive"]
+    fn mounted_alpha_banks_match_former_table() -> Result<()> {
+        use crate::startup_effect_readiness::EffectReadiness;
+        use std::io::{Read, Seek, SeekFrom};
+        use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
+
+        let mut file = sv_core::dump::open_shaders_rpf()?;
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0E90_0DBF];
+        file.read_exact(&mut bytes)?;
+        let path = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let db = std::sync::Arc::new(
+            decode_mode_one(
+                MountedMember {
+                    expected_path: path,
+                    opened_path: path,
+                    logical_len: bytes.len(),
+                    extended_stages: false,
+                },
+                bytes,
+            )
+            .map_err(|e| anyhow::anyhow!("decode: {e:?}"))?,
+        );
+        let ready = EffectReadiness::build(db, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        // (effect, pass, pixel ordinal, first local bank binding)
+        let rows: &[(&str, usize, u32, u32)] = &[
+            ("standard_inst_dynamictint", 19, 203, 3),
+            ("grass_batch_wind", 9, 490, 2),
+            ("standard_fur_ground", 33, 177, 3),
+            ("standard", 35, 2971, 4),
+            ("prop_batch", 39, 1986, 3),
+            ("trees_standard", 26, 6391, 3),
+            ("trees_standard", 22, 6390, 3),
+            ("prop_batch", 35, 1984, 3),
+            ("standard_vehicle_2lyr_cutout", 90, 4246, 3),
+        ];
+        let mut seen = Vec::new();
+        for &(name, ordinal, pixel_ordinal, first) in rows {
+            let effect = ready.effect(name).with_context(|| format!("missing {name}"))?;
+            for pass in effect.passes.iter().filter(|p| p.ordinal == ordinal) {
+                let PassStages::Graphics { fragment: Some(pixel), .. } = &pass.stages else { continue };
+                if pixel.ordinal != pixel_ordinal {
+                    continue;
+                }
+                let lowered = crate::startup_sv_pixel_binding::lower_pass_stage_with_features(
+                    &ready,
+                    &pass.stages,
+                    *pixel,
+                    Default::default(),
+                )?;
+                let bank = image_bank(&lowered.descriptors)
+                    .with_context(|| format!("{name} pass {ordinal} PS{pixel_ordinal}"))?;
+                assert_eq!(bank, (first, first + 2), "{name} pass {ordinal} PS{pixel_ordinal}");
+                seen.push((name, ordinal, pixel_ordinal));
+            }
+        }
+        for &(name, ordinal, pixel_ordinal, _) in rows {
+            ensure!(
+                seen.contains(&(name, ordinal, pixel_ordinal)),
+                "{name} pass {ordinal} PS{pixel_ordinal} not found in the archive"
+            );
+        }
+        Ok(())
     }
 }

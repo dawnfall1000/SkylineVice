@@ -1,7 +1,10 @@
 //! 01352640 follows the recorded job 65 depth lists. Job 66 remains
-//! diagnostic only. This producer does not claim either scheduler job.
+//! diagnostic only. Job 82 (0315CB70 thunk, body 0315CB80 phase C) builds the
+//! pyramid with the default technique (`BuildSceneDepthPyramid(0)`) under the
+//! `u16[phase+0x5E00] & 0x28 == 0x28` gate; see `run_job82`.
 #[path = "depth_pyramid_images.rs"]
 mod depth_pyramid_images;
+use depth_pyramid_images::FirstBlock;
 
 use super::{DECLARATIONS, DEPTH_PYRAMID, PassStages, full_effects};
 use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
@@ -18,6 +21,8 @@ use sv_prim::startup_reader_draws::{DescriptorResource, DescriptorWrite};
 
 const JOB65: u32 = 0x02E3_3460;
 const JOB66: u32 = 0x0134_EF90;
+/// Scheduler thunk 0315CB70 (type 82); the queued function VA the frame graph sees.
+const JOB82: u32 = 0x0315_CB70;
 
 // 02E35B87..02E35BB2 and 02E364AC select job 65 lists from the low word.
 fn list_flags(mem: &dyn TitleMemory, job: u32, phase: usize) -> Result<Option<u32>> {
@@ -26,6 +31,11 @@ fn list_flags(mem: &dyn TitleMemory, job: u32, phase: usize) -> Result<Option<u3
     }
     let flags = mem.u16_at(phase + 0x5e00)?;
     Ok((flags & 7 != 0).then_some(u32::from(flags)))
+}
+
+// 0315CB80 l.2191 (site 03160113): `(~(u8)[phase+0x5E00] & 0x28) == 0`.
+fn job82_gate(mem: &dyn TitleMemory, phase: usize) -> Result<bool> {
+    Ok(mem.u16_at(phase + 0x5e00)? & 0x28 == 0x28)
 }
 
 // 02E369DF reads the dword after list traversal. Only job 65 has the extra global test.
@@ -224,6 +234,22 @@ fn plan(mem: &dyn TitleMemory, image: usize, job: u32) -> Result<Plan> {
         ready,
         stages,
         details,
+    })
+}
+
+/// CS316 (default technique, jobs 66 and 82) binds scene depth at 0 and the
+/// outputs at 1..4 only. Every other first stage is the job 65 CS325..CS337
+/// layout, which needs the rotating input and the CA14DCC1 words.
+fn needs_rotating(first_ordinal: u32) -> bool {
+    first_ordinal != 316
+}
+
+fn first_layout(first_ordinal: u32, rotating: Option<usize>) -> Result<FirstBlock> {
+    if !needs_rotating(first_ordinal) {
+        return Ok(FirstBlock::Cs316);
+    }
+    Ok(FirstBlock::Cs329 {
+        rotating: rotating.context("009331C0 rotating depth inputs missing")?,
     })
 }
 
@@ -429,16 +455,29 @@ fn record(
     frame: FrameGeneration,
     phase: usize,
     slot: &OnceLock<Receipt>,
+    job: u32,
 ) -> Result<String> {
-    let plan = plan(mem, image, JOB65)?;
+    let plan = plan(mem, image, job)?;
     let (src, dst) = (plan.source.extent, plan.target.extent);
-    let (rotating, words) = crate::sched::startup_instance_culling::capture_depth_inputs()
-        .context("009331C0 rotating depth inputs")?;
+    let first_ordinal = plan
+        .stages
+        .iter()
+        .find_map(|(block, id)| (block.first == 0).then_some(id.ordinal))
+        .context("missing initial depth pyramid block")?;
+    let inputs = if needs_rotating(first_ordinal) {
+        Some(
+            crate::sched::startup_instance_culling::capture_depth_inputs()
+                .context("009331C0 rotating depth inputs")?,
+        )
+    } else {
+        None
+    };
+    let layout = first_layout(first_ordinal, inputs.map(|(entry, _)| entry))?;
     let dimensions = [dst[0], dst[1], src[0], src[1]];
     let mut passes = Vec::with_capacity(plan.stages.len());
     for (block, id) in plan.stages {
         let mut writes = Vec::new();
-        if block.first == 0 {
+        if let (0, Some((_, words))) = (block.first, inputs) {
             let ca: [u8; 20] = words.map(u32::to_le_bytes).as_flattened().try_into()?;
             let cad: [u8; 16] = dimensions.map(u32::to_le_bytes).as_flattened().try_into()?;
             writes.push(constant(ctx, frame, 0, ca).context("depth pyramid CA14DCC1")?);
@@ -448,25 +487,24 @@ fn record(
             depth_pyramid_images::images(
                 mem,
                 image,
-                rotating,
+                layout,
                 plan.source,
                 plan.target,
                 block.first,
                 block.outputs,
             )
-            .with_context(|| {
-                format!(
-                    "CS{} images for {block:?} rotating={rotating:#x}",
-                    id.ordinal
-                )
-            })?,
+            .with_context(|| format!("CS{} images for {block:?} {layout:?}", id.ordinal))?,
         );
         passes.push((id, writes, push(src, dst, block.first), block.groups));
     }
     // Take the identities from the same validated descriptor writes that
     // are moved into the command recorder. A missing work key only prevents
-    // consumer admission and does not change the depth producer.
+    // consumer admission and does not change the depth producer. The CS316
+    // layout has no rotating image and publishes no receipt.
     let pending = (|| -> Result<Receipt> {
+        let FirstBlock::Cs329 { rotating } = layout else {
+            bail!("CS316 first block has no rotating input");
+        };
         let work = mem.u64_at(phase.checked_add(0x760).context("phase work overflow")?)? as usize;
         ensure!(work != 0, "missing job65 work");
         let writes = &passes
@@ -482,10 +520,13 @@ fn record(
             ],
         })
     })();
-    let details = format!(
-        "rotating={rotating:#x} CA14DCC1={words:x?} {}",
-        plan.details
-    );
+    let details = match inputs {
+        Some((rotating, words)) => format!(
+            "rotating={rotating:#x} CA14DCC1={words:x?} {}",
+            plan.details
+        ),
+        None => format!("layout=CS316 {}", plan.details),
+    };
     crate::startup_compute_items::record_depth_pyramid(image, frame, &plan.ready, passes)
         .with_context(|| details.clone())?;
     match pending {
@@ -496,6 +537,30 @@ fn record(
         }
         Err(error) => Ok(format!("{details} receipt unavailable: {error:#}")),
     }
+}
+
+/// Job 82 phase C. Runs before the wet/water epoch update (phase G). The
+/// receipt is not published: consumers keep keying on the job 65 receipt, and
+/// replacing it here would expire the job 65 work key. Returns whether the
+/// gate selected the build.
+pub(crate) fn run_job82(
+    image: usize,
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+) -> Result<bool> {
+    ensure!(ctx.job.fn_va == JOB82, "not job 82");
+    let phase = ctx.job.argument as usize;
+    ensure!(phase != 0, "missing phase");
+    let mem = ImageMemory::live()?;
+    if !job82_gate(&mem, phase)? {
+        return Ok(false);
+    }
+    let frame = crate::startup_output::active_frame_generation()?;
+    let slot = OnceLock::new();
+    let details = record(&mem, image, ctx, frame, phase, &slot, JOB82)?;
+    observe_once("depth_pyramid job82", 0, || {
+        format!("phase={phase:#x} frame={frame:?} {details} recorded on primary, submission pending")
+    });
+    Ok(true)
 }
 
 pub(crate) fn prepare_pending_depth(
@@ -524,7 +589,7 @@ pub(crate) fn prepare_pending_depth(
     match (gate, slot) {
         (Ok((mem, flags, true, Some(frame))), Some(slot)) => {
             // Diagnostics may be suppressed, recording must still run each frame.
-            let result = record(&mem, image, ctx, frame, phase, &slot);
+            let result = record(&mem, image, ctx, frame, phase, &slot, JOB65);
             observe_once("depth_pyramid job65", result.is_ok() as u64, || {
                 let context =
                     format!("job={job:08x} phase={phase:#x} flags={flags:#x} frame={frame:?}");
@@ -571,6 +636,22 @@ pub(crate) fn prepare_pending_depth(
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn first_layout_follows_the_selected_stage() {
+        // Job 82's default technique selects CS316: no rotating capture.
+        assert!(!needs_rotating(316));
+        assert_eq!(first_layout(316, None).unwrap(), FirstBlock::Cs316);
+        assert_eq!(first_layout(316, Some(5)).unwrap(), FirstBlock::Cs316);
+        for ordinal in 325..=337 {
+            assert!(needs_rotating(ordinal));
+            assert_eq!(
+                first_layout(ordinal, Some(5)).unwrap(),
+                FirstBlock::Cs329 { rotating: 5 }
+            );
+            assert!(first_layout(ordinal, None).is_err());
+        }
+    }
 
     #[test]
     fn pyramid_receipt_expires_on_entry_and_rejects_late_publication() {
@@ -693,6 +774,37 @@ mod tests {
         assert_eq!(list_flags(&mem, JOB65, phase)?, None);
         assert!(candidate(&mem, JOB65, mem.u32_at(phase + 0x5e00)?)?);
         Ok(())
+    }
+
+    #[test]
+    fn job82_gate_needs_bits_3_and_5() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let phase = 0x10000;
+        for (flags, want) in [
+            (0x0000u32, false),
+            (0x0008, false),
+            (0x0020, false),
+            (0x0028, true),
+            (0x00ff, true),
+            (0x0018, false),
+            (0xffd7, false),
+            (0xdead_0028, true),
+        ] {
+            mem.put_u32(phase + 0x5e00, flags)?;
+            assert_eq!(job82_gate(&mem, phase)?, want, "{flags:#x}");
+        }
+        // Job 82 never uses the job 65 list selection or the job 65 global test.
+        mem.put_u32(phase + 0x5e00, 0x28)?;
+        assert_eq!(list_flags(&mem, JOB82, phase)?, None);
+        assert!(!candidate(&mem, JOB82, 0x28)?);
+        Ok(())
+    }
+
+    #[test]
+    fn job82_uses_default_first_technique() {
+        let first = blocks(JOB82, [1280, 720], [512, 256], 9).next().unwrap();
+        assert_eq!(first.selector, 0);
+        assert_eq!(first.variation, 8);
     }
 
     #[test]

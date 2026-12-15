@@ -100,7 +100,7 @@ impl ImageUploadContext<'_> {
                     &vk::CommandBufferBeginInfo::default()
                         .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
                 )
-                .context("begin sampled image upload")?;
+                .context("begin sampled image upload")?; #[allow(unused_unsafe)] unsafe { crate::vk_diag::mark_begin(command) };
             let image = pending.atlas.as_ref().unwrap().image;
             let to_transfer = image_barrier(image)
                 .old_layout(vk::ImageLayout::UNDEFINED)
@@ -215,6 +215,7 @@ impl Drop for PendingSampledImage {
         if self.submitted {
             // Abandoned startup or shutdown only. Normal retirement polls.
             let result = unsafe { atlas.device.wait_for_fences(&[self.fence], true, u64::MAX) };
+            crate::vk_diag::note(&result);
             if !matches!(result, Ok(()) | Err(vk::Result::ERROR_DEVICE_LOST)) {
                 // Completion is unknown. Leave these handles for device teardown.
                 std::mem::forget(self.staging.take());

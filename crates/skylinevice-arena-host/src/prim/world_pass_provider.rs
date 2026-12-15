@@ -428,6 +428,7 @@ fn provide(
         depth_format: if state.depth == vk::Format::S8_UINT { vk::Format::UNDEFINED } else { state.depth },
         stencil_format: state.stencil,
         samples: vk::SampleCountFlags::TYPE_1,
+        overestimate: false,
     };
     let requested = sv.identity().clone();
     let mut native = sv.finish_pipeline(device, &requested, &cache_key, &fixed, viewport, scissor, extra_vertex, plan, values)?;

@@ -160,6 +160,60 @@ pub(crate) fn proxy_readers(
     Ok(readers)
 }
 
+/// CS124 (`cascadeshadows_classify`, `cascadeshadows_tile_classify` variation 1,
+/// `ShadowProgram::Classifier(BalanceCost)`) as a recorder-private reader of the
+/// sorted 738C9838 upload. `selector` is the live technique index (`owner+0x86`),
+/// the same one `prepare_balance` validates at row 99. The N1 preflight pins
+/// selector 2; any other live selector is refused here by name.
+pub(crate) fn classifier_reader(
+    db: &EffectReadiness,
+    publication: u64,
+    selector: u16,
+) -> Result<SelectedPass> {
+    const EFFECT: &str = "cascadeshadows_classify";
+    const TECHNIQUE: &[u8] = b"cascadeshadows_tile_classify";
+    const VARIATION: u16 = 1;
+    let effect = db
+        .effect(EFFECT)
+        .context("cascadeshadows_classify is not mounted")?;
+    let technique = effect
+        .techniques
+        .get(usize::from(selector))
+        .with_context(|| format!("CS124 technique selector {selector} missing"))?;
+    let name = db
+        .catalog()
+        .bytes()
+        .get(technique.name.clone())
+        .context("CS124 technique name outside mounted metadata")?;
+    ensure!(
+        name.strip_suffix(&[0]).unwrap_or(name) == TECHNIQUE,
+        "CS124 selector {selector} names {:?}, not cascadeshadows_tile_classify",
+        String::from_utf8_lossy(name)
+    );
+    let pass = effect
+        .pass(usize::from(selector), usize::from(VARIATION))
+        .with_context(|| format!("CS124 selector {selector} variation {VARIATION} missing"))?;
+    let PassStages::Compute(id) = pass.stages else {
+        bail!("CS124 selector {selector} pass is not compute")
+    };
+    ensure!(
+        (id.family, id.ordinal) == (5, 124),
+        "CS124 selector {selector} links CS{} instead",
+        id.ordinal
+    );
+    let reader = SelectedPass {
+        effect: EFFECT.into(),
+        mounted_publication: publication,
+        selector,
+        variation: VARIATION,
+        stages: vec![checked_stage(db, id)?],
+    };
+    checked_pass(db, &reader)?;
+    preflight_numeric_readers(NumericVisibility::RecorderPrivate, std::slice::from_ref(&reader))
+        .with_context(|| format!("CS124 live selector {selector}"))?;
+    Ok(reader)
+}
+
 /// Specialize the mounted laser shader on a proven empty AB28 bitset.
 /// Both variants initialize FLT_MAX before testing the bit, then jump
 /// directly to the full-wave store. Retain the original index, value,
@@ -289,6 +343,41 @@ fn mounted_proxy_readers_validate_selected_stage_pairs() -> Result<()> {
         160
     );
     assert!(proxy_readers(&db, 0, [1; 4]).is_err());
+    Ok(())
+}
+
+#[test]
+fn mounted_classifier_reader_admits_only_the_cs124_technique() -> Result<()> {
+    use crate::startup_effect_db::{MountedMember, decode_mode_one};
+    use std::io::{Read, Seek, SeekFrom};
+    use std::sync::Arc;
+
+    let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else {
+        return Ok(());
+    };
+    file.seek(SeekFrom::Start(0x40000))?;
+    let mut bytes = vec![0; 0x0E90_0DBF];
+    file.read_exact(&mut bytes)?;
+    let member = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+    let catalog = decode_mode_one(
+        MountedMember {
+            expected_path: member,
+            opened_path: member,
+            logical_len: bytes.len(),
+            extended_stages: true,
+        },
+        bytes,
+    )?;
+    let db = EffectReadiness::build_for_effect(Arc::new(catalog), true, "cascadeshadows_classify")?;
+    let reader = classifier_reader(&db, 23, 2)?;
+    assert_eq!(reader.effect, "cascadeshadows_classify");
+    assert_eq!((reader.mounted_publication, reader.selector, reader.variation), (23, 2, 1));
+    assert!(reader.stages.iter().map(|s| (s.family, s.ordinal)).eq([(5, 124)]));
+    // simple_clear (0) and unified_clear (1) are other techniques; 3 is outside the pin.
+    for selector in [0, 1, 3] {
+        assert!(classifier_reader(&db, 23, selector).is_err(), "selector {selector}");
+    }
+    assert!(classifier_reader(&db, 0, 2).is_err());
     Ok(())
 }
 

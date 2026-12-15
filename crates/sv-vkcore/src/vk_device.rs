@@ -108,6 +108,11 @@ pub struct EnabledShaderFeatures {
     ray_tracing: RayTracingSupport,
     clip_distance: bool,
     resource_min_lod: bool,
+    image_gather_extended: bool,
+    sample_rate_shading: bool,
+    subgroup_size_control: bool,
+    compute_full_subgroups: bool,
+    maintenance5: bool,
 }
 
 /// Enabled Vulkan 1.2 descriptor-indexing binding features (r405 bindless heap set).
@@ -330,6 +335,12 @@ impl RayTracingSupport {
 }
 
 impl EnabledShaderFeatures {
+    /// `VK_KHR_maintenance5` enabled on this device: buffer views may chain
+    /// `VkBufferUsageFlags2CreateInfoKHR` to restrict their usage to the descriptor's texel usage.
+    pub fn maintenance5(self) -> bool {
+        self.maintenance5
+    }
+
     /// Explicit null descriptors are legal only when enabled at device creation.
     pub fn null_descriptor(self) -> bool {
         self.null_descriptor
@@ -388,13 +399,65 @@ impl EnabledShaderFeatures {
         self.resource_min_lod
     }
 
+    /// Whether shaderImageGatherExtended was enabled on this logical device.
+    pub fn shader_image_gather_extended(self) -> bool {
+        self.image_gather_extended
+    }
+
+    /// Call for every lowered stage declaring SPIR-V capability 25 (ImageGatherExtended: gathers with
+    /// non-constant or Offset operands, e.g. RDNA `image_gather4_lz_o`), before creating its module/pipeline.
+    pub fn check_image_gather_extended(self) -> Result<()> {
+        ensure!(self.image_gather_extended,
+            "SPIR-V ImageGatherExtended capability (25) requires enabled shaderImageGatherExtended on this logical device");
+        Ok(())
+    }
+
     fn with_enabled_core_features(mut self, enabled: &vk::PhysicalDeviceFeatures) -> Self {
         self.fragment_stores_and_atomics = enabled.fragment_stores_and_atomics == vk::TRUE;
         self.draw_indirect_first_instance = enabled.draw_indirect_first_instance == vk::TRUE;
         self.independent_blend = enabled.independent_blend == vk::TRUE;
         self.clip_distance = enabled.shader_clip_distance == vk::TRUE;
         self.resource_min_lod = enabled.shader_resource_min_lod == vk::TRUE;
+        self.image_gather_extended = enabled.shader_image_gather_extended == vk::TRUE;
+        self.sample_rate_shading = enabled.sample_rate_shading == vk::TRUE;
         self
+    }
+
+    /// Use the exact Vulkan 1.3 feature mask supplied at device creation.
+    pub fn with_enabled_vulkan13(mut self, enabled: &vk::PhysicalDeviceVulkan13Features<'_>) -> Self {
+        self.subgroup_size_control = enabled.subgroup_size_control == vk::TRUE;
+        self.compute_full_subgroups = enabled.compute_full_subgroups == vk::TRUE;
+        self
+    }
+
+    /// `subgroupSizeControl` is enabled (required to chain a required subgroup size).
+    pub fn subgroup_size_control(self) -> bool {
+        self.subgroup_size_control
+    }
+
+    pub fn compute_full_subgroups(self) -> bool {
+        self.compute_full_subgroups
+    }
+
+    /// SPIR-V `SampleRateShading` (capability 35) needs `sampleRateShading`.
+    pub fn sample_rate_shading(self) -> bool {
+        self.sample_rate_shading
+    }
+
+    pub fn check_subgroup_size_control(self) -> Result<()> {
+        ensure!(
+            self.subgroup_size_control,
+            "a required subgroup size needs subgroupSizeControl (VUID-VkPipelineShaderStageCreateInfo-pNext-02755)"
+        );
+        Ok(())
+    }
+
+    pub fn check_sample_rate_shading(self) -> Result<()> {
+        ensure!(
+            self.sample_rate_shading,
+            "SPIR-V SampleRateShading needs sampleRateShading (VUID-VkShaderModuleCreateInfo-pCode-08740)"
+        );
+        Ok(())
     }
 
     pub fn check_explicit_gather_lod(self) -> Result<()> {
@@ -779,6 +842,63 @@ pub fn check_clear_configuration_formats(
     Ok(())
 }
 
+/// Instance/physical-device pair and the maintenance5 flag of the live renderer device, for texel-view
+/// creation outside the pool lock (recordings must not re-enter [`lock_renderer_pool`]).
+static TEXEL_VIEW_ENV: Mutex<Option<(Instance, vk::PhysicalDevice, bool)>> = Mutex::new(None);
+
+fn texel_usage_feature(usage: vk::BufferUsageFlags) -> Option<vk::FormatFeatureFlags> {
+    if usage == vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER {
+        Some(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER)
+    } else if usage == vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER {
+        Some(vk::FormatFeatureFlags::STORAGE_TEXEL_BUFFER)
+    } else {
+        None
+    }
+}
+
+/// Create a texel buffer view that serves exactly one descriptor type (`texel_usage` is `UNIFORM_TEXEL_BUFFER` or
+/// `STORAGE_TEXEL_BUFFER`). With maintenance5 the view chains `VkBufferUsageFlags2CreateInfoKHR` so its usage is that
+/// one bit, not the buffer's whole usage (VUID-VkBufferViewCreateInfo-format-08779). Without it the view inherits
+/// `buffer_usage`; when that holds a texel usage the format does not support, the view is refused by name.
+/// `buffer_usage` is `None` when the buffer's creation usage is not known (only `texel_usage` is then checked).
+///
+/// # Safety
+/// `buffer` is a live buffer of `device`, created with `texel_usage`; offset/range satisfy the texel-buffer limits.
+pub unsafe fn create_texel_buffer_view(
+    device: &Device,
+    buffer: vk::Buffer,
+    buffer_usage: Option<vk::BufferUsageFlags>,
+    format: vk::Format,
+    offset: u64,
+    range: u64,
+    texel_usage: vk::BufferUsageFlags,
+) -> Result<vk::BufferView> {
+    let wanted = texel_usage_feature(texel_usage)
+        .with_context(|| format!("texel buffer view usage {texel_usage:?} is neither UNIFORM_TEXEL_BUFFER nor STORAGE_TEXEL_BUFFER"))?;
+    let (instance, physical, maintenance5) = TEXEL_VIEW_ENV
+        .lock()
+        .map_err(|_| anyhow::anyhow!("texel view environment lock poisoned"))?
+        .clone()
+        .context("texel buffer view: no renderer device")?;
+    let features = unsafe { instance.get_physical_device_format_properties(physical, format) }.buffer_features;
+    ensure!(features.contains(wanted), "texel buffer view {format:?} lacks {wanted:?}");
+    let mut usage2 = vk::BufferUsageFlags2CreateInfoKHR::default().usage(vk::BufferUsageFlags2KHR::from_raw(u64::from(texel_usage.as_raw())));
+    let mut info = vk::BufferViewCreateInfo::default().buffer(buffer).format(format).offset(offset).range(range);
+    if maintenance5 {
+        info = info.push_next(&mut usage2);
+    } else if let Some(buffer_usage) = buffer_usage {
+        for other in [vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER, vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER] {
+            let need = texel_usage_feature(other).expect("texel usage");
+            ensure!(
+                !buffer_usage.contains(other) || features.contains(need),
+                "texel buffer view {format:?} refused: VK_KHR_maintenance5 is unavailable, so the view inherits the buffer's \
+                 {other:?} usage but the format lacks {need:?} (VUID-VkBufferViewCreateInfo-format-08779)"
+            );
+        }
+    }
+    Ok(unsafe { device.create_buffer_view(&info, None) }?)
+}
+
 pub fn with_startup_device<T>(
     work: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> Result<T>,
 ) -> Result<T> {
@@ -983,6 +1103,25 @@ mod tests {
     }
 
     #[test]
+    fn image_gather_extended_negotiation_and_admission_follow_core_support() {
+        for supported in [false, true] {
+            let available = vk::PhysicalDeviceFeatures::default().shader_image_gather_extended(supported);
+            let mut core = negotiate_core_features(&available);
+            assert_eq!(core.shader_image_gather_extended == vk::TRUE, supported);
+            let enabled = EnabledShaderFeatures::default().with_enabled_core_features(&core);
+            assert_eq!(enabled.shader_image_gather_extended(), supported);
+            assert_eq!(enabled.check_image_gather_extended().is_ok(), supported);
+            // The admission follows the final create mask, not reported support.
+            core.shader_image_gather_extended = vk::FALSE;
+            let disabled = enabled.with_enabled_core_features(&core);
+            let error = disabled.check_image_gather_extended().unwrap_err().to_string();
+            assert!(error.contains("ImageGatherExtended capability (25)"));
+            assert!(error.contains("shaderImageGatherExtended"));
+        }
+        assert!(EnabledShaderFeatures::default().check_image_gather_extended().is_err());
+    }
+
+    #[test]
     fn clip_distance_absence_preserves_unrelated_feature_negotiation() {
         let available = vk::PhysicalDeviceFeatures::default()
             .depth_clamp(true)
@@ -1090,6 +1229,8 @@ fn negotiate_core_features(available: &vk::PhysicalDeviceFeatures) -> vk::Physic
         .depth_bias_clamp(available.depth_bias_clamp == vk::TRUE)
         .shader_clip_distance(available.shader_clip_distance == vk::TRUE)
         .shader_resource_min_lod(available.shader_resource_min_lod == vk::TRUE)
+        // Optional: only stages declaring ImageGatherExtended (25) need it (features-shaderImageGatherExtended).
+        .shader_image_gather_extended(available.shader_image_gather_extended == vk::TRUE)
         .image_cube_array(available.image_cube_array != 0)
         .texture_compression_bc(available.texture_compression_bc != 0)
         .shader_storage_image_extended_formats(
@@ -1103,6 +1244,7 @@ fn negotiate_core_features(available: &vk::PhysicalDeviceFeatures) -> vk::Physic
             available.shader_storage_image_write_without_format == vk::TRUE,
         )
         .sampler_anisotropy(available.sampler_anisotropy == vk::TRUE)
+        .sample_rate_shading(available.sample_rate_shading == vk::TRUE)
         // r51-s7: terrain indirection stages index an R16_UINT storage-image array by mip.
         .shader_storage_image_array_dynamic_indexing(
             available.shader_storage_image_array_dynamic_indexing == vk::TRUE,
@@ -1335,6 +1477,8 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     && v12.vulkan_memory_model_device_scope == vk::TRUE,
             )
             .timeline_semaphore(true)
+            // GPU timestamps of the opt-in breadcrumbs reset their ring from the host.
+            .host_query_reset(crate::vk_diag::env_requested() && v12.host_query_reset == vk::TRUE)
             .buffer_device_address(buffer_address)
             .runtime_descriptor_array(v12.runtime_descriptor_array == vk::TRUE)
             .shader_sampled_image_array_non_uniform_indexing(
@@ -1363,7 +1507,11 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             );
         let mut enabled13 = vk::PhysicalDeviceVulkan13Features::default()
             .synchronization2(true)
-            .dynamic_rendering(true);
+            .dynamic_rendering(true)
+            .subgroup_size_control(v13.subgroup_size_control == vk::TRUE)
+            .compute_full_subgroups(
+                v13.subgroup_size_control == vk::TRUE && v13.compute_full_subgroups == vk::TRUE,
+            );
         let mut device_extensions = vec![khr::swapchain::NAME.as_ptr()];
         let mut enable_robustness2 =
             null_descriptor_request(robustness2_candidate, robustness2.null_descriptor);
@@ -1404,10 +1552,51 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .swapchain_maintenance1(true);
         let mut extras = probe(instance, physical, family)?;
         device_extensions.extend(extras.extensions.iter().map(|name| name.as_ptr()));
+        // maintenance5 (VkBufferUsageFlags2CreateInfoKHR on texel views, VUID-VkBufferViewCreateInfo-format-08779):
+        // enabled whenever the device supports it, not only for the GDeflate decode backend. The device is created
+        // as 1.3, so the extension is requested unless a consumer already listed it.
+        if extras.maintenance5.is_none() && supports(khr::maintenance5::NAME) {
+            let mut probe5 = vk::PhysicalDeviceMaintenance5FeaturesKHR::default();
+            let mut query = vk::PhysicalDeviceFeatures2::default().push_next(&mut probe5);
+            instance.get_physical_device_features2(physical, &mut query);
+            if probe5.maintenance5 == vk::TRUE {
+                extras.maintenance5 = Some(vk::PhysicalDeviceMaintenance5FeaturesKHR::default().maintenance5(true));
+            }
+        }
+        let maintenance5_enabled = extras.maintenance5.is_some();
+        if maintenance5_enabled {
+            let name = khr::maintenance5::NAME.as_ptr();
+            if !device_extensions.iter().any(|&e| CStr::from_ptr(e) == khr::maintenance5::NAME) {
+                device_extensions.push(name);
+            }
+        }
+        // Opt-in GPU breadcrumbs (SKYLINEVICE_GPU_BREADCRUMBS=1): nothing is requested when unset.
+        let mut diagnostics = crate::vk_diag::DiagnosticFeatures::default();
+        let mut enable_fault = vk::PhysicalDeviceFaultFeaturesEXT::default().device_fault(true);
+        if crate::vk_diag::env_requested() {
+            if supports(crate::vk_diag::CHECKPOINTS_NAME)
+                && !device_extensions.iter().any(|&e| CStr::from_ptr(e) == crate::vk_diag::CHECKPOINTS_NAME)
+            {
+                device_extensions.push(crate::vk_diag::CHECKPOINTS_NAME.as_ptr());
+                diagnostics.checkpoints = true;
+            }
+            if supports(crate::vk_diag::DEVICE_FAULT_NAME) {
+                let mut probe_fault = vk::PhysicalDeviceFaultFeaturesEXT::default();
+                let mut query = vk::PhysicalDeviceFeatures2::default().push_next(&mut probe_fault);
+                instance.get_physical_device_features2(physical, &mut query);
+                if probe_fault.device_fault == vk::TRUE
+                    && !device_extensions.iter().any(|&e| CStr::from_ptr(e) == crate::vk_diag::DEVICE_FAULT_NAME)
+                {
+                    device_extensions.push(crate::vk_diag::DEVICE_FAULT_NAME.as_ptr());
+                    diagnostics.device_fault = true;
+                }
+            }
+        }
         (extras.apply_core_features)(&extras.plan, &mut core_features, &mut enabled12);
         let mut enabled_shader_features = enabled_shader_features
             .with_enabled_core_features(&core_features)
-            .with_enabled_vulkan12(&enabled12);
+            .with_enabled_vulkan12(&enabled12)
+            .with_enabled_vulkan13(&enabled13);
         if ray_enabled {
             device_extensions.extend(accel_extensions.iter().map(|name| name.as_ptr()));
             device_extensions.push(khr::ray_query::NAME.as_ptr());
@@ -1458,10 +1647,23 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         if swapchain_maintenance1 {
             device_info = device_info.push_next(&mut enable_maintenance1);
         }
+        if diagnostics.device_fault {
+            device_info = device_info.push_next(&mut enable_fault);
+        }
         let device = instance
             .create_device(physical, &device_info, None)
             .with_context(|| format!("create Vulkan device on {name}"))?;
+        crate::vk_diag::install(
+            instance,
+            &device,
+            device.get_device_queue(family, 0),
+            diagnostics,
+            crate::vk_diag::env_requested() && v12.host_query_reset == vk::TRUE,
+            instance.get_physical_device_properties(physical).limits.timestamp_period,
+        );
         enabled_shader_features.null_descriptor = enable_robustness2.is_some();
+        enabled_shader_features.maintenance5 = maintenance5_enabled;
+        *TEXEL_VIEW_ENV.lock().unwrap_or_else(|e| e.into_inner()) = Some((instance.clone(), physical, maintenance5_enabled));
         // Device API version is 1.3 (checked above): the sub-allocator may query
         // VkMemoryDedicatedRequirements and uses this device's nonCoherentAtomSize.
         crate::vk_memory::register_device(&device, &properties.limits, vk::API_VERSION_1_3);
@@ -1505,16 +1707,24 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     properties.limits.max_sampler_anisotropy,
                 );
                 eprintln!(
-                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}, shaderClipDistance {}, shaderStorageBufferArrayNonUniformIndexing {}, shaderUniformTexelBufferArrayNonUniformIndexing {}",
+                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}, shaderClipDistance {}, shaderImageGatherExtended {}, shaderStorageBufferArrayNonUniformIndexing {}, shaderUniformTexelBufferArrayNonUniformIndexing {}, maintenance5 {}",
                     enabled_shader_features.fragment_quad_control(),
                     enabled_shader_features.maximal_reconvergence(),
                     core_features.fragment_stores_and_atomics == vk::TRUE,
                     core_features.shader_storage_image_read_without_format == vk::TRUE,
                     core_features.shader_storage_image_write_without_format == vk::TRUE,
                     enabled_shader_features.shader_clip_distance(),
+                    enabled_shader_features.shader_image_gather_extended(),
                     enabled_shader_features.storage_buffer_array_non_uniform_indexing(),
                     enabled_shader_features.uniform_texel_buffer_array_non_uniform_indexing(),
+                    enabled_shader_features.maintenance5(),
                 );
+                if crate::vk_diag::env_requested() {
+                    eprintln!(
+                        "SkylineVice Vulkan diagnostic features: device_diagnostic_checkpoints {}, deviceFault {}",
+                        diagnostics.checkpoints, diagnostics.device_fault,
+                    );
+                }
                 match enabled_shader_features.ray_tracing {
                     RayTracingSupport::Enabled(caps) => eprintln!(
                         "SkylineVice Vulkan ray tracing: enabled (accelerationStructure + rayQuery; maxInstanceCount {}, maxPrimitiveCount {}, maxGeometryCount {}, scratch alignment {})",

@@ -63,16 +63,27 @@ def cross_check(transfers, sites):
         raise ValueError(f"main-view row outside decoded calls at {min(pending)}")
 
 
+# Rows the native plan files in execution order away from their VA position, with the command
+# range they run in (K1: the MV-15 horizon prelude 036BAC12, reached from 036B7B66 between seq
+# 251 and 252 while range 81 is current; the S5 scan assigned range 82 by VA position).
+REHOMED_RANGE = {seq: "81" for seq in range(276, 284)}
+
+
 def reconcile(rows, rust, elf):
-    native = ROW.findall(rust)
+    """Rows are joined by S5 seq: the native plan is in execution order, not VA order."""
+    native = {int(f[0]): f for f in ROW.findall(rust)}
     if not rows or len(native) != len(rows):
         raise ValueError(f"main-view plan rows {len(native)} vs {len(rows)}")
     decoder = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
     seen = set()
-    for seq, (row, fields) in enumerate(zip(rows, native), 1):
+    for seq, row in enumerate(rows, 1):
+        fields = native.get(seq)
+        if fields is None:
+            raise ValueError(f"main-view row {seq} missing from the native plan")
         index, start, end, name, count, block, group, placement = fields
         original = tuple(row[k] for k in ("seq", "first_call_va", "last_call_va", "callee", "repeat", "cmd_range"))
-        if original != (index, start, end, name, count, block.removeprefix("Some(").removesuffix(")")) or int(index) != seq:
+        expected = original[:5] + (REHOMED_RANGE.get(seq, original[5]),)
+        if expected != (index, start, end, name, count, block.removeprefix("Some(").removesuffix(")")) or int(index) != seq:
             raise ValueError(f"main-view row mismatch {seq}")
         a, b = int(start, 16), int(end, 16)
         if not START <= a <= b <= END - 5:
@@ -93,7 +104,7 @@ def reconcile(rows, rust, elf):
                 raise ValueError(f"duplicate main-view call {pc:08X}")
             seen.add(pc)
             yield (seq, occurrence, f"{pc:08X}", f"{int(target, 16):08X}", name,
-                   group, placement, row["cmd_range"], "unknown")
+                   group, placement, REHOMED_RANGE.get(seq, row["cmd_range"]), "unknown")
 
 
 def audit(root, repo):

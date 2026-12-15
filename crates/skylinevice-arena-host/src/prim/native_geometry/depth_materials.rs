@@ -187,6 +187,10 @@ pub(super) struct Summary {
     forwarded_mode4: usize,
     pub(super) carried: Option<std::collections::HashMap<usize, usize>>,
     shadow: bool,
+    planes: Option<[[f32; 4]; 4]>,
+    /// Alternate ranges with a populated TLS-A28h instance array: the planes
+    /// of each model's composed current matrix (00316860 003170B8).
+    model_planes: Option<std::collections::HashMap<usize, [[f32; 4]; 4]>>,
 }
 
 // 003129B7..003129C0 and 0031CD86..0031CD8E pass the returned mode on
@@ -242,6 +246,19 @@ impl Summary {
         Self { shadow: true, ..Default::default() }
     }
 
+    /// Classifier planes supplied by the caller instead of the proxy matrix.
+    pub(super) fn set_planes(&mut self, planes: [[f32; 4]; 4]) {
+        self.planes = Some(planes);
+    }
+
+    /// Per-model classifier planes; models absent from the map use `set_planes`.
+    pub(super) fn set_model_planes(
+        &mut self,
+        planes: std::collections::HashMap<usize, [[f32; 4]; 4]>,
+    ) {
+        self.model_planes = Some(planes);
+    }
+
     pub(super) fn capture_with(
         &mut self,
         mem: &dyn TitleMemory,
@@ -255,14 +272,19 @@ impl Summary {
         let tls = crate::native_geometry::title_mem::guest_tls();
         let mut local = depth_bounds::ProxyPlanes::new(proxy);
         local.shadow = self.shadow;
+        local.fixed = self.planes;
         for span in spans {
             if let Some(records) = &self.carried {
                 let record = records[&span.model];
                 if local.carried != Some(record) {
                     local = depth_bounds::ProxyPlanes::new(proxy);
                     local.shadow = self.shadow;
+                    local.fixed = self.planes;
                     local.carried = Some(record);
                 }
+            }
+            if let Some(planes) = &self.model_planes {
+                local.fixed = planes.get(&span.model).copied().or(self.planes);
             }
             let mode = if span.mode == 4 {
                 &mut self.tail

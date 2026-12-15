@@ -499,13 +499,33 @@ pub struct NativeImage {
     /// memory and sampled view alive; this record only destroys views it created itself.
     borrowed: Option<Arc<dyn Send + Sync>>,
 }
+/// Memory-growth accounting of native texture-family images (created / retired by the title /
+/// last lease dropped), printed every 1000 creations.
+pub(crate) static IMAGE_COUNTS: [std::sync::atomic::AtomicU64; 3] =
+    [std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0)];
+
+pub(crate) fn count_image(kind: usize) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let n = IMAGE_COUNTS[kind].fetch_add(1, Relaxed) + 1;
+    if kind == 0 && n % 1000 == 0 {
+        eprintln!(
+            "SkylineVice texfamily images: created {n}, backings retired by the title {}, images dropped {}",
+            IMAGE_COUNTS[1].load(Relaxed),
+            IMAGE_COUNTS[2].load(Relaxed)
+        );
+    }
+}
+
 impl Drop for NativeImage {
     fn drop(&mut self) {
+        count_image(2);
         if self.borrowed.is_none() {
             // S1 LP: the last lease is gone (every recording that retained it completed):
             // the tracker forgets this handle now, before Vulkan may reuse it.
             crate::startup_reader_chokes::release_lease_image(self.image);
         }
+        // AA2: identity storage views of this image die with it (its last lease retired).
+        crate::startup_storage_views::release_image(self.image);
         unsafe {
             for v in self.views.lock().unwrap().drain(..) {
                 self.dev.destroy_image_view(v, None);
@@ -861,6 +881,7 @@ fn make_sampled_image_on_device(
             .usage(usage)
             .initial_layout(vk::ImageLayout::UNDEFINED);
         let image = dev.create_image(&ci, None)?;
+        count_image(0);
         let memory = match allocate_native_image_memory(inst, phys, dev, image) {
             Ok(m) => m,
             Err(NativeImageMemoryError::Allocate { size, error }) => {
@@ -2059,6 +2080,9 @@ pub fn retire_backing(image: usize, backing: usize) -> bool {
         b.initial_content.remove(&backing);
         b.backings.remove(&backing)
     });
+    if removed.is_some() {
+        count_image(1);
+    }
     if let (Some(native), Some((retire, _))) = (&removed, RETIREMENT_OBSERVERS.get()) {
         retire(image, backing, native.image.image);
     }
@@ -2444,6 +2468,7 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
             return Ok(None);
         }
         let image = dev.create_image(&ci, None)?;
+        count_image(0);
         let memory = match allocate_native_image_memory(inst, phys, dev, image) {
             Ok(m) => m,
             Err(NativeImageMemoryError::Allocate { error, .. }) => {
@@ -2565,6 +2590,13 @@ fn make_view(img: &NativeImage, r: ViewRange, role: Role, fmt_override: Option<v
         );
     }
     img.views.lock().unwrap().push(view);
+    // AA2: a storage-image descriptor of this view must use an identity view of the same
+    // image/format/type/range; the shared write path creates it and `Drop` releases it.
+    if role == Role::Sampled && !is_identity(img.swizzle) {
+        crate::startup_storage_views::register_swizzled(&img.dev, view, crate::startup_storage_views::ViewKey {
+            image: img.image, format, view_type: r.view_type, range: range.into(),
+        });
+    }
     Ok(Some((view, r)))
 }
 

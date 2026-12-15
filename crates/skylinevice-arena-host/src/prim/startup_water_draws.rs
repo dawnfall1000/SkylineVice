@@ -542,6 +542,7 @@ fn provide(claim: &Claim, request: &PipelineRequest<'_>, device: &Device) -> Res
         depth_format: if key.depth == vk::Format::S8_UINT { vk::Format::UNDEFINED } else { key.depth },
         stencil_format: stencil,
         samples: vk::SampleCountFlags::TYPE_1,
+        overestimate: false,
     };
     // Key and fixed state borrow separately, so a failed allocation never mutates the cache.
     let requested = route.identity().clone();

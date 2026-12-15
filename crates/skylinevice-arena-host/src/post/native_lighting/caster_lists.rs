@@ -2,6 +2,8 @@
 //! object or camera pointer outlives the selected phase.
 #[path = "caster_billboard_constants.rs"]
 mod caster_billboard_constants;
+#[path = "caster_member_state.rs"]
+mod caster_member_state;
 #[path = "caster_particle.rs"]
 mod caster_particle;
 #[path = "caster_proxy.rs"]
@@ -161,6 +163,298 @@ impl Sink<'_, '_> {
         }
         Ok(draws)
     }
+
+    /// 0638B780 steps in stock order. Returns the recorded draw count and the
+    /// named reason for every call that could not be issued.
+    fn alternate(
+        &mut self,
+        p: DrawParams,
+        stage: ListStage,
+        steps: Vec<caster_proxy::Step>,
+    ) -> Result<(usize, Vec<String>)> {
+        use caster_proxy::Step;
+        // Stores of 07D15DC0 go through their own handle on the same image.
+        let mut title = crate::native_geometry::title_mem::ImageMemory::live()?;
+        let mut draws = 0;
+        let mut pending = Vec::new();
+        for step in steps {
+            let batch = match step {
+                Step::Pending(reason) => {
+                    pending.push(reason);
+                    continue;
+                }
+                Step::Child(batch) => Some(batch),
+                Step::Member { item, member, direct, batch } => {
+                    let label = format!("member {member:x?}");
+                    if !self.member_predicate(&mut title, item, direct, &label, &mut pending)? {
+                        continue;
+                    }
+                    batch
+                }
+                Step::Special(special) => {
+                    self.special(p, stage, &mut title, special, &mut draws, &mut pending)?;
+                    continue;
+                }
+            };
+            let Some(batch) = batch else { continue };
+            self.alternate_draw(p, stage, &batch, None, &mut draws, &mut pending)?;
+        }
+        self.recorded += draws;
+        Ok((draws, pending))
+    }
+
+    /// The vt+120h predicate: 07D1B230, or 07D15DC0 installed directly (F1).
+    /// True when the stock call goes on to 00330780 and the draw.
+    fn member_predicate(
+        &mut self,
+        title: &mut crate::native_geometry::title_mem::ImageMemory,
+        item: usize,
+        direct: bool,
+        label: &str,
+        pending: &mut Vec<String>,
+    ) -> Result<bool> {
+        use caster_member_state::Member;
+        let state = if direct {
+            caster_member_state::state_update(title, self.tls, item)?
+        } else {
+            caster_member_state::prepare(title, self.tls, item)?
+        };
+        match state {
+            Member::Skip => Ok(false),
+            Member::Pending(reason) => {
+                sv_core::startup_guard_log::observe_once(
+                    "alternate visibility member",
+                    item as u64,
+                    || reason.clone(),
+                );
+                pending.push(format!("{label} {reason}"));
+                Ok(false)
+            }
+            Member::Draw { publish } => {
+                self.member_publication(publish)?;
+                Ok(true)
+            }
+        }
+    }
+
+    /// One native 003324B0 request after its caller chose the pair.
+    fn alternate_draw(
+        &mut self,
+        p: DrawParams,
+        stage: ListStage,
+        batch: &caster_proxy::Batch,
+        special: Option<crate::native_geometry::depth_lists::caster_alternate::Special>,
+        draws: &mut usize,
+        pending: &mut Vec<String>,
+    ) -> Result<()> {
+        let mut draw = match batch.draw() {
+            Ok(Some(draw)) => draw,
+            Ok(None) => return Ok(()),
+            Err(reason) => {
+                pending.push(reason);
+                return Ok(());
+            }
+        };
+        draw.special = special;
+        // 00322D80-style Prepare traversal captures only mode 4 tails.
+        if stage == ListStage::Prepare {
+            if draw.spans.iter().any(|s| s.mode != 0) {
+                pending.push(format!("alternate prepare capture item={:x}", draw.item));
+            }
+            return Ok(());
+        }
+        use crate::native_geometry::depth_lists::caster_alternate::{self, Outcome};
+        match caster_alternate::record(
+            self.ctx,
+            self.camera,
+            self.raw,
+            self.mem,
+            self.tls,
+            p,
+            &draw,
+            self.fixed,
+            self.target,
+        ) {
+            Ok(Outcome::Empty) => {}
+            Ok(Outcome::Recorded(n)) => *draws += n,
+            Ok(Outcome::Partial { draws: n, reason }) => {
+                *draws += n;
+                pending.push(reason);
+            }
+            Err(e) if e.is::<MissingDraw>() => pending.push(format!("{e:#}")),
+            Err(e) => return Err(e),
+        }
+        Ok(())
+    }
+
+    /// 0032B052 special member route: the item's predicate, 00330780's bit-1
+    /// publish, then each 003324B0 call with its instance count. 037B1660
+    /// binds each entry's 24-byte records at `word_C62C1AA` for its call.
+    fn special(
+        &mut self,
+        p: DrawParams,
+        stage: ListStage,
+        title: &mut crate::native_geometry::title_mem::ImageMemory,
+        special: caster_proxy::SpecialStep,
+        draws: &mut usize,
+        pending: &mut Vec<String>,
+    ) -> Result<()> {
+        use caster_proxy::SpecialArm;
+        use crate::native_geometry::depth_lists::caster_alternate::Special;
+        let item = special.item;
+        let label = format!("special item={item:x} method={:x}", special.method);
+        if !self.member_predicate(title, item, special.direct, &label, pending)? {
+            return Ok(());
+        }
+        let records = match special.publish {
+            Some((address, count)) => match self.special_publish(title, item, address, count) {
+                Ok(records) => records,
+                Err(e) if e.is::<MissingDraw>() => {
+                    pending.push(format!("{label} {e:#}"));
+                    return Ok(());
+                }
+                Err(e) => return Err(e),
+            },
+            None => None,
+        };
+        let slot = self.mem.u16_at(self.mem.global(0x0c62_c1aa))?;
+        for call in special.draws {
+            // 037B1660.c:672..700 binds the entry's structured buffer first.
+            let bound = match call.entry {
+                Some(entry) if slot != 0 && entry.records != 0 => {
+                    let Some(bytes) = entry.count.checked_mul(24) else {
+                        pending.push(format!(
+                            "{label} entry records {:x} count={} exceed the slot range",
+                            entry.records, entry.count
+                        ));
+                        continue;
+                    };
+                    let (binds, _) = job::services(self.ctx).context("special entry services")?;
+                    sv_prim::bind_tables::entries::bind_inline_cpu(
+                        &mut binds.tables,
+                        sv_prim::bind_tables::Route::GraphicsOnly,
+                        slot,
+                        entry.records as usize,
+                        bytes,
+                        24,
+                        0,
+                    )?;
+                    true
+                }
+                _ => false,
+            };
+            // ctx+74268 is the per-draw raster selection, restored after the call.
+            let saved = self.fixed.raster;
+            if let Some(entry) = call.entry
+                && !special.keep_view
+            {
+                self.fixed.raster = Some(entry.view);
+            }
+            let result = match call.arm {
+                SpecialArm::Empty(_) => Ok(()),
+                SpecialArm::Refused(reason) => {
+                    pending.push(reason);
+                    Ok(())
+                }
+                SpecialArm::Draw { batch, .. } => self.alternate_draw(
+                    p,
+                    stage,
+                    &batch,
+                    Some(Special { count: call.count, records }),
+                    draws,
+                    pending,
+                ),
+            };
+            self.fixed.raster = saved;
+            if bound {
+                // 037B1660.c:698 / :788: TLS-10ECh holds the entry window for the call
+                // only. No title code runs between, so the net store is zero.
+                special_tls_init(title, self.tls)?;
+                title.put_u32(self.tls - 4332, 0)?;
+            }
+            result?;
+        }
+        Ok(())
+    }
+
+    /// 00330780 for item+5Dh bit 1: TLS-1100h/-10F8h/-10F0h when
+    /// `qword_E383EA0` is set, then the `word_E383E9E` instance slot.
+    fn special_publish(
+        &mut self,
+        title: &mut crate::native_geometry::title_mem::ImageMemory,
+        item: usize,
+        address: usize,
+        count: u32,
+    ) -> Result<Option<(u16, usize, u32)>> {
+        let tls = self.tls;
+        let gate = self.mem.u64_at(self.mem.global(0x0e38_3ea0))?;
+        sv_core::startup_guard_log::observe_once("alternate special E383EA0", gate, || {
+            format!("qword_E383EA0={gate:x} item={item:x} records={address:x} instances={count}")
+        });
+        if gate != 0 {
+            special_tls_init(title, tls)?;
+            title.put_u64(tls - 4352, address as u64)?;
+            title.put_u64(tls - 4344, u64::from(count.wrapping_mul(128)))?;
+            title.put_u32(tls - 4336, 0)?;
+        }
+        let semantic = self.mem.u16_at(self.mem.global(0x0e38_3e9e))?;
+        if semantic == 0 {
+            return Ok(None);
+        }
+        // The V# carries count & 1FFFFFFh records of 128 bytes; a larger count
+        // would bind a different range than the draws consume.
+        let bytes = count.checked_mul(128).ok_or_else(|| {
+            MissingDraw(format!("special instance count {count:#x} exceeds the 25-bit V# range"))
+        })?;
+        let (binds, _) = job::services(self.ctx).context("special instance services")?;
+        sv_prim::bind_tables::entries::bind_inline_cpu(
+            &mut binds.tables,
+            sv_prim::bind_tables::Route::GraphicsOnly,
+            semantic,
+            address,
+            bytes,
+            128,
+            0,
+        )?;
+        Ok(Some((semantic, address, count)))
+    }
+
+    /// 07D15DC0 sets dirty bit 40 on both contexts; 07D1B2D9 publishes the
+    /// member's three-vec4 F record before its draws.
+    fn member_publication(&mut self, publish: Option<(u16, usize)>) -> Result<()> {
+        let constants = publish
+            .map(|(id, address)| -> Result<_> {
+                let mut bytes = [0u8; 48];
+                self.mem.read_gpu_input(address, &mut bytes)?;
+                Ok((id, bytes))
+            })
+            .transpose()?;
+        let (binds, ring) = job::services(self.ctx).context("alternate member services")?;
+        binds.tables.gfx.mark_worker_dirty();
+        if let Some(compute) = binds.tables.compute.as_mut() {
+            compute.mark_worker_dirty();
+        }
+        if let Some((id, bytes)) = constants {
+            sv_prim::bind_tables::publish_transient(
+                &mut binds.tables,
+                sv_prim::bind_tables::Route::Graphics,
+                &mut ring.ring,
+                id,
+                &bytes,
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// The lazy TLS-10C1h init both 00330780 and 037B1660 run before a TLS store.
+fn special_tls_init(title: &mut dyn TitleMemory, tls: usize) -> Result<()> {
+    if title.u8_at(tls - 4289)? == 0 {
+        let flags = title.u8_at(tls - 4496)?;
+        title.put_u8(tls - 4496, flags & !1)?;
+        title.put_u8(tls - 4289, 1)?;
+    }
+    Ok(())
 }
 
 impl NativeListSink for Sink<'_, '_> {
@@ -393,7 +687,34 @@ impl NativeListSink for Sink<'_, '_> {
                     Err(e) => return Err(e),
                 }
             }
-            0x0638a010 => caster_proxy::alternate(m, obj, p, self.tls, self.camera_address)?,
+            0x0638a010 => {
+                use caster_proxy::Alternate;
+                match caster_proxy::alternate(m, obj, p, self.tls, self.camera_address)? {
+                    Alternate::Empty => None,
+                    Alternate::Pending(detail) => Some(detail),
+                    Alternate::Steps(steps, detail) => {
+                        let (draws, pending) = self.alternate(p, inv.stage, steps)?;
+                        super::log_once(&format!("caster-alternate-{}", self.slice), || {
+                            format!(
+                                "slice={} obj={obj:x} alternate_draws={draws} pending={} recorded",
+                                self.slice,
+                                pending.len()
+                            )
+                        });
+                        if pending.is_empty() {
+                            if draws != 0 {
+                                return Ok(ProxyOutcome::Recorded);
+                            }
+                            None
+                        } else {
+                            if draws != 0 {
+                                pending_outcome = ProxyOutcome::Recorded;
+                            }
+                            Some(format!("{} first={} {detail}", pending.len(), pending[0]))
+                        }
+                    }
+                }
+            }
             0x0634ffd0 | 0x0634fd60 => {
                 use caster_ordinary::Outcome;
                 match caster_ordinary::record(

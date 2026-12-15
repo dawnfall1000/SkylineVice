@@ -334,6 +334,14 @@ pub(crate) fn wet_update(image: usize, ctx: &mut sv_frame::frame_graph::JobCtx<'
     // independent inputs together and preserve the original missing-writer
     // refusal in the consumer until this operation can actually record.
     let job = ctx.job;
+    // Phase C (BuildSceneDepthPyramid(0), 0315CB80 l.2191) precedes the
+    // depth processing and wet update in stock order. Failure is logged and
+    // the remaining independent phases still run.
+    let pyramid = with_child(Domain::Compute, Producer::Job { fn_va: job.fn_va, serial: job.serial },
+        || crate::startup_output::startup_row180_effects::run_job82(image, ctx))?;
+    if let Err(error) = pyramid {
+        super::job::log_once("job82-depth-pyramid", || format!("job82 depth pyramid refused: {error:#}"));
+    }
     let depth = with_child(Domain::Compute, Producer::Job { fn_va: job.fn_va, serial: job.serial },
         || super::depth_processing::record(&m, image, ctx))??;
     if let Err(error) = depth {
