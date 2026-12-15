@@ -66,6 +66,23 @@ mod model_census;
 #[path = "direct_census.rs"]
 mod direct_census;
 
+/// A mesh draw input with no native owner (a read slot classified stock or unresolved), found
+/// before the draw records any command: the caller omits the draw by name and continues.
+#[derive(Debug)]
+pub(crate) struct DrawInputOmission(pub String);
+
+impl std::fmt::Display for DrawInputOmission {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for DrawInputOmission {}
+
+pub(crate) fn is_input_omission(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| cause.is::<DrawInputOmission>())
+}
+
 const HANDLED: u32 = 1; // attach_ps5_menu_emitters: return to the original caller.
 const CTX_WORK: usize = 0x12124;
 const TABLE_A: usize = 0x40;
@@ -954,8 +971,12 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                         shared.unwrap_or(SlotView::Null)
                     }
                     Classified::View(view) => view,
-                    Classified::Stock => bail!("{key:?} record={:#x}: stock console view", unsafe { draws::block_slot_record(ctx, *key) }),
-                    Classified::Unresolved(why) => bail!("{key:?} record={:#x}: {why}", unsafe { draws::block_slot_record(ctx, *key) }),
+                    // A read slot without a native view: the draw is omitted by name before any
+                    // of its commands are recorded (AGENTS: independent world draws continue).
+                    Classified::Stock => return Err(DrawInputOmission(format!("{key:?} record={:#x}: stock console view",
+                        unsafe { draws::block_slot_record(ctx, *key) })).into()),
+                    Classified::Unresolved(why) => return Err(DrawInputOmission(format!("{key:?} record={:#x}: {why}",
+                        unsafe { draws::block_slot_record(ctx, *key) })).into()),
                 }
             } else {
                 SlotView::Null
