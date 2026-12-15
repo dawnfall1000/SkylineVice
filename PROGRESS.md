@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [spanjoin](tools/ida/batches/spanjoin/README.md) pin baa5371e. Verified 000B4853 on reopen. Eight query copies refreshed, one Hex-Rays body, Zword revision 105.
-- **Latest boot** City14 executed a native C0 clear at slot 1266. City13 captured loading artwork at epoch 1389, passed both alternate camera slots and stopped at two-scene RT assembly at epoch 1572. Gameplay, native 3D output and uninterrupted audio remain unverified.
+- **Latest boot** City14 executed a native C0 clear at slot 1266 and captured loading artwork before Vulkan allocation failed on a hair-bank copy. City13 captured loading artwork at epoch 1389, passed both alternate camera slots and stopped at two-scene RT assembly at epoch 1572. Gameplay, native 3D output and uninterrupted audio remain unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,046/5,116 (59.54%) PE isolation on city15. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,277 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City14 memory pressure and AnyKyTy profiling
+
+- City14 stopped at RecordHairKeyBank128Transfer (06F6A04E, RDI 90E676480) while allocating a 32 KiB upload snapshot. The allocator had logged 433 failed block requests. At first refusal 12,122 MiB was live in the shared allocator, including 7,596 MiB of texture-family images and 783 MiB of OwnedBuffers. This snapshot does not establish a leak.
+- On the RTX 5080, coherent visible types 2 and 3 use heap 1. Type 4 shares heap 0 with device-local images. The old tie-break selected the last coherent type. City15 was staged before changing this selection.
+- [AnyKyTy heap counters](tools/anykyty/README.md#image-heap-phase-measurement) split image rebinding into three phases. Windows build and 35 Python tests passed. No measured speedup yet.
 
 ### 2026-12-15 - City15 multi-scene RT recording
 
