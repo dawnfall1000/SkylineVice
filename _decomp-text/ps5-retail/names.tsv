@@ -15491,6 +15491,7 @@ va	name	kind
 0092E1F9	call_sceKernelWaitSema_92e1f9	code
 0092E208	RollOverRetailContextRetirementQueue	code
 0092E340	PublishSharedOneTexturePair	function
+0092E5C0	PublishSceneRecordPairAA8AndAAA	function
 0092EC51	reference___stack_chk_guard_92ec51	code
 0092F0A5	LoadSynthesized8192ViewForC0_0092F0A5	code
 0092F13C	LoadSynthesized256ViewForC0_0092F13C	code
@@ -15534,6 +15535,7 @@ va	name	kind
 00933482	call___cxa_guard_release_933482	code
 00933580	BindRetailCpuStructuredBuffer	function
 00933917	call_sceKernelWaitSema_933917	code
+009339C0	BindPhaseInputsAndRotatingConstantBank	function
 0093422F	BindSkinWorkspaceOneView	code
 00934323	BindSkinWorkspaceThreeView	code
 0093439D	BindStructuredSlot66View	code
@@ -30319,6 +30321,7 @@ va	name	kind
 01170AC6	call___stack_chk_fail_1170ac6	code
 01170AF2	reference___stack_chk_guard_1170af2	code
 011747E2	call___stack_chk_fail_11747e2	code
+011758B0	PublishFloatToSortedKeyTarget	function
 01175980	call_powf_1175980	code
 011759BB	call_powf_11759bb	code
 0117624F	call_memmove_117624f	code
@@ -90172,6 +90175,7 @@ va	name	kind
 036BA9AB	MainViewRange82_RevealFlagTest	code
 036BA9B9	FinalizeDirectionalShadowAsyncOther	code
 036BABDB	MainViewRange82_RevealCall	code
+036BB5F1	ReleaseHorizonCullConstantsSlot	code
 036BED7C	MainViewRenderPhase_ComputeJobFenceWait	code
 036BEDB5	call_sceAgcAcbWaitRegMem_36bedb5	code
 036BEFD4	call_sceAgcCbReleaseMem_36befd4	code

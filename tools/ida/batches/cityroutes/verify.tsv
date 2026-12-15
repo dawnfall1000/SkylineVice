@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0092E5C0	PublishSceneRecordPairAA8AndAAA	0092E5C0	ELF_BYTES_MATCH	PASS
+009339C0	BindPhaseInputsAndRotatingConstantBank	009339C0	ELF_BYTES_MATCH	PASS
+011758B0	PublishFloatToSortedKeyTarget	011758B0	ELF_BYTES_MATCH	PASS
+036BB5F1	ReleaseHorizonCullConstantsSlot	036BB5F1	ELF_BYTES_MATCH	PASS
