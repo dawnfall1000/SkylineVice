@@ -431,3 +431,129 @@ fn a_frame_record_of_another_view_is_refused() {
     let (result, _) = run_chain_with(&r350a(7), &mut title, &mut test_record(4), &|_| None);
     assert!(format!("{:#}", result.unwrap_err()).contains("view 4"));
 }
+
+// ---------------------------------------------------------------- AB3 section 9 site recorders
+
+/// Records `(seq, scope producer)` of every row it is called for.
+struct RowLog(std::sync::Mutex<Vec<(u16, Option<sv_frame::recording_scope::Producer>)>>);
+impl super::chain::SiteRecorder for RowLog {
+    fn record_site(&self, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<()> {
+        assert_eq!(frame.view, -1);
+        assert!(ctx.current_range().is_some());
+        let producer = sv_frame::recording_scope::current_native_recording().map(|s| s.producer);
+        self.0.lock().unwrap().push((seq, producer));
+        Ok(())
+    }
+}
+
+fn row_log() -> Arc<RowLog> {
+    Arc::new(RowLog(Default::default()))
+}
+
+fn run_chain_sites(
+    globals: &EngineGlobals,
+    title: &mut FakeTitle,
+    record: &mut FrameRecord,
+    lookup: &dyn Fn(usize) -> Option<Arc<dyn PostRecorder>>,
+    sites: &super::chain::SiteTable,
+) -> Result<super::chain::PostRunReport> {
+    let job = JobRef { fn_va: 0x03837D00, job_type: 0, argument: u64::MAX, flags: 0, serial: 0 };
+    let mut ranges = RangeRecorder::<ash::vk::CommandBuffer>::new();
+    let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 0 }, globals, &mut ranges);
+    let result = PostChain::run_with_sites(-1, record, &mut ctx, title, lookup, sites);
+    ctx.end_job();
+    result
+}
+
+#[test]
+fn site_registration_is_exclusive_per_row_and_per_po() {
+    let mut sites = super::chain::SiteTable::default();
+    let rows = row_log();
+    sites.register("PO-20", &[116, 122], rows.clone(), false).unwrap();
+    // First registrant per row wins; a second owner of 116 bails, a disjoint row is fine.
+    assert!(sites.register("PO-20", &[116], rows.clone(), false).is_err());
+    sites.register("PO-20", &[118, 119, 121], rows.clone(), false).unwrap();
+    // Rows outside the PO's spans, duplicate rows in one call, an empty list, an unknown PO.
+    assert!(sites.register("PO-20", &[123], rows.clone(), false).is_err());
+    assert!(sites.register("PO-22", &[142, 142], rows.clone(), false).is_err());
+    assert!(sites.register("PO-22", &[], rows.clone(), false).is_err());
+    assert!(sites.register("PO-99", &[1], rows.clone(), false).is_err());
+    // A PO with a whole-PO recorder cannot take sites.
+    assert!(sites.register("PO-25", &[177], rows.clone(), true).is_err());
+    let po20 = &PASSES[pass_index("PO-20").unwrap()];
+    assert!(sites.any(po20) && !sites.owns_all(po20));
+    sites.register("PO-20", &[113, 114, 115, 117, 120], rows, false).unwrap();
+    assert!(sites.owns_all(po20));
+}
+
+#[test]
+fn a_partially_sited_output_pass_still_refuses_before_any_title_write() {
+    let whole = Arc::new(Count(AtomicU32::new(0)));
+    let others: Vec<usize> = ["PO-16", "PO-25", "PO-27"].iter().map(|id| pass_index(id).unwrap()).collect();
+    let lookup = |index: usize| others.contains(&index).then(|| whole.clone() as Arc<dyn PostRecorder>);
+    let rows = row_log();
+    let mut sites = super::chain::SiteTable::default();
+    sites.register("PO-20", &[116, 118, 119, 121, 122], rows.clone(), false).unwrap();
+    let mut title = FakeTitle { query_results: vec![0x20], ..Default::default() };
+    let error = run_chain_sites(&r350a(7), &mut title, &mut test_record(-1), &lookup, &sites).unwrap_err();
+    let refusal = error.downcast_ref::<OutputRefusal>().expect("named refusal");
+    assert_eq!(refusal.pass, "PO-20");
+    assert!(refusal.why.contains("[PO-20]"), "{}", refusal.why);
+    assert!(rows.0.lock().unwrap().is_empty());
+    assert_eq!((title.queries, title.flag_stores, title.trinity_inits), (0, 0, 0));
+}
+
+#[test]
+fn sites_record_their_rows_in_order_inside_the_po_scope() {
+    std::thread::spawn(|| {
+        use sv_frame::recording_scope::Producer;
+        let whole = Arc::new(Count(AtomicU32::new(0)));
+        let others: Vec<usize> = ["PO-16", "PO-25", "PO-27"].iter().map(|id| pass_index(id).unwrap()).collect();
+        let lookup = |index: usize| others.contains(&index).then(|| whole.clone() as Arc<dyn PostRecorder>);
+        let (po20, po22) = (row_log(), row_log());
+        let mut sites = super::chain::SiteTable::default();
+        // PO-20 (RefuseOutput) fully owned by two recorders; PO-22 (Skip) owns only row 142.
+        sites.register("PO-20", &[116, 118, 119, 121, 122], po20.clone(), false).unwrap();
+        sites.register("PO-20", &[113, 114, 115, 117, 120], po20.clone(), false).unwrap();
+        sites.register("PO-22", &[142], po22.clone(), false).unwrap();
+        let mut title = FakeTitle { has_trinity: true, ..Default::default() };
+        let job = JobRef { fn_va: 0x03837D00, job_type: 0, argument: u64::MAX, flags: 0, serial: 0 };
+        let mut ranges = RangeRecorder::<ash::vk::CommandBuffer>::new();
+        let globals = r350a(7);
+        let report = {
+            let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 0 }, &globals, &mut ranges);
+            let request = sv_frame::recording_scope::ScopeRequest {
+                image: 0x4000_0000,
+                frame: None,
+                domain: super::chain::POST_CHAIN_DOMAIN,
+                bind_owner: sv_frame::recording_scope::BindOwner::ActiveFrame,
+                producer: Producer::Region(super::entry::RENDER_FRAME_WITH_TEMPORAL_RECONSTRUCTION),
+            };
+            let mut record = test_record(-1);
+            let result = sv_frame::recording_scope::with_native_recording(request, || {
+                PostChain::run_with_sites(-1, &mut record, &mut ctx, &mut title, &lookup, &sites)
+            });
+            ctx.end_job();
+            result.unwrap()
+        };
+        assert_eq!(report.recorded, ["PO-16", "PO-20", "PO-22", "PO-25", "PO-27"]);
+        let seen = po20.0.lock().unwrap();
+        assert_eq!(seen.iter().map(|r| r.0).collect::<Vec<_>>(), (113..=122).collect::<Vec<u16>>());
+        assert!(seen.iter().all(|r| r.1 == Some(Producer::Pass("PO-20"))));
+        assert_eq!(*po22.0.lock().unwrap(), [(142, Some(Producer::Pass("PO-22")))]);
+    })
+    .join()
+    .unwrap();
+}
+
+#[test]
+fn without_a_leased_frame_record_sites_are_masked() {
+    let rows = row_log();
+    let mut sites = super::chain::SiteTable::default();
+    sites.register("PO-22", &[142], rows.clone(), false).unwrap();
+    let mut title = FakeTitle::default();
+    let mut record: FrameRecord = Err("no primary lease yet".into());
+    // The output passes refuse (no recorder, no site); the PO-22 site never runs.
+    assert!(run_chain_sites(&r350a(7), &mut title, &mut record, &|_| None, &sites).is_err());
+    assert!(rows.0.lock().unwrap().is_empty());
+}
