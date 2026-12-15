@@ -1,0 +1,84 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/shadowjoin-names.tsv
+- id: site.read-auxiliary-backing-sampled-record
+  name: ReadAuxiliaryBackingSampledRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092A310"
+    id: fn.bind-texture-sampled-semantic-from-auxiliary
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092A337"
+  use:
+    role: Reads the sampled view for a texture slot.
+    inputs: The non-null auxiliary backing in RSI, saved in R15.
+    outputs: Returns the record at backing +0x28 in RAX for the slot comparison. A null backing takes the zero branch instead.
+  evidence:
+    level: static
+
+- id: site.bind-cascade-shadow-sampled-alias
+  name: BindCascadeShadowSampledAlias
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00931B10"
+    id: fn.publish-render-phase-scene-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00931D6B"
+  use:
+    role: Binds the cascade shadow texture for scene consumers.
+    inputs: Wrapper BE85BE8, its backing at +8 and semantic 754943FC from C0369F4.
+    outputs: Passes the semantic and backing to 0092A310. Consumers sample the image written through BE85BF0.
+  evidence:
+    level: static
+
+- id: site.branch-to-synchronous-shadow-composite
+  name: BranchToSynchronousShadowComposite
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036ABC03"
+  use:
+    role: Chooses the shadow composite or the async resolve branch.
+    inputs: Classifier owner mode at +0x108 on the active scene branch.
+    outputs: Values other than one select 036ABC5A. Mode one tests scene bit 2 at 036BA9AB to choose reveal or directional finalization.
+  evidence:
+    level: static
+
+- id: site.rejoin-main-view-after-async-shadow-resolve
+  name: RejoinMainViewAfterAsyncShadowResolve
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036BAFAD"
+  use:
+    role: Returns from the out-of-line shadow resolve after the profiling pop.
+    inputs: The active command context and the profiling state checked at 036BAF96.
+    outputs: Resumes at 036ABC5F in range 71 before the auxiliary mask and tiled lighting reads.
+  evidence:
+    level: static

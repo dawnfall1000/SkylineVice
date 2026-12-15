@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0092A337	ReadAuxiliaryBackingSampledRecord	0092A337	ELF_BYTES_MATCH	PASS
+00931D6B	BindCascadeShadowSampledAlias	00931D6B	ELF_BYTES_MATCH	PASS
+036ABC03	BranchToSynchronousShadowComposite	036ABC03	ELF_BYTES_MATCH	PASS
+036BAFAD	RejoinMainViewAfterAsyncShadowResolve	036BAFAD	ELF_BYTES_MATCH	PASS

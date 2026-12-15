@@ -15473,6 +15473,7 @@ va	name	kind
 00929C60	BindRetailSampledRecordBySemantic	function
 00929D80	BindSharedSceneViewFive	function
 0092A310	BindRetailTextureSampledSemanticFromAuxiliary	function
+0092A337	ReadAuxiliaryBackingSampledRecord	code
 0092A480	BindRetailSceneFrameTexturesAndAuxiliary	function
 0092A509	SelectSceneAuxiliarySampleForC5967399	code
 0092A540	BindIndexedFrameTexture	function
@@ -15518,6 +15519,7 @@ va	name	kind
 00931475	SelectRetailDefaultCascadeTextures	code
 009316C0	BindStandardRdpTexture9970316D	function
 00931B10	PublishRenderPhaseSceneResources	function
+00931D6B	BindCascadeShadowSampledAlias	code
 00931D72	LoadAuxiliaryMaskRevealSemantic	code
 00931DBF	ReadRetailPackedColorForSampleBinding	code
 00932074	SelectWaterGridSampleFor759CFE6F	code
@@ -90215,6 +90217,7 @@ va	name	kind
 036A93AD	call_sceAgcCbReleaseMem_36a93ad	code
 036A97DC	call_sceAgcCbReleaseMem_36a97dc	code
 036ABBAD	MainViewRange82_CascadeShadowEnableTest	code
+036ABC03	BranchToSynchronousShadowComposite	code
 036ABC5A	MainViewRange82_CompositeCall	code
 036AD98A	call_sceAgcCbReleaseMem_36ad98a	code
 036AE789	call_sceAgcCbReleaseMem_36ae789	code
@@ -90259,6 +90262,7 @@ va	name	kind
 036BA9B9	FinalizeDirectionalShadowAsyncOther	code
 036BABDB	MainViewRange82_RevealCall	code
 036BAC8B	MainView_HorizonFrameScalar	code
+036BAFAD	RejoinMainViewAfterAsyncShadowResolve	code
 036BB5F1	ReleaseHorizonCullConstantsSlot	code
 036BED7C	MainViewRenderPhase_ComputeJobFenceWait	code
 036BEDB5	call_sceAgcAcbWaitRegMem_36bedb5	code

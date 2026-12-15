@@ -1,0 +1,5 @@
+va	name	kind	comment
+00931D6B	BindCascadeShadowSampledAlias	code	BE85BE8 wrapper +8 goes to 0092A310 with C0369F4 semantic 754943FC. The sampled record comes from backing +28 at 0092A337. Verify against the BE85BF0 storage publication before sampling.
+0092A337	ReadAuxiliaryBackingSampledRecord	code	Non-null auxiliary backing supplies its sampled record at +28. Null selects zero at 0092A33D. Called at 00931D7D for the cascade shadow sample.
+036ABC03	BranchToSynchronousShadowComposite	code	Owner +108 other than 1 takes 036ABC5A. The async path branches via 036BA937 or 036BA93F to 036BA9AB. Bit 2 set calls 036BABDB, then 036BAFA0 or 036BAFAD rejoins 036ABC5F before rows 212 and 234.
+036BAFAD	RejoinMainViewAfterAsyncShadowResolve	code	After the optional profiling pop both successors of 036BAF96 reach 036ABC5F in range 71. Out-of-line reveal at 036BABDB executes before the auxiliary mask, despite its higher address.

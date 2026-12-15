@@ -36004,6 +36004,7 @@ va	kind	text
 009290FC	line_rpt	world66p [3666175b4de1:5] | Texture record to context+40h+8*(semantic>>2). Equal record skips replacement. Low semantic bits select dirty flag.
 00929BFC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0092A310	line_rpt	BindRetailTextureSampledSemanticFromAuxiliary. Static semantic bind boundary. The installed guard detects native tokens before legacy interpretation. No sampled binding of the live token is established.\nBindRetailTextureSampledSemanticFromAuxiliary. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.
+0092A337	line_rpt	shadowjoin [056ae47b1ea5:3] | Non-null auxiliary backing supplies its sampled record at +28. Null selects zero at 0092A33D. Called at 00931D7D for the cascade shadow sample.
 0092A509	line_rpt	world72zj [497e4f9a7344:3] | Wrapper 0D6FFDE0 selects +8 texture, absent wrapper selects 0E77D1F8. Tail to 0092A310 with id 0C0369CC. Mounted class zero slot 488.
 0092A559	line_rpt	jumptable 000000000092A74E case 1
 0092A705	line_rpt	jumptable 000000000092A74E case 2
@@ -36039,6 +36040,7 @@ va	kind	text
 00931162	line_rpt	world66q [1fa8eb87cdc1:8] | Class 0 78262FB4. PS5996 USER[2]+7C0h feeds image_sample_c_lz at PC5EC.
 009311AD	line_rpt	world66q [1fa8eb87cdc1:9] | Selected texture +28h to the changed context slot. 0093141D clears the record when a present wrapper has no child.
 00931475	line_rpt	world66q [1fa8eb87cdc1:10] | Either low bit absent at scene +61B0h selects RetailDefaultZeroScalar2dSlot in all three texture positions.
+00931D6B	line_rpt	shadowjoin [056ae47b1ea5:2] | BE85BE8 wrapper +8 goes to 0092A310 with C0369F4 semantic 754943FC. The sampled record comes from backing +28 at 0092A337. Verify against the BE85BF0 storage publication before sampling.
 00931D72	line_rpt	tileaux [d522e9a5c8f5:2] | C0369F4 selects the sampled alias BE85BE8 through 0092A310. CS2707 gathers from USER0+900 at AC.
 00931DBF	line_rpt	ReadRetailPackedColorForSampleBinding. Static sampled path selects the packed primary when ELF 0x0BE85DDC equals 1 and ELF 0x0BE869C0 bit 0x20 is set. Its first dereference requires a live target.\nReadRetailPackedColorForSampleBinding. Static active sampled backing through class-0 semantic 0x07B0, hash 0x1609AB73. Actual shader/sampler association and sampling precision remain open.
 00932074	line_rpt	world72zj [497e4f9a7344:4] | Mode exactly one, flags bit zero set and ordered 1.0 greater than BF5F4F0 select BF69330+8, otherwise default E3D1C40. CS3146 binding 9.
@@ -141014,6 +141016,7 @@ va	kind	text
 036A93AD	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 036A97DC	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 036ABBAD	line_rpt	live1names [4da57ce53cdf:112] | [P3-reveal] test byte [CascadeShadowSceneState+0x3360*(parity^1)+0x61B0], 1; je 036ABC96 skips composite and reveal. Verified bytes (capstone).
+036ABC03	line_rpt	shadowjoin [056ae47b1ea5:4] | Owner +108 other than 1 takes 036ABC5A. The async path branches via 036BA937 or 036BA93F to 036BA9AB. Bit 2 set calls 036BABDB, then 036BAFA0 or 036BAFAD rejoins 036ABC5F before rows 212 and 234.
 036ABC5A	line_rpt	live1names [4da57ce53cdf:113] | [P3-reveal] call RenderCascadeShadowComposite 0644C9C0 when owner null or owner+0x108 != 1 (MV-09 arm).
 036AD98A	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 036AE789	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
@@ -141064,6 +141067,7 @@ va	kind	text
 036BA9B9	line_rpt	close_20261211 [08727746fc1a:7] | Static distinct non-reveal arm: auxC167830 effect+240, selector+308 hash565E4934 RTDistantShadow, base+4/+5, CS1143/1144; outputBE85BF0; selected source or E769EE8 optional-context fallback.
 036BABDB	line_rpt	live1names [4da57ce53cdf:115] | [P3-reveal] call DispatchShadowRevealTiles 0643D350 (rdi=[0BE846A8], rsi=fs:-0x28 ctx).
 036BAC8B	line_rpt	horizon340 [46f67d08a2eb:2] | Select [[[0D65C1D0]+760h]+150h] or fallback [0BF04578] before subtracting [0E3BED90] modulo 2^32. Second scalar at 036BB0F2. City6 owner, selector 6 variation 0, DistantObjects CS340 PC 74h reads A150 via USER[2]+280h, PC 8Ch reads two words at s7+114h. Preserve the full selected pointer before narrowing. CS341 reads additional fields.
+036BAFAD	line_rpt	shadowjoin [056ae47b1ea5:5] | After the optional profiling pop both successors of 036BAF96 reach 036ABC5F in range 71. Out-of-line reveal at 036BABDB executes before the auxiliary mask, despite its higher address.
 036BB5F1	line_rpt	cityroutes [ad358993e09e:5] | MV-15 cold horizon P11. Stock tests semantic 0B4234E2 at 036BB5C4, clears at 036BB5D7, dirties at 036BB5ED and calls 0092E0D0 before clearing pending at 036BB5F6. Native horizon_lights.rs LiveRecorder binds null after the draw attempt. Static mapping only.
 036BED7C	line_rpt	r340 [renderer-decomp/names-queue.tsv] | chunk21 observed: AcbWaitRegMem(ctx+0x121b0, 0, 5(>=), 0, [job+0x50], ref [E7BB964], mask 0xFFFFFFFF, poll 0x190) then job pushed on ctx+0x48be0 [rdecomp chunk21]
 036BEDB5	line_rpt	call libSceAgc/libSceAgc sceAgcAcbWaitRegMem, NID htn36gPnBk4, target ELF VA 0x8f69000
