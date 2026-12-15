@@ -307,6 +307,42 @@
         va: "0x0050CAAB"
   evidence:
     level: unreviewed
+- id: site.render-target-ctx-reset-arm
+  name: RenderTargetCtxResetArm
+  aliases:
+    - RetailRenderTargetCtxResetArm
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x0050C0F0"
+    id: fn.push-render-target-entry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0050CB8E"
+  evidence:
+    level: unreviewed
+- id: site.call-bind-render-target-backing-clear-path
+  name: CallBindRenderTargetBackingClearPath
+  aliases:
+    - CallBindRetailRenderTargetBackingClearPath
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x0050C0F0"
+    id: fn.push-render-target-entry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0050CC44"
+  evidence:
+    level: unreviewed
 - id: fn.begin-scaleform-display-target
   name: BeginScaleformDisplayTarget
   aliases:
@@ -401,6 +437,36 @@
         va: "0x0050E700"
   evidence:
     level: unreviewed
+- id: fn.destroy-scaleform-effect-owner
+  name: DestroyScaleformEffectOwner
+  aliases:
+    - DestroyRetailScaleformEffectOwner
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x005100F0"
+  evidence:
+    level: unreviewed
+- id: fn.construct-scaleform-wrapped-texture
+  name: ConstructScaleformWrappedTexture
+  aliases:
+    - ConstructRetailScaleformWrappedTexture
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00510350"
+  evidence:
+    level: unreviewed
 - id: site.prepare-scaleform-float-lookup-texture
   name: PrepareScaleformFloatLookupTexture
   aliases:
@@ -412,11 +478,41 @@
   module: render.ui
   parent:
     va: "0x00510350"
-    id: null
+    id: fn.construct-scaleform-wrapped-texture
   locate:
     addresses:
       ps5-1.00:
         va: "0x00510396"
+  evidence:
+    level: unreviewed
+- id: fn.initialize-scaleform-effect-storage
+  name: InitializeScaleformEffectStorage
+  aliases:
+    - InitializeRetailScaleformEffectStorage
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x005103C0"
+  evidence:
+    level: unreviewed
+- id: fn.update-scaleform-effect-storage
+  name: UpdateScaleformEffectStorage
+  aliases:
+    - UpdateRetailScaleformEffectStorage
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x005107D0"
   evidence:
     level: unreviewed
 - id: fn.pop-render-target-entry
@@ -432,6 +528,40 @@
     addresses:
       ps5-1.00:
         va: "0x00510D00"
+  evidence:
+    level: unreviewed
+- id: site.restore-render-target-context-block
+  name: RestoreRenderTargetContextBlock
+  aliases:
+    - RestoreRetailRenderTargetContextBlock
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x00510D00"
+    id: fn.pop-render-target-entry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00510DE9"
+  evidence:
+    level: unreviewed
+- id: site.restore-saved-scaleform-clip-rows
+  name: RestoreSavedScaleformClipRows
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x00510D00"
+    id: fn.pop-render-target-entry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0051111C"
   evidence:
     level: unreviewed
 - id: site.ui-context-restore-pop-rejoin
@@ -450,6 +580,21 @@
         va: "0x0051122D"
   evidence:
     level: unreviewed
+- id: fn.end-scaleform-display
+  name: EndScaleformDisplay
+  aliases:
+    - EndRetailScaleformDisplay
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00511EA0"
+  evidence:
+    level: unreviewed
 - id: site.run-scaleform-end-display-frame-owner-tail
   name: RunScaleformEndDisplayFrameOwnerTail
   aliases:
@@ -461,11 +606,41 @@
   module: render.ui
   parent:
     va: "0x00511EA0"
-    id: null
+    id: fn.end-scaleform-display
   locate:
     addresses:
       ps5-1.00:
         va: "0x005122FB"
+  evidence:
+    level: unreviewed
+- id: fn.release-scaleform-surface-stack-entry
+  name: ReleaseScaleformSurfaceStackEntry
+  aliases:
+    - ReleaseRetailScaleformSurfaceStackEntry
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00512610"
+  evidence:
+    level: unreviewed
+- id: fn.flush-scaleform-ordered-ring
+  name: FlushScaleformOrderedRing
+  aliases:
+    - FlushRetailScaleformOrderedRing
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x005126D0"
   evidence:
     level: unreviewed
 - id: site.sf-hal-flush-retry-prepare
@@ -477,7 +652,7 @@
   module: render.ui
   parent:
     va: "0x005126D0"
-    id: null
+    id: fn.flush-scaleform-ordered-ring
   locate:
     addresses:
       ps5-1.00:
@@ -493,11 +668,27 @@
   module: render.ui
   parent:
     va: "0x005126D0"
-    id: null
+    id: fn.flush-scaleform-ordered-ring
   locate:
     addresses:
       ps5-1.00:
         va: "0x005128DD"
+  evidence:
+    level: unreviewed
+- id: site.resume-viewport-ring-after-prepared-draw
+  name: ResumeViewportRingAfterPreparedDraw
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x005126D0"
+    id: fn.flush-scaleform-ordered-ring
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x005128E2"
   evidence:
     level: unreviewed
 - id: site.sf-hal-flush-item-emit-vcall
@@ -509,7 +700,7 @@
   module: render.ui
   parent:
     va: "0x005126D0"
-    id: null
+    id: fn.flush-scaleform-ordered-ring
   locate:
     addresses:
       ps5-1.00:
@@ -525,7 +716,7 @@
   module: render.ui
   parent:
     va: "0x005126D0"
-    id: null
+    id: fn.flush-scaleform-ordered-ring
   locate:
     addresses:
       ps5-1.00:
@@ -541,7 +732,7 @@
   module: render.ui
   parent:
     va: "0x005126D0"
-    id: null
+    id: fn.flush-scaleform-ordered-ring
   locate:
     addresses:
       ps5-1.00:
@@ -557,7 +748,7 @@
   module: render.ui
   parent:
     va: "0x005126D0"
-    id: null
+    id: fn.flush-scaleform-ordered-ring
   locate:
     addresses:
       ps5-1.00:
@@ -573,7 +764,7 @@
   module: render.ui
   parent:
     va: "0x005126D0"
-    id: null
+    id: fn.flush-scaleform-ordered-ring
   locate:
     addresses:
       ps5-1.00:
@@ -589,7 +780,7 @@
   module: render.ui
   parent:
     va: "0x005126D0"
-    id: null
+    id: fn.flush-scaleform-ordered-ring
   locate:
     addresses:
       ps5-1.00:
@@ -842,6 +1033,42 @@
         va: "0x00513709"
   evidence:
     level: unreviewed
+- id: site.call-set-ui-blend-mode
+  name: CallSetUiBlendMode
+  aliases:
+    - CallSetRetailUiBlendMode
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x00512B40"
+    id: ui.viewport-content
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00513754"
+  evidence:
+    level: unreviewed
+- id: site.ui-restore-override-frontier-ud2
+  name: UiRestoreOverrideFrontierUd2
+  aliases:
+    - RetailUiRestoreOverrideFrontierUd2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x00512B40"
+    id: ui.viewport-content
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x005137F7"
+  evidence:
+    level: unreviewed
 - id: site.ui-context-surface-draw-resume
   name: UiContextSurfaceDrawResume
   kind: site
@@ -856,6 +1083,52 @@
     addresses:
       ps5-1.00:
         va: "0x005137FE"
+  evidence:
+    level: unreviewed
+- id: fn.dispatch-scaleform-ring-with-local-state
+  name: DispatchScaleformRingWithLocalState
+  aliases:
+    - DispatchRetailScaleformRingWithLocalState
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00513CA0"
+  evidence:
+    level: unreviewed
+- id: fn.dispatch-scaleform-ring-with-default-state
+  name: DispatchScaleformRingWithDefaultState
+  aliases:
+    - DispatchRetailScaleformRingWithDefaultState
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00513D00"
+  evidence:
+    level: unreviewed
+- id: site.select-ordered-ring-draw-before-frontier
+  name: SelectOrderedRingDrawBeforeFrontier
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x00513D50"
+    id: ui.primitive-ring
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00513FBF"
   evidence:
     level: unreviewed
 - id: site.dispatch-ui-prepared-primitive-draw
@@ -874,6 +1147,22 @@
     addresses:
       ps5-1.00:
         va: "0x00513FC3"
+  evidence:
+    level: unreviewed
+- id: site.resume-ordered-ring-after-prepared-draw
+  name: ResumeOrderedRingAfterPreparedDraw
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x00513D50"
+    id: ui.primitive-ring
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00513FC8"
   evidence:
     level: unreviewed
 - id: site.skip-ordered-ui-ring-work-when-clear
@@ -973,6 +1262,69 @@
         va: "0x005141CB"
   evidence:
     level: unreviewed
+- id: fn.push-scaleform-three-row-transform
+  name: PushScaleformThreeRowTransform
+  aliases:
+    - PushRetailScaleformThreeRowTransform
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x005141F0"
+  evidence:
+    level: unreviewed
+- id: fn.push-scaleform-four-row-transform
+  name: PushScaleformFourRowTransform
+  aliases:
+    - PushRetailScaleformFourRowTransform
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00514430"
+  evidence:
+    level: unreviewed
+- id: fn.set-scaleform-viewport
+  name: SetScaleformViewport
+  aliases:
+    - SetRetailScaleformViewport
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00514670"
+  evidence:
+    level: unreviewed
+- id: site.acquire-temporary-surface-with-depth-args
+  name: AcquireTemporarySurfaceWithDepthArgs
+  aliases:
+    - AcquireRetailTemporarySurfaceWithDepthArgs
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x00514670"
+    id: fn.set-scaleform-viewport
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00514DFE"
+  evidence:
+    level: unreviewed
 - id: site.ui-context-temp-begin-return
   name: UiContextTempBeginReturn
   kind: site
@@ -982,11 +1334,42 @@
   module: render.ui
   parent:
     va: "0x00514670"
-    id: null
+    id: fn.set-scaleform-viewport
   locate:
     addresses:
       ps5-1.00:
         va: "0x00514E8F"
+  evidence:
+    level: unreviewed
+- id: fn.update-viewport-matrices
+  name: UpdateViewportMatrices
+  aliases:
+    - UpdateRetailViewportMatrices
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00514F10"
+  evidence:
+    level: unreviewed
+- id: site.store-scaleform-viewport-affine-clip-row0
+  name: StoreScaleformViewportAffineClipRow0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x00514F10"
+    id: fn.update-viewport-matrices
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00515150"
   evidence:
     level: unreviewed
 - id: site.sf-hal-viewport-matrices-context-load
@@ -998,7 +1381,7 @@
   module: render.ui
   parent:
     va: "0x00514F10"
-    id: null
+    id: fn.update-viewport-matrices
   locate:
     addresses:
       ps5-1.00:
@@ -1014,7 +1397,7 @@
   module: render.ui
   parent:
     va: "0x00514F10"
-    id: null
+    id: fn.update-viewport-matrices
   locate:
     addresses:
       ps5-1.00:
@@ -1111,6 +1494,21 @@
         va: "0x005162B0"
   evidence:
     level: unreviewed
+- id: fn.prepare-alternate-scaleform-mesh-batch
+  name: PrepareAlternateScaleformMeshBatch
+  aliases:
+    - PrepareRetailAlternateScaleformMeshBatch
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x005163F0"
+  evidence:
+    level: unreviewed
 - id: site.pack-ui-alternate-batch-cache-miss
   name: PackUiAlternateBatchCacheMiss
   aliases:
@@ -1122,11 +1520,55 @@
   module: render.ui
   parent:
     va: "0x005163F0"
-    id: null
+    id: fn.prepare-alternate-scaleform-mesh-batch
   locate:
     addresses:
       ps5-1.00:
         va: "0x00516762"
+  evidence:
+    level: unreviewed
+- id: fn.find-and-link-scaleform-mesh-cache-hit
+  name: FindAndLinkScaleformMeshCacheHit
+  aliases:
+    - FindAndLinkRetailScaleformMeshCacheHit
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x005168F0"
+  evidence:
+    level: unreviewed
+- id: site.store-ui-batch-cache-entry-and-link-associations
+  name: StoreUiBatchCacheEntryAndLinkAssociations
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x005168F0"
+    id: fn.find-and-link-scaleform-mesh-cache-hit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x005169C3"
+  evidence:
+    level: unreviewed
+- id: fn.scope-embedded-world-allocator-save-in-global
+  name: ScopeEmbeddedWorldAllocatorSaveInGlobal
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E4140"
   evidence:
     level: unreviewed
 - id: fn.set-up-ordered-ui-output
@@ -1142,6 +1584,22 @@
     addresses:
       ps5-1.00:
         va: "0x018E4430"
+  evidence:
+    level: unreviewed
+- id: site.ordered-ui-stop-site018-e44-df
+  name: OrderedUiStopSite018E44DF
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4430"
+    id: fn.set-up-ordered-ui-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E44DF"
   evidence:
     level: unreviewed
 - id: site.ordered-ui-stop-site018-e45-cc
@@ -1173,6 +1631,22 @@
         va: "0x018E4600"
   evidence:
     level: unreviewed
+- id: site.ordered-ui-record-read
+  name: OrderedUiRecordRead
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4600"
+    id: fn.draw-ordered-ui-record-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E4698"
+  evidence:
+    level: unreviewed
 - id: site.return-ordered-ui-low-priority-record-draw
   name: ReturnOrderedUiLowPriorityRecordDraw
   aliases:
@@ -1189,6 +1663,22 @@
     addresses:
       ps5-1.00:
         va: "0x018E469B"
+  evidence:
+    level: unreviewed
+- id: site.draw-post-hdr-ordered-ui-record
+  name: DrawPostHdrOrderedUiRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4600"
+    id: fn.draw-ordered-ui-record-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E4737"
   evidence:
     level: unreviewed
 - id: site.return-ordered-ui-high-priority-record-draw
@@ -1209,6 +1699,135 @@
         va: "0x018E473A"
   evidence:
     level: unreviewed
+- id: site.ordered-ui-post-range-output-policy-gate
+  name: OrderedUiPostRangeOutputPolicyGate
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4600"
+    id: fn.draw-ordered-ui-record-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E4750"
+  evidence:
+    level: unreviewed
+- id: site.ordered-ui-stop-site018-e47-b4
+  name: OrderedUiStopSite018E47B4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4600"
+    id: fn.draw-ordered-ui-record-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E47B4"
+  evidence:
+    level: unreviewed
+- id: site.ordered-ui-stop-site018-e47-ed
+  name: OrderedUiStopSite018E47ED
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4600"
+    id: fn.draw-ordered-ui-record-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E47ED"
+  evidence:
+    level: unreviewed
+- id: site.ordered-ui-stop-site018-e4816
+  name: OrderedUiStopSite018E4816
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4600"
+    id: fn.draw-ordered-ui-record-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E4816"
+  evidence:
+    level: unreviewed
+- id: site.ordered-ui-secondary-snapshot-veto
+  name: OrderedUiSecondarySnapshotVeto
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4600"
+    id: fn.draw-ordered-ui-record-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E4826"
+  evidence:
+    level: unreviewed
+- id: site.call-hdr-composite-alt
+  name: CallHdrCompositeAlt
+  aliases:
+    - CallRetailHdrCompositeAlt
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4600"
+    id: fn.draw-ordered-ui-record-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E484E"
+  evidence:
+    level: unreviewed
+- id: site.ordered-ui-stop-site018-e488-a
+  name: OrderedUiStopSite018E488A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4600"
+    id: fn.draw-ordered-ui-record-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E488A"
+  evidence:
+    level: unreviewed
+- id: fn.draw-ordered-scaleform-movie-record
+  name: DrawOrderedScaleformMovieRecord
+  aliases:
+    - DrawRetailOrderedScaleformMovieRecord
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E48C0"
+  evidence:
+    level: unreviewed
 - id: site.submit-ordered-scaleform-movie-capture
   name: SubmitOrderedScaleformMovieCapture
   aliases:
@@ -1220,7 +1839,7 @@
   module: render.ui
   parent:
     va: "0x018E48C0"
-    id: null
+    id: fn.draw-ordered-scaleform-movie-record
   locate:
     addresses:
       ps5-1.00:
@@ -1299,6 +1918,70 @@
         va: "0x018E4BC4"
   evidence:
     level: unreviewed
+- id: fn.mark-ordered-ui-render-callback
+  name: MarkOrderedUiRenderCallback
+  aliases:
+    - MarkRetailOrderedUiRenderCallback
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E4CB0"
+  evidence:
+    level: unreviewed
+- id: fn.composite-ordered-ui-hdr-output
+  name: CompositeOrderedUiHdrOutput
+  aliases:
+    - CompositeRetailOrderedUiHdrOutput
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E4F80"
+  evidence:
+    level: unreviewed
+- id: site.composite-ordered-ui-hdr-output-body-entry
+  name: CompositeOrderedUiHdrOutputBodyEntry
+  aliases:
+    - CompositeRetailOrderedUiHdrOutputBodyEntry
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4F80"
+    id: fn.composite-ordered-ui-hdr-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E5003"
+  evidence:
+    level: unreviewed
+- id: site.ordered-ui-stop-site018-e5027
+  name: OrderedUiStopSite018E5027
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4F80"
+    id: fn.composite-ordered-ui-hdr-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E5027"
+  evidence:
+    level: unreviewed
 - id: site.ordered-ui-sdr-primary-loaded
   name: OrderedUiSdrPrimaryLoaded
   kind: site
@@ -1308,7 +1991,7 @@
   module: render.ui
   parent:
     va: "0x018E4F80"
-    id: null
+    id: fn.composite-ordered-ui-hdr-output
   locate:
     addresses:
       ps5-1.00:
@@ -1324,11 +2007,119 @@
   module: render.ui
   parent:
     va: "0x018E4F80"
-    id: null
+    id: fn.composite-ordered-ui-hdr-output
   locate:
     addresses:
       ps5-1.00:
         va: "0x018E51E5"
+  evidence:
+    level: unreviewed
+- id: site.composite-ordered-ui-hdr-output-capture-call-short
+  name: CompositeOrderedUiHdrOutputCaptureCallShort
+  aliases:
+    - CompositeRetailOrderedUiHdrOutputCaptureCallShort
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4F80"
+    id: fn.composite-ordered-ui-hdr-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E523B"
+  evidence:
+    level: unreviewed
+- id: site.composite-ordered-ui-hdr-output-pass29-call
+  name: CompositeOrderedUiHdrOutputPass29Call
+  aliases:
+    - CompositeRetailOrderedUiHdrOutputPass29Call
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4F80"
+    id: fn.composite-ordered-ui-hdr-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E5B3B"
+  evidence:
+    level: unreviewed
+- id: site.composite-ordered-ui-hdr-output-capture-call
+  name: CompositeOrderedUiHdrOutputCaptureCall
+  aliases:
+    - CompositeRetailOrderedUiHdrOutputCaptureCall
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4F80"
+    id: fn.composite-ordered-ui-hdr-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E5D06"
+  evidence:
+    level: unreviewed
+- id: site.composite-ordered-ui-hdr-output-tail-copy-call
+  name: CompositeOrderedUiHdrOutputTailCopyCall
+  aliases:
+    - CompositeRetailOrderedUiHdrOutputTailCopyCall
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4F80"
+    id: fn.composite-ordered-ui-hdr-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E5E60"
+  evidence:
+    level: unreviewed
+- id: site.composite-ordered-ui-hdr-output-secondary-copy-call
+  name: CompositeOrderedUiHdrOutputSecondaryCopyCall
+  aliases:
+    - CompositeRetailOrderedUiHdrOutputSecondaryCopyCall
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4F80"
+    id: fn.composite-ordered-ui-hdr-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E5F0E"
+  evidence:
+    level: unreviewed
+- id: site.composite-ordered-ui-hdr-output-epilogue
+  name: CompositeOrderedUiHdrOutputEpilogue
+  aliases:
+    - CompositeRetailOrderedUiHdrOutputEpilogue
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x018E4F80"
+    id: fn.composite-ordered-ui-hdr-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x018E612F"
   evidence:
     level: unreviewed
 - id: fn.create-scaleform-hal-render-planes
@@ -1346,6 +2137,19 @@
         va: "0x01A18C20"
   evidence:
     level: unreviewed
+- id: fn.init-ocean-wave-sim-effect
+  name: InitOceanWaveSimEffect
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A19070"
+  evidence:
+    level: unreviewed
 - id: fn.register-scaleform-texture-format
   name: RegisterScaleformTextureFormat
   aliases:
@@ -1359,6 +2163,21 @@
     addresses:
       ps5-1.00:
         va: "0x01A19CC0"
+  evidence:
+    level: unreviewed
+- id: fn.destroy-scaleform-texture-wrapper
+  name: DestroyScaleformTextureWrapper
+  aliases:
+    - DestroyRetailScaleformTextureWrapper
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A19F10"
   evidence:
     level: unreviewed
 - id: fn.release-scaleform-texture-planes
@@ -1376,6 +2195,21 @@
         va: "0x01A1A0F0"
   evidence:
     level: unreviewed
+- id: fn.resize-scaleform-texture-pointer-storage
+  name: ResizeScaleformTexturePointerStorage
+  aliases:
+    - ResizeRetailScaleformTexturePointerStorage
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1A5C0"
+  evidence:
+    level: unreviewed
 - id: fn.dispatch-scaleform-texture-replacement
   name: DispatchScaleformTextureReplacement
   aliases:
@@ -1389,6 +2223,79 @@
     addresses:
       ps5-1.00:
         va: "0x01A1A710"
+  evidence:
+    level: unreviewed
+- id: fn.replace-scaleform-texture-source
+  name: ReplaceScaleformTextureSource
+  aliases:
+    - ReplaceRetailScaleformTextureSource
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1A740"
+  evidence:
+    level: unreviewed
+- id: fn.detach-scaleform-texture-manager-entries
+  name: DetachScaleformTextureManagerEntries
+  aliases:
+    - DetachRetailScaleformTextureManagerEntries
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1A8A0"
+  evidence:
+    level: unreviewed
+- id: fn.unlink-scaleform-texture-registration
+  name: UnlinkScaleformTextureRegistration
+  aliases:
+    - UnlinkRetailScaleformTextureRegistration
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1AA60"
+  evidence:
+    level: unreviewed
+- id: fn.queue-scaleform-texture-shell
+  name: QueueScaleformTextureShell
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1AB30"
+  evidence:
+    level: unreviewed
+- id: fn.ensure-scaleform-texture-materialized
+  name: EnsureScaleformTextureMaterialized
+  aliases:
+    - EnsureRetailScaleformTextureMaterialized
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1AE40"
   evidence:
     level: unreviewed
 - id: fn.materialize-scaleform-texture-backing
@@ -1534,6 +2441,19 @@
         va: "0x01A1B475"
   evidence:
     level: unreviewed
+- id: fn.update-scaleform-texture-from-image
+  name: UpdateScaleformTextureFromImage
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1B580"
+  evidence:
+    level: unreviewed
 - id: site.update-scaleform-texture-from-cpu-image-data
   name: UpdateScaleformTextureFromCpuImageData
   kind: site
@@ -1543,11 +2463,26 @@
   module: render.ui
   parent:
     va: "0x01A1B580"
-    id: null
+    id: fn.update-scaleform-texture-from-image
   locate:
     addresses:
       ps5-1.00:
         va: "0x01A1BE06"
+  evidence:
+    level: unreviewed
+- id: fn.get-scaleform-texture-kind-three
+  name: GetScaleformTextureKindThree
+  aliases:
+    - GetRetailScaleformTextureKindThree
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1BFB0"
   evidence:
     level: unreviewed
 - id: fn.scaleform-texture-manager-create-texture
@@ -1563,6 +2498,36 @@
         va: "0x01A1BFC0"
   evidence:
     level: unreviewed
+- id: fn.get-scaleform-texture-kind-ten
+  name: GetScaleformTextureKindTen
+  aliases:
+    - GetRetailScaleformTextureKindTen
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1C230"
+  evidence:
+    level: unreviewed
+- id: fn.upload-scaleform-texture-planes
+  name: UploadScaleformTexturePlanes
+  aliases:
+    - UploadRetailScaleformTexturePlanes
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1C240"
+  evidence:
+    level: unreviewed
 - id: site.ui-texture-early-format-exit
   name: UiTextureEarlyFormatExit
   kind: site
@@ -1572,7 +2537,7 @@
   module: render.ui
   parent:
     va: "0x01A1C240"
-    id: null
+    id: fn.upload-scaleform-texture-planes
   locate:
     addresses:
       ps5-1.00:
@@ -1588,7 +2553,7 @@
   module: render.ui
   parent:
     va: "0x01A1C240"
-    id: null
+    id: fn.upload-scaleform-texture-planes
   locate:
     addresses:
       ps5-1.00:
@@ -1604,7 +2569,7 @@
   module: render.ui
   parent:
     va: "0x01A1C240"
-    id: null
+    id: fn.upload-scaleform-texture-planes
   locate:
     addresses:
       ps5-1.00:
@@ -1620,7 +2585,7 @@
   module: render.ui
   parent:
     va: "0x01A1C240"
-    id: null
+    id: fn.upload-scaleform-texture-planes
   locate:
     addresses:
       ps5-1.00:
@@ -1636,7 +2601,7 @@
   module: render.ui
   parent:
     va: "0x01A1C240"
-    id: null
+    id: fn.upload-scaleform-texture-planes
   locate:
     addresses:
       ps5-1.00:
@@ -1801,6 +2766,259 @@
         va: "0x01A1DD50"
   evidence:
     level: unreviewed
+- id: site.sf-hal-mask-pop-mode-one
+  name: SfHalMaskPopModeOne
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1DD50"
+    id: fn.scaleform-hal-complex-emit-filter-pop
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1DE04"
+  evidence:
+    level: unreviewed
+- id: site.sf-hal-mask-pop-compare-depth-state
+  name: SfHalMaskPopCompareDepthState
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1DD50"
+    id: fn.scaleform-hal-complex-emit-filter-pop
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1DE12"
+  evidence:
+    level: unreviewed
+- id: site.sf-hal-mask-pop-epilogue
+  name: SfHalMaskPopEpilogue
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1DD50"
+    id: fn.scaleform-hal-complex-emit-filter-pop
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1DE94"
+  evidence:
+    level: unreviewed
+- id: site.sf-hal-mask-pop-depth-load
+  name: SfHalMaskPopDepthLoad
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1DD50"
+    id: fn.scaleform-hal-complex-emit-filter-pop
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1DEA9"
+  evidence:
+    level: unreviewed
+- id: site.sf-hal-mask-pop-depth-test
+  name: SfHalMaskPopDepthTest
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1DD50"
+    id: fn.scaleform-hal-complex-emit-filter-pop
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1DEB7"
+  evidence:
+    level: unreviewed
+- id: site.sf-hal-mask-pop-mode-six
+  name: SfHalMaskPopModeSix
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1DD50"
+    id: fn.scaleform-hal-complex-emit-filter-pop
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1DF66"
+  evidence:
+    level: unreviewed
+- id: fn.end-scaleform-mask-submission-and-restore-state
+  name: EndScaleformMaskSubmissionAndRestoreState
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E140"
+  evidence:
+    level: unreviewed
+- id: site.read-scaleform-mask-stack-reference
+  name: ReadScaleformMaskStackReference
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1E140"
+    id: fn.end-scaleform-mask-submission-and-restore-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E198"
+  evidence:
+    level: unreviewed
+- id: site.load-scaleform-mask-restore-context
+  name: LoadScaleformMaskRestoreContext
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1E140"
+    id: fn.end-scaleform-mask-submission-and-restore-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E1B6"
+  evidence:
+    level: unreviewed
+- id: site.compare-scaleform-mask-restore-depth-id
+  name: CompareScaleformMaskRestoreDepthId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1E140"
+    id: fn.end-scaleform-mask-submission-and-restore-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E1C4"
+  evidence:
+    level: unreviewed
+- id: site.publish-scaleform-mask-restored-reference
+  name: PublishScaleformMaskRestoredReference
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1E140"
+    id: fn.end-scaleform-mask-submission-and-restore-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E1DD"
+  evidence:
+    level: unreviewed
+- id: site.test-scaleform-mask-previous-colour-class
+  name: TestScaleformMaskPreviousColourClass
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1E140"
+    id: fn.end-scaleform-mask-submission-and-restore-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E1E8"
+  evidence:
+    level: unreviewed
+- id: site.select-scaleform-mask-restore-colour
+  name: SelectScaleformMaskRestoreColour
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1E140"
+    id: fn.end-scaleform-mask-submission-and-restore-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E225"
+  evidence:
+    level: unreviewed
+- id: site.reconcile-scaleform-mask-raster
+  name: ReconcileScaleformMaskRaster
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1E140"
+    id: fn.end-scaleform-mask-submission-and-restore-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E241"
+  evidence:
+    level: unreviewed
+- id: site.load-scaleform-mask-raster-context
+  name: LoadScaleformMaskRasterContext
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1E140"
+    id: fn.end-scaleform-mask-submission-and-restore-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E31E"
+  evidence:
+    level: unreviewed
+- id: site.publish-scaleform-mask-raster-cache
+  name: PublishScaleformMaskRasterCache
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1E140"
+    id: fn.end-scaleform-mask-submission-and-restore-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E334"
+  evidence:
+    level: unreviewed
 - id: fn.finish-regular-frame-and-run-cpu-tail
   name: FinishRegularFrameAndRunCpuTail
   aliases:
@@ -1834,6 +3052,22 @@
         va: "0x01A1E551"
   evidence:
     level: unreviewed
+- id: site.run-scheduler-frame-cleanup-wrapper
+  name: RunSchedulerFrameCleanupWrapper
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1E520"
+    id: fn.finish-regular-frame-and-run-cpu-tail
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E560"
+  evidence:
+    level: unreviewed
 - id: site.finish-regular-frame-on-published-timing-owner
   name: FinishRegularFrameOnPublishedTimingOwner
   aliases:
@@ -1865,6 +3099,32 @@
         va: "0x01A1E5E0"
   evidence:
     level: unreviewed
+- id: fn.frame-cleanup-vtable-a-slot118
+  name: FrameCleanupVtableA_Slot118
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E6E0"
+  evidence:
+    level: unreviewed
+- id: fn.frame-cleanup-vtable-a-slot-d0
+  name: FrameCleanupVtableA_SlotD0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1E6F0"
+  evidence:
+    level: unreviewed
 - id: fn.update-scaleform-display-lifecycle
   name: UpdateScaleformDisplayLifecycle
   aliases:
@@ -1878,6 +3138,270 @@
     addresses:
       ps5-1.00:
         va: "0x01A1E700"
+  evidence:
+    level: unreviewed
+- id: fn.retire-scaleform-mesh-cache-batches
+  name: RetireScaleformMeshCacheBatches
+  aliases:
+    - RetireRetailScaleformMeshCacheBatches
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1EAC0"
+  evidence:
+    level: unreviewed
+- id: fn.dispatch-scaleform-rect-draw
+  name: DispatchScaleformRectDraw
+  aliases:
+    - DispatchRetailScaleformRectDraw
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1EF10"
+  evidence:
+    level: unreviewed
+- id: fn.draw-scaleform-rect-geometry
+  name: DrawScaleformRectGeometry
+  aliases:
+    - DrawRetailScaleformRectGeometry
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F0B0"
+  evidence:
+    level: unreviewed
+- id: site.choose-scaleform-rectangle-material
+  name: ChooseScaleformRectangleMaterial
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1F0B0"
+    id: fn.draw-scaleform-rect-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F175"
+  evidence:
+    level: unreviewed
+- id: site.resume-scaleform-rectangle-material
+  name: ResumeScaleformRectangleMaterial
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1F0B0"
+    id: fn.draw-scaleform-rect-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F17A"
+  evidence:
+    level: unreviewed
+- id: site.resolve-scaleform-rectangle-rows
+  name: ResolveScaleformRectangleRows
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1F0B0"
+    id: fn.draw-scaleform-rect-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F259"
+  evidence:
+    level: unreviewed
+- id: site.write-scaleform-rectangle-transform
+  name: WriteScaleformRectangleTransform
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1F0B0"
+    id: fn.draw-scaleform-rect-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F27E"
+  evidence:
+    level: unreviewed
+- id: site.write-transparent-scaleform-rectangle-color
+  name: WriteTransparentScaleformRectangleColor
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1F0B0"
+    id: fn.draw-scaleform-rect-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F2AD"
+  evidence:
+    level: unreviewed
+- id: site.publish-scaleform-rectangle-batch
+  name: PublishScaleformRectangleBatch
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1F0B0"
+    id: fn.draw-scaleform-rect-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F2CD"
+  evidence:
+    level: unreviewed
+- id: site.bind-scaleform-rectangle-stream
+  name: BindScaleformRectangleStream
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1F0B0"
+    id: fn.draw-scaleform-rect-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F2D8"
+  evidence:
+    level: unreviewed
+- id: site.submit-scaleform-rectangle-vertices
+  name: SubmitScaleformRectangleVertices
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1F0B0"
+    id: fn.draw-scaleform-rect-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F2EA"
+  evidence:
+    level: unreviewed
+- id: site.continue-scaleform-rectangle-batch
+  name: ContinueScaleformRectangleBatch
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1F0B0"
+    id: fn.draw-scaleform-rect-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F2EF"
+  evidence:
+    level: unreviewed
+- id: fn.submit-scaleform-non-indexed-batch
+  name: SubmitScaleformNonIndexedBatch
+  aliases:
+    - SubmitRetailScaleformNonIndexedBatch
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F3F0"
+  evidence:
+    level: unreviewed
+- id: fn.rotate-scaleform-owner-pool
+  name: RotateScaleformOwnerPool
+  aliases:
+    - RotateRetailScaleformOwnerPool
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F4E0"
+  evidence:
+    level: unreviewed
+- id: fn.write-scaleform-stage-constants
+  name: WriteScaleformStageConstants
+  aliases:
+    - WriteRetailScaleformStageConstants
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F600"
+  evidence:
+    level: unreviewed
+- id: fn.bind-scaleform-texture-fill
+  name: BindScaleformTextureFill
+  aliases:
+    - BindRetailScaleformTextureFill
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1F850"
+  evidence:
+    level: unreviewed
+- id: fn.read-ctx-affine-block-and-invert
+  name: ReadCtxAffineBlockAndInvert
+  aliases:
+    - ReadRetailCtxAffineBlockAndInvert
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1FA70"
   evidence:
     level: unreviewed
 - id: fn.dispatch-scaleform-draw-list
@@ -1976,6 +3500,22 @@
         va: "0x01A20123"
   evidence:
     level: unreviewed
+- id: site.retain-selected-scaleform-matrix-context-for-batch
+  name: RetainSelectedScaleformMatrixContextForBatch
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A20127"
+  evidence:
+    level: unreviewed
 - id: site.bind-ui-material-from-ordinary-selector
   name: BindUiMaterialFromOrdinarySelector
   aliases:
@@ -2064,6 +3604,38 @@
         va: "0x01A204F7"
   evidence:
     level: unreviewed
+- id: site.stage-scaleform-fill-sampler-id
+  name: StageScaleformFillSamplerId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A20549"
+  evidence:
+    level: unreviewed
+- id: site.read-scaleform-ordered-clip-matrix-rows
+  name: ReadScaleformOrderedClipMatrixRows
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A20641"
+  evidence:
+    level: unreviewed
 - id: site.stage-scaleform-clip-rows2-d
   name: StageScaleformClipRows2D
   aliases:
@@ -2080,6 +3652,24 @@
     addresses:
       ps5-1.00:
         va: "0x01A206D7"
+  evidence:
+    level: unreviewed
+- id: site.stage-scaleform-texgen-rows2-d
+  name: StageScaleformTexgenRows2D
+  aliases:
+    - StageRetailScaleformTexgenRows2D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A20BC4"
   evidence:
     level: unreviewed
 - id: site.sf-hal-draw-constants-window
@@ -2176,6 +3766,22 @@
     addresses:
       ps5-1.00:
         va: "0x01A20E88"
+  evidence:
+    level: unreviewed
+- id: site.write-scaleform-scalar-user-dword
+  name: WriteScaleformScalarUserDword
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A20F05"
   evidence:
     level: unreviewed
 - id: site.sf-hal-draw-texture-resume
@@ -2340,6 +3946,22 @@
         va: "0x01A21276"
   evidence:
     level: unreviewed
+- id: site.scaleform-draw-continuation-after-indexed-draw
+  name: ScaleformDrawContinuationAfterIndexedDraw
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A2127B"
+  evidence:
+    level: unreviewed
 - id: site.scaleform-post-draw-cpu-continuation
   name: ScaleformPostDrawCpuContinuation
   kind: site
@@ -2354,6 +3976,22 @@
     addresses:
       ps5-1.00:
         va: "0x01A21290"
+  evidence:
+    level: unreviewed
+- id: site.promote-scaleform-batch-cache-entry-to-class-two
+  name: PromoteScaleformBatchCacheEntryToClassTwo
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A21362"
   evidence:
     level: unreviewed
 - id: site.roll-scaleform-renderer-command-context-call
@@ -2372,6 +4010,86 @@
         va: "0x01A21439"
   evidence:
     level: unreviewed
+- id: site.stage-scaleform-fill-sampler-id-alternate
+  name: StageScaleformFillSamplerIdAlternate
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A2194D"
+  evidence:
+    level: unreviewed
+- id: site.write-scaleform-scalar-user-dword-alternate
+  name: WriteScaleformScalarUserDwordAlternate
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A21FDA"
+  evidence:
+    level: unreviewed
+- id: site.resolve-scaleform-ordered-context-transform
+  name: ResolveScaleformOrderedContextTransform
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A220B8"
+  evidence:
+    level: unreviewed
+- id: site.compose-selected-scaleform-projective-h-matrix
+  name: ComposeSelectedScaleformProjectiveHMatrix
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A220BF"
+  evidence:
+    level: unreviewed
+- id: site.compose-scaleform-projective-draw-rows
+  name: ComposeScaleformProjectiveDrawRows
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A220D1"
+  evidence:
+    level: unreviewed
 - id: site.read-ui-solid-fill-bgra
   name: ReadUiSolidFillBgra
   aliases:
@@ -2388,6 +4106,24 @@
     addresses:
       ps5-1.00:
         va: "0x01A22163"
+  evidence:
+    level: unreviewed
+- id: site.stage-scaleform-solid-rgba
+  name: StageScaleformSolidRGBA
+  aliases:
+    - StageRetailScaleformSolidRGBA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1FFA0"
+    id: ui.draw-prepared-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A22184"
   evidence:
     level: unreviewed
 - id: site.sf-hal-draw-instanced-submit
@@ -2424,6 +4160,21 @@
         va: "0x01A22251"
   evidence:
     level: unreviewed
+- id: fn.bind-scaleform-texture-planes
+  name: BindScaleformTexturePlanes
+  aliases:
+    - BindRetailScaleformTexturePlanes
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A22D20"
+  evidence:
+    level: unreviewed
 - id: site.publish-ui-sampled-plane-to-context
   name: PublishUiSampledPlaneToContext
   aliases:
@@ -2435,7 +4186,7 @@
   module: render.ui
   parent:
     va: "0x01A22D20"
-    id: null
+    id: fn.bind-scaleform-texture-planes
   locate:
     addresses:
       ps5-1.00:
@@ -2451,11 +4202,26 @@
   module: render.ui
   parent:
     va: "0x01A22D20"
-    id: null
+    id: fn.bind-scaleform-texture-planes
   locate:
     addresses:
       ps5-1.00:
         va: "0x01A22FCD"
+  evidence:
+    level: unreviewed
+- id: fn.advance-scaleform-manager-pool
+  name: AdvanceScaleformManagerPool
+  aliases:
+    - AdvanceRetailScaleformManagerPool
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A23300"
   evidence:
     level: unreviewed
 - id: fn.retain-scaleform-frame-owner
@@ -2471,6 +4237,51 @@
     addresses:
       ps5-1.00:
         va: "0x01A23460"
+  evidence:
+    level: unreviewed
+- id: fn.grow-scaleform-owner-slot-array
+  name: GrowScaleformOwnerSlotArray
+  aliases:
+    - GrowRetailScaleformOwnerSlotArray
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A23470"
+  evidence:
+    level: unreviewed
+- id: fn.clear-scaleform-owner-slot-array
+  name: ClearScaleformOwnerSlotArray
+  aliases:
+    - ClearRetailScaleformOwnerSlotArray
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A23540"
+  evidence:
+    level: unreviewed
+- id: fn.release-scaleform-owned-reference
+  name: ReleaseScaleformOwnedReference
+  aliases:
+    - ReleaseRetailScaleformOwnedReference
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A23650"
   evidence:
     level: unreviewed
 - id: fn.allocate-scaleform-plane-binding-metadata
@@ -2537,6 +4348,24 @@
     addresses:
       ps5-1.00:
         va: "0x01A2394E"
+  evidence:
+    level: unreviewed
+- id: site.read-hal-effect-cache-row
+  name: ReadHalEffectCacheRow
+  aliases:
+    - ReadRetailHalEffectCacheRow
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A238B0"
+    id: fn.apply-ui-material-selection
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A239E2"
   evidence:
     level: unreviewed
 - id: site.select-ui-material-linked-pass
@@ -2639,6 +4468,36 @@
         va: "0x01C1D430"
   evidence:
     level: unreviewed
+- id: fn.destroy-alternate-scaleform-ring-primitive
+  name: DestroyAlternateScaleformRingPrimitive
+  aliases:
+    - DestroyRetailAlternateScaleformRingPrimitive
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C2AC70"
+  evidence:
+    level: unreviewed
+- id: fn.build-scaleform-alternate-primitive-ring-item
+  name: BuildScaleformAlternatePrimitiveRingItem
+  aliases:
+    - BuildRetailScaleformAlternatePrimitiveRingItem
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C2B270"
+  evidence:
+    level: unreviewed
 - id: site.write-scaleform-mapped-glyph-rect
   name: WriteScaleformMappedGlyphRect
   kind: site
@@ -2653,6 +4512,21 @@
     addresses:
       ps5-1.00:
         va: "0x01C34714"
+  evidence:
+    level: unreviewed
+- id: fn.handle-ui-base-layer-message
+  name: HandleUiBaseLayerMessage
+  aliases:
+    - HandleRetailUiBaseLayerMessage
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C86AA0"
   evidence:
     level: unreviewed
 - id: site.read-ui-movie-state-before-timeline-advance
@@ -2673,6 +4547,114 @@
         va: "0x01C8D415"
   evidence:
     level: unreviewed
+- id: fn.update-ui-movie-layer-dispatch
+  name: UpdateUiMovieLayerDispatch
+  aliases:
+    - UpdateRetailUiMovieLayerDispatch
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C8E0F0"
+  evidence:
+    level: unreviewed
+- id: fn.run-ui-movie-layer-update-callback
+  name: RunUiMovieLayerUpdateCallback
+  aliases:
+    - RunRetailUiMovieLayerUpdateCallback
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C8E1A0"
+  evidence:
+    level: unreviewed
+- id: fn.update-ui-movie-layer-create-movie
+  name: UpdateUiMovieLayerCreateMovie
+  aliases:
+    - UpdateRetailUiMovieLayerCreateMovie
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C8E250"
+  evidence:
+    level: unreviewed
+- id: site.load-ui-movie-layer-name
+  name: LoadUiMovieLayerName
+  aliases:
+    - LoadRetailUiMovieLayerName
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01C8E250"
+    id: fn.update-ui-movie-layer-create-movie
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C8E4DF"
+  evidence:
+    level: unreviewed
+- id: fn.advance-ui-movie-controller-update
+  name: AdvanceUiMovieControllerUpdate
+  aliases:
+    - AdvanceRetailUiMovieControllerUpdate
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C8E700"
+  evidence:
+    level: unreviewed
+- id: fn.dispatch-ui-movie-controller-update
+  name: DispatchUiMovieControllerUpdate
+  aliases:
+    - DispatchRetailUiMovieControllerUpdate
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C8E990"
+  evidence:
+    level: unreviewed
+- id: fn.load-and-publish-ui-movie-instance
+  name: LoadAndPublishUiMovieInstance
+  aliases:
+    - LoadAndPublishRetailUiMovieInstance
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C8EA40"
+  evidence:
+    level: unreviewed
 - id: site.create-ui-movie-for-resolved-definition
   name: CreateUiMovieForResolvedDefinition
   aliases:
@@ -2684,7 +4666,7 @@
   module: render.ui
   parent:
     va: "0x01C8EA40"
-    id: null
+    id: fn.load-and-publish-ui-movie-instance
   locate:
     addresses:
       ps5-1.00:
@@ -2702,7 +4684,7 @@
   module: render.ui
   parent:
     va: "0x01C8EA40"
-    id: null
+    id: fn.load-and-publish-ui-movie-instance
   locate:
     addresses:
       ps5-1.00:
@@ -2720,11 +4702,56 @@
   module: render.ui
   parent:
     va: "0x01C8EA40"
-    id: null
+    id: fn.load-and-publish-ui-movie-instance
   locate:
     addresses:
       ps5-1.00:
         va: "0x01C8F6B6"
+  evidence:
+    level: unreviewed
+- id: fn.dispatch-ui-layer-context-update
+  name: DispatchUiLayerContextUpdate
+  aliases:
+    - DispatchRetailUiLayerContextUpdate
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C8FDC0"
+  evidence:
+    level: unreviewed
+- id: fn.update-ui-layer-context-state
+  name: UpdateUiLayerContextState
+  aliases:
+    - UpdateRetailUiLayerContextState
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C8FEE0"
+  evidence:
+    level: unreviewed
+- id: fn.update-ui-movie-layer-view-state
+  name: UpdateUiMovieLayerViewState
+  aliases:
+    - UpdateRetailUiMovieLayerViewState
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01C90260"
   evidence:
     level: unreviewed
 - id: fn.color-picker-queue-request
@@ -2738,6 +4765,38 @@
     addresses:
       ps5-1.00:
         va: "0x01EB3210"
+  evidence:
+    level: unreviewed
+- id: site.picker-read-drawable-lod-mask
+  name: PickerReadDrawableLodMask
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01EB3210"
+    id: fn.color-picker-queue-request
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01EB3589"
+  evidence:
+    level: unreviewed
+- id: site.picker-invoke-proxy-lod-mask-before-reservation
+  name: PickerInvokeProxyLodMaskBeforeReservation
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01EB3210"
+    id: fn.color-picker-queue-request
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01EB35C9"
   evidence:
     level: unreviewed
 - id: fn.convert-ui-vertex-recipe
@@ -2779,6 +4838,21 @@
     addresses:
       ps5-1.00:
         va: "0x0222A9B0"
+  evidence:
+    level: unreviewed
+- id: fn.load-ui-localized-font-library
+  name: LoadUiLocalizedFontLibrary
+  aliases:
+    - LoadRetailUiLocalizedFontLibrary
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02635B60"
   evidence:
     level: unreviewed
 - id: fn.create-ui-movie-view-from-definition
@@ -2830,6 +4904,36 @@
         va: "0x02635EAD"
   evidence:
     level: unreviewed
+- id: fn.create-ui-movie-controller
+  name: CreateUiMovieController
+  aliases:
+    - CreateRetailUiMovieController
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02637F90"
+  evidence:
+    level: unreviewed
+- id: fn.resolve-scaleform-definition-by-hash
+  name: ResolveScaleformDefinitionByHash
+  aliases:
+    - ResolveRetailScaleformDefinitionByHash
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02638450"
+  evidence:
+    level: unreviewed
 - id: site.service-streaming-from-scaleform-store-request
   name: ServiceStreamingFromScaleformStoreRequest
   kind: site
@@ -2839,11 +4943,26 @@
   module: render.ui
   parent:
     va: "0x02638450"
-    id: null
+    id: fn.resolve-scaleform-definition-by-hash
   locate:
     addresses:
       ps5-1.00:
         va: "0x026388C9"
+  evidence:
+    level: unreviewed
+- id: fn.load-scaleform-shared-font-library
+  name: LoadScaleformSharedFontLibrary
+  aliases:
+    - LoadRetailScaleformSharedFontLibrary
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x026390A0"
   evidence:
     level: unreviewed
 - id: fn.allocate-ui-mesh-cache-entry-and-ranges
@@ -2905,6 +5024,19 @@
     addresses:
       ps5-1.00:
         va: "0x0297A200"
+  evidence:
+    level: unreviewed
+- id: fn.render-phase-type36-pre-build-draw-list-job
+  name: RenderPhaseType36_PreBuildDrawListJob
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02BB3B70"
   evidence:
     level: unreviewed
 - id: fn.process-decoration-scene-lists
@@ -3340,6 +5472,22 @@
         va: "0x02D61832"
   evidence:
     level: unreviewed
+- id: site.ui-batch-cache-miss-new-payload-branch
+  name: UiBatchCacheMissNewPayloadBranch
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x02FE2440"
+    id: ui.pack-mesh-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02FE2714"
+  evidence:
+    level: unreviewed
 - id: site.convert-ui-batch-vertex-span
   name: ConvertUiBatchVertexSpan
   aliases:
@@ -3394,6 +5542,34 @@
         va: "0x02FE2B29"
   evidence:
     level: unreviewed
+- id: fn.audio-setting-str-ref-0301-bcb0
+  name: AudioSetting_StrRef_0301BCB0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0301BCB0"
+  evidence:
+    level: unreviewed
+- id: fn.seed-game-state-after-startup-job
+  name: SeedGameStateAfterStartupJob
+  aliases:
+    - SeedRetailGameStateAfterStartupJob
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03022B50"
+  evidence:
+    level: unreviewed
 - id: site.call-qr-code-resource-initializer
   name: CallQrCodeResourceInitializer
   aliases:
@@ -3405,7 +5581,7 @@
   module: render.ui
   parent:
     va: "0x03022B50"
-    id: null
+    id: fn.seed-game-state-after-startup-job
   locate:
     addresses:
       ps5-1.00:
@@ -3423,7 +5599,7 @@
   module: render.ui
   parent:
     va: "0x03022B50"
-    id: null
+    id: fn.seed-game-state-after-startup-job
   locate:
     addresses:
       ps5-1.00:
@@ -3643,6 +5819,47 @@
         va: "0x03023AAD"
   evidence:
     level: unreviewed
+- id: fn.init-ui-map-effect
+  name: InitUiMapEffect
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x030247B0"
+  evidence:
+    level: unreviewed
+- id: fn.register-scaleform-dynamic-texture-providers
+  name: RegisterScaleformDynamicTextureProviders
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x030260C0"
+  evidence:
+    level: unreviewed
+- id: fn.install-default-pad-connect-callback
+  name: InstallDefaultPadConnectCallback
+  aliases:
+    - InstallDefaultRetailPadConnectCallback
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x030271D0"
+  evidence:
+    level: unreviewed
 - id: site.register-default-pad-connect-callback
   name: RegisterDefaultPadConnectCallback
   aliases:
@@ -3654,11 +5871,27 @@
   module: render.ui
   parent:
     va: "0x030271D0"
-    id: null
+    id: fn.install-default-pad-connect-callback
   locate:
     addresses:
       ps5-1.00:
         va: "0x03027224"
+  evidence:
+    level: unreviewed
+- id: site.menu-ui-slideshow-inactive-check
+  name: MenuUiSlideshowInactiveCheck
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x031B6BA0"
+    id: ui.ordered-ui-or-movie
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x031B6BD6"
   evidence:
     level: unreviewed
 - id: site.invoke-ordered-ui-job
@@ -4497,6 +6730,21 @@
         va: "0x05211782"
   evidence:
     level: unreviewed
+- id: fn.release-ordered-movie-record-contents
+  name: ReleaseOrderedMovieRecordContents
+  aliases:
+    - ReleaseRetailOrderedMovieRecordContents
+  kind: function
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x052142E0"
+  evidence:
+    level: unreviewed
 - id: site.read-selected-scene-backing-property
   name: ReadSelectedSceneBackingProperty
   kind: site
@@ -4511,6 +6759,32 @@
     addresses:
       ps5-1.00:
         va: "0x0523EAA2"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-provider-scene-depth-sampled
+  name: ScaleformProviderSceneDepthSampled
+  kind: function
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0523EB20"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-provider-deferred-target9-sampled
+  name: ScaleformProviderDeferredTarget9Sampled
+  kind: function
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0523EB50"
   evidence:
     level: unreviewed
 - id: fn.handle-timeline-clock-ready
@@ -4556,6 +6830,19 @@
     addresses:
       ps5-1.00:
         va: "0x05249A60"
+  evidence:
+    level: unreviewed
+- id: fn.build-scaleform-movie-request
+  name: BuildScaleformMovieRequest
+  kind: function
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0524A2D0"
   evidence:
     level: unreviewed
 - id: fn.run-area-ui-map-startup-worker
@@ -4749,6 +7036,227 @@
         va: "0x0524FBEB"
   evidence:
     level: unreviewed
+- id: fn.draw-ordered-ui-fade-over-selected-target
+  name: DrawOrderedUiFadeOverSelectedTarget
+  aliases:
+    - DrawRetailOrderedUiFadeOverSelectedTarget
+  kind: function
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05251F00"
+  evidence:
+    level: unreviewed
+- id: site.draw-ordered-ui-fade-arg-blend-gate-test
+  name: DrawOrderedUiFade_ArgBlendGateTest
+  aliases:
+    - DrawRetailOrderedUiFade_ArgBlendGateTest
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x05251F00"
+    id: fn.draw-ordered-ui-fade-over-selected-target
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05251F45"
+  evidence:
+    level: unreviewed
+- id: site.draw-ordered-ui-fade-draw-block
+  name: DrawOrderedUiFade_DrawBlock
+  aliases:
+    - DrawRetailOrderedUiFade_DrawBlock
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x05251F00"
+    id: fn.draw-ordered-ui-fade-over-selected-target
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05251F70"
+  evidence:
+    level: unreviewed
+- id: site.fade-fallback-stop-site052520-a1
+  name: FadeFallbackStopSite052520A1
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x05251F00"
+    id: fn.draw-ordered-ui-fade-over-selected-target
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x052520A1"
+  evidence:
+    level: unreviewed
+- id: site.fade-fallback-stop-site05252171
+  name: FadeFallbackStopSite05252171
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x05251F00"
+    id: fn.draw-ordered-ui-fade-over-selected-target
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05252171"
+  evidence:
+    level: unreviewed
+- id: site.fade-fallback-stop-site052521-d5
+  name: FadeFallbackStopSite052521D5
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x05251F00"
+    id: fn.draw-ordered-ui-fade-over-selected-target
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x052521D5"
+  evidence:
+    level: unreviewed
+- id: site.fade-fallback-stop-site0525227-d
+  name: FadeFallbackStopSite0525227D
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x05251F00"
+    id: fn.draw-ordered-ui-fade-over-selected-target
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0525227D"
+  evidence:
+    level: unreviewed
+- id: fn.prepare-display-probe-for-secondary-render-path
+  name: PrepareDisplayProbeForSecondaryRenderPath
+  aliases:
+    - PrepareRetailDisplayProbeForSecondaryRenderPath
+  kind: function
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05268790"
+  evidence:
+    level: unreviewed
+- id: fn.resort-ordered-ui-layer-at
+  name: ResortOrderedUiLayerAt
+  aliases:
+    - ResortRetailOrderedUiLayerAt
+  kind: function
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0527B8A0"
+  evidence:
+    level: unreviewed
+- id: fn.j-ensure-output-display-probe
+  name: j_EnsureOutputDisplayProbe
+  aliases:
+    - j_EnsureRetailOutputDisplayProbe
+  kind: function
+  library:
+    id: game-app
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05291370"
+  evidence:
+    level: unreviewed
+- id: fn.select-component-auxiliary-views
+  name: SelectComponentAuxiliaryViews
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06037580"
+  evidence:
+    level: unreviewed
+- id: site.select-fallback-component-view
+  name: SelectFallbackComponentView
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x06037580"
+    id: fn.select-component-auxiliary-views
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x060376B3"
+  evidence:
+    level: unreviewed
+- id: site.check-active-component-view-owner
+  name: CheckActiveComponentViewOwner
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x06037580"
+    id: fn.select-component-auxiliary-views
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x060377CF"
+  evidence:
+    level: unreviewed
+- id: site.select-active-component-bank
+  name: SelectActiveComponentBank
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x06037580"
+    id: fn.select-component-auxiliary-views
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06037816"
+  evidence:
+    level: unreviewed
 - id: site.retire-startup-slot-table-under-mutex
   name: RetireStartupSlotTableUnderMutex
   aliases:
@@ -4767,6 +7275,51 @@
         va: "0x060385BB"
   evidence:
     level: unreviewed
+- id: fn.rebuild-entity-proxy-source
+  name: RebuildEntityProxySource
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06047E50"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-setup-record-wrapper
+  name: DispatchSetupRecordWrapper
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x06089790"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0608A599"
+  evidence:
+    level: unreviewed
+- id: site.build-glass-crack-effect-wrapper
+  name: BuildGlassCrackEffectWrapper
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x06089790"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0608B5A1"
+  evidence:
+    level: unreviewed
 - id: fn.adjust-index-member-argument-and-tail-call
   name: AdjustIndexMemberArgumentAndTailCall
   kind: function
@@ -4780,6 +7333,34 @@
         va: "0x0608BB90"
   evidence:
     level: unreviewed
+- id: fn.publish-water-settings-mode-flags
+  name: PublishWaterSettingsModeFlags
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0608F250"
+  evidence:
+    level: unreviewed
+- id: fn.draw-exterior-map-candidates
+  name: DrawExteriorMapCandidates
+  aliases:
+    - DrawRetailExteriorMapCandidates
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08C7B4F0"
+  evidence:
+    level: unreviewed
 - id: site.draw-exterior-map-drawable-candidate
   name: DrawExteriorMapDrawableCandidate
   aliases:
@@ -4791,11 +7372,26 @@
   module: render.ui
   parent:
     va: "0x08C7B4F0"
-    id: null
+    id: fn.draw-exterior-map-candidates
   locate:
     addresses:
       ps5-1.00:
         va: "0x08C7EAFA"
+  evidence:
+    level: unreviewed
+- id: fn.draw-interior-map-candidates
+  name: DrawInteriorMapCandidates
+  aliases:
+    - DrawRetailInteriorMapCandidates
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08C81580"
   evidence:
     level: unreviewed
 - id: site.read-interior-map-draw-item-count
@@ -4809,7 +7405,7 @@
   module: render.ui
   parent:
     va: "0x08C81580"
-    id: null
+    id: fn.draw-interior-map-candidates
   locate:
     addresses:
       ps5-1.00:
@@ -4827,7 +7423,7 @@
   module: render.ui
   parent:
     va: "0x08C81580"
-    id: null
+    id: fn.draw-interior-map-candidates
   locate:
     addresses:
       ps5-1.00:
@@ -4845,11 +7441,24 @@
   module: render.ui
   parent:
     va: "0x08C81580"
-    id: null
+    id: fn.draw-interior-map-candidates
   locate:
     addresses:
       ps5-1.00:
         va: "0x08C81ECC"
+  evidence:
+    level: unreviewed
+- id: fn.prepare-map-render-target-parameters
+  name: PrepareMapRenderTargetParameters
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08C82160"
   evidence:
     level: unreviewed
 - id: fn.build-im-transient-rectangle
@@ -5083,6 +7692,21 @@
         va: "0x08C848DD"
   evidence:
     level: unreviewed
+- id: fn.construct-scaleform-store-static-init
+  name: ConstructScaleformStoreStaticInit
+  aliases:
+    - ConstructRetailScaleformStoreStaticInit
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CEA0D0"
+  evidence:
+    level: unreviewed
 - id: fn.advance-and-submit-ui-movie
   name: AdvanceAndSubmitUiMovie
   aliases:
@@ -5257,6 +7881,21 @@
         va: "0x08CF42CB"
   evidence:
     level: unreviewed
+- id: fn.destroy-scaleform-hal
+  name: DestroyScaleformHal
+  aliases:
+    - DestroyRetailScaleformHal
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CF6300"
+  evidence:
+    level: unreviewed
 - id: fn.shutdown-scaleform-hal
   name: ShutdownScaleformHal
   aliases:
@@ -5285,6 +7924,168 @@
     addresses:
       ps5-1.00:
         va: "0x08CF6BF0"
+  evidence:
+    level: unreviewed
+- id: fn.restore-scaleform-saved-primitive
+  name: RestoreScaleformSavedPrimitive
+  aliases:
+    - RestoreRetailScaleformSavedPrimitive
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CF7AB0"
+  evidence:
+    level: unreviewed
+- id: fn.set-scaleform-mask-mode-and-reference
+  name: SetScaleformMaskModeAndReference
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CF7C50"
+  evidence:
+    level: unreviewed
+- id: site.load-scaleform-mask-state-context
+  name: LoadScaleformMaskStateContext
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08CF7C50"
+    id: fn.set-scaleform-mask-mode-and-reference
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CF7C6A"
+  evidence:
+    level: unreviewed
+- id: site.load-scaleform-mask-mode-classes
+  name: LoadScaleformMaskModeClasses
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08CF7C50"
+    id: fn.set-scaleform-mask-mode-and-reference
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CF7CA2"
+  evidence:
+    level: unreviewed
+- id: fn.bind-scaleform-rectangle-vertex-source
+  name: BindScaleformRectangleVertexSource
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CF7E40"
+  evidence:
+    level: unreviewed
+- id: fn.bind-scaleform-mesh-cache-item-for-indexed-draw
+  name: BindScaleformMeshCacheItemForIndexedDraw
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CF7FA0"
+  evidence:
+    level: unreviewed
+- id: site.load-indexed-mesh-binding-context
+  name: LoadIndexedMeshBindingContext
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08CF7FA0"
+    id: fn.bind-scaleform-mesh-cache-item-for-indexed-draw
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CF8012"
+  evidence:
+    level: unreviewed
+- id: site.compare-scaleform-mesh-index-binding
+  name: CompareScaleformMeshIndexBinding
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08CF7FA0"
+    id: fn.bind-scaleform-mesh-cache-item-for-indexed-draw
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CF8019"
+  evidence:
+    level: unreviewed
+- id: site.return-scaleform-cache-base-index
+  name: ReturnScaleformCacheBaseIndex
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08CF7FA0"
+    id: fn.bind-scaleform-mesh-cache-item-for-indexed-draw
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CF8068"
+  evidence:
+    level: unreviewed
+- id: fn.issue-scaleform-hal-indexed-draw
+  name: IssueScaleformHalIndexedDraw
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CF8080"
+  evidence:
+    level: unreviewed
+- id: fn.submit-scaleform-instanced-indexed-batch
+  name: SubmitScaleformInstancedIndexedBatch
+  aliases:
+    - SubmitRetailScaleformInstancedIndexedBatch
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08CF8180"
   evidence:
     level: unreviewed
 - id: fn.configure-scaleform-hal-mesh-cache
@@ -5350,6 +8151,2376 @@
         va: "0x08CF8E7E"
   evidence:
     level: unreviewed
+- id: fn.destroy-scaleform-store
+  name: DestroyScaleformStore
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08D04D60"
+  evidence:
+    level: unreviewed
+- id: fn.delete-scaleform-store
+  name: DeleteScaleformStore
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08D04E70"
+  evidence:
+    level: unreviewed
+- id: site.publish-temporary-surface-state-candidate
+  name: PublishTemporarySurfaceState_Candidate
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08D05150"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08D054C8"
+  evidence:
+    level: unreviewed
+- id: fn.emit-scaleform-mesh-cache-indexed-fills
+  name: EmitScaleformMeshCacheIndexedFills
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08D05900"
+  evidence:
+    level: unreviewed
+- id: site.continue-scaleform-indexed-fill-material
+  name: ContinueScaleformIndexedFillMaterial
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08D05900"
+    id: fn.emit-scaleform-mesh-cache-indexed-fills
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08D05B03"
+  evidence:
+    level: unreviewed
+- id: site.select-scaleform-indexed-mesh-source
+  name: SelectScaleformIndexedMeshSource
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08D05900"
+    id: fn.emit-scaleform-mesh-cache-indexed-fills
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08D05B51"
+  evidence:
+    level: unreviewed
+- id: site.publish-scaleform-indexed-fill-constants
+  name: PublishScaleformIndexedFillConstants
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08D05900"
+    id: fn.emit-scaleform-mesh-cache-indexed-fills
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08D063B2"
+  evidence:
+    level: unreviewed
+- id: site.draw-scaleform-indexed-mesh-fill
+  name: DrawScaleformIndexedMeshFill
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08D05900"
+    id: fn.emit-scaleform-mesh-cache-indexed-fills
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08D063CC"
+  evidence:
+    level: unreviewed
+- id: site.continue-scaleform-indexed-fill
+  name: ContinueScaleformIndexedFill
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08D05900"
+    id: fn.emit-scaleform-mesh-cache-indexed-fills
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08D063D1"
+  evidence:
+    level: unreviewed
+- id: fn.draw-typed-surface-quad
+  name: DrawTypedSurfaceQuad
+  aliases:
+    - DrawRetailTypedSurfaceQuad
+  kind: function
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08D091C0"
+  evidence:
+    level: unreviewed
+- id: site.set-default-ui-material-selector-nine
+  name: SetDefaultUiMaterialSelectorNine
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08D091C0"
+    id: fn.draw-typed-surface-quad
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08D0920A"
+  evidence:
+    level: unreviewed
+- id: site.call-apply-ui-material-selection
+  name: CallApplyUiMaterialSelection
+  aliases:
+    - CallApplyRetailUiMaterialSelection
+  kind: site
+  library:
+    id: ui-frontend
+    source: link-slot
+  module: render.ui
+  parent:
+    va: "0x08D091C0"
+    id: fn.draw-typed-surface-quad
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08D09255"
+  evidence:
+    level: unreviewed
+- id: fn.as3-mouse-event-click-count-get-not-implemented
+  name: As3MouseEventClickCountGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E3A4C0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-focus-event-direction-get-not-implemented
+  name: As3FocusEventDirectionGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E3DF40"
+  evidence:
+    level: unreviewed
+- id: fn.as3-focus-event-direction-set-not-implemented
+  name: As3FocusEventDirectionSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E3E020"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-stage-color-get-not-implemented
+  name: ScaleformAs3StageColorGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E43FC0"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-stage-display-state-get-not-implemented
+  name: ScaleformAs3StageDisplayStateGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E441C0"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-stage-display-state-set-not-implemented
+  name: ScaleformAs3StageDisplayStateSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E44290"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-stage-full-screen-height-get-not-implemented
+  name: ScaleformAs3StageFullScreenHeightGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E447C0"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-stage-full-screen-source-rect-get-not-implemented
+  name: ScaleformAs3StageFullScreenSourceRectGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E44840"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-full-screen-source-rect-set-not-implemented
+  name: As3StageFullScreenSourceRectSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E44940"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-stage-full-screen-width-get-not-implemented
+  name: ScaleformAs3StageFullScreenWidthGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E44970"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-height-set-not-implemented
+  name: As3StageHeightSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E44AC0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-quality-get-not-implemented
+  name: As3StageQualityGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E44CC0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-quality-set-not-implemented
+  name: As3StageQualitySetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E44D90"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-show-default-context-menu-get-not-implemented
+  name: As3StageShowDefaultContextMenuGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E45140"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-show-default-context-menu-set-not-implemented
+  name: As3StageShowDefaultContextMenuSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E451B0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-stage-height-set-not-implemented
+  name: As3StageStageHeightSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E45320"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-stage-width-set-not-implemented
+  name: As3StageStageWidthSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E453D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-tab-children-get-not-implemented
+  name: As3StageTabChildrenGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E45400"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-tab-children-set-not-implemented
+  name: As3StageTabChildrenSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E45470"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-text-snapshot-get-not-implemented
+  name: As3StageTextSnapshotGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E454A0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-width-set-not-implemented
+  name: As3StageWidthSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E45670"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-assign-focus-not-implemented
+  name: As3StageAssignFocusNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E45A70"
+  evidence:
+    level: unreviewed
+- id: fn.as3-stage-is-focus-inaccessible-not-implemented
+  name: As3StageIsFocusInaccessibleNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E45B20"
+  evidence:
+    level: unreviewed
+- id: fn.as3-sprite-sound-transform-get-not-implemented
+  name: As3SpriteSoundTransformGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E466C0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-sprite-sound-transform-set-not-implemented
+  name: As3SpriteSoundTransformSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E467C0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-simple-button-sound-transform-get-not-implemented
+  name: As3SimpleButtonSoundTransformGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E47400"
+  evidence:
+    level: unreviewed
+- id: fn.as3-simple-button-sound-transform-set-not-implemented
+  name: As3SimpleButtonSoundTransformSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E47500"
+  evidence:
+    level: unreviewed
+- id: fn.as3-loader-info-bytes-get-not-implemented
+  name: As3LoaderInfoBytesGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E49FE0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-loader-info-child-allows-parent-get-not-implemented
+  name: As3LoaderInfoChildAllowsParentGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E4A200"
+  evidence:
+    level: unreviewed
+- id: fn.as3-loader-info-child-sandbox-bridge-get-not-implemented
+  name: As3LoaderInfoChildSandboxBridgeGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E4A270"
+  evidence:
+    level: unreviewed
+- id: fn.as3-loader-info-child-sandbox-bridge-set-not-implemented
+  name: As3LoaderInfoChildSandboxBridgeSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E4A370"
+  evidence:
+    level: unreviewed
+- id: fn.as3-loader-info-parameters-get-not-implemented
+  name: As3LoaderInfoParametersGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E4AA00"
+  evidence:
+    level: unreviewed
+- id: fn.as3-loader-info-parent-allows-child-get-not-implemented
+  name: As3LoaderInfoParentAllowsChildGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E4ABA0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-loader-info-parent-sandbox-bridge-get-not-implemented
+  name: As3LoaderInfoParentSandboxBridgeGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E4AC10"
+  evidence:
+    level: unreviewed
+- id: fn.as3-loader-info-parent-sandbox-bridge-set-not-implemented
+  name: As3LoaderInfoParentSandboxBridgeSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E4AD10"
+  evidence:
+    level: unreviewed
+- id: fn.as3-loader-info-same-domain-get-not-implemented
+  name: As3LoaderInfoSameDomainGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E4AD40"
+  evidence:
+    level: unreviewed
+- id: fn.as3-loader-info-shared-events-get-not-implemented
+  name: As3LoaderInfoSharedEventsGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E4ADB0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-loader-info-get-loader-info-by-definition-not-implemented
+  name: As3LoaderInfoGetLoaderInfoByDefinitionNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E4B290"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-display-object-container-are-inaccessible-objects-under-point-not-implemented
+  name: ScaleformAs3DisplayObjectContainerAreInaccessibleObjectsUnderPointNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E51AC0"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-display-object-accessibility-properties-get-not-implemented
+  name: ScaleformAs3DisplayObjectAccessibilityPropertiesGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E52240"
+  evidence:
+    level: unreviewed
+- id: fn.flash-filters-bevel-filter-str-ref-08-e525-f0
+  name: FlashFiltersBevelFilter_StrRef_08E525F0
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E525F0"
+  evidence:
+    level: unreviewed
+- id: fn.flash-filters-bevel-filter-str-ref-08-e529-b0
+  name: FlashFiltersBevelFilter_StrRef_08E529B0
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E529B0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-display-object-opaque-background-get-not-implemented
+  name: As3DisplayObjectOpaqueBackgroundGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E534B0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-display-object-opaque-background-set-not-implemented
+  name: As3DisplayObjectOpaqueBackgroundSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E534E0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3has-own-property-not-implemented
+  name: As3XMLAS3hasOwnPropertyNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82150"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3property-is-enumerable-not-implemented
+  name: As3XMLAS3propertyIsEnumerableNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82230"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3add-namespace-not-implemented
+  name: As3XMLAS3addNamespaceNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E822A0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3append-child-not-implemented
+  name: As3XMLAS3appendChildNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E823F0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3attribute-not-implemented
+  name: As3XMLAS3attributeNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82500"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3attributes-not-implemented
+  name: As3XMLAS3attributesNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82610"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3child-not-implemented
+  name: As3XMLAS3childNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82710"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3child-index-not-implemented
+  name: As3XMLAS3childIndexNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82820"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3children-not-implemented
+  name: As3XMLAS3childrenNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E828A0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3comments-not-implemented
+  name: As3XMLAS3commentsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E829A0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3contains-not-implemented
+  name: As3XMLAS3containsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82AA0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3copy-not-implemented
+  name: As3XMLAS3copyNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82B30"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3descendants-not-implemented
+  name: As3XMLAS3descendantsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82C30"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3elements-not-implemented
+  name: As3XMLAS3elementsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82C60"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3has-complex-content-not-implemented
+  name: As3XMLAS3hasComplexContentNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82C90"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3has-simple-content-not-implemented
+  name: As3XMLAS3hasSimpleContentNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82D10"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3in-scope-namespaces-not-implemented
+  name: As3XMLAS3inScopeNamespacesNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82D90"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3insert-child-after-not-implemented
+  name: As3XMLAS3insertChildAfterNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82E90"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3insert-child-before-not-implemented
+  name: As3XMLAS3insertChildBeforeNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82ED0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3local-name-not-implemented
+  name: As3XMLAS3localNameNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E82F60"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3name-not-implemented
+  name: As3XMLAS3nameNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83040"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3namespace-not-implemented
+  name: As3XMLAS3namespace_NotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83140"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3namespace-declarations-not-implemented
+  name: As3XMLAS3namespaceDeclarationsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83170"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3node-kind-not-implemented
+  name: As3XMLAS3nodeKindNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83270"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3normalize-not-implemented
+  name: As3XMLAS3normalizeNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83350"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3parent-not-implemented
+  name: As3XMLAS3parentNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83480"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3processing-instructions-not-implemented
+  name: As3XMLAS3processingInstructionsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E834B0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3prepend-child-not-implemented
+  name: As3XMLAS3prependChildNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E834E0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3remove-namespace-not-implemented
+  name: As3XMLAS3removeNamespaceNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E835F0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3replace-not-implemented
+  name: As3XMLAS3replaceNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83700"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3set-children-not-implemented
+  name: As3XMLAS3setChildrenNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83860"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3set-local-name-not-implemented
+  name: As3XMLAS3setLocalNameNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E839B0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3set-name-not-implemented
+  name: As3XMLAS3setNameNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E839F0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3set-namespace-not-implemented
+  name: As3XMLAS3setNamespaceNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83A30"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3text-not-implemented
+  name: As3XMLAS3textNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83A70"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3to-xml-string-not-implemented
+  name: As3XMLAS3toXMLStringNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83B70"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3settings-not-implemented
+  name: As3XMLAS3settingsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83C50"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-settings-not-implemented
+  name: As3XMLSettingsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83D50"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3set-settings-not-implemented
+  name: As3XMLAS3setSettingsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83E50"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-set-settings-not-implemented
+  name: As3XMLSetSettingsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83E90"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xmlas3default-settings-not-implemented
+  name: As3XMLAS3defaultSettingsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83ED0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-default-settings-not-implemented
+  name: As3XMLDefaultSettingsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E83FD0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-prototype-get-not-implemented
+  name: As3XMLListPrototypeGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E840D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3length-not-implemented
+  name: As3XMLListAS3lengthNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E841D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3to-string-not-implemented
+  name: As3XMLListAS3toStringNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84250"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3has-own-property-not-implemented
+  name: As3XMLListAS3hasOwnPropertyNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84330"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3property-is-enumerable-not-implemented
+  name: As3XMLListAS3propertyIsEnumerableNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84350"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3attribute-not-implemented
+  name: As3XMLListAS3attributeNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E843C0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3attributes-not-implemented
+  name: As3XMLListAS3attributesNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E844D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3child-not-implemented
+  name: As3XMLListAS3childNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E845D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3children-not-implemented
+  name: As3XMLListAS3childrenNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E846E0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3comments-not-implemented
+  name: As3XMLListAS3commentsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E847E0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3contains-not-implemented
+  name: As3XMLListAS3containsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E848E0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3copy-not-implemented
+  name: As3XMLListAS3copyNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84970"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3descendants-not-implemented
+  name: As3XMLListAS3descendantsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84A70"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3elements-not-implemented
+  name: As3XMLListAS3elementsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84AA0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3has-complex-content-not-implemented
+  name: As3XMLListAS3hasComplexContentNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84AD0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3has-simple-content-not-implemented
+  name: As3XMLListAS3hasSimpleContentNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84B50"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3name-not-implemented
+  name: As3XMLListAS3nameNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84BD0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3normalize-not-implemented
+  name: As3XMLListAS3normalizeNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84CD0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3parent-not-implemented
+  name: As3XMLListAS3parentNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84E70"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3processing-instructions-not-implemented
+  name: As3XMLListAS3processingInstructionsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84EA0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3text-not-implemented
+  name: As3XMLListAS3textNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84ED0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3to-xml-string-not-implemented
+  name: As3XMLListAS3toXMLStringNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E84FD0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3add-namespace-not-implemented
+  name: As3XMLListAS3addNamespaceNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E850B0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3append-child-not-implemented
+  name: As3XMLListAS3appendChildNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E851C0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3child-index-not-implemented
+  name: As3XMLListAS3childIndexNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E852D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3in-scope-namespaces-not-implemented
+  name: As3XMLListAS3inScopeNamespacesNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E85350"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3insert-child-after-not-implemented
+  name: As3XMLListAS3insertChildAfterNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E85450"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3insert-child-before-not-implemented
+  name: As3XMLListAS3insertChildBeforeNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E85490"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3node-kind-not-implemented
+  name: As3XMLListAS3nodeKindNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E854D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3namespace-not-implemented
+  name: As3XMLListAS3namespace_NotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E855B0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3local-name-not-implemented
+  name: As3XMLListAS3localNameNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E855E0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3namespace-declarations-not-implemented
+  name: As3XMLListAS3namespaceDeclarationsNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E856C0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3prepend-child-not-implemented
+  name: As3XMLListAS3prependChildNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E857C0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3remove-namespace-not-implemented
+  name: As3XMLListAS3removeNamespaceNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E858D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3replace-not-implemented
+  name: As3XMLListAS3replaceNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E859E0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3set-children-not-implemented
+  name: As3XMLListAS3setChildrenNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E85B00"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3set-local-name-not-implemented
+  name: As3XMLListAS3setLocalNameNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E85C10"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3set-name-not-implemented
+  name: As3XMLListAS3setNameNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E85C50"
+  evidence:
+    level: unreviewed
+- id: fn.as3-xml-list-as3set-namespace-not-implemented
+  name: As3XMLListAS3setNamespaceNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E85C90"
+  evidence:
+    level: unreviewed
+- id: fn.as3-capabilities-av-hardware-disable-get-not-implemented
+  name: As3CapabilitiesAvHardwareDisableGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E865D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-capabilities-has-audio-get-not-implemented
+  name: As3CapabilitiesHasAudioGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E86650"
+  evidence:
+    level: unreviewed
+- id: fn.as3-capabilities-has-audio-encoder-get-not-implemented
+  name: As3CapabilitiesHasAudioEncoderGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E866D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-capabilities-has-embedded-video-get-not-implemented
+  name: As3CapabilitiesHasEmbeddedVideoGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E86750"
+  evidence:
+    level: unreviewed
+- id: fn.as3-capabilities-has-mp3-get-not-implemented
+  name: As3CapabilitiesHasMP3GetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E867D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-capabilities-has-streaming-audio-get-not-implemented
+  name: As3CapabilitiesHasStreamingAudioGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E86850"
+  evidence:
+    level: unreviewed
+- id: fn.as3-capabilities-has-streaming-video-get-not-implemented
+  name: As3CapabilitiesHasStreamingVideoGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E868D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-capabilities-has-tls-get-not-implemented
+  name: As3CapabilitiesHasTLSGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E86950"
+  evidence:
+    level: unreviewed
+- id: fn.as3-capabilities-has-video-encoder-get-not-implemented
+  name: As3CapabilitiesHasVideoEncoderGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E869D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-capabilities-language-get-not-implemented
+  name: As3CapabilitiesLanguageGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E86A50"
+  evidence:
+    level: unreviewed
+- id: fn.as3-capabilities-pixel-aspect-ratio-get-not-implemented
+  name: As3CapabilitiesPixelAspectRatioGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E86CA0"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-capabilities-screen-color-get-not-implemented
+  name: ScaleformAs3CapabilitiesScreenColorGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E86E30"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-capabilities-screen-dpi-get-not-implemented
+  name: ScaleformAs3CapabilitiesScreenDPIGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E86F10"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-capabilities-screen-resolution-x-get-not-implemented
+  name: ScaleformAs3CapabilitiesScreenResolutionXGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E86F90"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-capabilities-screen-resolution-y-get-not-implemented
+  name: ScaleformAs3CapabilitiesScreenResolutionYGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E87010"
+  evidence:
+    level: unreviewed
+- id: fn.as3-capabilities-server-string-get-not-implemented
+  name: As3CapabilitiesServerStringGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E87090"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-authenticate-get-not-implemented
+  name: As3URLRequestAuthenticateGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9F5D0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-authenticate-set-not-implemented
+  name: As3URLRequestAuthenticateSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9F650"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-cache-response-get-not-implemented
+  name: As3URLRequestCacheResponseGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9F690"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-cache-response-set-not-implemented
+  name: As3URLRequestCacheResponseSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9F710"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-digest-get-not-implemented
+  name: As3URLRequestDigestGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9F780"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-digest-set-not-implemented
+  name: As3URLRequestDigestSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9F860"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-follow-redirects-get-not-implemented
+  name: As3URLRequestFollowRedirectsGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9F8F0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-follow-redirects-set-not-implemented
+  name: As3URLRequestFollowRedirectsSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9F970"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-manage-cookies-get-not-implemented
+  name: As3URLRequestManageCookiesGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9F9B0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-manage-cookies-set-not-implemented
+  name: As3URLRequestManageCookiesSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9FA30"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-use-cache-get-not-implemented
+  name: As3URLRequestUseCacheGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9FCD0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-use-cache-set-not-implemented
+  name: As3URLRequestUseCacheSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9FD50"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-user-agent-get-not-implemented
+  name: As3URLRequestUserAgentGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9FD90"
+  evidence:
+    level: unreviewed
+- id: fn.as3-url-request-user-agent-set-not-implemented
+  name: As3URLRequestUserAgentSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08E9FE70"
+  evidence:
+    level: unreviewed
+- id: fn.as3-system-ime-get-not-implemented
+  name: As3SystemImeGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EA1630"
+  evidence:
+    level: unreviewed
+- id: fn.as3-system-pause-not-implemented
+  name: As3SystemPauseNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EA1710"
+  evidence:
+    level: unreviewed
+- id: fn.as3-system-resume-not-implemented
+  name: As3SystemResumeNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EA1740"
+  evidence:
+    level: unreviewed
+- id: fn.as3-system-set-clipboard-not-implemented
+  name: As3SystemSetClipboardNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EA1770"
+  evidence:
+    level: unreviewed
+- id: fn.as3-text-field-grid-fit-type-get-not-implemented
+  name: As3TextFieldGridFitTypeGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EA85B0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-text-field-grid-fit-type-set-not-implemented
+  name: As3TextFieldGridFitTypeSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EA8680"
+  evidence:
+    level: unreviewed
+- id: fn.as3-text-field-sharpness-get-not-implemented
+  name: As3TextFieldSharpnessGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EA9AB0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-text-field-sharpness-set-not-implemented
+  name: As3TextFieldSharpnessSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EA9B30"
+  evidence:
+    level: unreviewed
+- id: fn.as3-text-field-thickness-get-not-implemented
+  name: As3TextFieldThicknessGetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EAA030"
+  evidence:
+    level: unreviewed
+- id: fn.as3-text-field-thickness-set-not-implemented
+  name: As3TextFieldThicknessSetNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EAA0B0"
+  evidence:
+    level: unreviewed
+- id: fn.as3-text-field-get-image-reference-not-implemented
+  name: As3TextFieldGetImageReferenceNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EAAE50"
+  evidence:
+    level: unreviewed
+- id: fn.scaleform-as3-text-field-is-font-compatible-not-implemented
+  name: ScaleformAs3TextFieldIsFontCompatibleNotImplemented
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EAC7F0"
+  evidence:
+    level: unreviewed
+- id: fn.set-ui-blend-mode
+  name: SetUiBlendMode
+  aliases:
+    - SetRetailUiBlendMode
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08ED15A0"
+  evidence:
+    level: unreviewed
 - id: fn.prepare-ordered-ring-primitive-item
   name: PrepareOrderedRingPrimitiveItem
   aliases:
@@ -5363,6 +10534,21 @@
     addresses:
       ps5-1.00:
         va: "0x08ED7740"
+  evidence:
+    level: unreviewed
+- id: fn.replay-ordered-ring-item-children
+  name: ReplayOrderedRingItemChildren
+  aliases:
+    - ReplayRetailOrderedRingItemChildren
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08ED7750"
   evidence:
     level: unreviewed
 - id: fn.draw-ordered-ring-primitive-item
@@ -5380,6 +10566,167 @@
         va: "0x08ED7980"
   evidence:
     level: unreviewed
+- id: fn.replay-ordered-ring-three-row-transform-item
+  name: ReplayOrderedRingThreeRowTransformItem
+  aliases:
+    - ReplayRetailOrderedRingThreeRowTransformItem
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08ED7A10"
+  evidence:
+    level: unreviewed
+- id: fn.replay-ordered-ring-four-row-transform-item
+  name: ReplayOrderedRingFourRowTransformItem
+  aliases:
+    - ReplayRetailOrderedRingFourRowTransformItem
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08ED7A20"
+  evidence:
+    level: unreviewed
+- id: fn.release-ordered-ring-item-pool
+  name: ReleaseOrderedRingItemPool
+  aliases:
+    - ReleaseRetailOrderedRingItemPool
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08ED7A30"
+  evidence:
+    level: unreviewed
+- id: fn.reserve-scaleform-four-row-transform-slots
+  name: ReserveScaleformFourRowTransformSlots
+  aliases:
+    - ReserveRetailScaleformFourRowTransformSlots
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08ED7AF0"
+  evidence:
+    level: unreviewed
+- id: fn.reserve-scaleform-three-row-transform-slots
+  name: ReserveScaleformThreeRowTransformSlots
+  aliases:
+    - ReserveRetailScaleformThreeRowTransformSlots
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08ED7B40"
+  evidence:
+    level: unreviewed
+- id: fn.drain-scaleform-nested-ring-items
+  name: DrainScaleformNestedRingItems
+  aliases:
+    - DrainRetailScaleformNestedRingItems
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08ED7B90"
+  evidence:
+    level: unreviewed
+- id: fn.create-scaleform-primitive-ring-item
+  name: CreateScaleformPrimitiveRingItem
+  aliases:
+    - CreateRetailScaleformPrimitiveRingItem
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08ED8260"
+  evidence:
+    level: unreviewed
+- id: fn.create-scaleform-three-row-transform-ring-item
+  name: CreateScaleformThreeRowTransformRingItem
+  aliases:
+    - CreateRetailScaleformThreeRowTransformRingItem
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08ED83D0"
+  evidence:
+    level: unreviewed
+- id: fn.create-scaleform-four-row-transform-ring-item
+  name: CreateScaleformFourRowTransformRingItem
+  aliases:
+    - CreateRetailScaleformFourRowTransformRingItem
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08ED8500"
+  evidence:
+    level: unreviewed
+- id: fn.read-scaleform-image-data-plane-ordinal
+  name: ReadScaleformImageDataPlaneOrdinal
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EDB5A0"
+  evidence:
+    level: unreviewed
+- id: fn.resolve-scaleform-packed-image-mip
+  name: ResolveScaleformPackedImageMip
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EDB5F0"
+  evidence:
+    level: unreviewed
 - id: site.flush-scaleform-cpu-atlas-rects
   name: FlushScaleformCpuAtlasRects
   kind: site
@@ -5394,6 +10741,73 @@
     addresses:
       ps5-1.00:
         va: "0x08EE288B"
+  evidence:
+    level: unreviewed
+- id: fn.destroy-scaleform-hal-base
+  name: DestroyScaleformHalBase
+  aliases:
+    - DestroyRetailScaleformHalBase
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EE6AE0"
+  evidence:
+    level: unreviewed
+- id: fn.frame-cleanup-vtable-b-slot118
+  name: FrameCleanupVtableB_Slot118
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EE8340"
+  evidence:
+    level: unreviewed
+- id: fn.set-scaleform-viewport-and-compose-affine-clip
+  name: SetScaleformViewportAndComposeAffineClip
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EF3E00"
+  evidence:
+    level: unreviewed
+- id: fn.set-scaleform-device-rows-and-recompose-clip
+  name: SetScaleformDeviceRowsAndRecomposeClip
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EF4040"
+  evidence:
+    level: unreviewed
+- id: fn.recompute-dirty-scaleform-projective-transform
+  name: RecomputeDirtyScaleformProjectiveTransform
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08EF4180"
   evidence:
     level: unreviewed
 - id: fn.sf-hal-alternate-prepare-alt
@@ -5420,5 +10834,31 @@
     addresses:
       ps5-1.00:
         va: "0x08F0A490"
+  evidence:
+    level: unreviewed
+- id: fn.j-set-legacy-ctx-transform
+  name: j_SetLegacyCtxTransform
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F1FA60"
+  evidence:
+    level: unreviewed
+- id: fn.j-set-scaleform-viewport-and-compose-affine-clip
+  name: j_SetScaleformViewportAndComposeAffineClip
+  kind: function
+  library:
+    id: scaleform
+    source: link-slot
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F1FA70"
   evidence:
     level: unreviewed

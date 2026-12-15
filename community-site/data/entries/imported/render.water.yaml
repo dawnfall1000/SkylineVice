@@ -13,6 +13,61 @@
         va: "0x01158EE0"
   evidence:
     level: unreviewed
+- id: fn.publish-float-to-sorted-key-target
+  name: PublishFloatToSortedKeyTarget
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011758B0"
+  evidence:
+    level: unreviewed
+- id: fn.initialize-alternate-drawable-within-scene-object
+  name: InitializeAlternateDrawableWithinSceneObject
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0117B9F0"
+  evidence:
+    level: unreviewed
+- id: fn.construct-world-proxy-variants
+  name: ConstructWorldProxyVariants
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01180F50"
+  evidence:
+    level: unreviewed
+- id: site.construct-composite-world-proxy-vptr
+  name: ConstructCompositeWorldProxyVptr
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.water
+  parent:
+    va: "0x01180F50"
+    id: fn.construct-world-proxy-variants
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011812EF"
+  evidence:
+    level: unreviewed
 - id: site.return-river-fallback-seed-backing
   name: ReturnRiverFallbackSeedBacking
   kind: site
@@ -166,6 +221,22 @@
         va: "0x0419271C"
   evidence:
     level: unreviewed
+- id: site.publish-river-tile-native
+  name: PublishRiverTileNative
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.water
+  parent:
+    va: "0x04192660"
+    id: fn.initialize-river-flow-cache-tile-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04192787"
+  evidence:
+    level: unreviewed
 - id: fn.register-mode-two-camera-list-startup-worker
   name: RegisterModeTwoCameraListStartupWorker
   aliases:
@@ -210,6 +281,22 @@
         va: "0x041CCA1B"
   evidence:
     level: unreviewed
+- id: site.cache-ocean-wave-input-texture
+  name: CacheOceanWaveInputTexture
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.water
+  parent:
+    va: "0x041CC950"
+    id: world.water-sim-init
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041CCCF3"
+  evidence:
+    level: unreviewed
 - id: site.water-sim-store-water-sim-mgr-effect
   name: WaterSim_StoreWaterSimMgrEffect
   kind: site
@@ -224,6 +311,38 @@
     addresses:
       ps5-1.00:
         va: "0x041CD0C9"
+  evidence:
+    level: unreviewed
+- id: site.publish-water-sim-mgr-technique
+  name: PublishWaterSimMgrTechnique
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.water
+  parent:
+    va: "0x041CC950"
+    id: world.water-sim-init
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041CD106"
+  evidence:
+    level: unreviewed
+- id: site.store-second-water-atlas-slot
+  name: StoreSecondWaterAtlasSlot
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.water
+  parent:
+    va: "0x041CC950"
+    id: world.water-sim-init
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041CDAC3"
   evidence:
     level: unreviewed
 - id: site.intern-water-shading-surface-detail-config
@@ -258,6 +377,96 @@
         va: "0x041DA087"
   evidence:
     level: unreviewed
+- id: fn.init-shallow-water-sim-manager-tables
+  name: InitShallowWaterSimManagerTables
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06154260"
+  evidence:
+    level: unreviewed
+- id: fn.update-shallow-water-origin
+  name: UpdateShallowWaterOrigin
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x061545E0"
+  evidence:
+    level: unreviewed
+- id: site.bind-ocean-wave-grid-constants
+  name: BindOceanWaveGridConstants
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x061545E0"
+    id: fn.update-shallow-water-origin
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x061546C9"
+  evidence:
+    level: unreviewed
+- id: site.load-ocean-wave-input-texture
+  name: LoadOceanWaveInputTexture
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x061545E0"
+    id: fn.update-shallow-water-origin
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x061546E6"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-ocean-wave-origin
+  name: DispatchOceanWaveOrigin
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x061545E0"
+    id: fn.update-shallow-water-origin
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615477D"
+  evidence:
+    level: unreviewed
+- id: site.run-ocean-wave-transform-stages
+  name: RunOceanWaveTransformStages
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x061545E0"
+    id: fn.update-shallow-water-origin
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615479C"
+  evidence:
+    level: unreviewed
 - id: fn.water-grid-roots-06154860
   name: WaterGridRoots_06154860
   kind: function
@@ -269,6 +478,38 @@
     addresses:
       ps5-1.00:
         va: "0x06154860"
+  evidence:
+    level: unreviewed
+- id: site.create-first-surface-wave-history
+  name: CreateFirstSurfaceWaveHistory
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x06154860"
+    id: fn.water-grid-roots-06154860
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x061556A5"
+  evidence:
+    level: unreviewed
+- id: site.create-surface-wave-disturbance-target
+  name: CreateSurfaceWaveDisturbanceTarget
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x06154860"
+    id: fn.water-grid-roots-06154860
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06155C2D"
   evidence:
     level: unreviewed
 - id: fn.retire-water-grid-resources
@@ -298,5 +539,596 @@
     addresses:
       ps5-1.00:
         va: "0x06156C3D"
+  evidence:
+    level: unreviewed
+- id: fn.retire-shallow-water-sim-state
+  name: RetireShallowWaterSimState
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06157250"
+  evidence:
+    level: unreviewed
+- id: fn.shallow-water-v27-draw-pass
+  name: ShallowWaterV27DrawPass
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06157570"
+  evidence:
+    level: unreviewed
+- id: fn.recreate-shallow-water-sim-targets
+  name: RecreateShallowWaterSimTargets
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06157B40"
+  evidence:
+    level: unreviewed
+- id: fn.update-shallow-water-sim-params
+  name: UpdateShallowWaterSimParams
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06157C60"
+  evidence:
+    level: unreviewed
+- id: fn.render-shallow-water-simulation-pass
+  name: RenderShallowWaterSimulationPass
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06158420"
+  evidence:
+    level: unreviewed
+- id: site.select-surface-wave-disturbance-clear
+  name: SelectSurfaceWaveDisturbanceClear
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x06158420"
+    id: fn.render-shallow-water-simulation-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06159B3D"
+  evidence:
+    level: unreviewed
+- id: site.clear-surface-wave-disturbance
+  name: ClearSurfaceWaveDisturbance
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x06158420"
+    id: fn.render-shallow-water-simulation-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615A719"
+  evidence:
+    level: unreviewed
+- id: site.test-surface-wave-history-reset
+  name: TestSurfaceWaveHistoryReset
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x06158420"
+    id: fn.render-shallow-water-simulation-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615A73E"
+  evidence:
+    level: unreviewed
+- id: site.clear-first-surface-wave-history
+  name: ClearFirstSurfaceWaveHistory
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x06158420"
+    id: fn.render-shallow-water-simulation-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615A99F"
+  evidence:
+    level: unreviewed
+- id: fn.dispatch-shallow-water-sim-stages
+  name: DispatchShallowWaterSimStages
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615B090"
+  evidence:
+    level: unreviewed
+- id: site.select-surface-simulation-work
+  name: SelectSurfaceSimulationWork
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0615B090"
+    id: fn.dispatch-shallow-water-sim-stages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615B0FC"
+  evidence:
+    level: unreviewed
+- id: site.test-shallow-simulation-without-counter
+  name: TestShallowSimulationWithoutCounter
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0615B090"
+    id: fn.dispatch-shallow-water-sim-stages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615B123"
+  evidence:
+    level: unreviewed
+- id: site.prepare-shallow-water-disturbance-rows
+  name: PrepareShallowWaterDisturbanceRows
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0615B090"
+    id: fn.dispatch-shallow-water-sim-stages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615B409"
+  evidence:
+    level: unreviewed
+- id: site.test-surface-wave-history-bank
+  name: TestSurfaceWaveHistoryBank
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0615B090"
+    id: fn.dispatch-shallow-water-sim-stages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615C6D6"
+  evidence:
+    level: unreviewed
+- id: site.bind-surface-wave-disturbance-uint
+  name: BindSurfaceWaveDisturbanceUint
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0615B090"
+    id: fn.dispatch-shallow-water-sim-stages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615C8E0"
+  evidence:
+    level: unreviewed
+- id: site.bind-surface-wave-grid-ring16
+  name: BindSurfaceWaveGridRing16
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0615B090"
+    id: fn.dispatch-shallow-water-sim-stages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615C8FA"
+  evidence:
+    level: unreviewed
+- id: site.bind-surface-wave-grid-ring4
+  name: BindSurfaceWaveGridRing4
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0615B090"
+    id: fn.dispatch-shallow-water-sim-stages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615C910"
+  evidence:
+    level: unreviewed
+- id: site.select-surface-wave-frame-array
+  name: SelectSurfaceWaveFrameArray
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0615B090"
+    id: fn.dispatch-shallow-water-sim-stages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615C926"
+  evidence:
+    level: unreviewed
+- id: site.bind-surface-wave-current-output
+  name: BindSurfaceWaveCurrentOutput
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0615B090"
+    id: fn.dispatch-shallow-water-sim-stages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615C950"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-surface-wave-sim-update
+  name: DispatchSurfaceWaveSimUpdate
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0615B090"
+    id: fn.dispatch-shallow-water-sim-stages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615C9D9"
+  evidence:
+    level: unreviewed
+- id: site.prepare-surface-wave-filter-constants
+  name: PrepareSurfaceWaveFilterConstants
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0615B090"
+    id: fn.dispatch-shallow-water-sim-stages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615CA10"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-surface-wave-sim-filter-x
+  name: DispatchSurfaceWaveSimFilterX
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0615B090"
+    id: fn.dispatch-shallow-water-sim-stages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615CBF8"
+  evidence:
+    level: unreviewed
+- id: fn.deep-ocean-texture-request-slot
+  name: DeepOceanTextureRequestSlot
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615DEE0"
+  evidence:
+    level: unreviewed
+- id: fn.request-deep-ocean-texture
+  name: RequestDeepOceanTexture
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615DFB0"
+  evidence:
+    level: unreviewed
+- id: fn.warmstart-deep-ocean-texture-request-slot
+  name: WarmstartDeepOceanTextureRequestSlot
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0615E0A0"
+  evidence:
+    level: unreviewed
+- id: fn.bind-water-rotating-row-inputs
+  name: BindWaterRotatingRowInputs
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0616FA20"
+  evidence:
+    level: unreviewed
+- id: site.load-water-row-rotating-shell
+  name: LoadWaterRowRotatingShell
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0616FA20"
+    id: fn.bind-water-rotating-row-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0616FA42"
+  evidence:
+    level: unreviewed
+- id: site.bind-water-selected-constant-record
+  name: BindWaterSelectedConstantRecord
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0616FA20"
+    id: fn.bind-water-rotating-row-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0616FAC7"
+  evidence:
+    level: unreviewed
+- id: site.test-water-first-alias-pair
+  name: TestWaterFirstAliasPair
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0616FA20"
+    id: fn.bind-water-rotating-row-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0616FB2F"
+  evidence:
+    level: unreviewed
+- id: site.bind-first-water-atlas-sample
+  name: BindFirstWaterAtlasSample
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0616FA20"
+    id: fn.bind-water-rotating-row-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0616FBDF"
+  evidence:
+    level: unreviewed
+- id: site.bind-water-fixed-texture-triplet
+  name: BindWaterFixedTextureTriplet
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0616FA20"
+    id: fn.bind-water-rotating-row-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0616FC51"
+  evidence:
+    level: unreviewed
+- id: site.select-water-optional-context-texture
+  name: SelectWaterOptionalContextTexture
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0616FA20"
+    id: fn.bind-water-rotating-row-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0616FD62"
+  evidence:
+    level: unreviewed
+- id: site.test-water-second-alias-pair
+  name: TestWaterSecondAliasPair
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0616FA20"
+    id: fn.bind-water-rotating-row-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0616FE72"
+  evidence:
+    level: unreviewed
+- id: site.bind-second-water-atlas-sample
+  name: BindSecondWaterAtlasSample
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0616FA20"
+    id: fn.bind-water-rotating-row-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0616FF38"
+  evidence:
+    level: unreviewed
+- id: site.publish-water-texture-hash-efc05-bbf
+  name: PublishWaterTextureHashEFC05BBF
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0616FA20"
+    id: fn.bind-water-rotating-row-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0617019C"
+  evidence:
+    level: unreviewed
+- id: site.publish-water-texture-hash98-d5-b7-cd
+  name: PublishWaterTextureHash98D5B7CD
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0616FA20"
+    id: fn.bind-water-rotating-row-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x061701D7"
+  evidence:
+    level: unreviewed
+- id: site.publish-water-texture-hash230-beef4
+  name: PublishWaterTextureHash230BEEF4
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0616FA20"
+    id: fn.bind-water-rotating-row-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06170212"
+  evidence:
+    level: unreviewed
+- id: site.publish-water-texture-hash-f8-abfe2-d
+  name: PublishWaterTextureHashF8ABFE2D
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x0616FA20"
+    id: fn.bind-water-rotating-row-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0617024D"
+  evidence:
+    level: unreviewed
+- id: fn.get-rope-config-variant-row
+  name: GetRopeConfigVariantRow
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0617AFC0"
   evidence:
     level: unreviewed

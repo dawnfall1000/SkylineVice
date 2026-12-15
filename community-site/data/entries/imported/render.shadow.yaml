@@ -45,6 +45,22 @@
         va: "0x02ADF153"
   evidence:
     level: unreviewed
+- id: site.mark-inline-shadow-depth-copy-context-work
+  name: MarkInlineShadowDepthCopyContextWork
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.shadow
+  parent:
+    va: "0x02ADE720"
+    id: fn.copy-shadow-cache-target-depth
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02ADF294"
+  evidence:
+    level: unreviewed
 - id: site.shadow-blit-readers-inline-rejoin
   name: ShadowBlitReadersInlineRejoin
   kind: site
@@ -59,6 +75,22 @@
     addresses:
       ps5-1.00:
         va: "0x02ADF2A1"
+  evidence:
+    level: unreviewed
+- id: site.gate-shadow-smart-blit-graphics-alternative
+  name: GateShadowSmartBlitGraphicsAlternative
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.shadow
+  parent:
+    va: "0x02ADE720"
+    id: fn.copy-shadow-cache-target-depth
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02ADF355"
   evidence:
     level: unreviewed
 - id: site.bind-shadow-smart-blit-render-configuration
@@ -107,5 +139,44 @@
     addresses:
       ps5-1.00:
         va: "0x02ADFB75"
+  evidence:
+    level: unreviewed
+- id: fn.construct-shadow-map-render-phase
+  name: ConstructShadowMapRenderPhase
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.shadow
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03836BC0"
+  evidence:
+    level: unreviewed
+- id: fn.init-shadow-phase-cascade-slot
+  name: InitShadowPhaseCascadeSlot
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.shadow
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03837000"
+  evidence:
+    level: unreviewed
+- id: fn.bind-shadow-phase-technique
+  name: BindShadowPhaseTechnique
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.shadow
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038371C0"
   evidence:
     level: unreviewed

@@ -15,6 +15,202 @@
         va: "0x05C0E870"
   evidence:
     level: unreviewed
+- id: fn.refresh-selected-composite-definition
+  name: RefreshSelectedCompositeDefinition
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C3ED70"
+  evidence:
+    level: unreviewed
+- id: fn.invoke-embedded-source-writer-a
+  name: InvokeEmbeddedSourceWriterA
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C44070"
+  evidence:
+    level: unreviewed
+- id: fn.invoke-embedded-source-writer-b
+  name: InvokeEmbeddedSourceWriterB
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C444B0"
+  evidence:
+    level: unreviewed
+- id: fn.select-composite-drawable-component
+  name: SelectCompositeDrawableComponent
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C4D420"
+  evidence:
+    level: unreviewed
+- id: site.publish-phase-technique-profile-override
+  name: PublishPhaseTechniqueProfileOverride
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  parent:
+    va: "0x05C4D420"
+    id: fn.select-composite-drawable-component
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C4DB81"
+  evidence:
+    level: unreviewed
+- id: site.bind-component-skin-view-with-flag
+  name: BindComponentSkinViewWithFlag
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  parent:
+    va: "0x05C4D420"
+    id: fn.select-composite-drawable-component
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C4DBF0"
+  evidence:
+    level: unreviewed
+- id: site.bind-component-skin-view-without-flag
+  name: BindComponentSkinViewWithoutFlag
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  parent:
+    va: "0x05C4D420"
+    id: fn.select-composite-drawable-component
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C4DC13"
+  evidence:
+    level: unreviewed
+- id: site.test-component-auxiliary-mask
+  name: TestComponentAuxiliaryMask
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  parent:
+    va: "0x05C4D420"
+    id: fn.select-composite-drawable-component
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C4DC41"
+  evidence:
+    level: unreviewed
+- id: site.select-component-auxiliary-lod
+  name: SelectComponentAuxiliaryLod
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  parent:
+    va: "0x05C4D420"
+    id: fn.select-composite-drawable-component
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C4DC4F"
+  evidence:
+    level: unreviewed
+- id: site.load-component-auxiliary-handle
+  name: LoadComponentAuxiliaryHandle
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  parent:
+    va: "0x05C4D420"
+    id: fn.select-composite-drawable-component
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C4DDEC"
+  evidence:
+    level: unreviewed
+- id: site.bind-selected-component-auxiliary-views
+  name: BindSelectedComponentAuxiliaryViews
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  parent:
+    va: "0x05C4D420"
+    id: fn.select-composite-drawable-component
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C4DE11"
+  evidence:
+    level: unreviewed
+- id: site.apply-composite-component-draw-slots
+  name: ApplyCompositeComponentDrawSlots
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  parent:
+    va: "0x05C4D420"
+    id: fn.select-composite-drawable-component
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C4DE3F"
+  evidence:
+    level: unreviewed
+- id: site.bind-cascade-component-lod-range
+  name: BindCascadeComponentLodRange
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  parent:
+    va: "0x05C4D420"
+    id: fn.select-composite-drawable-component
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C4E0A8"
+  evidence:
+    level: unreviewed
 - id: fn.initialize-startup-slot-table
   name: InitializeStartupSlotTable
   aliases:
@@ -120,6 +316,22 @@
         va: "0x05C5B5A7"
   evidence:
     level: unreviewed
+- id: site.return-from-startup-slot-table-rotating-children
+  name: ReturnFromStartupSlotTableRotatingChildren
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  parent:
+    va: "0x05C5B460"
+    id: fn.initialize-startup-slot-table
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C5B5AC"
+  evidence:
+    level: unreviewed
 - id: site.check-startup-slot-buffer-allocation-failure
   name: CheckStartupSlotBufferAllocationFailure
   aliases:
@@ -192,6 +404,99 @@
         va: "0x05C5B6A1"
   evidence:
     level: unreviewed
+- id: fn.rebuild-composite-source-smh-and-attachments
+  name: RebuildCompositeSourceSmhAndAttachments
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C63A80"
+  evidence:
+    level: unreviewed
+- id: fn.build-source-cpu-rows-and-startup-slot
+  name: BuildSourceCpuRowsAndStartupSlot
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C6A210"
+  evidence:
+    level: unreviewed
+- id: fn.invoke-composite-source-writer-triple
+  name: InvokeCompositeSourceWriterTriple
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C707A0"
+  evidence:
+    level: unreviewed
+- id: fn.build-source-effect-and-material-resources
+  name: BuildSourceEffectAndMaterialResources
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C707C0"
+  evidence:
+    level: unreviewed
+- id: fn.append-source-template-and-mark-shared-lookup
+  name: AppendSourceTemplateAndMarkSharedLookup
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C71940"
+  evidence:
+    level: unreviewed
+- id: fn.mutate-composite-source-record
+  name: MutateCompositeSourceRecord
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C71CA0"
+  evidence:
+    level: unreviewed
+- id: fn.refresh-startup-slot-table-lane
+  name: RefreshStartupSlotTableLane
+  aliases:
+    - RefreshRetailStartupSlotTableLane
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C74AD0"
+  evidence:
+    level: unreviewed
 - id: site.read-startup-slot-table-shell-for-refresh
   name: ReadStartupSlotTableShellForRefresh
   aliases:
@@ -203,7 +508,7 @@
   module: grcore.buffer
   parent:
     va: "0x05C74AD0"
-    id: null
+    id: fn.refresh-startup-slot-table-lane
   locate:
     addresses:
       ps5-1.00:
@@ -221,11 +526,24 @@
   module: grcore.buffer
   parent:
     va: "0x05C74AD0"
-    id: null
+    id: fn.refresh-startup-slot-table-lane
   locate:
     addresses:
       ps5-1.00:
         va: "0x05C74B0D"
+  evidence:
+    level: unreviewed
+- id: fn.bind-optional-compute-workspace-pair
+  name: BindOptionalComputeWorkspacePair
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C74B50"
   evidence:
     level: unreviewed
 - id: fn.initialize-map-geometry-bank-slots
@@ -241,5 +559,46 @@
     addresses:
       ps5-1.00:
         va: "0x05C7E740"
+  evidence:
+    level: unreviewed
+- id: fn.rotate-and-reclaim-source-effect-shells
+  name: RotateAndReclaimSourceEffectShells
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C80460"
+  evidence:
+    level: unreviewed
+- id: fn.j-release-camera-constant-resource-record-backing
+  name: j_ReleaseCameraConstantResourceRecordBacking
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C84430"
+  evidence:
+    level: unreviewed
+- id: fn.draw-mesh-record-no-phase-thunk
+  name: DrawMeshRecordNoPhaseThunk
+  aliases:
+    - DrawRetailMeshRecordNoPhaseThunk
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C84440"
   evidence:
     level: unreviewed

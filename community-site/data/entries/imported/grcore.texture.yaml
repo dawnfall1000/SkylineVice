@@ -63,6 +63,19 @@
         va: "0x0184DE03"
   evidence:
     level: unreviewed
+- id: fn.update-menu-lifecycle-frame-textures
+  name: UpdateMenuLifecycleFrameTextures
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0184E110"
+  evidence:
+    level: unreviewed
 - id: fn.release-frame-texture-owner
   name: ReleaseFrameTextureOwner
   aliases:
@@ -78,6 +91,34 @@
         va: "0x0184FD00"
   evidence:
     level: unreviewed
+- id: fn.initialize-shadow-cache-slice-records
+  name: InitializeShadowCacheSliceRecords
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC3940"
+  evidence:
+    level: unreviewed
+- id: fn.initialize-mipmap-im-effect-bindings
+  name: InitializeMipmapImEffectBindings
+  aliases:
+    - InitializeRetailMipmapImEffectBindings
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC3BD0"
+  evidence:
+    level: unreviewed
 - id: site.locate-mipmap-im-in-mode-zero-catalog
   name: LocateMipmapImInModeZeroCatalog
   aliases:
@@ -89,7 +130,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC3BD0"
-    id: null
+    id: fn.initialize-mipmap-im-effect-bindings
   locate:
     addresses:
       ps5-1.00:
@@ -107,7 +148,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC3BD0"
-    id: null
+    id: fn.initialize-mipmap-im-effect-bindings
   locate:
     addresses:
       ps5-1.00:
@@ -125,7 +166,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC3BD0"
-    id: null
+    id: fn.initialize-mipmap-im-effect-bindings
   locate:
     addresses:
       ps5-1.00:
@@ -143,7 +184,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC3BD0"
-    id: null
+    id: fn.initialize-mipmap-im-effect-bindings
   locate:
     addresses:
       ps5-1.00:
@@ -161,7 +202,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC3BD0"
-    id: null
+    id: fn.initialize-mipmap-im-effect-bindings
   locate:
     addresses:
       ps5-1.00:
@@ -179,7 +220,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC3BD0"
-    id: null
+    id: fn.initialize-mipmap-im-effect-bindings
   locate:
     addresses:
       ps5-1.00:
@@ -197,7 +238,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC3BD0"
-    id: null
+    id: fn.initialize-mipmap-im-effect-bindings
   locate:
     addresses:
       ps5-1.00:
@@ -215,7 +256,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC3BD0"
-    id: null
+    id: fn.initialize-mipmap-im-effect-bindings
   locate:
     addresses:
       ps5-1.00:
@@ -233,7 +274,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC3BD0"
-    id: null
+    id: fn.initialize-mipmap-im-effect-bindings
   locate:
     addresses:
       ps5-1.00:
@@ -251,7 +292,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC3BD0"
-    id: null
+    id: fn.initialize-mipmap-im-effect-bindings
   locate:
     addresses:
       ps5-1.00:
@@ -269,11 +310,63 @@
   module: grcore.texture
   parent:
     va: "0x01BC3BD0"
-    id: null
+    id: fn.initialize-mipmap-im-effect-bindings
   locate:
     addresses:
       ps5-1.00:
         va: "0x01BC3DCB"
+  evidence:
+    level: unreviewed
+- id: fn.create-texture-backing-from-compact-image-record
+  name: CreateTextureBackingFromCompactImageRecord
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC3E00"
+  evidence:
+    level: unreviewed
+- id: fn.read-locked-global-grid-dimension-setting
+  name: ReadLockedGlobalGridDimensionSetting
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC3EF0"
+  evidence:
+    level: unreviewed
+- id: fn.recreate-global-grid-color-target-set
+  name: RecreateGlobalGridColorTargetSet
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC3F90"
+  evidence:
+    level: unreviewed
+- id: fn.create-global-grid-color-target-and-views
+  name: CreateGlobalGridColorTargetAndViews
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC4000"
   evidence:
     level: unreviewed
 - id: fn.construct-initial-auxiliary-target-views
@@ -375,6 +468,22 @@
     addresses:
       ps5-1.00:
         va: "0x01BC4174"
+  evidence:
+    level: unreviewed
+- id: site.publish-geometry-instance-array-semantic
+  name: PublishGeometryInstanceArraySemantic
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC4120"
+    id: fn.construct-initial-auxiliary-target-views
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC4183"
   evidence:
     level: unreviewed
 - id: site.resolve-camera-constant-semantic-id
@@ -1701,6 +1810,19 @@
         va: "0x01BC4E81"
   evidence:
     level: unreviewed
+- id: fn.ambient-typed-grid-roots-create
+  name: AmbientTypedGridRootsCreate
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC4E90"
+  evidence:
+    level: unreviewed
 - id: site.prim-typedgrid-recreate
   name: PrimTypedgridRecreate
   kind: site
@@ -1710,7 +1832,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC4E90"
-    id: null
+    id: fn.ambient-typed-grid-roots-create
   locate:
     addresses:
       ps5-1.00:
@@ -1726,11 +1848,27 @@
   module: grcore.texture
   parent:
     va: "0x01BC4E90"
-    id: null
+    id: fn.ambient-typed-grid-roots-create
   locate:
     addresses:
       ps5-1.00:
         va: "0x01BC5021"
+  evidence:
+    level: unreviewed
+- id: site.create-ambient-indirect-args-root
+  name: CreateAmbientIndirectArgsRoot
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC4E90"
+    id: fn.ambient-typed-grid-roots-create
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC5054"
   evidence:
     level: unreviewed
 - id: site.prim-ambient-shell-direct-args-root-return
@@ -1742,11 +1880,53 @@
   module: grcore.texture
   parent:
     va: "0x01BC4E90"
-    id: null
+    id: fn.ambient-typed-grid-roots-create
   locate:
     addresses:
       ps5-1.00:
         va: "0x01BC5059"
+  evidence:
+    level: unreviewed
+- id: site.create-ambient-indirect-args-view
+  name: CreateAmbientIndirectArgsView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC4E90"
+    id: fn.ambient-typed-grid-roots-create
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC50A5"
+  evidence:
+    level: unreviewed
+- id: fn.build-fixed-color-target-bank-d51-b960
+  name: BuildFixedColorTargetBankD51B960
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC5640"
+  evidence:
+    level: unreviewed
+- id: fn.build-luminance-pyramid-targets
+  name: BuildLuminancePyramidTargets
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC5CB0"
   evidence:
     level: unreviewed
 - id: site.select-luminance-pyramid-quality-five-branch
@@ -1760,7 +1940,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC5CB0"
-    id: null
+    id: fn.build-luminance-pyramid-targets
   locate:
     addresses:
       ps5-1.00:
@@ -1778,11 +1958,53 @@
   module: grcore.texture
   parent:
     va: "0x01BC5CB0"
-    id: null
+    id: fn.build-luminance-pyramid-targets
   locate:
     addresses:
       ps5-1.00:
         va: "0x01BC600E"
+  evidence:
+    level: unreviewed
+- id: fn.build-water-system-targets
+  name: BuildWaterSystemTargets
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC6090"
+  evidence:
+    level: unreviewed
+- id: site.publish-ocean-alternate-sample-wrapper
+  name: PublishOceanAlternateSampleWrapper
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC6090"
+    id: fn.build-water-system-targets
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC6473"
+  evidence:
+    level: unreviewed
+- id: fn.query-renderer-post-device-feature-flag
+  name: QueryRendererPostDeviceFeatureFlag
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC64F0"
   evidence:
     level: unreviewed
 - id: fn.create-color-target-backing
@@ -1816,6 +2038,45 @@
     addresses:
       ps5-1.00:
         va: "0x01BC6691"
+  evidence:
+    level: unreviewed
+- id: fn.build-target-view-bank-with-buffer-views
+  name: BuildTargetViewBankWithBufferViews
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC6BF0"
+  evidence:
+    level: unreviewed
+- id: fn.create-color-target-and-build-texture-view-set
+  name: CreateColorTargetAndBuildTextureViewSet
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC6E60"
+  evidence:
+    level: unreviewed
+- id: fn.reset-texture-view-set
+  name: ResetTextureViewSet
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC6EE0"
   evidence:
     level: unreviewed
 - id: fn.build-texture-view-set
@@ -1860,6 +2121,19 @@
         va: "0x01BC7318"
   evidence:
     level: unreviewed
+- id: fn.build-paired-mip-view-target-bank
+  name: BuildPairedMipViewTargetBank
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7390"
+  evidence:
+    level: unreviewed
 - id: site.g4-keyed-image-r16-g16-mip8-site
   name: G4_keyed_image_R16G16_mip8_site
   kind: site
@@ -1869,7 +2143,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC7390"
-    id: null
+    id: fn.build-paired-mip-view-target-bank
   locate:
     addresses:
       ps5-1.00:
@@ -1885,7 +2159,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC7390"
-    id: null
+    id: fn.build-paired-mip-view-target-bank
   locate:
     addresses:
       ps5-1.00:
@@ -1901,11 +2175,133 @@
   module: grcore.texture
   parent:
     va: "0x01BC7390"
-    id: null
+    id: fn.build-paired-mip-view-target-bank
   locate:
     addresses:
       ps5-1.00:
         va: "0x01BC787C"
+  evidence:
+    level: unreviewed
+- id: fn.build-screen-sized-mip-view-target
+  name: BuildScreenSizedMipViewTarget
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7A80"
+  evidence:
+    level: unreviewed
+- id: site.publish-depth-pyramid-companion-wrapper
+  name: PublishDepthPyramidCompanionWrapper
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7A80"
+    id: fn.build-screen-sized-mip-view-target
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7B3C"
+  evidence:
+    level: unreviewed
+- id: site.load-depth-pyramid-companion-backing
+  name: LoadDepthPyramidCompanionBacking
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7A80"
+    id: fn.build-screen-sized-mip-view-target
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7B43"
+  evidence:
+    level: unreviewed
+- id: site.load-depth-pyramid-whole-sampled-record
+  name: LoadDepthPyramidWholeSampledRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7A80"
+    id: fn.build-screen-sized-mip-view-target
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7B47"
+  evidence:
+    level: unreviewed
+- id: site.publish-depth-pyramid-whole-sampled-record
+  name: PublishDepthPyramidWholeSampledRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7A80"
+    id: fn.build-screen-sized-mip-view-target
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7B4B"
+  evidence:
+    level: unreviewed
+- id: site.pass-pyramid-backing-to-sampled-mip
+  name: PassPyramidBackingToSampledMip
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7A80"
+    id: fn.build-screen-sized-mip-view-target
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7BAE"
+  evidence:
+    level: unreviewed
+- id: site.pass-pyramid-backing-to-storage-mip
+  name: PassPyramidBackingToStorageMip
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7A80"
+    id: fn.build-screen-sized-mip-view-target
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7BC9"
+  evidence:
+    level: unreviewed
+- id: fn.create-depth-target-view-set
+  name: CreateDepthTargetViewSet
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7C10"
   evidence:
     level: unreviewed
 - id: site.prim-texfamily-placed-target-return
@@ -1917,7 +2313,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC7C10"
-    id: null
+    id: fn.create-depth-target-view-set
   locate:
     addresses:
       ps5-1.00:
@@ -1939,6 +2335,22 @@
         va: "0x01BC7E10"
   evidence:
     level: unreviewed
+- id: site.store-texture-alternate-sampled-format-word
+  name: StoreTextureAlternateSampledFormatWord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7E10"
+    id: fn.create-color-target-backing-01-bc7-e10
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC80F9"
+  evidence:
+    level: unreviewed
 - id: site.create-texture-backing-from-source-record
   name: create_texture_backing_from_source_record
   kind: site
@@ -1953,6 +2365,22 @@
     addresses:
       ps5-1.00:
         va: "0x01BC818F"
+  evidence:
+    level: unreviewed
+- id: site.call-create-inline-sampled-view-for-color-target-backing
+  name: CallCreateInlineSampledViewForColorTargetBacking
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7E10"
+    id: fn.create-color-target-backing-01-bc7-e10
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC8254"
   evidence:
     level: unreviewed
 - id: site.publish-created-texture-view-backing
@@ -1982,6 +2410,19 @@
     addresses:
       ps5-1.00:
         va: "0x01BC84A0"
+  evidence:
+    level: unreviewed
+- id: fn.build-shadow-cache-targets-and-views
+  name: BuildShadowCacheTargetsAndViews
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC8CF0"
   evidence:
     level: unreviewed
 - id: fn.construct-default-alias-of-view-backing
@@ -2024,6 +2465,38 @@
     addresses:
       ps5-1.00:
         va: "0x01BC9786"
+  evidence:
+    level: unreviewed
+- id: site.enqueue-texture-view-list10
+  name: EnqueueTextureViewList10
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC9780"
+    id: fn.construct-texture-view-of-existing-backing
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC992E"
+  evidence:
+    level: unreviewed
+- id: site.update-texture-view-list10-recipe
+  name: UpdateTextureViewList10Recipe
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC9780"
+    id: fn.construct-texture-view-of-existing-backing
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC9A61"
   evidence:
     level: unreviewed
 - id: site.companion-view-call-descriptor-builder
@@ -2074,6 +2547,32 @@
         va: "0x01BC9E69"
   evidence:
     level: unreviewed
+- id: fn.destroy-texture-view
+  name: DestroyTextureView
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC9F00"
+  evidence:
+    level: unreviewed
+- id: fn.rebuild-depth-target-view-set-subresources
+  name: RebuildDepthTargetViewSetSubresources
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC9F70"
+  evidence:
+    level: unreviewed
 - id: site.prim-texfamily-multi-view-target-return
   name: PrimTexfamilyMultiViewTargetReturn
   kind: site
@@ -2083,7 +2582,7 @@
   module: grcore.texture
   parent:
     va: "0x01BC9F70"
-    id: null
+    id: fn.rebuild-depth-target-view-set-subresources
   locate:
     addresses:
       ps5-1.00:
@@ -2101,11 +2600,37 @@
   module: grcore.texture
   parent:
     va: "0x01BC9F70"
-    id: null
+    id: fn.rebuild-depth-target-view-set-subresources
   locate:
     addresses:
       ps5-1.00:
         va: "0x01BCA1B7"
+  evidence:
+    level: unreviewed
+- id: fn.build-depth-target-view
+  name: BuildDepthTargetView
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCA250"
+  evidence:
+    level: unreviewed
+- id: fn.create-sampled-texture-view
+  name: CreateSampledTextureView
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCA490"
   evidence:
     level: unreviewed
 - id: fn.normalize-texture-view-request
@@ -2182,6 +2707,54 @@
     addresses:
       ps5-1.00:
         va: "0x01BCAE3D"
+  evidence:
+    level: unreviewed
+- id: site.check-normalized-texture-view-pool-capacity
+  name: CheckNormalizedTextureViewPoolCapacity
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BCADB0"
+    id: fn.create-normalized-texture-view
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCAE42"
+  evidence:
+    level: unreviewed
+- id: site.check-texture-alias-pool-free-list-head-equals-capacity
+  name: CheckTextureAliasPoolFreeListHeadEqualsCapacity
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BCADB0"
+    id: fn.create-normalized-texture-view
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCAE48"
+  evidence:
+    level: unreviewed
+- id: site.call-console-image-descriptor-encoder-for-alias-slot
+  name: CallConsoleImageDescriptorEncoderForAliasSlot
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BCADB0"
+    id: fn.create-normalized-texture-view
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCAEC0"
   evidence:
     level: unreviewed
 - id: site.assert-startup-texture-backing-condition
@@ -2269,6 +2842,45 @@
         va: "0x01BCB730"
   evidence:
     level: unreviewed
+- id: fn.destroy-texture-view-bank-owner-thunk
+  name: DestroyTextureViewBankOwnerThunk
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCB860"
+  evidence:
+    level: unreviewed
+- id: fn.destroy-texture-view-bank-owner
+  name: DestroyTextureViewBankOwner
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCB870"
+  evidence:
+    level: unreviewed
+- id: fn.release-texture-view-bank
+  name: ReleaseTextureViewBank
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCB960"
+  evidence:
+    level: unreviewed
 - id: fn.release-inline-image-descriptor
   name: ReleaseInlineImageDescriptor
   aliases:
@@ -2284,6 +2896,19 @@
         va: "0x01BCBAB0"
   evidence:
     level: unreviewed
+- id: fn.release-renderer-resource-registry-entry
+  name: ReleaseRendererResourceRegistryEntry
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCBC30"
+  evidence:
+    level: unreviewed
 - id: fn.create-texture-backing
   name: CreateTextureBacking
   aliases:
@@ -2297,6 +2922,38 @@
     addresses:
       ps5-1.00:
         va: "0x01BCBCD0"
+  evidence:
+    level: unreviewed
+- id: site.create-texture-backing-console-storage-branch
+  name: CreateTextureBackingConsoleStorageBranch
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BCBCD0"
+    id: fn.create-texture-backing
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCBD6D"
+  evidence:
+    level: unreviewed
+- id: site.create-texture-backing-storage-rejoin
+  name: CreateTextureBackingStorageRejoin
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BCBCD0"
+    id: fn.create-texture-backing
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCBFD3"
   evidence:
     level: unreviewed
 - id: fn.initialize-target-resource-registry-entry
@@ -2395,6 +3052,89 @@
         va: "0x01BCCC36"
   evidence:
     level: unreviewed
+- id: fn.move-assign-shared-ref-pair
+  name: MoveAssignSharedRefPair
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCDEF0"
+  evidence:
+    level: unreviewed
+- id: fn.destroy-sampled-texture-view
+  name: DestroySampledTextureView
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCDF60"
+  evidence:
+    level: unreviewed
+- id: fn.create-r32-uint-volume-texture-backing
+  name: CreateR32UintVolumeTextureBacking
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BCDFD0"
+  evidence:
+    level: unreviewed
+- id: fn.render-phase-type18-execute-job-thunk
+  name: RenderPhaseType18_ExecuteJobThunk
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02D73FB0"
+  evidence:
+    level: unreviewed
+- id: fn.record-ambient-classifier-pass-phase18-job
+  name: RecordAmbientClassifierPass_Phase18Job
+  aliases:
+    - RecordRetailAmbientClassifierPass_Phase18Job
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02D73FC0"
+  evidence:
+    level: unreviewed
+- id: site.c26-lut-legacy-access-record
+  name: C26LutLegacyAccessRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x02D73FC0"
+    id: fn.record-ambient-classifier-pass-phase18-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02D74551"
+  evidence:
+    level: unreviewed
 - id: site.c26-lut-generate-mips-call
   name: C26_LUT_GenerateMips_Call
   kind: site
@@ -2404,11 +3144,43 @@
   module: grcore.texture
   parent:
     va: "0x02D73FC0"
-    id: null
+    id: fn.record-ambient-classifier-pass-phase18-job
   locate:
     addresses:
       ps5-1.00:
         va: "0x02D745F2"
+  evidence:
+    level: unreviewed
+- id: site.ambient-list-access
+  name: AmbientListAccess
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x02D73FC0"
+    id: fn.record-ambient-classifier-pass-phase18-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02D75983"
+  evidence:
+    level: unreviewed
+- id: site.read-ambient-args-view-access
+  name: ReadAmbientArgsViewAccess
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x02D73FC0"
+    id: fn.record-ambient-classifier-pass-phase18-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02D759CC"
   evidence:
     level: unreviewed
 - id: site.ambient-compute-args-access-join
@@ -2420,11 +3192,43 @@
   module: grcore.texture
   parent:
     va: "0x02D73FC0"
-    id: null
+    id: fn.record-ambient-classifier-pass-phase18-job
   locate:
     addresses:
       ps5-1.00:
         va: "0x02D75A15"
+  evidence:
+    level: unreviewed
+- id: site.ambient-a8-access
+  name: AmbientA8Access
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x02D73FC0"
+    id: fn.record-ambient-classifier-pass-phase18-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02D75AA4"
+  evidence:
+    level: unreviewed
+- id: site.ambient-sky-uav-access
+  name: AmbientSkyUavAccess
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x02D73FC0"
+    id: fn.record-ambient-classifier-pass-phase18-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02D75B0E"
   evidence:
     level: unreviewed
 - id: site.ambient-grid-arm
@@ -2436,7 +3240,7 @@
   module: grcore.texture
   parent:
     va: "0x02D73FC0"
-    id: null
+    id: fn.record-ambient-classifier-pass-phase18-job
   locate:
     addresses:
       ps5-1.00:
@@ -2452,11 +3256,59 @@
   module: grcore.texture
   parent:
     va: "0x02D73FC0"
-    id: null
+    id: fn.record-ambient-classifier-pass-phase18-job
   locate:
     addresses:
       ps5-1.00:
         va: "0x02D75ECB"
+  evidence:
+    level: unreviewed
+- id: site.ambient-ping-pong-uav-bind-a
+  name: AmbientPingPongUavBindA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x02D73FC0"
+    id: fn.record-ambient-classifier-pass-phase18-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02D76098"
+  evidence:
+    level: unreviewed
+- id: site.ambient-ping-pong-uav-bind-b
+  name: AmbientPingPongUavBindB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x02D73FC0"
+    id: fn.record-ambient-classifier-pass-phase18-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02D76156"
+  evidence:
+    level: unreviewed
+- id: site.gate-c26-probe-cube-subtree
+  name: GateC26ProbeCubeSubtree
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x02D73FC0"
+    id: fn.record-ambient-classifier-pass-phase18-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02D770E9"
   evidence:
     level: unreviewed
 - id: fn.pack-clear-color-for-format
@@ -2472,6 +3324,19 @@
         va: "0x0327C590"
   evidence:
     level: unreviewed
+- id: fn.run-terrain-warmup
+  name: RunTerrainWarmup
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03745390"
+  evidence:
+    level: unreviewed
 - id: site.call-texture-compression-mip-zero-for-terrain-warmup
   name: CallTextureCompressionMipZeroForTerrainWarmup
   kind: site
@@ -2481,11 +3346,59 @@
   module: grcore.texture
   parent:
     va: "0x03745390"
-    id: null
+    id: fn.run-terrain-warmup
   locate:
     addresses:
       ps5-1.00:
         va: "0x03745536"
+  evidence:
+    level: unreviewed
+- id: site.record-terrain-bc-page-warmup-access
+  name: RecordTerrainBcPageWarmupAccess
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x03745390"
+    id: fn.run-terrain-warmup
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x037455E8"
+  evidence:
+    level: unreviewed
+- id: site.terrain-copy-atlas-blocks-to-bc-page
+  name: TerrainCopyAtlasBlocksToBCPage
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x03745390"
+    id: fn.run-terrain-warmup
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03745721"
+  evidence:
+    level: unreviewed
+- id: site.terrain-copy-atlas-blocks-to-bc-page-with-callback
+  name: TerrainCopyAtlasBlocksToBCPageWithCallback
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x03745390"
+    id: fn.run-terrain-warmup
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03745CA4"
   evidence:
     level: unreviewed
 - id: fn.run-texture-compression-mip-compute-job
@@ -2776,6 +3689,19 @@
         va: "0x0374ED60"
   evidence:
     level: unreviewed
+- id: fn.create-post-fx-lut-volume-bank
+  name: CreatePostFxLutVolumeBank
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0398B0A0"
+  evidence:
+    level: unreviewed
 - id: fn.create-keyed-texture-with-view
   name: CreateKeyedTextureWithView
   kind: function
@@ -2846,6 +3772,48 @@
         va: "0x03DEB340"
   evidence:
     level: unreviewed
+- id: fn.create-keyed-transient-sampled-texture
+  name: CreateKeyedTransientSampledTexture
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03DEB3A0"
+  evidence:
+    level: unreviewed
+- id: fn.create-terrain-indirection-target-and-mip-slots
+  name: CreateTerrainIndirectionTargetAndMipSlots
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03DEB640"
+  evidence:
+    level: unreviewed
+- id: site.fill-terrain-indirection-mip-descriptor-indices
+  name: FillTerrainIndirectionMipDescriptorIndices
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x03DEB640"
+    id: fn.create-terrain-indirection-target-and-mip-slots
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03DEB6D2"
+  evidence:
+    level: unreviewed
 - id: site.select-terrain-mip-vector-pitch
   name: SelectTerrainMipVectorPitch
   kind: site
@@ -2855,7 +3823,7 @@
   module: grcore.texture
   parent:
     va: "0x03DEB640"
-    id: null
+    id: fn.create-terrain-indirection-target-and-mip-slots
   locate:
     addresses:
       ps5-1.00:
@@ -2871,7 +3839,7 @@
   module: grcore.texture
   parent:
     va: "0x03DEB640"
-    id: null
+    id: fn.create-terrain-indirection-target-and-mip-slots
   locate:
     addresses:
       ps5-1.00:
@@ -2887,11 +3855,40 @@
   module: grcore.texture
   parent:
     va: "0x03DEB640"
-    id: null
+    id: fn.create-terrain-indirection-target-and-mip-slots
   locate:
     addresses:
       ps5-1.00:
         va: "0x03DEB752"
+  evidence:
+    level: unreviewed
+- id: site.mark-terrain-indirection-clear-pending
+  name: MarkTerrainIndirectionClearPending
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x03DEB800"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03DEB838"
+  evidence:
+    level: unreviewed
+- id: fn.construct-archetype-asset-store
+  name: ConstructArchetypeAssetStore
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04089D60"
   evidence:
     level: unreviewed
 - id: fn.initialize-startup-easing-curve-owner
@@ -2925,6 +3922,21 @@
     addresses:
       ps5-1.00:
         va: "0x0408F41E"
+  evidence:
+    level: unreviewed
+- id: fn.initialize-startup-easing-curve-callbacks
+  name: InitializeStartupEasingCurveCallbacks
+  aliases:
+    - InitializeRetailStartupEasingCurveCallbacks
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0408F450"
   evidence:
     level: unreviewed
 - id: fn.build-startup-easing-curve-textures
@@ -3050,6 +4062,19 @@
         va: "0x04189F66"
   evidence:
     level: unreviewed
+- id: fn.initialize-ped-standard-blendshape-effect-state
+  name: InitializePedStandardBlendshapeEffectState
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04189FC0"
+  evidence:
+    level: unreviewed
 - id: site.intern-ped-initializer-sampler-descriptor
   name: InternPedInitializerSamplerDescriptor
   aliases:
@@ -3061,7 +4086,7 @@
   module: grcore.texture
   parent:
     va: "0x04189FC0"
-    id: null
+    id: fn.initialize-ped-standard-blendshape-effect-state
   locate:
     addresses:
       ps5-1.00:
@@ -3081,6 +4106,38 @@
         va: "0x04236B30"
   evidence:
     level: unreviewed
+- id: site.publish-scene-transient-half-pair-slot0
+  name: PublishSceneTransientHalfPairSlot0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x04236B30"
+    id: fn.build-scene-render-targets
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04236C3C"
+  evidence:
+    level: unreviewed
+- id: site.publish-scene-transient-half-pair-slot1
+  name: PublishSceneTransientHalfPairSlot1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x04236B30"
+    id: fn.build-scene-render-targets
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04236C7B"
+  evidence:
+    level: unreviewed
 - id: site.create-startup-texture-backing
   name: CreateStartupTextureBacking
   aliases:
@@ -3097,6 +4154,54 @@
     addresses:
       ps5-1.00:
         va: "0x04236D03"
+  evidence:
+    level: unreviewed
+- id: site.construct-primary-scene-color-view
+  name: ConstructPrimarySceneColorView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x04236B30"
+    id: fn.build-scene-render-targets
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04236D34"
+  evidence:
+    level: unreviewed
+- id: site.publish-primary-scene-color-view
+  name: PublishPrimarySceneColorView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x04236B30"
+    id: fn.build-scene-render-targets
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04236D58"
+  evidence:
+    level: unreviewed
+- id: site.load-scene-backing-for-writable-companion
+  name: LoadSceneBackingForWritableCompanion
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x04236B30"
+    id: fn.build-scene-render-targets
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04236DA2"
   evidence:
     level: unreviewed
 - id: site.create-startup-scene-color-companion
@@ -3205,6 +4310,22 @@
     addresses:
       ps5-1.00:
         va: "0x04237570"
+  evidence:
+    level: unreviewed
+- id: site.call-create-packed-color-target-writable-companion
+  name: CallCreatePackedColorTargetWritableCompanion
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x04236B30"
+    id: fn.build-scene-render-targets
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x042375C5"
   evidence:
     level: unreviewed
 - id: site.publish-packed-color-writable-companion
@@ -4081,6 +5202,22 @@
     addresses:
       ps5-1.00:
         va: "0x04238713"
+  evidence:
+    level: unreviewed
+- id: site.publish-reveal-scene-float-primary
+  name: PublishRevealSceneFloatPrimary
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x04236B30"
+    id: fn.build-scene-render-targets
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04238739"
   evidence:
     level: unreviewed
 - id: site.create-scene-second-writable-float-target
@@ -5573,6 +6710,128 @@
         va: "0x04239E94"
   evidence:
     level: unreviewed
+- id: fn.attach-asset-source-lane-or-smh-instance
+  name: AttachAssetSourceLaneOrSmhInstance
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0423A150"
+  evidence:
+    level: unreviewed
+- id: site.register-mounted-startup-resources-job-row108
+  name: RegisterMountedStartupResourcesJobRow108
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x042447A0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04244E98"
+  evidence:
+    level: unreviewed
+- id: fn.build-c06-indirect-lighting-bank-volumes
+  name: BuildC06IndirectLightingBankVolumes
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04248F00"
+  evidence:
+    level: unreviewed
+- id: site.publish-temporal-grid-buffer-root
+  name: PublishTemporalGridBufferRoot
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x04248F00"
+    id: fn.build-c06-indirect-lighting-bank-volumes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04249875"
+  evidence:
+    level: unreviewed
+- id: site.publish-temporal-grid-storage-view
+  name: PublishTemporalGridStorageView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x04248F00"
+    id: fn.build-c06-indirect-lighting-bank-volumes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x042498A8"
+  evidence:
+    level: unreviewed
+- id: site.load-lane-zero-volume-root-as-existing-for-lane-one
+  name: LoadLaneZeroVolumeRootAsExistingForLaneOne
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x04248F00"
+    id: fn.build-c06-indirect-lighting-bank-volumes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04249A20"
+  evidence:
+    level: unreviewed
+- id: site.create-c06-r32-uint-volume-backing
+  name: CreateC06R32UintVolumeBacking
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x04248F00"
+    id: fn.build-c06-indirect-lighting-bank-volumes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04249A93"
+  evidence:
+    level: unreviewed
+- id: site.create-c06-second-volume-format3-e
+  name: CreateC06SecondVolumeFormat3E
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x04248F00"
+    id: fn.build-c06-indirect-lighting-bank-volumes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04249B91"
+  evidence:
+    level: unreviewed
 - id: site.create-single-structured56-byte-root
   name: CreateSingleStructured56ByteRoot
   aliases:
@@ -5584,11 +6843,163 @@
   module: grcore.texture
   parent:
     va: "0x04248F00"
-    id: null
+    id: fn.build-c06-indirect-lighting-bank-volumes
   locate:
     addresses:
       ps5-1.00:
         va: "0x0424AA45"
+  evidence:
+    level: unreviewed
+- id: site.camera-predecessor-save-ef78-b920-latest-row
+  name: CameraPredecessor_SaveEF78B920LatestRow
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x042A38A0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x042B502C"
+  evidence:
+    level: unreviewed
+- id: site.camera0692-ac8-f-append-daa25741-predecessor
+  name: Camera0692AC8F_AppendDAA25741Predecessor
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x042A38A0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x042C33D1"
+  evidence:
+    level: unreviewed
+- id: site.picker-fill-append-enumerator-predecessor
+  name: PickerFillAppendEnumeratorPredecessor
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x042FD320"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x043253E6"
+  evidence:
+    level: unreviewed
+- id: site.picker-postprocess-append-fill-predecessor
+  name: PickerPostprocessAppendFillPredecessor
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x042FD320"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04325A59"
+  evidence:
+    level: unreviewed
+- id: site.trinity-gpu-pro-descriptor-a03
+  name: TrinityGpuProDescriptor_A03
+  aliases:
+    - RetailTrinityGpuProDescriptor_A03
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x08F22E50"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F22E90"
+  evidence:
+    level: unreviewed
+- id: site.trinity-gpu-pro-descriptor-a04
+  name: TrinityGpuProDescriptor_A04
+  aliases:
+    - RetailTrinityGpuProDescriptor_A04
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x08F245F0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F24619"
+  evidence:
+    level: unreviewed
+- id: fn.flush-cx-reg-indirect-patch-block
+  name: FlushCxRegIndirectPatchBlock
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F24EB0"
+  evidence:
+    level: unreviewed
+- id: fn.flush-uc-reg-indirect-patch-block
+  name: FlushUcRegIndirectPatchBlock
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F25010"
+  evidence:
+    level: unreviewed
+- id: fn.acb-wait-idle-and-invalidate-caches
+  name: AcbWaitIdleAndInvalidateCaches
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F25170"
+  evidence:
+    level: unreviewed
+- id: fn.encode-console-image-descriptor
+  name: EncodeConsoleImageDescriptor
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F251D0"
   evidence:
     level: unreviewed
 - id: site.texture-descriptor-check-writable-format-capability
@@ -5600,11 +7011,60 @@
   module: grcore.texture
   parent:
     va: "0x08F251D0"
-    id: null
+    id: fn.encode-console-image-descriptor
   locate:
     addresses:
       ps5-1.00:
         va: "0x08F25555"
+  evidence:
+    level: unreviewed
+- id: site.console-image-descriptor-encoder-first-pool-slot-store
+  name: ConsoleImageDescriptorEncoderFirstPoolSlotStore
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x08F251D0"
+    id: fn.encode-console-image-descriptor
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F2575A"
+  evidence:
+    level: unreviewed
+- id: fn.build-depth-or-stencil-sampled-plane
+  name: BuildDepthOrStencilSampledPlane
+  aliases:
+    - BuildRetailDepthOrStencilSampledPlane
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F25B80"
+  evidence:
+    level: unreviewed
+- id: site.trinity-gpu-pro-descriptor-a05
+  name: TrinityGpuProDescriptor_A05
+  aliases:
+    - RetailTrinityGpuProDescriptor_A05
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x08F25E00"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F25FC4"
   evidence:
     level: unreviewed
 - id: fn.pack-color-target-descriptor-clear
@@ -5634,5 +7094,18 @@
     addresses:
       ps5-1.00:
         va: "0x08F263D4"
+  evidence:
+    level: unreviewed
+- id: fn.dispatch-agc-toolkit-compute-kernel
+  name: DispatchAgcToolkitComputeKernel
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F26700"
   evidence:
     level: unreviewed

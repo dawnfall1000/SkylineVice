@@ -29,6 +29,22 @@
         va: "0x0000135B"
   evidence:
     level: unreviewed
+- id: site.skip-toolkit-registrations-when-unavailable
+  name: SkipToolkitRegistrationsWhenUnavailable
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.shader
+  parent:
+    va: "0x00001340"
+    id: fn.init-agc-toolkit-program-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00001F7D"
+  evidence:
+    level: unreviewed
 - id: fn.initialize-rage-bink-owner-from-outer-setup
   name: InitializeRageBinkOwnerFromOuterSetup
   aliases:
@@ -270,6 +286,51 @@
         va: "0x0246ADBD"
   evidence:
     level: unreviewed
+- id: fn.resolve-fire-draw-technique-set
+  name: ResolveFireDrawTechniqueSet
+  aliases:
+    - ResolveRetailFireDrawTechniqueSet
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.shader
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03896340"
+  evidence:
+    level: unreviewed
+- id: fn.resolve-fire-transmission-draw-techniques
+  name: ResolveFireTransmissionDrawTechniques
+  aliases:
+    - ResolveRetailFireTransmissionDrawTechniques
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.shader
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038963F0"
+  evidence:
+    level: unreviewed
+- id: fn.build-draw-pass-bucket-name-table
+  name: BuildDrawPassBucketNameTable
+  aliases:
+    - BuildRetailDrawPassBucketNameTable
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.shader
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E2D080"
+  evidence:
+    level: unreviewed
 - id: fn.prepare-visibility-outer-semantics
   name: PrepareVisibilityOuterSemantics
   aliases:
@@ -283,6 +344,54 @@
     addresses:
       ps5-1.00:
         va: "0x0411BBE0"
+  evidence:
+    level: unreviewed
+- id: site.register-visibility-index-semantic
+  name: RegisterVisibilityIndexSemantic
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.shader
+  parent:
+    va: "0x0411BBE0"
+    id: fn.prepare-visibility-outer-semantics
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0411BBF7"
+  evidence:
+    level: unreviewed
+- id: site.select-world-meshlet-buffer-semantic-hash
+  name: SelectWorldMeshletBufferSemanticHash
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.shader
+  parent:
+    va: "0x0411BBE0"
+    id: fn.prepare-visibility-outer-semantics
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0411BC0F"
+  evidence:
+    level: unreviewed
+- id: site.publish-world-meshlet-buffer-semantic
+  name: PublishWorldMeshletBufferSemantic
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.shader
+  parent:
+    va: "0x0411BBE0"
+    id: fn.prepare-visibility-outer-semantics
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0411BC1B"
   evidence:
     level: unreviewed
 - id: fn.select-visibility-buffer-technique
@@ -365,5 +474,37 @@
     addresses:
       ps5-1.00:
         va: "0x041C2B20"
+  evidence:
+    level: unreviewed
+- id: site.store-compute-item-technique-byte
+  name: StoreComputeItemTechniqueByte
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.shader
+  parent:
+    va: "0x041C2B20"
+    id: fn.set-effect-and-technique-selector-on-object
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041C2B56"
+  evidence:
+    level: unreviewed
+- id: site.resolve-compute-item-numeric-semantics
+  name: ResolveComputeItemNumericSemantics
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.shader
+  parent:
+    va: "0x041C2B20"
+    id: fn.set-effect-and-technique-selector-on-object
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041C2B59"
   evidence:
     level: unreviewed

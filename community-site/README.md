@@ -35,7 +35,7 @@ browse page: entries without an anchor, without a library, or assigned by name o
 node scripts/import-ida-names.mjs [--names <name list>] [--rmap <rmap modules dir>]
 ```
 
-Converts the analyst name list into entries under `data/entries/imported/` (one file
+By default reads the canonical PS5 retail names.tsv export. The --names flag also accepts the older Markdown list. Converts the analyst name list into entries under `data/entries/imported/` (one file
 per module) and puts rule-generated labels (shader blobs, import call sites, jump
 tables) into `data/tables/generated-labels.yaml`. Public names drop the `Retail`
 marker; the original name is kept as an alias. Function starts become `function`
@@ -62,3 +62,22 @@ edit an imported entry, move it to a hand-written file first.
 
   Functions with many callers are treated as shared helpers and calls into them are
   hidden unless switched on, because they tie every group to every other.
+
+## Renderer coverage
+
+Open `/#/renderer` for the PS5 1.00 static boundary treemap. One tile represents
+one inventory site, grouped by the target subsystem. The percentage counts
+sites intercepted at the caller, target or site plus those covered by internal
+patch or stock-path rules. It does not measure rendered frames or GPU completion.
+
+Refresh the checked-in snapshot from a PS5 1.00 boundary scan with
+`node scripts/import-renderer.mjs ../target/world72zfc` (replace the directory
+with the desired report). The importer verifies the inventory and edge hashes,
+joins every site once and checks the status totals. It publishes only names,
+addresses, branch kinds, classifications and scan metadata. The date comes
+from the edge file modification time. Normal site builds need no local scan.
+
+## Maintainer refresh
+
+From community-site in the Windows workspace after staging a renderer and exporting IDA, run `npm run refresh` followed by `npm run build`. The refresh reruns the boundary census, checks both PE hashes, imports renderer coverage and the engine map, and validates entries. To name the receipt directory use `npm run refresh -- ../target/city1-coverage`. Commit the generated data with the corresponding renderer changes. The public builder only needs the checked-in snapshots.
+

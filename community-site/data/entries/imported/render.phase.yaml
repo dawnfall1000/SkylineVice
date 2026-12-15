@@ -29,6 +29,19 @@
         va: "0x00573507"
   evidence:
     level: unreviewed
+- id: fn.allocator-list-lock-for-register
+  name: AllocatorListLockForRegister
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01138580"
+  evidence:
+    level: unreviewed
 - id: fn.dispatch-regular-callback-record
   name: DispatchRegularCallbackRecord
   aliases:
@@ -564,6 +577,24 @@
         va: "0x0113CCD4"
   evidence:
     level: unreviewed
+- id: site.activate-regular-alias-camera
+  name: ActivateRegularAliasCamera
+  aliases:
+    - ActivateRetailRegularAliasCamera
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113CCEE"
+  evidence:
+    level: unreviewed
 - id: site.regular-alias-camera-rejoin
   name: RegularAliasCameraRejoin
   kind: site
@@ -578,6 +609,54 @@
     addresses:
       ps5-1.00:
         va: "0x0113CCF3"
+  evidence:
+    level: unreviewed
+- id: site.regular-resource-bookkeeping-tls
+  name: RegularResourceBookkeeping_tls
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113CD53"
+  evidence:
+    level: unreviewed
+- id: site.regular-resource-bookkeeping-cut
+  name: RegularResourceBookkeepingCut
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113CD7C"
+  evidence:
+    level: unreviewed
+- id: site.regular-resource-bookkeeping-resume
+  name: RegularResourceBookkeepingResume
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113CD8B"
   evidence:
     level: unreviewed
 - id: site.save-regular-attachment-selection
@@ -942,6 +1021,22 @@
         va: "0x0113D221"
   evidence:
     level: unreviewed
+- id: site.release-regular-frame-admission-after-decline
+  name: ReleaseRegularFrameAdmissionAfterDecline
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113D259"
+  evidence:
+    level: unreviewed
 - id: site.release-regular-frame-admission-after-failure
   name: ReleaseRegularFrameAdmissionAfterFailure
   aliases:
@@ -958,6 +1053,54 @@
     addresses:
       ps5-1.00:
         va: "0x0113D260"
+  evidence:
+    level: unreviewed
+- id: site.regular-pixel-arm-epoch-gate
+  name: RegularPixelArmEpochGate
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113D27A"
+  evidence:
+    level: unreviewed
+- id: site.regular-pixel-arm-readback-mark-context-cut
+  name: RegularPixelArmReadbackMarkContextCut
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113D2E6"
+  evidence:
+    level: unreviewed
+- id: site.regular-pixel-arm-readback-mark-context-resume
+  name: RegularPixelArmReadbackMarkContextResume
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113D2ED"
   evidence:
     level: unreviewed
 - id: site.read-regular-depth-owner-for-first-bind
@@ -1050,6 +1193,38 @@
         va: "0x0113D469"
   evidence:
     level: unreviewed
+- id: site.regular-pixel-arm-first-half
+  name: RegularPixelArmFirstHalf
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113D4FB"
+  evidence:
+    level: unreviewed
+- id: site.regular-pixel-arm-mark-context-cut
+  name: RegularPixelArmMarkContextCut
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113D55F"
+  evidence:
+    level: unreviewed
 - id: site.load-title-output-count-for-transient-drain
   name: LoadTitleOutputCountForTransientDrain
   kind: site
@@ -1098,6 +1273,38 @@
         va: "0x0113D611"
   evidence:
     level: unreviewed
+- id: site.stock-transient-handoff-state-two-to-three-cas
+  name: StockTransientHandoffStateTwoToThreeCas
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113D61B"
+  evidence:
+    level: unreviewed
+- id: site.refuse-regular-hdr-secondary-bind-a
+  name: RefuseRegularHdrSecondaryBindA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113D74E"
+  evidence:
+    level: unreviewed
 - id: site.finish-regular-frame-after-null-target
   name: FinishRegularFrameAfterNullTarget
   aliases:
@@ -1134,6 +1341,54 @@
         va: "0x0113D7A3"
   evidence:
     level: unreviewed
+- id: site.refuse-regular-hdr-secondary-bind-b
+  name: RefuseRegularHdrSecondaryBindB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113D8B8"
+  evidence:
+    level: unreviewed
+- id: site.refuse-regular-hdr-secondary-bind-c
+  name: RefuseRegularHdrSecondaryBindC
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113D911"
+  evidence:
+    level: unreviewed
+- id: site.refuse-regular-hdr-secondary-bind-d
+  name: RefuseRegularHdrSecondaryBindD
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113D953"
+  evidence:
+    level: unreviewed
 - id: site.composite-alternate-regular-source
   name: CompositeAlternateRegularSource
   aliases:
@@ -1150,6 +1405,54 @@
     addresses:
       ps5-1.00:
         va: "0x0113D9D4"
+  evidence:
+    level: unreviewed
+- id: site.alternate-resource-bookkeeping-tls
+  name: AlternateResourceBookkeeping_tls
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113DA07"
+  evidence:
+    level: unreviewed
+- id: site.alternate-resource-bookkeeping-cut
+  name: AlternateResourceBookkeepingCut
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113DA30"
+  evidence:
+    level: unreviewed
+- id: site.alternate-resource-bookkeeping-resume
+  name: AlternateResourceBookkeepingResume
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113DA3F"
   evidence:
     level: unreviewed
 - id: site.select-alternate-regular-primary-producer
@@ -1206,6 +1509,37 @@
         va: "0x0113DA6E"
   evidence:
     level: unreviewed
+- id: site.refuse-regular-hdr-secondary-bind-e
+  name: RefuseRegularHdrSecondaryBindE
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113C130"
+    id: frame.regular-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113DB06"
+  evidence:
+    level: unreviewed
+- id: fn.run-frame-input-pump
+  name: RunFrameInputPump
+  aliases:
+    - RunRetailFrameInputPump
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113DC80"
+  evidence:
+    level: unreviewed
 - id: site.poll-pad-edges-before-held-callback-frame-begin
   name: PollPadEdgesBeforeHeldCallbackFrameBegin
   aliases:
@@ -1217,11 +1551,26 @@
   module: render.phase
   parent:
     va: "0x0113DC80"
-    id: null
+    id: fn.run-frame-input-pump
   locate:
     addresses:
       ps5-1.00:
         va: "0x0113DCD0"
+  evidence:
+    level: unreviewed
+- id: fn.update-cpu-frame-pacing
+  name: UpdateCpuFramePacing
+  aliases:
+    - UpdateRetailCpuFramePacing
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113E0E0"
   evidence:
     level: unreviewed
 - id: site.retire-empty-slot-for-cpu-pacing-transition
@@ -1233,11 +1582,101 @@
   module: render.phase
   parent:
     va: "0x0113E0E0"
-    id: null
+    id: fn.update-cpu-frame-pacing
   locate:
     addresses:
       ps5-1.00:
         va: "0x0113E135"
+  evidence:
+    level: unreviewed
+- id: fn.render-regular-ui-overlay-traversal
+  name: RenderRegularUiOverlayTraversal
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113EB20"
+  evidence:
+    level: unreviewed
+- id: site.read-regular-fade-weak-scope-flag
+  name: ReadRegularFadeWeakScopeFlag
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113EB20"
+    id: fn.render-regular-ui-overlay-traversal
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113EBA8"
+  evidence:
+    level: unreviewed
+- id: site.read-regular-fade-direct-scope-flag
+  name: ReadRegularFadeDirectScopeFlag
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113EB20"
+    id: fn.render-regular-ui-overlay-traversal
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113EBEF"
+  evidence:
+    level: unreviewed
+- id: site.mark-regular-fade-pushed-scope-dirty
+  name: MarkRegularFadePushedScopeDirty
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113EB20"
+    id: fn.render-regular-ui-overlay-traversal
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113EC41"
+  evidence:
+    level: unreviewed
+- id: site.mark-regular-fade-unpushed-scope-dirty
+  name: MarkRegularFadeUnpushedScopeDirty
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0113EB20"
+    id: fn.render-regular-ui-overlay-traversal
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113ECD4"
+  evidence:
+    level: unreviewed
+- id: fn.release-regular-mode-two-owner
+  name: ReleaseRegularModeTwoOwner
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0113ED00"
   evidence:
     level: unreviewed
 - id: site.resolve-regular-mode-two-owner-key
@@ -1251,11 +1690,24 @@
   module: render.phase
   parent:
     va: "0x0113ED00"
-    id: null
+    id: fn.release-regular-mode-two-owner
   locate:
     addresses:
       ps5-1.00:
         va: "0x0113ED50"
+  evidence:
+    level: unreviewed
+- id: fn.bind-regular-frame-rotating-constants
+  name: BindRegularFrameRotatingConstants
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01140C00"
   evidence:
     level: unreviewed
 - id: site.call-rotating-constant-upload-branch-one
@@ -1269,7 +1721,7 @@
   module: render.phase
   parent:
     va: "0x01140C00"
-    id: null
+    id: fn.bind-regular-frame-rotating-constants
   locate:
     addresses:
       ps5-1.00:
@@ -1287,11 +1739,149 @@
   module: render.phase
   parent:
     va: "0x01140C00"
-    id: null
+    id: fn.bind-regular-frame-rotating-constants
   locate:
     addresses:
       ps5-1.00:
         va: "0x01140E17"
+  evidence:
+    level: unreviewed
+- id: fn.prepare-deferred-lighting-context-work
+  name: PrepareDeferredLightingContextWork
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01984EA0"
+  evidence:
+    level: unreviewed
+- id: fn.run-deferred-lighting-frame-pass
+  name: RunDeferredLightingFramePass
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019850A0"
+  evidence:
+    level: unreviewed
+- id: site.publish-deferred-ripple-settings
+  name: PublishDeferredRippleSettings
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01985389"
+  evidence:
+    level: unreviewed
+- id: site.test-deferred-ripple-body-enabled
+  name: TestDeferredRippleBodyEnabled
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019853AF"
+  evidence:
+    level: unreviewed
+- id: site.append-wrapped-ripple-coordinates
+  name: AppendWrappedRippleCoordinates
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0198541D"
+  evidence:
+    level: unreviewed
+- id: site.test-wind-ripple-idle-latch
+  name: TestWindRippleIdleLatch
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019855B9"
+  evidence:
+    level: unreviewed
+- id: site.pack-wind-ripple-constant-vector
+  name: PackWindRippleConstantVector
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019855C7"
+  evidence:
+    level: unreviewed
+- id: site.read-wind-ripple-texture-semantic
+  name: ReadWindRippleTextureSemantic
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0198561E"
+  evidence:
+    level: unreviewed
+- id: site.draw-first-ripple-item-stream
+  name: DrawFirstRippleItemStream
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01985A02"
   evidence:
     level: unreviewed
 - id: site.deferred-lighting-mip-call-1c-field
@@ -1303,11 +1893,203 @@
   module: render.phase
   parent:
     va: "0x019850A0"
-    id: null
+    id: fn.run-deferred-lighting-frame-pass
   locate:
     addresses:
       ps5-1.00:
         va: "0x01985A3A"
+  evidence:
+    level: unreviewed
+- id: site.project-foot-ripple-coordinates
+  name: ProjectFootRippleCoordinates
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01985B85"
+  evidence:
+    level: unreviewed
+- id: site.draw-second-ripple-item-stream
+  name: DrawSecondRippleItemStream
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01985D3D"
+  evidence:
+    level: unreviewed
+- id: site.select-ripple-rectangle-pass
+  name: SelectRippleRectanglePass
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01985E1F"
+  evidence:
+    level: unreviewed
+- id: site.set-ripple-border-vertex-count
+  name: SetRippleBorderVertexCount
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01985EB8"
+  evidence:
+    level: unreviewed
+- id: site.allocate-ripple-border-vertices
+  name: AllocateRippleBorderVertices
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01985ED7"
+  evidence:
+    level: unreviewed
+- id: site.advance-ripple-first-border-cursor
+  name: AdvanceRippleFirstBorderCursor
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01985F40"
+  evidence:
+    level: unreviewed
+- id: site.advance-ripple-left-border-cursor
+  name: AdvanceRippleLeftBorderCursor
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01985F9F"
+  evidence:
+    level: unreviewed
+- id: site.advance-ripple-opposite-border-cursor
+  name: AdvanceRippleOppositeBorderCursor
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0198600D"
+  evidence:
+    level: unreviewed
+- id: site.advance-ripple-right-border-cursor
+  name: AdvanceRippleRightBorderCursor
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01986078"
+  evidence:
+    level: unreviewed
+- id: site.draw-ripple-rectangle-before-optional-list
+  name: DrawRippleRectangleBeforeOptionalList
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019860A4"
+  evidence:
+    level: unreviewed
+- id: site.project-vehicle-ripple-coordinates
+  name: ProjectVehicleRippleCoordinates
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0198623D"
+  evidence:
+    level: unreviewed
+- id: site.draw-optional-ripple-item-stream
+  name: DrawOptionalRippleItemStream
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019863F6"
   evidence:
     level: unreviewed
 - id: site.deferred-lighting-mip-call-31-field
@@ -1319,11 +2101,133 @@
   module: render.phase
   parent:
     va: "0x019850A0"
-    id: null
+    id: fn.run-deferred-lighting-frame-pass
   locate:
     addresses:
       ps5-1.00:
         va: "0x0198642E"
+  evidence:
+    level: unreviewed
+- id: site.restore-foot-ripple-forward-transform
+  name: RestoreFootRippleForwardTransform
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019864AF"
+  evidence:
+    level: unreviewed
+- id: site.read-foot-ripple-output-semantic
+  name: ReadFootRippleOutputSemantic
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01986657"
+  evidence:
+    level: unreviewed
+- id: site.test-deferred-ripple-tail
+  name: TestDeferredRippleTail
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019850A0"
+    id: fn.run-deferred-lighting-frame-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019866BD"
+  evidence:
+    level: unreviewed
+- id: fn.submit-deferred-lighting-fullscreen-helper
+  name: SubmitDeferredLightingFullscreenHelper
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01987310"
+  evidence:
+    level: unreviewed
+- id: fn.draw-deferred-lighting-composition
+  name: DrawDeferredLightingComposition
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019874A0"
+  evidence:
+    level: unreviewed
+- id: site.store-ripple-item-constant-vector
+  name: StoreRippleItemConstantVector
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019874A0"
+    id: fn.draw-deferred-lighting-composition
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01987559"
+  evidence:
+    level: unreviewed
+- id: site.expand-deferred-ripple-vertex-item
+  name: ExpandDeferredRippleVertexItem
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019874A0"
+    id: fn.draw-deferred-lighting-composition
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019876D4"
+  evidence:
+    level: unreviewed
+- id: site.write-deferred-ripple-triangle-pair
+  name: WriteDeferredRippleTrianglePair
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019874A0"
+    id: fn.draw-deferred-lighting-composition
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019877D5"
   evidence:
     level: unreviewed
 - id: fn.generate-texture-mips-im-compute
@@ -2200,6 +3104,32 @@
         va: "0x0274E69C"
   evidence:
     level: unreviewed
+- id: fn.create-snow-tracks-system
+  name: CreateSnowTracksSystem
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0274FF50"
+  evidence:
+    level: unreviewed
+- id: fn.init-snow-tracks-resources
+  name: InitSnowTracksResources
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x027500B0"
+  evidence:
+    level: unreviewed
 - id: fn.build-trail-map-shadow-targets
   name: BuildTrailMapShadowTargets
   kind: function
@@ -2520,6 +3450,36 @@
     addresses:
       ps5-1.00:
         va: "0x027525C0"
+  evidence:
+    level: unreviewed
+- id: fn.remove-ordered-ui-layer
+  name: RemoveOrderedUiLayer
+  aliases:
+    - RemoveRetailOrderedUiLayer
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02752AF0"
+  evidence:
+    level: unreviewed
+- id: fn.deactivate-ui-movie-layer-base
+  name: DeactivateUiMovieLayerBase
+  aliases:
+    - DeactivateRetailUiMovieLayerBase
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02752C00"
   evidence:
     level: unreviewed
 - id: fn.close-timeline-movie-controller
@@ -3161,6 +4121,22 @@
         va: "0x0318D68D"
   evidence:
     level: unreviewed
+- id: site.initial-frame-graphics-context-for-copy
+  name: InitialFrameGraphicsContextForCopy
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0318C870"
+    id: fn.run-initial-frame-setup
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0318D6AF"
+  evidence:
+    level: unreviewed
 - id: site.guard-frame-compute-backing-registry-read
   name: GuardFrameComputeBackingRegistryRead
   aliases:
@@ -3430,6 +4406,21 @@
     addresses:
       ps5-1.00:
         va: "0x03797DC0"
+  evidence:
+    level: unreviewed
+- id: fn.lookup-startup-row-by-hash
+  name: LookupStartupRowByHash
+  aliases:
+    - LookupRetailStartupRowByHash
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03798070"
   evidence:
     level: unreviewed
 - id: fn.register-startup-row241-04-d7-ab9-c
@@ -4287,6 +5278,34 @@
         va: "0x0379EC10"
   evidence:
     level: unreviewed
+- id: fn.drain-and-flip-proxy-deletion-banks
+  name: DrainAndFlipProxyDeletionBanks
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0390ACE0"
+  evidence:
+    level: unreviewed
+- id: fn.run-install-stage-two
+  name: RunInstallStageTwo
+  aliases:
+    - RunRetailInstallStageTwo
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041E2DC0"
+  evidence:
+    level: unreviewed
 - id: site.queue-startup-render-callback-record
   name: QueueStartupRenderCallbackRecord
   aliases:
@@ -4298,11 +5317,29 @@
   module: render.phase
   parent:
     va: "0x041E2DC0"
-    id: null
+    id: fn.run-install-stage-two
   locate:
     addresses:
       ps5-1.00:
         va: "0x041E484A"
+  evidence:
+    level: unreviewed
+- id: site.call-startup-group-from-stage-two
+  name: CallStartupGroupFromStageTwo
+  aliases:
+    - CallRetailStartupGroupFromStageTwo
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x041E2DC0"
+    id: fn.run-install-stage-two
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041E4C6C"
   evidence:
     level: unreviewed
 - id: site.publish-install-lifecycle-stage-three
@@ -4316,11 +5353,141 @@
   module: render.phase
   parent:
     va: "0x041E2DC0"
-    id: null
+    id: fn.run-install-stage-two
   locate:
     addresses:
       ps5-1.00:
         va: "0x041E4C7F"
+  evidence:
+    level: unreviewed
+- id: fn.create-weathering-tiled-resources
+  name: CreateWeatheringTiledResources
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041EA650"
+  evidence:
+    level: unreviewed
+- id: site.publish-weathering-filtered-wrapper
+  name: PublishWeatheringFilteredWrapper
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x041EA650"
+    id: fn.create-weathering-tiled-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041EAC24"
+  evidence:
+    level: unreviewed
+- id: site.site-capture-weathering-pixel-extent
+  name: site_CaptureWeatheringPixelExtent
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x041EA650"
+    id: fn.create-weathering-tiled-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041EAFBB"
+  evidence:
+    level: unreviewed
+- id: site.site-weathering-tile-count-shift
+  name: site_WeatheringTileCountShift
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x041EA650"
+    id: fn.create-weathering-tiled-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041EAFE7"
+  evidence:
+    level: unreviewed
+- id: fn.initialize-renderer-static-owner
+  name: InitializeRendererStaticOwner
+  aliases:
+    - InitializeRetailRendererStaticOwner
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041EB5B0"
+  evidence:
+    level: unreviewed
+- id: site.allocate-shared-config-owner
+  name: AllocateSharedConfigOwner
+  aliases:
+    - AllocateRetailSharedConfigOwner
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x041EB5B0"
+    id: fn.initialize-renderer-static-owner
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041EBAE1"
+  evidence:
+    level: unreviewed
+- id: site.publish-shared-config-owner
+  name: PublishSharedConfigOwner
+  aliases:
+    - PublishRetailSharedConfigOwner
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x041EB5B0"
+    id: fn.initialize-renderer-static-owner
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041EBAFD"
+  evidence:
+    level: unreviewed
+- id: site.init-shared-config-pool-counts-call
+  name: InitSharedConfigPoolCountsCall
+  aliases:
+    - InitRetailSharedConfigPoolCountsCall
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x041EB5B0"
+    id: fn.initialize-renderer-static-owner
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041EBC57"
   evidence:
     level: unreviewed
 - id: site.construct-app-owner-for-renderer-lifecycle
@@ -4332,7 +5499,7 @@
   module: render.phase
   parent:
     va: "0x041EB5B0"
-    id: null
+    id: fn.initialize-renderer-static-owner
   locate:
     addresses:
       ps5-1.00:
@@ -4348,7 +5515,7 @@
   module: render.phase
   parent:
     va: "0x041EB5B0"
-    id: null
+    id: fn.initialize-renderer-static-owner
   locate:
     addresses:
       ps5-1.00:
@@ -4366,7 +5533,7 @@
   module: render.phase
   parent:
     va: "0x041EB5B0"
-    id: null
+    id: fn.initialize-renderer-static-owner
   locate:
     addresses:
       ps5-1.00:
@@ -4384,7 +5551,7 @@
   module: render.phase
   parent:
     va: "0x041EB5B0"
-    id: null
+    id: fn.initialize-renderer-static-owner
   locate:
     addresses:
       ps5-1.00:
@@ -4400,7 +5567,7 @@
   module: render.phase
   parent:
     va: "0x041EB5B0"
-    id: null
+    id: fn.initialize-renderer-static-owner
   locate:
     addresses:
       ps5-1.00:
@@ -4418,7 +5585,7 @@
   module: render.phase
   parent:
     va: "0x041EB5B0"
-    id: null
+    id: fn.initialize-renderer-static-owner
   locate:
     addresses:
       ps5-1.00:
@@ -4780,6 +5947,22 @@
         va: "0x053080A0"
   evidence:
     level: unreviewed
+- id: site.publish-regular-renderer-handshake-event
+  name: PublishRegularRendererHandshakeEvent
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x05307AC0"
+    id: fn.handoff-to-regular-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05308152"
+  evidence:
+    level: unreviewed
 - id: site.queue-regular-render-callback-record
   name: QueueRegularRenderCallbackRecord
   aliases:
@@ -4852,6 +6035,21 @@
         va: "0x053081FA"
   evidence:
     level: unreviewed
+- id: fn.bind-regular-callback-targets
+  name: BindRegularCallbackTargets
+  aliases:
+    - BindRetailRegularCallbackTargets
+  kind: function
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x053084E0"
+  evidence:
+    level: unreviewed
 - id: site.select-temporary-display-owner-by-mode
   name: SelectTemporaryDisplayOwnerByMode
   kind: site
@@ -4884,6 +6082,85 @@
         va: "0x05308BB9"
   evidence:
     level: unreviewed
+- id: site.load-regular-fade-target-owner-for-frame-stamp
+  name: LoadRegularFadeTargetOwnerForFrameStamp
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x05308BB0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05308C07"
+  evidence:
+    level: unreviewed
+- id: fn.finish-alternate-output-render-callback
+  name: FinishAlternateOutputRenderCallback
+  aliases:
+    - FinishRetailAlternateOutputRenderCallback
+  kind: function
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05308C40"
+  evidence:
+    level: unreviewed
+- id: site.blend-separate-ui-into-hdr-scene
+  name: BlendSeparateUiIntoHdrScene
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x05308C40"
+    id: fn.finish-alternate-output-render-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05309677"
+  evidence:
+    level: unreviewed
+- id: site.transform-composited-hdr-scene-to-primary
+  name: TransformCompositedHdrSceneToPrimary
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x05308C40"
+    id: fn.finish-alternate-output-render-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05309686"
+  evidence:
+    level: unreviewed
+- id: site.select-hdr-scene-working-target
+  name: SelectHdrSceneWorkingTarget
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x05308C40"
+    id: fn.finish-alternate-output-render-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05309706"
+  evidence:
+    level: unreviewed
 - id: fn.render-startup-callback
   name: RenderStartupCallback
   aliases:
@@ -4897,6 +6174,24 @@
     addresses:
       ps5-1.00:
         va: "0x05309A50"
+  evidence:
+    level: unreviewed
+- id: site.stop-startup-callback-absent-context
+  name: StopStartupCallbackAbsentContext
+  aliases:
+    - StopRetailStartupCallbackAbsentContext
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x05309A50"
+    id: fn.render-startup-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05309B74"
   evidence:
     level: unreviewed
 - id: site.end-startup-callback-frame
@@ -4915,6 +6210,21 @@
     addresses:
       ps5-1.00:
         va: "0x0530A9E7"
+  evidence:
+    level: unreviewed
+- id: fn.release-regular-callback-owners-deferred
+  name: ReleaseRegularCallbackOwnersDeferred
+  aliases:
+    - ReleaseRetailRegularCallbackOwnersDeferred
+  kind: function
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0530ACA0"
   evidence:
     level: unreviewed
 - id: fn.bank-ring-lane-closure-create-grid-root
@@ -4961,6 +6271,19 @@
         va: "0x0532D2BD"
   evidence:
     level: unreviewed
+- id: fn.b2-b5-transient-hash-factory
+  name: B2B5_TransientHashFactory
+  kind: function
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0532D630"
+  evidence:
+    level: unreviewed
 - id: site.create-b2-b5-first-color-resource
   name: CreateB2B5FirstColorResource
   aliases:
@@ -4972,7 +6295,7 @@
   module: render.phase
   parent:
     va: "0x0532D630"
-    id: null
+    id: fn.b2-b5-transient-hash-factory
   locate:
     addresses:
       ps5-1.00:
@@ -4990,11 +6313,27 @@
   module: render.phase
   parent:
     va: "0x0532D630"
-    id: null
+    id: fn.b2-b5-transient-hash-factory
   locate:
     addresses:
       ps5-1.00:
         va: "0x0532D7FE"
+  evidence:
+    level: unreviewed
+- id: site.b2-b5-companion-color-factory-call
+  name: B2B5_CompanionColorFactoryCall
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x0532D630"
+    id: fn.b2-b5-transient-hash-factory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0532D82A"
   evidence:
     level: unreviewed
 - id: site.publish-b2-b5-secondary-color-wrapper
@@ -5008,11 +6347,27 @@
   module: render.phase
   parent:
     va: "0x0532D630"
-    id: null
+    id: fn.b2-b5-transient-hash-factory
   locate:
     addresses:
       ps5-1.00:
         va: "0x0532D83A"
+  evidence:
+    level: unreviewed
+- id: site.call-b2-b5-optional-factory
+  name: CallB2B5OptionalFactory
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x0532D630"
+    id: fn.b2-b5-transient-hash-factory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0532D873"
   evidence:
     level: unreviewed
 - id: site.publish-b2-b5-additional-color-wrapper
@@ -5026,11 +6381,27 @@
   module: render.phase
   parent:
     va: "0x0532D630"
-    id: null
+    id: fn.b2-b5-transient-hash-factory
   locate:
     addresses:
       ps5-1.00:
         va: "0x0532D889"
+  evidence:
+    level: unreviewed
+- id: site.call-b2-b5-fixed-depth-factory
+  name: CallB2B5FixedDepthFactory
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x0532D630"
+    id: fn.b2-b5-transient-hash-factory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0532D8E0"
   evidence:
     level: unreviewed
 - id: site.site-b2-b5-depth-view
@@ -5042,7 +6413,7 @@
   module: render.phase
   parent:
     va: "0x0532D630"
-    id: null
+    id: fn.b2-b5-transient-hash-factory
   locate:
     addresses:
       ps5-1.00:
@@ -5060,11 +6431,27 @@
   module: render.phase
   parent:
     va: "0x0532D630"
-    id: null
+    id: fn.b2-b5-transient-hash-factory
   locate:
     addresses:
       ps5-1.00:
         va: "0x0532D922"
+  evidence:
+    level: unreviewed
+- id: site.store-b2-b5-second-color-attachment
+  name: StoreB2B5SecondColorAttachment
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x0532D630"
+    id: fn.b2-b5-transient-hash-factory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0532D96C"
   evidence:
     level: unreviewed
 - id: site.publish-b2-b5-final-color-wrapper
@@ -5078,11 +6465,114 @@
   module: render.phase
   parent:
     va: "0x0532D630"
-    id: null
+    id: fn.b2-b5-transient-hash-factory
   locate:
     addresses:
       ps5-1.00:
         va: "0x0532D971"
+  evidence:
+    level: unreviewed
+- id: site.read-smh-pool-capacity-even-when-empty
+  name: ReadSmhPoolCapacityEvenWhenEmpty
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x0626DF90"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0626E6F1"
+  evidence:
+    level: unreviewed
+- id: site.map-hair-key-bank128
+  name: MapHairKeyBank128
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x0626DF90"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0626E7E1"
+  evidence:
+    level: unreviewed
+- id: site.map-hair-key-bank150
+  name: MapHairKeyBank150
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x0626DF90"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0626E8AC"
+  evidence:
+    level: unreviewed
+- id: site.map-hair-key-bank320
+  name: MapHairKeyBank320
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x0626DF90"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0626E977"
+  evidence:
+    level: unreviewed
+- id: fn.drain-scheduled-proxy-deletion-bank
+  name: DrainScheduledProxyDeletionBank
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06274260"
+  evidence:
+    level: unreviewed
+- id: fn.render-phase-list-scheduler-task-274300
+  name: RenderPhaseListSchedulerTask_274300
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06274300"
+  evidence:
+    level: unreviewed
+- id: fn.render-phase-list-scheduler-task-27-abd0
+  name: RenderPhaseListSchedulerTask_27ABD0
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0627ABD0"
   evidence:
     level: unreviewed
 - id: fn.scheduler-registry-loop-view-68-70-78-80
@@ -5098,6 +6588,19 @@
         va: "0x0627DFA0"
   evidence:
     level: unreviewed
+- id: fn.close-hair-key-maps-and-read-global-geometry
+  name: CloseHairKeyMapsAndReadGlobalGeometry
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06288250"
+  evidence:
+    level: unreviewed
 - id: site.clear-hair-key-bank-cpu-maps
   name: ClearHairKeyBankCpuMaps
   kind: site
@@ -5107,11 +6610,106 @@
   module: render.phase
   parent:
     va: "0x06288250"
-    id: null
+    id: fn.close-hair-key-maps-and-read-global-geometry
   locate:
     addresses:
       ps5-1.00:
         va: "0x06288274"
+  evidence:
+    level: unreviewed
+- id: site.load-hair-global-four-byte-geometry
+  name: LoadHairGlobalFourByteGeometry
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x06288250"
+    id: fn.close-hair-key-maps-and-read-global-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0628834A"
+  evidence:
+    level: unreviewed
+- id: site.load-hair-global36-byte-geometry
+  name: LoadHairGlobal36ByteGeometry
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x06288250"
+    id: fn.close-hair-key-maps-and-read-global-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062883DD"
+  evidence:
+    level: unreviewed
+- id: site.load-hair-global-geometry-for-half-range
+  name: LoadHairGlobalGeometryForHalfRange
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x06288250"
+    id: fn.close-hair-key-maps-and-read-global-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06288FA9"
+  evidence:
+    level: unreviewed
+- id: site.load-hair-global-geometry-for-capacity
+  name: LoadHairGlobalGeometryForCapacity
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x06288250"
+    id: fn.close-hair-key-maps-and-read-global-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06289654"
+  evidence:
+    level: unreviewed
+- id: site.read-hair-extent-bank-cpu-dimensions
+  name: ReadHairExtentBankCpuDimensions
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x0628A6A0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0628AA0A"
+  evidence:
+    level: unreviewed
+- id: fn.refresh-render-display-probe
+  name: RefreshRenderDisplayProbe
+  aliases:
+    - RefreshRetailRenderDisplayProbe
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0628FAC0"
   evidence:
     level: unreviewed
 - id: fn.begin-visibility-phase-one

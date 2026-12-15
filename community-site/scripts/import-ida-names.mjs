@@ -10,7 +10,7 @@ import { parse, stringify } from 'yaml';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (flag, fallback) => { const i = process.argv.indexOf(flag); return i > 0 ? process.argv[i + 1] : fallback; };
-const namesPath = arg('--names', join(root, '..', 'IDA-Names-PS5-Retail.md'));
+const namesPath = arg('--names', join(root, '..', '_decomp-text', 'ps5-retail', 'names.tsv'));
 const rmap = arg('--rmap', join(root, '..', 'target', 'rmap', 'modules'));
 
 const BUILD = 'ps5-1.00';
@@ -27,7 +27,15 @@ const GENERATED = [
 ];
 
 // ---- inputs ----
-const names = lines(namesPath).map((l) => l.match(/^(0x[0-9A-Fa-f]{8})\s+(\S+)$/)).filter(Boolean).map((m) => ({ va: parseInt(m[1]), name: m[2] }));
+const source = lines(namesPath);
+const canonical = source[0] === 'va\tname\tkind';
+const names = canonical ? source.slice(1).map((line, i) => {
+  const [addr, name, kind, extra] = line.split('\t');
+  if (!/^[0-9A-Fa-f]{8}$/.test(addr) || !name || !['code', 'function', 'data'].includes(kind) || extra !== undefined)
+    throw Error(`Invalid canonical label on line ${i + 2}`);
+  return { va: parseInt(addr, 16), name, kind };
+}) : source.map((l) => l.match(/^(0x[0-9A-Fa-f]{8})\s+(\S+)$/)).filter(Boolean).map((m) => ({ va: parseInt(m[1]), name: m[2] }));
+if (!names.length) throw Error('Empty name import');
 const funcs = lines(join(rmap, 'dump', 'funcs.tsv')).map((l) => l.split('\t')).map((c) => [parseInt(c[0], 16), parseInt(c[1], 16)]).sort((a, b) => a[0] - b[0]);
 const ranges = lines(join(rmap, 'ranges.tsv')).slice(1).map((l) => l.split('\t')).map((c) => [parseInt(c[0], 16), parseInt(c[1], 16), c[2]]);
 const { libraries, modules } = parse(readFileSync(join(root, 'data/modules.yaml'), 'utf8'));
@@ -65,16 +73,16 @@ const MODULE_MAP = { 'unknown-renderer': 'renderer-unsplit' };
 const tables = GENERATED.map((g) => ({ rule: g.rule, description: g.description, rows: [] }));
 const stats = { total: names.length, generated: 0, curated: 0, renamed: 0, nameCollisions: 0, byKind: {}, linkSlot: 0 };
 const out = [];
-for (const { va, name } of names) {
+for (const { va, name, kind: canonicalKind } of names) {
   const gi = GENERATED.findIndex((g) => g.re.test(name));
   if (gi >= 0) { tables[gi].rows.push([hex(va), name]); stats.generated++; continue; }
   if (curatedVa.has(va)) { stats.curated++; continue; }
 
   let kind, parentVa = null, moduleId = 'unclassified';
-  if (va < TEXT_END) {
+  if (canonicalKind ? canonicalKind !== 'data' : va < TEXT_END) {
     const fn = containing(funcs, va);
-    kind = fn && fn[0] === va ? 'function' : 'site';
-    if (kind === 'site' && fn) parentVa = fn[0];
+    kind = (canonicalKind ? canonicalKind === 'function' : fn && fn[0] === va) ? 'function' : 'site';
+    if (kind === 'site' && fn && fn[0] !== va) parentVa = fn[0];
     const label = containing(ranges, va)?.[2] ?? 'unclassified';
     moduleId = MODULE_MAP[label] ?? label;
     if (!moduleIds.has(moduleId)) throw new Error(`range label '${label}' is not defined in data/modules.yaml`);
@@ -107,7 +115,8 @@ for (const o of out) {
   if (o.parentVa !== null) o.entry.parent = { va: hex(o.parentVa), id: idByVa.get(o.parentVa) ?? null };
   o.entry.locate = { addresses: { [BUILD]: { va: hex(o.va) } } };
   o.entry.evidence = { level: 'unreviewed' };
-  files.set(o.moduleId, [...(files.get(o.moduleId) ?? []), o.entry]);
+  if (!files.has(o.moduleId)) files.set(o.moduleId, []);
+  files.get(o.moduleId).push(o.entry);
 }
 
 // ---- call graph: every static call or tail jump between two functions that both have an entry ----

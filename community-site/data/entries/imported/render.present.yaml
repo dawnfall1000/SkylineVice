@@ -48,6 +48,21 @@
         va: "0x03A41C40"
   evidence:
     level: unreviewed
+- id: fn.create-single-display-probe-when-missing
+  name: CreateSingleDisplayProbeWhenMissing
+  aliases:
+    - CreateRetailSingleDisplayProbeWhenMissing
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.present
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03A41D60"
+  evidence:
+    level: unreviewed
 - id: site.initialize-display-adapter-bank-one
   name: InitializeDisplayAdapterBankOne
   aliases:
@@ -59,7 +74,7 @@
   module: render.present
   parent:
     va: "0x03A41D60"
-    id: null
+    id: fn.create-single-display-probe-when-missing
   locate:
     addresses:
       ps5-1.00:
@@ -207,6 +222,22 @@
         va: "0x03FD1271"
   evidence:
     level: unreviewed
+- id: site.post-display-depth-root-publication
+  name: PostDisplayDepthRootPublication
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.present
+  parent:
+    va: "0x03FCFED0"
+    id: fn.allocate-row179-post-fx-image-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03FD14B3"
+  evidence:
+    level: unreviewed
 - id: site.publish-row179-post-fx-dimensions-owner
   name: PublishRow179PostFxDimensionsOwner
   aliases:
@@ -241,6 +272,37 @@
     addresses:
       ps5-1.00:
         va: "0x03FD17E0"
+  evidence:
+    level: unreviewed
+- id: site.post-display-depth-plane-request-flag
+  name: PostDisplayDepthPlaneRequestFlag
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.present
+  parent:
+    va: "0x03FCFED0"
+    id: fn.allocate-row179-post-fx-image-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03FD1862"
+  evidence:
+    level: unreviewed
+- id: fn.update-pacing-phase-and-frame-sequence
+  name: UpdatePacingPhaseAndFrameSequence
+  aliases:
+    - UpdateRetailPacingPhaseAndFrameSequence
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.present
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0411B010"
   evidence:
     level: unreviewed
 - id: fn.video-out-latency-predicate

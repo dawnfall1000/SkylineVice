@@ -258,6 +258,22 @@
         va: "0x0198972C"
   evidence:
     level: unreviewed
+- id: site.declare-selected-depth-attachment
+  name: DeclareSelectedDepthAttachment
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.state
+  parent:
+    va: "0x01989580"
+    id: fn.prepare-selected-render-targets
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01989A08"
+  evidence:
+    level: unreviewed
 - id: site.skip-primary-prepare-with-empty-masks
   name: SkipPrimaryPrepareWithEmptyMasks
   aliases:
@@ -568,6 +584,21 @@
     addresses:
       ps5-1.00:
         va: "0x0198B051"
+  evidence:
+    level: unreviewed
+- id: fn.bind-render-target-backing
+  name: BindRenderTargetBacking
+  aliases:
+    - BindRetailRenderTargetBacking
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x022ED9F0"
   evidence:
     level: unreviewed
 - id: fn.clear-bound-render-targets

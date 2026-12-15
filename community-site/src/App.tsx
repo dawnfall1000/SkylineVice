@@ -8,6 +8,8 @@ import { GroupPage } from './pages/GroupPage';
 // The map pulls in the graph library, so it loads only when opened.
 const MapPage = lazy(() => import('./pages/MapPage').then((m) => ({ default: m.MapPage })));
 
+const RendererPage = lazy(() => import('./pages/RendererPage'));
+
 const BuildContext = createContext<string>(data.builds[0].id);
 export const useBuild = () => useContext(BuildContext);
 
@@ -22,6 +24,7 @@ export function App() {
         <nav className="mainnav">
           <NavLink to="/" end>Browse</NavLink>
           <NavLink to="/map">Function map</NavLink>
+          <NavLink to="/renderer">Renderer</NavLink>
         </nav>
         <label className="build">
           Build
@@ -34,6 +37,7 @@ export function App() {
       </header>
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/renderer" element={<Suspense fallback={<main className="page muted">Loading renderer…</main>}><RendererPage /></Suspense>} />
         <Route path="/map" element={<Suspense fallback={<main className="page muted">Loading the map…</main>}><MapPage /></Suspense>} />
         <Route path="/entry/:id" element={<EntryPage />} />
         <Route path="/group/:kind/:id" element={<GroupPage />} />

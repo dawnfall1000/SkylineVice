@@ -95,6 +95,53 @@
         va: "0x0219AACB"
   evidence:
     level: unreviewed
+- id: fn.create-streaming-texture-backing
+  name: CreateStreamingTextureBacking
+  aliases:
+    - CreateRetailStreamingTextureBacking
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03004DA0"
+  evidence:
+    level: unreviewed
+- id: site.streamed-texture-view-call-create-backing-a
+  name: StreamedTextureViewCallCreateBackingA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  parent:
+    va: "0x03004DA0"
+    id: fn.create-streaming-texture-backing
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0300521C"
+  evidence:
+    level: unreviewed
+- id: site.streamed-texture-view-call-create-backing-b
+  name: StreamedTextureViewCallCreateBackingB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  parent:
+    va: "0x03004DA0"
+    id: fn.create-streaming-texture-backing
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x030053C0"
+  evidence:
+    level: unreviewed
 - id: site.create-backing-over-streaming-pages
   name: CreateBackingOverStreamingPages
   aliases:
@@ -106,7 +153,7 @@
   module: render.streaming-gpu
   parent:
     va: "0x03004DA0"
-    id: null
+    id: fn.create-streaming-texture-backing
   locate:
     addresses:
       ps5-1.00:
@@ -124,7 +171,7 @@
   module: render.streaming-gpu
   parent:
     va: "0x03004DA0"
-    id: null
+    id: fn.create-streaming-texture-backing
   locate:
     addresses:
       ps5-1.00:
@@ -142,7 +189,7 @@
   module: render.streaming-gpu
   parent:
     va: "0x03004DA0"
-    id: null
+    id: fn.create-streaming-texture-backing
   locate:
     addresses:
       ps5-1.00:
@@ -158,7 +205,7 @@
   module: render.streaming-gpu
   parent:
     va: "0x03004DA0"
-    id: null
+    id: fn.create-streaming-texture-backing
   locate:
     addresses:
       ps5-1.00:
@@ -176,7 +223,7 @@
   module: render.streaming-gpu
   parent:
     va: "0x03004DA0"
-    id: null
+    id: fn.create-streaming-texture-backing
   locate:
     addresses:
       ps5-1.00:
@@ -194,7 +241,7 @@
   module: render.streaming-gpu
   parent:
     va: "0x03004DA0"
-    id: null
+    id: fn.create-streaming-texture-backing
   locate:
     addresses:
       ps5-1.00:
@@ -212,5 +259,150 @@
     addresses:
       ps5-1.00:
         va: "0x040D4CD0"
+  evidence:
+    level: unreviewed
+- id: fn.ampr-command-buffer-wait-on-counter-thunk
+  name: AmprCommandBufferWaitOnCounterThunk
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x043876E0"
+  evidence:
+    level: unreviewed
+- id: fn.ampr-command-buffer-write-address-thunk
+  name: AmprCommandBufferWriteAddressThunk
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04387710"
+  evidence:
+    level: unreviewed
+- id: fn.ampr-command-buffer-write-counter-thunk
+  name: AmprCommandBufferWriteCounterThunk
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04387720"
+  evidence:
+    level: unreviewed
+- id: fn.ampr-command-buffer-constructor-thunk
+  name: AmprCommandBufferConstructorThunk
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04387740"
+  evidence:
+    level: unreviewed
+- id: fn.ampr-command-buffer-destructor-thunk
+  name: AmprCommandBufferDestructorThunk
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04387770"
+  evidence:
+    level: unreviewed
+- id: fn.ampr-apr-command-buffer-read-file-thunk
+  name: AmprAprCommandBufferReadFileThunk
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x043877A0"
+  evidence:
+    level: unreviewed
+- id: fn.resolve-mounted-path-to-apr-id-and-size
+  name: ResolveMountedPathToAprIdAndSize
+  aliases:
+    - ResolveRetailMountedPathToAprIdAndSize
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x043877D0"
+  evidence:
+    level: unreviewed
+- id: fn.ampr-amm-command-buffer-constructor-thunk
+  name: AmprAmmCommandBufferConstructorThunk
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04387910"
+  evidence:
+    level: unreviewed
+- id: fn.ampr-amm-command-buffer-destructor-thunk
+  name: AmprAmmCommandBufferDestructorThunk
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04387930"
+  evidence:
+    level: unreviewed
+- id: fn.ampr-amm-get-virtual-address-ranges-thunk
+  name: AmprAmmGetVirtualAddressRangesThunk
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04387960"
+  evidence:
+    level: unreviewed
+- id: fn.ampr-amm-submit-command-buffer-thunk
+  name: AmprAmmSubmitCommandBufferThunk
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.streaming-gpu
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04387990"
   evidence:
     level: unreviewed

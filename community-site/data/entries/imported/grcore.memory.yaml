@@ -74,6 +74,19 @@
         va: "0x0011FFF0"
   evidence:
     level: unreviewed
+- id: fn.copy-matched-shader-row-member
+  name: CopyMatchedShaderRowMember
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C78390"
+  evidence:
+    level: unreviewed
 - id: fn.set-shader-instance-constant-parameter
   name: SetShaderInstanceConstantParameter
   kind: function
@@ -85,6 +98,32 @@
     addresses:
       ps5-1.00:
         va: "0x00C7C950"
+  evidence:
+    level: unreviewed
+- id: fn.copy-shader-group-instance-borrowing-dictionary-and-list
+  name: CopyShaderGroupInstanceBorrowingDictionaryAndList
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C7CAE0"
+  evidence:
+    level: unreviewed
+- id: fn.find-or-create-owned-shader-group-variant
+  name: FindOrCreateOwnedShaderGroupVariant
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C7D030"
   evidence:
     level: unreviewed
 - id: fn.allocate-shader-instance-descriptor-tables
@@ -113,6 +152,38 @@
         va: "0x00C7E6E0"
   evidence:
     level: unreviewed
+- id: site.publish-tagged-effect-sampler-alias
+  name: PublishTaggedEffectSamplerAlias
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C7E6E0"
+    id: fn.bind-shader-instance-named-textures
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C7ECAB"
+  evidence:
+    level: unreviewed
+- id: site.acquire-weighted-effect-sampler-alias
+  name: AcquireWeightedEffectSamplerAlias
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C7E6E0"
+    id: fn.bind-shader-instance-named-textures
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C7ECAF"
+  evidence:
+    level: unreviewed
 - id: fn.set-shader-instance-texture-parameter
   name: SetShaderInstanceTextureParameter
   kind: function
@@ -126,6 +197,98 @@
         va: "0x00C7EF10"
   evidence:
     level: unreviewed
+- id: fn.copy-shader-parameter-row-and-retain-tagged-textures
+  name: CopyShaderParameterRowAndRetainTaggedTextures
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C819C0"
+  evidence:
+    level: unreviewed
+- id: fn.acquire-tagged-texture-reference
+  name: AcquireTaggedTextureReference
+  aliases:
+    - AcquireRetailTaggedTextureReference
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C81BD0"
+  evidence:
+    level: unreviewed
+- id: site.load-tagged-texture-reference-bank
+  name: LoadTaggedTextureReferenceBank
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C81BD0"
+    id: fn.acquire-tagged-texture-reference
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C81CCC"
+  evidence:
+    level: unreviewed
+- id: site.read-tagged-texture-parallel-record
+  name: ReadTaggedTextureParallelRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C81BD0"
+    id: fn.acquire-tagged-texture-reference
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C81CF3"
+  evidence:
+    level: unreviewed
+- id: site.select-tagged-texture-template-index
+  name: SelectTaggedTextureTemplateIndex
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C81BD0"
+    id: fn.acquire-tagged-texture-reference
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C81D0A"
+  evidence:
+    level: unreviewed
+- id: site.scale-tagged-texture-template-offset
+  name: ScaleTaggedTextureTemplateOffset
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C81BD0"
+    id: fn.acquire-tagged-texture-reference
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C81D25"
+  evidence:
+    level: unreviewed
 - id: site.check-alternate-streaming-alias-free-head
   name: CheckAlternateStreamingAliasFreeHead
   aliases:
@@ -137,7 +300,7 @@
   module: grcore.memory
   parent:
     va: "0x00C81BD0"
-    id: null
+    id: fn.acquire-tagged-texture-reference
   locate:
     addresses:
       ps5-1.00:
@@ -153,7 +316,7 @@
   module: grcore.memory
   parent:
     va: "0x00C81BD0"
-    id: null
+    id: fn.acquire-tagged-texture-reference
   locate:
     addresses:
       ps5-1.00:
@@ -191,6 +354,19 @@
         va: "0x00C87970"
   evidence:
     level: unreviewed
+- id: fn.release-texture-backing-reference
+  name: ReleaseTextureBackingReference
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C87990"
+  evidence:
+    level: unreviewed
 - id: site.call-backing-destructor-on-last-reference
   name: CallBackingDestructorOnLastReference
   aliases:
@@ -202,7 +378,7 @@
   module: grcore.memory
   parent:
     va: "0x00C87990"
-    id: null
+    id: fn.release-texture-backing-reference
   locate:
     addresses:
       ps5-1.00:
@@ -222,6 +398,191 @@
         va: "0x00C88D30"
   evidence:
     level: unreviewed
+- id: site.release-stream-receiver-inline-view-descriptor-word
+  name: ReleaseStreamReceiverInlineViewDescriptorWord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C88D30"
+    id: fn.release-record-descriptor-word-by-pool-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C890B5"
+  evidence:
+    level: unreviewed
+- id: fn.pack-light-cpu-numeric-and-legacy-resources
+  name: PackLightCpuNumericAndLegacyResources
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C90510"
+  evidence:
+    level: unreviewed
+- id: site.light-numeric-uninstalled-diagnostic-call
+  name: LightNumericUninstalledDiagnosticCall
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C90510"
+    id: fn.pack-light-cpu-numeric-and-legacy-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C90613"
+  evidence:
+    level: unreviewed
+- id: site.compare-light-record-scalar30-upper-bound
+  name: CompareLightRecordScalar30UpperBound
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C90510"
+    id: fn.pack-light-cpu-numeric-and-legacy-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C9108E"
+  evidence:
+    level: unreviewed
+- id: site.store-light-record-resource0-mixed-word
+  name: StoreLightRecordResource0MixedWord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C90510"
+    id: fn.pack-light-cpu-numeric-and-legacy-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C91135"
+  evidence:
+    level: unreviewed
+- id: site.store-light-record-numeric-word34
+  name: StoreLightRecordNumericWord34
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C90510"
+    id: fn.pack-light-cpu-numeric-and-legacy-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C91138"
+  evidence:
+    level: unreviewed
+- id: site.light-resource2-cpu-scheduler-bank-selection
+  name: LightResource2CpuSchedulerBankSelection
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C90510"
+    id: fn.pack-light-cpu-numeric-and-legacy-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C91444"
+  evidence:
+    level: unreviewed
+- id: site.light-numeric-alternate-mixed-word30-store
+  name: LightNumericAlternateMixedWord30Store
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C90510"
+    id: fn.pack-light-cpu-numeric-and-legacy-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C928E5"
+  evidence:
+    level: unreviewed
+- id: site.light-resource2-last-matching-key-override
+  name: LightResource2LastMatchingKeyOverride
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C90510"
+    id: fn.pack-light-cpu-numeric-and-legacy-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C92D52"
+  evidence:
+    level: unreviewed
+- id: site.release-inlined-backing-aux-descriptor-word
+  name: ReleaseInlinedBackingAuxDescriptorWord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x00C94A80"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C94B92"
+  evidence:
+    level: unreviewed
+- id: fn.retire-source-effect-and-material-cohort
+  name: RetireSourceEffectAndMaterialCohort
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C95340"
+  evidence:
+    level: unreviewed
+- id: fn.release-buffer-root
+  name: ReleaseBufferRoot
+  aliases:
+    - ReleaseRetailBufferRoot
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C95770"
+  evidence:
+    level: unreviewed
 - id: site.release-buffer-inline-shared-destructor
   name: ReleaseBuffer_InlineSharedDestructor
   aliases:
@@ -233,11 +594,67 @@
   module: grcore.memory
   parent:
     va: "0x00C95770"
-    id: null
+    id: fn.release-buffer-root
   locate:
     addresses:
       ps5-1.00:
         va: "0x00C9582F"
+  evidence:
+    level: unreviewed
+- id: fn.delete-three-buffer-owner
+  name: DeleteThreeBufferOwner
+  aliases:
+    - DeleteRetailThreeBufferOwner
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C95A50"
+  evidence:
+    level: unreviewed
+- id: fn.destroy-three-buffer-owner
+  name: DestroyThreeBufferOwner
+  aliases:
+    - DestroyRetailThreeBufferOwner
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C95A70"
+  evidence:
+    level: unreviewed
+- id: fn.delete-base-drawable
+  name: DeleteBaseDrawable
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C95B80"
+  evidence:
+    level: unreviewed
+- id: fn.retire-inactive-source-feature-cohorts
+  name: RetireInactiveSourceFeatureCohorts
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00C95C40"
   evidence:
     level: unreviewed
 - id: fn.ped-texture-backing-create-caller
@@ -251,6 +668,22 @@
     addresses:
       ps5-1.00:
         va: "0x029A3630"
+  evidence:
+    level: unreviewed
+- id: site.lookup-ped-class-three-slot249
+  name: LookupPedClassThreeSlot249
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x029A3630"
+    id: fn.ped-texture-backing-create-caller
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x029A3651"
   evidence:
     level: unreviewed
 - id: site.create-ped-fallback-seed-texture
@@ -269,6 +702,32 @@
         va: "0x029A36D9"
   evidence:
     level: unreviewed
+- id: fn.initialize-transient-physical-resource-queues
+  name: InitializeTransientPhysicalResourceQueues
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E0FA30"
+  evidence:
+    level: unreviewed
+- id: fn.initialize-transient-physical-resource-queue
+  name: InitializeTransientPhysicalResourceQueue
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E0FAA0"
+  evidence:
+    level: unreviewed
 - id: fn.allocate-renderer-main-direct-pages
   name: AllocateRendererMainDirectPages
   kind: function
@@ -280,6 +739,24 @@
     addresses:
       ps5-1.00:
         va: "0x03E0FB40"
+  evidence:
+    level: unreviewed
+- id: site.trinity-memory-budget-t30
+  name: TrinityMemoryBudget_T30
+  aliases:
+    - RetailTrinityMemoryBudget_T30
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x03E0FB40"
+    id: fn.allocate-renderer-main-direct-pages
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E0FB69"
   evidence:
     level: unreviewed
 - id: site.renderer-begin-selected-pool-allocation
@@ -314,6 +791,84 @@
         va: "0x03E0FC42"
   evidence:
     level: unreviewed
+- id: fn.initialize-transient-deferred-view-queues
+  name: InitializeTransientDeferredViewQueues
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E0FCB0"
+  evidence:
+    level: unreviewed
+- id: fn.initialize-transient-auxiliary-view-queues
+  name: InitializeTransientAuxiliaryViewQueues
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E0FD20"
+  evidence:
+    level: unreviewed
+- id: fn.initialize-transient-view-queue
+  name: InitializeTransientViewQueue
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E0FD90"
+  evidence:
+    level: unreviewed
+- id: fn.initialize-transient-attachment-queues
+  name: InitializeTransientAttachmentQueues
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E0FE30"
+  evidence:
+    level: unreviewed
+- id: fn.initialize-transient-attachment-queue
+  name: InitializeTransientAttachmentQueue
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E0FEA0"
+  evidence:
+    level: unreviewed
+- id: fn.remove-transient-texture-backing-requests
+  name: RemoveTransientTextureBackingRequests
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E934C0"
+  evidence:
+    level: unreviewed
 - id: site.ui-deferred-views-f08-return
   name: UiDeferredViewsF08Return
   kind: site
@@ -323,11 +878,52 @@
   module: grcore.memory
   parent:
     va: "0x03E934C0"
-    id: null
+    id: fn.remove-transient-texture-backing-requests
   locate:
     addresses:
       ps5-1.00:
         va: "0x03E934FC"
+  evidence:
+    level: unreviewed
+- id: fn.remove-transient-physical-backing-request
+  name: RemoveTransientPhysicalBackingRequest
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E935A0"
+  evidence:
+    level: unreviewed
+- id: fn.remove-transient-auxiliary-view-requests
+  name: RemoveTransientAuxiliaryViewRequests
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E93650"
+  evidence:
+    level: unreviewed
+- id: fn.initialize-wind-deferred-volume-pair
+  name: InitializeWindDeferredVolumePair
+  aliases:
+    - InitializeRetailWindDeferredVolumePair
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x040D3F00"
   evidence:
     level: unreviewed
 - id: fn.init-transient-texture-backing-node
@@ -341,5 +937,37 @@
     addresses:
       ps5-1.00:
         va: "0x040D4180"
+  evidence:
+    level: unreviewed
+- id: site.init-transient-texture-backing-console-storage-branch
+  name: InitTransientTextureBackingConsoleStorageBranch
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x040D4180"
+    id: fn.init-transient-texture-backing-node
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x040D425A"
+  evidence:
+    level: unreviewed
+- id: site.init-transient-texture-backing-storage-rejoin
+  name: InitTransientTextureBackingStorageRejoin
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x040D4180"
+    id: fn.init-transient-texture-backing-node
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x040D4522"
   evidence:
     level: unreviewed
