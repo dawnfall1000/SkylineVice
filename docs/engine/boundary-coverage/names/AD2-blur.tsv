@@ -1,0 +1,11 @@
+va	name	kind	comment
+0BF0D454	g_PostFxBlurFadeMode	data	AD2 [R 03852F84..0385301C]: PO-25 blur fade mode word (title-written); a 0<->nonzero transition restarts the fade timer; fade = t when nonzero, 1-t when zero.
+0BF0D458	g_PostFxBlurFadeStartCounter	data	AD2 [R 03852FA2..03852FAE]: frame counter [0E76F238] (clamped >= 1) captured at the last fade-mode transition; 0 = never started (fade cell kept).
+0BF0D45C	g_PostFxBlurFadePreviousMode	data	AD2 [R 03852FB4..03852FBA]: previous g_PostFxBlurFadeMode, copied after each change.
+0BF0D460	g_PostFxBlurFadeAmount	data	AD2 [R 0385300A]: G25 fade; t = (counter-start)*(1/300), clamped to [0.15,1] (lower bound by blend), stored t or 1-t; RecordBlurFiltersPass at 03853104 runs only when > 0.
+09D2EF78	BlurFiltersPassScalarSetupDispatch	data	AD2 [R 062A1A20..1A4F]: rel32 jump table by raw RSI of RecordBlurFiltersPass scalar setup: 0->062A1A51, 1->062A1BE0, 2->062A1B20, 3->062A1B9E, 4->062A1ADC.
+09C921A0	BlurFiltersKernelTapCaps	data	AD2 [R ELF bytes]: u32 tap cap per kernel 1..8 = 29,29,29,29,29,0,97,97 (062A189D, 062A272C).
+09DCA888	BlurFiltersRawTechniqueTapCaps	data	AD2 [R ELF bytes]: u32 tap cap per raw technique 1..4 = 97,97,97,0 (062A1885).
+09AC30D0	BlurFiltersDefaultParamsVector90	data	AD2 [R]: f32x4 (1,0,0,1) stored at params +0x90 by the inline default blur block (03848FCA PO-18, PO-22).
+09C8EF00	BlurFiltersDefaultParamsE4	data	AD2 [R]: f32x8 (100,3.8,0.6,0.5,100,2.4,1,1) stored at params +0xE4 by the inline default blur block (03849017).
+03848F56	PO18BuildLocalExposureBlurParams	code	AD2 [R 03848F56..0384904F]: inline default 272 B blur block D0 (kernel 1) and tuple (A=[0B3CF8E8], D=[0B3CF8F0]) for the two RecordBlurFiltersPass calls 03849056/03849077 (cfg 0B3CF988, bank and accumulation null).

@@ -557,3 +557,70 @@ fn without_a_leased_frame_record_sites_are_masked() {
     assert!(run_chain_sites(&r350a(7), &mut title, &mut record, &|_| None, &sites).is_err());
     assert!(rows.0.lock().unwrap().is_empty());
 }
+
+// ---------------------------------------------------------------- AD2 blur row sites
+
+#[test]
+fn blur_sites_register_their_rows_once_and_exclusively() {
+    use super::rec_blur::REGISTERED_SITES;
+    let mut sites = super::chain::SiteTable::default();
+    for site in REGISTERED_SITES {
+        sites.register(site.po(), site.seqs(), row_log(), false).unwrap();
+    }
+    // First registrant per row wins: a second blur owner of row 101 or 212 bails.
+    assert!(sites.register("PO-18", &[101], row_log(), false).is_err());
+    assert!(sites.register("PO-28", &[212], row_log(), false).is_err());
+    // PO-24 is not registered (the sight owner W8 calls those rows from its own recorder).
+    for seq in [101, 212, 214] {
+        assert!(sites.get(seq).is_some(), "row {seq}");
+    }
+    for seq in 160..=163 {
+        assert!(sites.get(seq).is_none(), "PO-24 row {seq}");
+    }
+    // Both blur POs are Skip passes with other rows unowned.
+    for po in ["PO-18", "PO-28"] {
+        let def = &PASSES[pass_index(po).unwrap()];
+        assert!(sites.any(def) && !sites.owns_all(def), "{po}");
+    }
+    // A whole-PO recorder excludes the blur rows.
+    assert!(super::chain::SiteTable::default().register("PO-18", &[101], row_log(), true).is_err());
+}
+
+#[test]
+fn blur_rows_record_inside_their_skip_pos_and_the_output_pos_stay_whole() {
+    use super::rec_blur::REGISTERED_SITES;
+    let output: Vec<usize> = ["PO-16", "PO-20", "PO-25", "PO-27"].iter().map(|id| pass_index(id).unwrap()).collect();
+    let whole = Arc::new(Count(AtomicU32::new(0)));
+    let lookup = |index: usize| output.contains(&index).then(|| whole.clone() as Arc<dyn PostRecorder>);
+    let rows = row_log();
+    let mut sites = super::chain::SiteTable::default();
+    for site in REGISTERED_SITES {
+        sites.register(site.po(), site.seqs(), rows.clone(), false).unwrap();
+    }
+    let mut title = FakeTitle { has_trinity: true, ..Default::default() };
+    let report = run_chain_sites(&r350a(7), &mut title, &mut test_record(-1), &lookup, &sites).unwrap();
+    assert_eq!(rows.0.lock().unwrap().iter().map(|r| r.0).collect::<Vec<_>>(), [101, 212, 214]);
+    assert_eq!(report.recorded, ["PO-16", "PO-18", "PO-20", "PO-25", "PO-27", "PO-28"]);
+}
+
+#[test]
+fn blur_sites_po28_draws_nothing_po24_and_po18_refuse_by_name() {
+    use super::rec_blur::{BlurSite, blur_ops};
+    let globals = r350a(7);
+    let job = JobRef { fn_va: 0x03837D00, job_type: 0, argument: u64::MAX, flags: 0, serial: 0 };
+    let mut ranges = RangeRecorder::<ash::vk::CommandBuffer>::new();
+    let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 0 }, &globals, &mut ranges);
+    let mut frame = super::job30_tests::mock_frame(-1);
+    blur_ops().record_site(BlurSite::Po28Seq212, &mut ctx, &mut frame, 212).unwrap();
+    blur_ops().record_site(BlurSite::Po28Seq214, &mut ctx, &mut frame, 214).unwrap();
+    let po24 = format!("{:#}", blur_ops().record_site(BlurSite::Po24Seq161, &mut ctx, &mut frame, 161).unwrap_err());
+    assert!(po24.contains("B-BLUR-WAVE") && po24.contains("config 11"), "{po24}");
+    // No native publication of the luminance pair, tap bank, camera row or raster owner in a
+    // GPU-free test: every missing input is named in one refusal.
+    let po18 = format!("{:#}", blur_ops().record_site(BlurSite::Po18Seq101, &mut ctx, &mut frame, 101).unwrap_err());
+    for name in ["0B3CF8E8", "0B3CF8F0", "tap-weight", "camera row", "raster owner"] {
+        assert!(po18.contains(name), "{name}: {po18}");
+    }
+    assert!(frame.state.committed_events.is_empty());
+    ctx.end_job();
+}

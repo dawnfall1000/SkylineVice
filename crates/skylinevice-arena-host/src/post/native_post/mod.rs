@@ -11,7 +11,8 @@
 //! - `entry`: the 03837D00 entry export (`SKYLINEVICE_NATIVE_POST`);
 //! - `output_select`: job 30 body step 4 output selection and the post frame record lease;
 //! - `job30`: the native owner of job 30 `02DA4F70` (U3 W0 scaffolding);
-//! - `job30_ui`: its UI half (AD5: Scaleform target override, fade/QR gates, gate logging).
+//! - `job30_ui`: its UI half (AD5: Scaleform target override, fade/QR gates, gate logging);
+//! - `rec_blur`: the shared BlurFilters recorder (AB3) and its row sites (PO-18, PO-28).
 //!
 //! Interface contract (wave 2-B): `native_passes()` returns one
 //! `NativePass` per PO id; the MainView owner's registry looks them up by
@@ -27,6 +28,7 @@ pub(crate) mod job30;
 pub(crate) mod job30_ui;
 pub(crate) mod output_select;
 pub(crate) mod producer_state;
+pub(crate) mod rec_blur;
 pub(crate) mod rec_postfx;
 pub(crate) mod table;
 pub(crate) mod temporal;

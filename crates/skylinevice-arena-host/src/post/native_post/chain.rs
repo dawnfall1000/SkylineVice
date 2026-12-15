@@ -27,7 +27,7 @@
 //! row; `RefuseOutput`: the whole PO is refused in preflight unless every row has a site).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, Once, OnceLock, RwLock};
 
 use anyhow::{Result, bail};
 use sv_frame::frame_graph::{EngineGlobals, Gate, JobCtx, NativePass, PassId, RangeId};
@@ -153,6 +153,18 @@ pub(crate) fn register_site(po: &str, seqs: &[u16], rec: Arc<dyn SiteRecorder>) 
         .write()
         .map_err(|_| anyhow::anyhow!("post site table poisoned"))?
         .register(po, seqs, rec, has_whole)
+}
+
+/// Row sites of the shared native recorders (AD2 `rec_blur`: PO-18 row 101, PO-28 rows 212/214),
+/// registered once before the first native chain run. A registration failure is logged; the
+/// rows then follow their PO's missing policy.
+fn ensure_builtin_sites() {
+    static BUILTIN: Once = Once::new();
+    BUILTIN.call_once(|| {
+        if let Err(error) = super::rec_blur::register_blur_sites() {
+            eprintln!("SkylineVice native post: blur row sites not registered: {error:#}");
+        }
+    });
 }
 
 fn recorder(index: usize) -> Option<Arc<dyn PostRecorder>> {
@@ -432,6 +444,7 @@ impl PostChain {
         ctx: &mut JobCtx<'_>,
         title: &mut dyn TemporalTitle,
     ) -> Result<PostRunReport> {
+        ensure_builtin_sites();
         scope::with_child(
             POST_CHAIN_DOMAIN,
             Producer::Region(super::entry::RENDER_FRAME_WITH_TEMPORAL_RECONSTRUCTION),
@@ -451,6 +464,7 @@ impl PostChain {
         title: &mut dyn TemporalTitle,
         lookup: &dyn Fn(usize) -> Option<Arc<dyn PostRecorder>>,
     ) -> Result<PostRunReport> {
+        ensure_builtin_sites();
         let request = ScopeRequest {
             image,
             frame: None,
