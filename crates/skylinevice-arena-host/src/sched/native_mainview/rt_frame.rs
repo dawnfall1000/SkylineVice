@@ -108,11 +108,24 @@ enum PrimaryWork {
 
 impl SceneInputs {
     fn work(&self) -> PrimaryWork {
-        if !self.errors.is_empty()
-            || !self.unresolved.is_empty()
-            || !self.models.rejected.is_empty()
-        {
+        // Rejected models (unresolved transform/pose) and per-instance raster input errors are
+        // omitted instances: the TLAS carries every instance with native geometry and each
+        // omission is logged by name (AGENTS: independent world items continue; live3e failed
+        // MV-07 after 97 world frames on 2 rejected of 458). Unresolved selection work still
+        // blocks the scene.
+        if !self.unresolved.is_empty() {
             return PrimaryWork::Unresolved;
+        }
+        if !self.errors.is_empty() || !self.models.rejected.is_empty() {
+            sv_core::startup_guard_log::observe_once("RT primary instances omitted", self.index as u64, || {
+                format!(
+                    "scene {}: {} rejected models (first {:?}) and raster input errors {:?} omitted from the TLAS",
+                    self.index,
+                    self.models.rejected.len(),
+                    self.models.rejected.first(),
+                    self.errors.first()
+                )
+            });
         }
         match &self.primary {
             None => PrimaryWork::Unresolved,

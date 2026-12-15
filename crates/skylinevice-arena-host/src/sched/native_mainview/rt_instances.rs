@@ -53,11 +53,13 @@ impl Models {
         components_without_draws: bool,
         complete_groups: Option<usize>,
     ) -> Result<Primary> {
-        ensure!(
-            batch.errors.is_empty(),
-            "RT raster input errors: {:?}",
-            batch.errors
-        );
+        // Instances with raster input errors are not in the primary rows; they are omitted by
+        // name at the scene (rt_frame `work`), the others are selected.
+        if !batch.errors.is_empty() {
+            sv_core::startup_guard_log::observe_once("RT raster input errors omitted", scene as u64, || {
+                format!("scene {scene:#x}: raster input errors {:?} (instances omitted)", batch.errors)
+            });
+        }
         ensure!(
             batch
                 .placements
