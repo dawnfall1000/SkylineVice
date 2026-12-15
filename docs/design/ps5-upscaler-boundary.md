@@ -42,9 +42,33 @@ and stride eight. The separate +1C8 bank does not feed those two shaders.
 The blur pass retains the initialized bank for both draws. No luminance data
 is synthesized when PO-17 has not produced A.
 
-Before another title run, finish the outstanding MV-14 light draws, PO-17
-bilateral grid and luminance writer, and downstream post and temporal owners.
-Keep the City38 loading-art capture as the last native observation.
+[Range 157](../engine/boundary-coverage/live-anykyty/gridinputs-names.tsv)
+now has native recorders for rows 99 and 100. Rows 97 through 101 share the
+BF0D600, B3CF8F8 and B3CF8F9 gate. The optional grid skips to 03848B80 on a
+dimension mismatch. The triangle has its own source and still runs there.
+A failure during Vulkan recording propagates.
+
+| Consumer | Source | Publication |
+| --- | --- | --- |
+| CS57 E8676FC2 | 0299374F calls 01BC6540, 02993770 stores the bank root at BF03728+28h | PO-16 +100h captures its backing. 038487FC reads the sampled view at backing +28h. |
+| CS57 978FD5DD | Scene tuple G or A at rsp+310 or +2E0 | Compare extent to B3CF8B8 and B3CF8BC. |
+| CS57 8C7DCC95 | 03FD01AF calls 0386A690, 03FD01BF stores BF0F158 | Check keyed backing against PO-16 +108h. |
+| PS608 3F59FD49 | 03FD0439 calls 0386A690, 03FD0449 stores BF0F168 | Check keyed backing against PO-16 +F8h. |
+| CS57 and PS608 DAAF2AC8 | Current inline view selected by 0091E330 | Lease the full 16 bytes and order the scalar read. |
+| VS523 D5B8A0FD | Default opaque black texture | Sampled record from the texture registry. |
+
+CS57 reads the 256-byte CF4E9150 block, dispatches B3CF8C0 by B3CF8C4 by 1
+and writes a leased RG16F volume 32 slices deep. The luminance draw uses
+technique 9C7F5BB2 and publishes the pair only after encoding the triangle.
+PO-18 rejects stale generations and missing full writes. The current proof
+accepts a full post attachment store in the same recording. Earlier compute,
+copy or main-view producers still need their own completion evidence.
+The mounted tests check stage selection, linking and lowering. They do not
+establish live input availability or GPU results for these three stages.
+
+Before another title run, finish the outstanding MV-14 light draws, upstream
+image producers and downstream post and temporal owners. Keep the City38
+loading-art capture as the last native observation.
 
 ## City36 through City38 material inputs
 
