@@ -538,17 +538,22 @@ def main():
     w = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
     w.writerow(["caller", "caller_name", "call_site", "kind", "callee", "callee_name", "callee_subsystem", "status"])
     if __package__:
-        from .terrain_indirection import reviewed_sites
+        from . import frame_publication, hair_pairs, terrain_indirection
     else:
-        from terrain_indirection import reviewed_sites
-    terrain_sites = reviewed_sites(base_hash, stage_hash, rb, rs, section_at)
+        import frame_publication, hair_pairs, terrain_indirection
+    pair = base_hash, stage_hash, rb, rs, section_at
+    block_sites = {
+        0x0354A0F0: terrain_indirection.reviewed_sites(*pair),
+        0x0318C870: frame_publication.reviewed_sites(*pair),
+        0x06F684C0: hair_pairs.reviewed_sites(*pair, cuts),
+    }
     classified = []
     by_status = defaultdict(int)
     uncovered_callees = defaultdict(int)
     for e in edges:
         caller, site, callee = (int(e[k], 16) for k in ("caller", "call_site", "callee"))
         status = edge_status(caller, site, callee, rb, rs, cuts, coverage, section_at)
-        if status == "UNCOVERED" and caller == 0x0354A0F0 and site in terrain_sites:
+        if status == "UNCOVERED" and site in block_sites.get(caller, ()):
             status = "caller-block-cut"
         if status == "UNCOVERED":
             uncovered_callees[(e["callee"], e["callee_name"], e["callee_subsystem"])] += 1

@@ -11,6 +11,25 @@ The final ranking counts sites uncovered in both builds. A change to an
 existing native implementation may affect runtime results without changing
 any of these classifications.
 
+## Frame publication and hair compute
+
+The City97 review accounts for 13 previously unclassified calls on the
+same staged image. Both checks require the reviewed PE hashes. They
+measure isolation from console work. Dispatch, GPU completion and
+visible output still need runtime evidence.
+
+* In 0318C870, the two adjacent blocks at 0318CAC5 and 0318D557 replace
+  nine calls. The first publishes frame constants through IAT RVA 0FF02088.
+  The second binds rotating roots through 0FF02090. Both use the current
+  worker's TLS and refuse on failure. The second rejoins at 0318D661.
+  [The verifier](../../tools/census/frame_publication.py) checks both
+  original spans and both replacements together, including their padding.
+* In 06F684C0, the installer relocates the bind and dispatch pairs at
+  06F6D5CF / 06F6D5E8 and 06F6EBCA / 06F6EBE6 into scoped item runners.
+  [The verifier](../../tools/census/hair_pairs.py) checks both runners,
+  their calls to 085425C0 and 08542770, the native thunks at those entries
+  and the returns to 06F6D5ED and 06F6EBEB. Both entry cuts must be whole.
+
 ## Terrain indirection block
 
 City95 adds `caller-block-cut` for exactly 18 direct edges in

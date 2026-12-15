@@ -1,5 +1,17 @@
 # AJ: wind-tree shadow caster GPU hang (evidence so far, diagnosis open)
 
+## City97
+
+With the diagnostic 1-6423 omission still active, generation 467 reached
+caster marker #173 for mesh 0-6682. Readback #174 has indirect groups
+[5,1,1] and [6,1,1] for trunk_wind effect 0x336, technique 37, variation 0,
+mesh 0-6682 only. The two materials 108D1C3F2C0 and 108D1C3F300 share
+drawable 108D1C39F50 and model 108D1C3F400. Packet copies #175 through
+#220 contain data. Marker #221 remained FFFFFFFF. The report had zero
+queue checkpoints. This bounds the next comparison to a two-draw batch
+without identifying a failing draw or proving a stage-wide failure.
+Local source in target/ps5-kyty-city97.log.err.
+
 ## Facts
 - Device loss (nvlddmkm event 153, GPU timeout) right after the first world present in most boots. GPU breadcrumbs (opt-in `SKYLINEVICE_GPU_BREADCRUMBS=1`, per caster batch indirect-row readback) put the stop inside the draws of one shadow caster batch: `trees_standard_wind` (effect 0x326, mesh stage 0-6471) / `trees_camera_facing_wind` (0x31e, 0-6401), pixel 1-6423 (live2l, live2n, live2r, same drawable/batch). Task counts sane (7, 1).
 - `SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423` (diagnostic bisect) removes the loss: live2s, live2u, live2w present 1..20 world frames without device loss.
