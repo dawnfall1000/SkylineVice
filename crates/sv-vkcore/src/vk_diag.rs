@@ -86,7 +86,7 @@ struct Readback {
 unsafe impl Send for Readback {}
 
 static READBACKS: Mutex<Vec<Readback>> = Mutex::new(Vec::new());
-const READBACK_KEEP: usize = 64;
+const READBACK_KEEP: usize = 8192;
 
 /// Register `count` rows of `stride` u32 words at `words` (mapped, coherent, owned by `lease`).
 ///
@@ -273,14 +273,31 @@ pub fn report_device_lost() {
         }
     }
     {
+        // Per frame: batches, rows the GPU copied (not the sentinel), the largest group counts;
+        // rows of executed copies are printed in full, sentinel-only batches only counted.
         let list = READBACKS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut frames: std::collections::BTreeMap<u64, (usize, usize, usize, u32, u32, u32)> = Default::default();
         for r in list.iter() {
-            let mut rows = Vec::with_capacity(r.count);
+            let entry = frames.entry(r.frame_generation).or_default();
+            entry.0 += 1;
+            let mut executed = Vec::new();
             for i in 0..r.count {
                 let row: Vec<u32> = (0..r.stride).map(|k| unsafe { r.words.add(i * r.stride + k).read_volatile() }).collect();
-                rows.push(format!("{i}:{row:?}"));
+                entry.1 += 1;
+                if row.iter().any(|w| *w != u32::MAX) && row.get(1) != Some(&0xD1EC_7000) {
+                    entry.2 += 1;
+                    entry.3 = entry.3.max(row[0]);
+                    entry.4 = entry.4.max(*row.get(1).unwrap_or(&0));
+                    entry.5 = entry.5.max(*row.get(2).unwrap_or(&0));
+                    executed.push(format!("{i}:{row:?}"));
+                }
             }
-            line!("SkylineVice GPU device lost: readback {} frame {}: {}", r.label, r.frame_generation, rows.join(" "));
+            if !executed.is_empty() {
+                line!("SkylineVice GPU device lost: readback {} frame {}: {}", r.label, r.frame_generation, executed.join(" "));
+            }
+        }
+        for (frame, (batches, rows, executed, x, y, z)) in frames {
+            line!("SkylineVice GPU device lost: readback frame {frame}: {batches} batches, {rows} rows, {executed} copied by the GPU, max groups [{x}, {y}, {z}]");
         }
     }
     // vkGetDeviceFaultInfoEXT crashed the NVIDIA driver after a loss (live2a, live2f): opt-in.
