@@ -368,6 +368,25 @@ impl NativeJob for Job30 {
 
     fn run(&self, ctx: &mut JobCtx<'_>) -> Result<()> {
         let run = Self::run_body(ctx)?;
+        // 0163C060: phase-flag bit 0 = byte [AFAB5B0 + 0x10 + (current thread != [AFAB5B0])]
+        // (frame-scheduler owner struct, 03021170). Diagnostic: which byte the producer read.
+        {
+            use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
+            let state = (|| -> Result<String> {
+                let m = ImageMemory::live()?;
+                let s = m.global_ptr(0x0AFA_B5B0)?;
+                anyhow::ensure!(s != 0, "AFAB5B0 null");
+                Ok(format!(
+                    "owner thread {:#x} +8={:#x} +C={:#x} +10={} +11={} +18={} +19={}",
+                    m.u64_at(s)?, m.u8_at(s + 8)?, m.u32_at(s + 12)?, m.u8_at(s + 0x10)?, m.u8_at(s + 0x11)?,
+                    m.u8_at(s + 0x18)?, m.u8_at(s + 0x19)?
+                ))
+            })();
+            let key = state.as_ref().map(|t| t.len() as u64 ^ u64::from(run.flags) << 32).unwrap_or(0);
+            sv_core::startup_guard_log::observe_once("job 30 scheduler owner", key, || {
+                format!("SkylineVice job 30 flags {:#04x}: scheduler owner struct {state:?}", run.flags)
+            });
+        }
         sv_core::startup_guard_log::observe_once("job 30 run", u64::from(run.flags), || {
             let post = match &run.post {
                 None => "not run natively (phase flags & 3 != 3, or SKYLINEVICE_NATIVE_POST != 1)".to_string(),
