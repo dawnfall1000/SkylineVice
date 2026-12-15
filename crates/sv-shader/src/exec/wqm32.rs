@@ -598,6 +598,24 @@ mod tests {
     }
 
     #[test]
+    fn quad_exchange_only_before_spilling_keeps_later_lane_coverage() {
+        let check = |before: bool| {
+            let mut words = vec![SAVE_ODD, EXPAND];
+            let quad = [0x7e02_02fa, 0xff00_b130]; // v1 reads v48 in its quad
+            let spill = [0xd761_0030, 0x0001_0001]; // v48[0] = s1
+            words.extend(if before { quad } else { spill });
+            words.extend(if before { spill } else { quad });
+            words.extend([0x7e60_0280, 0x7e00_0330, END]); // overwrite v48 then read it
+            let code: Vec<_> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+            let p = crate::decode::decode_program_general(&code).unwrap();
+            let plan = super::super::plan_wave32(&p, p.ins.len() - 1, span(&p.ins).unwrap(), &[48].into()).unwrap();
+            plan.covered_banks.contains(&48)
+        };
+        assert!(check(true));
+        assert!(!check(false));
+    }
+
+    #[test]
     fn ps6301_scc_diamond_reloads_mask_in_then_and_original_number_in_else() {
         // PS6301 reuses v33 lane 23. The two identical readlane words
         // have different reaching definitions on opposite sides of 3494.

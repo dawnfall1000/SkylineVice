@@ -31,6 +31,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - MV-14 lane reuse and shared recipe census
+
+City86 links [198/240 pairs](docs/design/ps5-upscaler-boundary.md#range-80-recording). The standard gate admits 144 and the alternate 142 before live resource checks. Remaining first refusals cover 20 scalar joins, 14 reduction lifetimes and eight code-table bounds.
+378 shader tests passed with four ignored. All 396 modules passed Vulkan validation, both hashes and both pixel outputs matched for every linked pair and 207 host tests passed. No title run.
+Community refresh and build passed against the unchanged City38 PE. Only the scan label changed. No new ELF sites.
+
 ### 2026-12-15 - MV-14 quad loops and first linked global glints
 
 City82 links [188/240 lighting pairs](docs/design/ps5-upscaler-boundary.md#range-80-recording), including 47 glints. The standard and alternate gates admit 141 and 132 recipes before resource checks. The Wave32 planner keeps quad neighbours together through reduction-controlled loops and preserves scalar values across the parity gather and ELSE reload.

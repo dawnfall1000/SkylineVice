@@ -220,24 +220,51 @@ fn wave32_mask_high_only(i: &Inst, r: u32) -> bool {
     mask + 1 == r && !other(0) && !other(1) && !(i.enc == Enc::VOP2 && i.w[0] & 0x1ff == r)
 }
 
-/// Every CFG path from `from` (inclusive) writes register `r` before reading it (or ends).
+/// Every CFG path from `from` (inclusive) overwrites each lane of `r` before reading that lane, or ends.
 fn dead_from(prog: &Program, cfg: &Cfg, block_of: &[usize], from: Vec<usize>, vector: bool, r: u32, w32: bool) -> Result<(), usize> {
-    let mut seen = std::collections::HashSet::new();
-    let mut work = from;
-    while let Some(idx) = work.pop() {
-        if idx >= prog.ins.len() || block_of[idx] == usize::MAX || !seen.insert(idx) {
+    // A bit means the pre-rewrite accumulator value can still reach this instruction.
+    // Union incoming paths so a bypassed spill cannot hide behind an earlier visit.
+    // Scalar and Wave64 walks keep the whole mask and visit each instruction once.
+    let mut seen = std::collections::HashMap::<usize, u32>::new();
+    let mut work: Vec<_> = from.into_iter().map(|idx| (idx, u32::MAX)).collect();
+    while let Some((idx, mut live)) = work.pop() {
+        if idx >= prog.ins.len() || block_of[idx] == usize::MAX {
             continue;
         }
+        let reached = seen.entry(idx).or_default();
+        if live & !*reached == 0 {
+            continue;
+        }
+        *reached |= live;
+        live = *reached;
         let i = &prog.ins[idx];
         let Some(a) = access(i) else { return Err(idx) };
         let (reads, writes) = if vector { (a.reads_v(r), a.writes_v(r)) } else { (a.reads_s(r), a.writes_s(r)) };
-        if reads && !(w32 && !vector && wave32_mask_high_only(i, r)) {
-            return Err(idx);
+        if vector && w32 && reads && matches!(i.name, "v_writelane_b32" | "v_readlane_b32") {
+            // regs::access counts the preserved destination of WRITELANE as a read.
+            // Only a plain scalar write with a constant slot can ignore that read.
+            // spill_slot rejects vector write data, dynamic indices and modifiers.
+            let Some((bank, slot)) = crate::wave::spill_slot(i, true) else { return Err(idx) };
+            if bank != r {
+                return Err(idx);
+            }
+            let bit = 1u32 << slot;
+            if i.name == "v_writelane_b32" {
+                live &= !bit;
+            } else if live & bit != 0 {
+                return Err(idx);
+            }
+        } else {
+            if reads && !(w32 && !vector && wave32_mask_high_only(i, r)) {
+                return Err(idx);
+            }
+            if writes {
+                continue;
+            }
         }
-        if writes {
-            continue;
+        if live != 0 {
+            work.extend(successors(cfg, block_of, prog, idx).into_iter().map(|next| (next, live)));
         }
-        work.extend(successors(cfg, block_of, prog, idx));
     }
     Ok(())
 }
@@ -457,7 +484,11 @@ fn match_at(prog: &Program, cfg: &Cfg, block_of: &[usize], save: usize, select: 
     // ---- the scalar combine of the two halves
     let last_read = reads[0].max(reads[1]);
     let sop = (last_read + 1..=block_end)
-        .find(|&k| access(&ins[k]).is_none_or(|a| sdst.iter().any(|&s| a.reads_s(s) || a.writes_s(s))))
+        // PS6127 4568 selects with s17 while s18 holds half of the min.
+        // The Wave32 select never reads the adjacent high mask word.
+        .find(|&k| access(&ins[k]).is_none_or(|a| sdst.iter().any(|&s| {
+            a.writes_s(s) || (a.reads_s(s) && !(w32 && wave32_mask_high_only(&ins[k], s)))
+        })))
         .ok_or((block_end, "the readlane SGPRs are not combined in the block".to_string()))?;
     let s = &ins[sop];
     let (s0, s1) = (s.w[0] & 0xff, (s.w[0] >> 8) & 0xff);
@@ -679,6 +710,83 @@ mod tests {
         let found = recognized(&w);
         let m = found[0].as_ref().unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!((m.op, m.acc, m.sdst, m.mask), (RedOp::Or, 4, [0, 1], 6));
+    }
+
+    #[test]
+    fn wave32_select_between_readlanes_and_combine_only_reads_low_mask() {
+        let mut words = TL_OR[..25].to_vec();
+        words[21] = 0xd760_0012;
+        words[23] = 0xd760_0013;
+        words.extend(vop3(0x101, 2, [128, 264, 17]));
+        words.extend([0x8806_1312, END]);
+        assert!(recognized(&words)[0].is_ok());
+        for src in [[18, 264, 17], [128, 264, 18]] {
+            words[25..27].copy_from_slice(&vop3(0x101, 2, src));
+            assert!(recognized(&words)[0].is_err());
+        }
+    }
+
+    #[test]
+    fn wave32_accumulator_reuse_only_kills_the_written_lane() {
+        let write = vop3(0x361, 4, [6, 128 + 7, 0]);
+        let mut words = TL_OR.to_vec();
+        words.extend(write);
+        words.extend(readlane(2, 4, 7));
+        words.push(END);
+        assert!(recognized(&words)[0].is_ok());
+
+        for read in [readlane(2, 4, 8), vop3(0x360, 2, [256 + 4, 9, 0])] {
+            let mut words = TL_OR.to_vec();
+            words.extend(write);
+            words.extend(read);
+            words.push(END);
+            assert!(recognized(&words)[0].as_ref().unwrap_err().1.contains("reduction VGPR v4"));
+        }
+        // A whole-vector read is still unsafe even after a valid scalar reload.
+        words.pop();
+        words.extend([0x7e02_0304, END]); // v_mov_b32 v1, v4
+        assert!(recognized(&words)[0].is_err());
+    }
+
+    #[test]
+    fn wave32_lane_reuse_requires_the_same_slot_on_every_path() {
+        // Branch to the second write, or write then jump to the common read.
+        let diamond = |first: [u32; 2], second: [u32; 2]| {
+            let mut words = vec![0xbf84_0003];
+            words.extend(first);
+            words.push(0xbf82_0002);
+            words.extend(second);
+            words.extend(readlane(2, 90, 7));
+            words.push(END);
+            let p = prog(&words);
+            let cfg = crate::cfg::build(&p).unwrap();
+            dead_from(&p, &cfg, &block_map(&p, &cfg), vec![0], true, 90, true)
+        };
+        let write = vop3(0x361, 90, [6, 128 + 7, 0]);
+        let other = vop3(0x361, 90, [8, 128 + 8, 0]);
+        let bypass = [WAITCNT, WAITCNT];
+        assert_eq!(diamond(write, vop3(0x361, 90, [8, 128 + 7, 0])), Ok(()));
+        assert_eq!(diamond(write, other), Err(4));
+        assert_eq!(diamond(other, write), Err(4));
+        assert_eq!(diamond(write, bypass), Err(5));
+        assert_eq!(diamond(bypass, write), Err(5));
+    }
+
+    #[test]
+    fn accumulator_spill_requires_plain_wave32_operands() {
+        let check = |write: [u32; 2], wave32| {
+            let p = prog(&[write[0], write[1], END]);
+            let cfg = crate::cfg::build(&p).unwrap();
+            dead_from(&p, &cfg, &block_map(&p, &cfg), vec![0], true, 40, wave32)
+        };
+        let plain = vop3(0x361, 40, [9, 128 + 7, 0]);
+        assert_eq!(check(plain, true), Ok(()));
+        assert_eq!(check(plain, false), Err(0));
+        for src in [[256 + 40, 135, 0], [256 + 1, 135, 0], [9, 256 + 40, 0], [9, 10, 0]] {
+            assert_eq!(check(vop3(0x361, 40, src), true), Err(0));
+        }
+        assert_eq!(check([plain[0] | 0x100, plain[1]], true), Err(0));
+        assert_eq!(check([plain[0], plain[1] | (1 << 29)], true), Err(0));
     }
 
     #[test]

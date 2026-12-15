@@ -376,7 +376,10 @@ fn check(s: &State, step: &Step, lane_covered: bool) -> Result<(), String> {
             Ok(())
         }
         Step::Other { reads, cross, .. } => {
-            if cross {
+            // PS6122 exchanges v98 at 2608 before the first spill at 42E8.
+            // CLEAN means no path (including loop back edges) has written
+            // a spill lane. ACTIVE_CLEAN is insufficient for a neighbour.
+            if cross && s.vec != CLEAN {
                 return Err("bank is read across lanes by an ordinary instruction".into());
             }
             // `lane_covered`: the EXEC lane-set proof (`exec::plan`) showed every lane enabled at each ordinary
@@ -644,6 +647,17 @@ mod tests {
             END,
         ]);
         assert!(pl.banks.contains(&48) && pl.ops.len() == 2, "{:?}", pl.refused);
+    }
+
+    #[test]
+    fn cross_read_must_precede_all_spill_paths() {
+        let mut words = vec![0x7e0e_0530]; // readfirstlane s7, v48
+        words.extend(WRITE_V48_L32_S1);
+        words.push(END);
+        assert!(plan(&words).banks.contains(&48));
+        // A later trip through the same instruction can observe the spill.
+        words.insert(3, 0xbf85_fffc);
+        assert!(plan(&words).refused[&48].1.contains("across lanes"));
     }
 
     #[test]

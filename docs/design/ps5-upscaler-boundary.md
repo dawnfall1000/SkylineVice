@@ -118,18 +118,17 @@ full dispatch or vertex consumer ran during title startup.
 
 ### Sorted light inputs for PS6175
 
-The [City82 pair census](../../crates/sv-shader/evidence/tiled-lighting/city82.tsv)
+The [City86 pair census](../../crates/sv-shader/evidence/tiled-lighting/city86.tsv)
 records all 240 mounted recipes. The hashes identify the two linked SPIR-V
 modules before descriptor relocation, obtained with default lowering options
 and unsigned vertex masks. The pixel linker now treats USER2 offsets
 40h and C0h as unsigned texels and 3A0h and 4C0h as unsigned image reads.
 PS6175 consumes the first texel as packed bits at 0B04..0B18. The 115
 pixel hashes from City66 changed with the City72 input correction and
-again with the City73 output correction. All 188 pairs passed Vulkan 1.3
+again with the City73 output correction. All 198 pairs passed Vulkan 1.3
 spirv-val. The remaining rows identify the first refused shader PC. They
-split into 21 unproven uniform values, 18 possibly live reduction
-temporaries, eight unbounded code-table loads and five spill banks with
-cross-lane reads. Later failures can still be hidden by these.
+split into 20 unproven uniform values, 14 possibly live reduction
+temporaries and eight unbounded code-table loads. Later failures can still be hidden by these.
 
 City79 adds PS6196, PS6225, PS6226, PS6285 and PS6346. PS6225 moves
 s0 into v7 at 1A1C before the scalar compare. Its branch at 1A24 skips
@@ -157,7 +156,19 @@ the number from 2BCC at 46FC.
 Relative to [City60](../../crates/sv-shader/evidence/tiled-lighting/city60.tsv),
 the restored EXEC split now admits PS6195 and PS6255. Wave32 compares write
 one mask word. In PS6119 the compare at 0560 preserves s107 for the OR at
-0574 and the select at 0580. City82 links 47 global-glint variants.
+0574 and the select at 0580. City86 links 54 global-glint variants.
+
+City86 tracks which lanes can still contain a reduction result on each
+control-flow path. PS6134 saves s16 in v40 lane 1 at 4A80 and s1 in lane 0
+at 4A9C. The reloads at 4B2C and 8398 only read the new values. A path
+around either store invalidates that conclusion. In PS6127 the select
+at 4568 reads the Wave32 mask s17. This leaves s18 available for 4570.
+
+PS6173 uses v48 for a quad exchange at 0B30 before any spill. The first
+spill at 17F8 ends that freedom. The later multiply at 6038 must cover
+every lane that accumulates into v48 at 6F78. PS6313 selects between
+the zero at 33F4 and the numeric s1 from 3448. Both 36B4 and 36D4 copy
+that same scalar before the read at 3704.
 
 The PS6175 packet builder reserves index zero and keeps both sampled arrays
 in the sorted light index space. Each view populates only its matching
@@ -202,9 +213,9 @@ packet through retirement and checks light image publications and attachment
 aliases. It loads the base mip of the scene colour, optional scene 10 and
 read-only depth. The full colour extent is used for viewport and scissor.
 Range 80 has no separate scissor update. An inherited narrower scissor
-remains unverified. City82 admits 56 standard, 35 wetness, 50 underwater
-and 47 global-glint recipes. Before resource checks the standard gate
-admits 141 of 180 draws and the alternate gate admits 132 of 180. The recorder groups omissions by
+remains unverified. City86 admits 56 standard, 36 wetness, 52 underwater
+and 54 global-glint recipes. Before resource checks the standard gate
+admits 144 of 180 draws and the alternate gate admits 142 of 180. The recorder groups omissions by
 cause and lists the tile, group, variant, call, recipe and pixel shader.
 No completion for the whole pass is published.
 
@@ -212,9 +223,9 @@ The [reader audit](../../crates/skylinevice-arena-host/src/sched/native_mainview
 checks each pinned Wave32 program's two row loads, nine-bit shift, both
 presence masks and the eight alternating table offsets. It follows register
 definitions in instruction order. The SDWA compare to s35 writes only the
-low mask word in Wave32. The 188 mounted programs match the
+low mask word in Wave32. The 198 mounted programs match the
 [reader hashes](../../crates/skylinevice-arena-host/src/sched/native_mainview/tile_readers.rs).
-The 92 technique-zero pairs require both USER2+40h and +900h. The other 96
+The 99 technique-zero pairs require both USER2+40h and +900h. The other 99
 omit both. Every pair still reads scene 13, the projection and USER2+4C0h.
 
 The lighting owner keeps one link per recipe and the most recent pipeline
@@ -228,9 +239,10 @@ All 240 mounted pixel programs have SPI_SHADER_COL_FORMAT 0x14. PS6175
 exports compressed colour at 04A98 and one raw word at 04AA0. Scene 10 is
 R32_UINT. City72 passed standalone validation with a float at location 1,
 which would not match that attachment. City73 opts into a raw unsigned
-export for location 1 only. Run `py -3.12 -B tools/shader/check_tiled_outputs.py target/lighting79 crates/sv-shader/evidence/tiled-lighting/city82.tsv`
-against the locally lowered modules. The checker verifies each pixel hash
-and both output types. All 120 passed. The same check rejected City72.
+export for location 1 only. Run `py -3.12 -B tools/shader/check_tiled_outputs.py target/lighting86 crates/sv-shader/evidence/tiled-lighting/city86.tsv`
+against the locally lowered modules. The checker verifies the full recipe
+list, both module hashes and both output types. All 198 passed. The output
+type check rejected City72.
 Live descriptor availability, recording, submission and visible lighting
 still need a normal boot after the remaining implementation work.
 

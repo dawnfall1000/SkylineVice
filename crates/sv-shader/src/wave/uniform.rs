@@ -360,12 +360,10 @@ fn restored_scc_join(prog: &Program, join: usize, reg: u32, wave32: bool) -> boo
     {
         return false;
     }
-    // PS6196 3740..3774 narrows once more, but only to recopy the
-    // very same numeric s107. Check this before allowing its extra edge.
-    if let Some(second) = tail {
-        if !skip(second, join - 1) || !repeated_scalar_copy(prog, branch + 1..save, restore + 1..second, join - 1, reg, 107) {
-            return false;
-        }
+    // Validate the extra edge now. Prove the repeated value after
+    // establishing the incoming block's straight-line bounds.
+    if tail.is_some_and(|second| !skip(second, join - 1)) {
+        return false;
     }
     // PS6225 1A1C and PS6196 35BC supply the skipped path's value
     // earlier in the preceding block. Do not follow a predecessor edge.
@@ -414,6 +412,16 @@ fn restored_scc_join(prog: &Program, join: usize, reg: u32, wave32: bool) -> boo
             || !matches!(i.w[0] & 511, 0..=105 | 128..=192)
         {
             return false;
+        }
+        if let Some(second) = tail {
+            // PS6196 365C defines s107 on fallthrough. PS6313 3448
+            // defines s1 before the SCC branch, with zero on the skipped
+            // path. In either case the scalar must survive both splits.
+            if !repeated_scalar_copy(prog, branch + 1..save, restore + 1..second, join - 1, reg, 107)
+                && !(i.w[0] & 511 == 128 && repeated_scalar_copy(prog, start..branch, restore + 1..second, join - 1, reg, 1))
+            {
+                return false;
+            }
         }
     }
     prove(start, branch) && prove(restore + 1, tail.unwrap_or(join))
@@ -468,8 +476,8 @@ fn scalar_copy_join(prog: &Program, join: usize, reg: u32) -> bool {
         && repeated_scalar_copy(prog, start..branch, branch + 1..save, last, reg, 1)
 }
 
-/// PS6196 365C and PS6301 2BE0 read the scalar arithmetic result into
-/// s107 and s1 respectively. The planner checks that read independently. Require its
+/// PS6196 365C reads the scalar arithmetic result into s107. PS6301
+/// 2BE0 and PS6313 3448 use s1. The planner checks that read independently. Require its
 /// straight-line slice too, so no projected mask can stand in for it.
 fn repeated_scalar_copy(prog: &Program, producer: std::ops::Range<usize>, full: std::ops::Range<usize>, last: usize, reg: u32, scalar: u32) -> bool {
     let ins = &prog.ins;
@@ -720,6 +728,43 @@ mod tests {
             assert!(check(&changed).is_err(), "accepted invalid word {k}: {bad:#x}");
         }
         for target in [1, 6, 14, 15, 18, 20, 21] {
+            let mut extra = vec![0xbf85_0000 | target];
+            extra.extend(words);
+            assert!(check(&extra).is_err(), "accepted incoming edge to word {target}");
+        }
+    }
+
+    #[test]
+    fn wave32_restored_join_preserves_prebranch_s1_through_both_splits() {
+        let words = [
+            0x7e02_0280, // v1 = 0
+            0x7e00_280b, 0x1000_00ff, 0x3b80_8081, // v0 = ubyte3(s11) / 255
+            0x7e02_0500, 0xbf0b_806b, 0xbf85_0010, // s1 = firstlane(v0), SCC1 to word 23
+            0xbeea_3c00, 0xbf88_0001, 0x7e02_0302,
+            0x8a7e_7e6a, 0xbf88_0001, 0x7e02_0303,
+            0xd760_0000, 0x0001_1932, // reload s0 just before restore
+            0xbefe_036a, 0x7e02_0201, // restore, v1 = s1
+            0xbeea_3c00, 0xbf88_0003, // second narrow, skip to word 22
+            0xbeeb_0380, 0x7e02_0201, 0x7e00_0302,
+            0xbefe_036a, 0x7e50_0501, 0xbf81_0000,
+        ];
+        let check = |w: &[u32]| prove_same_epoch_for_wave(&prog(w), w.len() - 4, true, true);
+        assert_eq!(check(&words), Ok(()));
+        assert!(prove_same_epoch_sel(&prog(&words), 21, true).is_err());
+        assert!(prove_same_epoch_for_wave(&prog(&words), 21, false, true).is_err());
+        for (k, bad) in [
+            (0, 0x7e02_0302), (1, 0x7e00_287e), (4, 0x7e02_0502), // varying or projected
+            (5, 0xbe81_0380), (9, 0xbe81_0380), (12, 0xbe81_0380), // s1 clobber before or inside split
+            (9, 0xbeea_0380), (13, 0xd760_0001), // saved EXEC or reload destination
+            (16, 0x7e02_026b), (18, 0xbf88_0002), // wrong full copy or skip
+            (19, 0xbe81_0380), (19, 0xbeea_0380), // scalar or saved EXEC clobber
+            (20, 0x7e02_026b), (22, 0xbefe_036b),
+        ] {
+            let mut changed = words;
+            changed[k] = bad;
+            assert!(check(&changed).is_err(), "accepted invalid word {k}: {bad:#x}");
+        }
+        for target in [1, 4, 6, 9, 13, 16, 20, 22, 23] {
             let mut extra = vec![0xbf85_0000 | target];
             extra.extend(words);
             assert!(check(&extra).is_err(), "accepted incoming edge to word {target}");

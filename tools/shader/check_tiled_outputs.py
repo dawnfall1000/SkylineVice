@@ -42,20 +42,36 @@ def outputs(data):
 
 def check(folder, census):
     checked = 0
+    expected = {
+        ("tiled_lighting_" + group, technique, tile)
+        for group in ("standard", "wetness", "underwater", "global_glints")
+        for technique in range(2)
+        for tile in range(30)
+    }
     for row in csv.DictReader(census, delimiter="\t"):
+        recipe = row["effect"], int(row["technique"]), int(row["tile"])
+        if recipe not in expected:
+            raise ValueError(f"duplicate or unknown lighting recipe {recipe}")
+        expected.remove(recipe)
         if row["result"] != "validated":
             continue
-        path = folder / f"ps-{int(row['ps'])}.spv"
-        data = path.read_bytes()
-        if hashlib.sha256(data).hexdigest() != row["ps_spv_sha256"]:
-            raise ValueError(f"{path} differs from census")
-        actual = outputs(data)
-        if actual != {0: ((22, 32), 4), 1: ((21, 32, 0), 4)}:
-            raise ValueError(f"{path} incompatible with RGBA16F and R32_UINT: {actual}")
+        # Both modules are keyed by the PS ordinal. The same VS can
+        # produce different linked interfaces for different consumers.
+        for stage in ("vs", "ps"):
+            path = folder / f"{stage}-{int(row['ps'])}.spv"
+            data = path.read_bytes()
+            if hashlib.sha256(data).hexdigest() != row[f"{stage}_spv_sha256"]:
+                raise ValueError(f"{path} differs from census")
+            if stage == "ps":
+                actual = outputs(data)
+                if actual != {0: ((22, 32), 4), 1: ((21, 32, 0), 4)}:
+                    raise ValueError(f"{path} incompatible with RGBA16F and R32_UINT: {actual}")
         checked += 1
+    if expected:
+        raise ValueError(f"missing {len(expected)} lighting recipes, first {min(expected)}")
     if not checked:
         raise ValueError("no validated pairs")
-    print(f"Checked {checked} pixel shader output pairs")
+    print(f"Checked {checked} linked shader pairs and their pixel outputs")
 
 
 if __name__ == "__main__":

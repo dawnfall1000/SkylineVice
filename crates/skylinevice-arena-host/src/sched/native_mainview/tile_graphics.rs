@@ -279,30 +279,20 @@ fn bank_slots(program: &Program) -> Result<[Bank; 2]> {
 fn mounted_lighting_pairs() -> Result<()> {
     // A lowerer refusal stays a failure of that individual recipe. Exercise
     // all 240, pin each previously working pair and fail on ANY link error.
-    let baseline: [&[usize]; 4] = [
-        &[
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24,
-            26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
-            48, 49, 50, 51, 53, 54, 56, 57, 58, 59,
-        ],
-        &[
-            0, 1, 2, 3, 4, 5, 6, 8, 11, 12, 13, 14, 15, 16, 17, 24, 28, 30, 31, 33, 34, 35, 36, 41,
-            42, 43, 44, 45, 46, 47, 51, 54, 56, 58, 59,
-        ],
-        &[
-            0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 23, 24, 27, 28, 29,
-            30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 53, 54,
-            56, 57, 58, 59,
-        ],
-        &[
-            0, 1, 2, 3, 4, 5, 6, 8, 9, 11, 13, 14, 15, 16, 17, 18, 20, 23, 24, 26, 27, 28, 29, 30,
-            31, 32, 33, 34, 35, 36, 37, 38, 40, 41, 42, 43, 44, 45, 46, 47, 49, 50, 53, 54, 56, 57,
-            59,
-        ],
-    ];
+    let mut baseline = std::collections::BTreeSet::new();
+    for row in super::tile_readers::CENSUS.lines().skip(1) {
+        let fields: Vec<_> = row.split('\t').collect();
+        if fields[5] == "validated" {
+            assert!(baseline.insert((
+                fields[0],
+                fields[1].parse::<usize>()?,
+                fields[2].parse::<usize>()?
+            )));
+        }
+    }
     let mut count = 0;
     let mut errors = vec![];
-    for (g, (_, name)) in GROUPS.into_iter().enumerate() {
+    for (_, name) in GROUPS {
         let db = super::tile_formats::retail::mounted_named(name)?;
         for variant in 0..2 {
             for tile in 0..30 {
@@ -386,7 +376,7 @@ fn mounted_lighting_pairs() -> Result<()> {
                         count += 1;
                     }
                     Err(e)
-                        if !baseline[g].contains(&(variant * 30 + tile))
+                        if !baseline.contains(&(name, variant, tile))
                             && format!("{e:#}").contains("paired pixel lowering:") =>
                     {
                         eprintln!("MV-14 unsupported {name}/{variant}/{tile}: {e:#}");

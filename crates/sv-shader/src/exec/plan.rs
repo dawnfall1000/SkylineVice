@@ -2396,7 +2396,11 @@ impl Walker<'_> {
                 }
                 Ok(Some((reads, full, may_write, cross))) => {
                     let e = st.exec;
-                    if cross {
+                    // PS6173 uses v48 for a quad exchange before any
+                    // spill. Keep tracking subsequent ordinary reads.
+                    // spill::check independently rejects cross reads if
+                    // a spill reaches them on ANY path, including a loop.
+                    if cross && (!self.wave32 || st.spill_gen[k] != 0) {
                         self.bank_fail.insert(bank);
                         continue;
                     }

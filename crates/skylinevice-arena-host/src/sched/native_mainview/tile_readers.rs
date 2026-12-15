@@ -1,4 +1,4 @@
-//! Exact mounted PS5 programs with both a linked City82 pair and a
+//! Exact mounted PS5 programs with both a linked City86 pair and a
 //! verified sorted-light index projection. See tile_reader_audit.
 pub(super) fn verified(ordinal: u32) -> bool {
     fingerprint(ordinal).is_some()
@@ -13,15 +13,19 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
         6119 => 0xbb2b9c2acf3044f1,
         6120 => 0xdc81c8f714254fd4,
         6121 => 0x20fd13982ab6b9c2,
+        6122 => 0x3ef9afc751f4bbc9,
         6123 => 0xe6e2932851d57c44,
         6124 => 0x6d712ca36f631efd,
+        6125 => 0xb5a3b3d4be16c2bf,
         6126 => 0xf32c01dbac440eae,
+        6127 => 0x5c4078239b64b061,
         6128 => 0x07dc43f4cf0e1d81,
         6129 => 0xdcc671737ac0ed42,
         6130 => 0x535d8c238e71ab82,
         6131 => 0x988bcc74ea3e212d,
         6132 => 0x6e937aa5ffacf15c,
         6133 => 0x9dbed6b563a9f8c9,
+        6134 => 0x073b96243246e3e7,
         6135 => 0x6aae91eee8bd2f47,
         6138 => 0x8efe88133a448886,
         6139 => 0x03535878dd986520,
@@ -38,6 +42,7 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
         6151 => 0x1feed0d946028a8a,
         6152 => 0x41eb8ab27ac628ac,
         6153 => 0x94ab95bc53556f30,
+        6154 => 0x2b2d50d64b74b811,
         6155 => 0x6216cd1c22c4d56e,
         6156 => 0xaa8ce1ca5c9437ac,
         6157 => 0x339301f042a5a298,
@@ -46,12 +51,14 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
         6160 => 0x1c2d0ae7f1a4e854,
         6161 => 0x29ee97d66e76bfda,
         6162 => 0xd2884c1a902418d2,
+        6163 => 0x2ada38005351431c,
         6164 => 0x636c784e2d4ba4ec,
         6165 => 0xeb0b501065be41b7,
         6168 => 0x7c0e0385386fab8d,
         6169 => 0x69405ea14533172a,
         6171 => 0x978a93bdc93d2f14,
         6172 => 0xbc43db99f559ca53,
+        6173 => 0x6cc97951e9055460,
         6174 => 0xa5f96f093f6073ab,
         6175 => 0xdb607c81f791ef74,
         6176 => 0xe07ac65bc39f8857,
@@ -116,6 +123,7 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
         6239 => 0xa646d7f1fbb905c6,
         6240 => 0xe9f3bad795673daa,
         6241 => 0x8b359e9eda5cb758,
+        6242 => 0x52bbf7d17a1d1510,
         6243 => 0x9c64a96e2c158b38,
         6244 => 0x90198275a799764f,
         6245 => 0xf02138671fba363b,
@@ -130,6 +138,7 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
         6255 => 0xd74a2c8b53d80aa3,
         6258 => 0x94837bdeaf3c09b8,
         6259 => 0xa9538f0bdb7aa831,
+        6261 => 0x8ab22084b5928cc8,
         6262 => 0x34f109e5e6225a2f,
         6263 => 0x5fdf3921b9c5e97e,
         6264 => 0x5557c3e3912545c9,
@@ -174,6 +183,7 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
         6310 => 0x2a4272aa03f85192,
         6311 => 0xc4dbf369a5f0809b,
         6312 => 0x0ec8c8fe019d8d49,
+        6313 => 0xcdc5e995fce84e64,
         6319 => 0x3bb3cc36d223cc01,
         6323 => 0xa0c5747365508524,
         6325 => 0xc8298336c880d561,
@@ -197,3 +207,7 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
         _ => return None,
     })
 }
+
+#[cfg(test)]
+pub(super) const CENSUS: &str =
+    include_str!("../../../../sv-shader/evidence/tiled-lighting/city86.tsv");
