@@ -5,6 +5,7 @@ launcher="$(dirname "$0")/run2.sh"
 dry_run() { bash "$launcher" --dry-run "$@"; }
 
 export APS5_TRACE_CALLS=stale APS5_TRACE_CALLS_FILE=stale APS5_STACK_SAMPLE_MS=0
+unset APS5_TRACE_ARGS APS5_STACK_SAMPLE_KIB APS5_STACK_THREADS_PER_TICK
 export ANYPS5_OVERLAY=0 KYTY_FRAME_PROFILE=custom KYTY_FRAME_PROFILE_GPU_EVERY=9
 imports='libSceAgc,libSceAgcDriver,libSceVideoOut,libSceAmpr'
 trace_file='G:/gta6-run/run-1.test.calls'
@@ -16,6 +17,7 @@ check_mode() {
 ANYPS5_OVERLAY=1
 APS5_TRACE_CALLS=$1
 APS5_TRACE_CALLS_FILE=$2
+APS5_TRACE_ARGS=${9-$absent}
 APS5_STACK_SAMPLE_MS=$3
 KYTY_FRAME_PROFILE=$4
 KYTY_FRAME_PROFILE_GPU_EVERY=$5
@@ -31,11 +33,15 @@ APS5_STACK_THREADS_PER_TICK=${8-$absent}"
 }
 
 check_mode "$imports" "$trace_file" 0 custom 9
+export APS5_TRACE_ARGS=1 APS5_STACK_SAMPLE_KIB=99 APS5_STACK_THREADS_PER_TICK=99
 check_mode "$absent" "$absent" "$absent" off "$absent" play
 check_mode "$absent" "$absent" "$absent" 1 0 measure
 check_mode "$imports" "$trace_file" "$absent" off "$absent" sites
 check_mode "$imports" "$trace_file" 20 off "$absent" sample 16 8
 check_mode "$imports" "$trace_file" 5 1 "$absent" full
+export APS5_TRACE_ARGS=0
+check_mode all "$trace_file" "$absent" off "$absent" imports "$absent" "$absent" 1
+unset APS5_TRACE_ARGS APS5_STACK_SAMPLE_KIB APS5_STACK_THREADS_PER_TICK
 unset APS5_STACK_SAMPLE_MS KYTY_FRAME_PROFILE KYTY_FRAME_PROFILE_GPU_EVERY
 check_mode "$imports" "$trace_file" "$absent" "$absent" "$absent"
 

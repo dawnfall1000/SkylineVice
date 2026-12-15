@@ -16,6 +16,12 @@ Run `py -3.12 -B tools/anykyty/ab_windows.py RUN.log frames.jsonl` from the proj
 
 ## Setup (outside the repository, on G:)
 
+### Local pass-through import samples
+
+Apply `0007-import-args.patch` after the earlier CallTrace patches and rebuild libc. Run `bash tools/anykyty/run2.sh import-check 180 imports` for all libraries handled by the import tracer. The original handler receives control after register restoration. Every ten seconds the writer refreshes `import-check.calls.sites` and `import-check.calls.args.tsv`. The latter contains a count and the first six SysV integer register values sampled per import and return address. Only the first invocation supplies the register snapshot. Unused registers are not necessarily arguments. No pointers are dereferenced and no return values are recorded. Keep the samples local. The bounded site table can miss sites under saturation.
+
+An Engine Map anchor locates code or data. It does not imply a call through the import tracer. Internal jumps, data and unexecuted sites have no import samples unless the path also enters a traced import.
+
 | Step | Location | Notes |
 | --- | --- | --- |
 | Source | `G:/ak`, branch `AnyKyty` plus local branch `gta6-local` | [base-commits.txt](base-commits.txt): tip `37c9239f` with #1029 and its two follow-ups reverted (simnJS/AnyPS5#1033: device lost at the first gameplay frame on NVIDIA) and [0001-calltrace-per-site-counts.patch](0001-calltrace-per-site-counts.patch) |

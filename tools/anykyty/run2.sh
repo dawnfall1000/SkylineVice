@@ -2,7 +2,7 @@
 # Boot the AnyKyty-converted PPSA38500. Omit the mode for the original
 # import trace with inherited stack sampling and frame profiler settings.
 usage() {
-  echo 'usage: run2.sh [--dry-run] [name [seconds [play|measure|sites|sample|full]]]' >&2
+  echo 'usage: run2.sh [--dry-run] [name [seconds [play|measure|sites|imports|sample|full]]]' >&2
   exit 2
 }
 
@@ -20,20 +20,21 @@ case ${stem^^} in CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) usage ;; esac
 
 export APS5_PAD_INPUT_FILE='G:/gta6-run/pad' ANYPS5_OVERLAY=1
 trace_sites() {
-  export APS5_TRACE_CALLS=libSceAgc,libSceAgcDriver,libSceVideoOut,libSceAmpr
+  export APS5_TRACE_CALLS="${1-libSceAgc,libSceAgcDriver,libSceVideoOut,libSceAmpr}"
   export APS5_TRACE_CALLS_FILE="G:/gta6-run/$N.calls"
 }
 if (( $# < 3 )); then
   trace_sites
 else
   # Zero still enables the stack sampler. Only an absent variable disables it.
-  unset APS5_TRACE_CALLS APS5_TRACE_CALLS_FILE APS5_STACK_SAMPLE_MS KYTY_FRAME_PROFILE_GPU_EVERY
+  unset APS5_TRACE_CALLS APS5_TRACE_CALLS_FILE APS5_TRACE_ARGS APS5_STACK_SAMPLE_MS KYTY_FRAME_PROFILE_GPU_EVERY
   unset APS5_STACK_SAMPLE_KIB APS5_STACK_THREADS_PER_TICK
   export KYTY_FRAME_PROFILE=off
   case $3 in
     play) ;;
     measure) export KYTY_FRAME_PROFILE=1 KYTY_FRAME_PROFILE_GPU_EVERY=0 ;;
     sites) trace_sites ;;
+    imports) trace_sites all; export APS5_TRACE_ARGS=1 ;;
     sample)
       trace_sites
       export APS5_STACK_SAMPLE_MS=20 APS5_STACK_SAMPLE_KIB=16 APS5_STACK_THREADS_PER_TICK=8
@@ -47,7 +48,7 @@ else
 fi
 
 if (( dry_run )); then
-  for key in APS5_PAD_INPUT_FILE ANYPS5_OVERLAY APS5_TRACE_CALLS APS5_TRACE_CALLS_FILE \
+  for key in APS5_PAD_INPUT_FILE ANYPS5_OVERLAY APS5_TRACE_CALLS APS5_TRACE_CALLS_FILE APS5_TRACE_ARGS \
              APS5_STACK_SAMPLE_MS KYTY_FRAME_PROFILE KYTY_FRAME_PROFILE_GPU_EVERY \
              APS5_STACK_SAMPLE_KIB APS5_STACK_THREADS_PER_TICK; do
     printf '%s=%s\n' "$key" "${!key-<unset>}"

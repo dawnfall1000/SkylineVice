@@ -1,0 +1,120 @@
+diff --git a/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp b/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp
+index 29b6f0f..e3685f5 100644
+--- a/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp
++++ b/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp
+@@ -83,40 +83,60 @@
+     std::atomic<std::uint64_t> calls{0};
+ };
+ 
++struct SiteArguments {
++    std::atomic<bool> ready{false};
++    std::uint64_t saved[6];
++};
++
++SiteArguments* g_arguments = nullptr;
+ constexpr std::size_t SiteCapacity = std::size_t{1} << 18;
+ SiteSlot* g_sites = new SiteSlot[SiteCapacity];
+ std::string DefiningLibrary(const void* target);
+ 
+-void CountSite(const ImportRecord* record, std::uint64_t returnAddress) {
+-    std::uint64_t hash = (returnAddress ^ reinterpret_cast<std::uintptr_t>(record)) * 0x9e3779b97f4a7c15ull;
++void CountSite(const ImportRecord* record, std::uint64_t returnAddress, const std::uint64_t* saved) {
++    if (returnAddress == 0) return;
++    const std::uint64_t hash = (returnAddress ^ reinterpret_cast<std::uintptr_t>(record)) * 0x9e3779b97f4a7c15ull;
+     for (std::size_t probe = 0; probe < 64; ++probe) {
+-        SiteSlot& slot = g_sites[(hash >> 40) + probe & (SiteCapacity - 1)];
+-        std::uint64_t key = slot.returnAddress.load(std::memory_order_acquire);
+-        if (key == 0) {
+-            std::uint64_t expected = 0;
+-            if (slot.returnAddress.compare_exchange_strong(expected, returnAddress, std::memory_order_acq_rel)) {
+-                slot.record.store(record, std::memory_order_release);
+-                key = returnAddress;
+-            } else {
+-                key = expected;
+-            }
+-        }
++        const auto index = ((hash >> 40) + probe) & (SiteCapacity - 1);
++        SiteSlot& slot = g_sites[index];
++        const ImportRecord* owner = slot.record.load(std::memory_order_acquire);
++        if (owner == nullptr && slot.record.compare_exchange_strong(owner, record, std::memory_order_acq_rel)) owner = record;
++        if (owner != record) continue;
++        auto key = slot.returnAddress.load(std::memory_order_acquire);
++        if (key == 0 && slot.returnAddress.compare_exchange_strong(key, returnAddress, std::memory_order_acq_rel)) key = returnAddress;
+         if (key != returnAddress) continue;
+-        const ImportRecord* owner = slot.record.load(std::memory_order_acquire);
+-        if (owner != nullptr && owner != record) continue;
+-        slot.calls.fetch_add(1, std::memory_order_relaxed);
++        const auto before = slot.calls.fetch_add(1, std::memory_order_release);
++        if (before == 0 && g_arguments != nullptr) {
++            SiteArguments& args = g_arguments[index];
++            std::memcpy(args.saved, saved, sizeof(args.saved));
++            args.ready.store(true, std::memory_order_release);
++        }
+         return;
+     }
+ }
+ 
+ void WriteSiteCounts(const std::filesystem::path& path) {
+-    std::ofstream file(path, std::ios::binary | std::ios::trunc);
++    auto sites = path;
++    sites += ".sites";
++    std::ofstream file(sites, std::ios::binary | std::ios::trunc);
++    std::ofstream arguments;
++    if (g_arguments != nullptr) {
++        auto output = path;
++        output += ".args.tsv";
++        arguments.open(output, std::ios::binary | std::ios::trunc);
++        arguments << "library\tname\treturn_address\tcalls\trdi\trsi\trdx\trcx\tr8\tr9\n";
++    }
+     for (std::size_t index = 0; index < SiteCapacity; ++index) {
+         const SiteSlot& slot = g_sites[index];
+-        const std::uint64_t calls = slot.calls.load(std::memory_order_relaxed);
++        const std::uint64_t calls = slot.calls.load(std::memory_order_acquire);
+         const ImportRecord* record = slot.record.load(std::memory_order_acquire);
+         if (calls == 0 || record == nullptr) continue;
+         const std::uint64_t address = slot.returnAddress.load(std::memory_order_relaxed);
++        if (g_arguments != nullptr && g_arguments[index].ready.load(std::memory_order_acquire)) {
++            arguments << record->library << '\t' << record->name << "\t0x" << std::hex << address << '\t' << std::dec << calls;
++            for (std::size_t i = 6; i > 0; --i) arguments << "\t0x" << std::hex << g_arguments[index].saved[i - 1];
++            arguments << std::dec << '\n';
++        }
+         std::string module = "?";
+         std::uint64_t base = 0;
+ #ifdef _WIN32
+@@ -339,13 +359,13 @@
+     if (value == nullptr || *value == '\0') return;
+     std::filesystem::path path(value);
+ #endif
++    const char* traceArgs = std::getenv("APS5_TRACE_ARGS");
++    if (traceArgs != nullptr && std::string_view{traceArgs} == "1") g_arguments = new SiteArguments[SiteCapacity];
+     std::thread([path = std::move(path)] {
+         for (;;) {
+             std::this_thread::sleep_for(std::chrono::seconds(10));
+             WriteCallCounts(path);
+-            auto sites = path;
+-            sites += ".sites";
+-            WriteSiteCounts(sites);
++            WriteSiteCounts(path);
+         }
+     }).detach();
+ }
+@@ -645,9 +665,9 @@
+ 
+ extern "C" {
+ 
+-void APS5_VABI CallTraceRecord_nid_no_patch(const void* record, std::uint64_t returnAddress) {
++void APS5_VABI CallTraceRecord_nid_no_patch(const void* record, std::uint64_t returnAddress, const std::uint64_t* saved) {
+     static_cast<const ImportRecord*>(record)->calls.fetch_add(1, std::memory_order_relaxed);
+-    CountSite(static_cast<const ImportRecord*>(record), returnAddress);
++    CountSite(static_cast<const ImportRecord*>(record), returnAddress, saved);
+     const std::uint64_t sequence = g_sequence.fetch_add(1, std::memory_order_relaxed) + 1;
+     RingSlot& slot = g_ring.load(std::memory_order_relaxed)[sequence % RingCapacity];
+     slot.sequence.store(0, std::memory_order_release);
+@@ -777,6 +797,7 @@
+     "    movdqu %xmm7, 112(%rsp)\n"
+     "    mov %r11, %rdi\n"
+     "    mov 200(%rsp), %rsi\n"
++    "    lea 152(%rsp), %rdx\n"
+     "    call " APS5_ASM_SYMBOL("CallTraceRecord_nid_no_patch") "\n"
+     "    movdqu 0(%rsp), %xmm0\n"
+     "    movdqu 16(%rsp), %xmm1\n"
