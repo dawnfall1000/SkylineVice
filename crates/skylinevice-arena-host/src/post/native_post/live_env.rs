@@ -107,7 +107,7 @@ pub(crate) enum TargetOwner {
     /// A `0386A690` factory root: engine cell -> wrapper -> backing `wrapper+8` -> the keyed
     /// registry generation. `creator` names the stock producer (for the refusal).
     Keyed { cell: u32, name: &'static str, creator: &'static str },
-    /// A texfamily view record in an engine cell (default textures).
+    /// A default texture cell holds the texfamily backing. Its sampled record is at +0x28.
     Texfamily { cell: u32, name: &'static str },
     /// 0299374F creates the luminance root. 038487FC reads its backing's sampled record.
     LuminanceBank { backing: usize },
@@ -205,6 +205,16 @@ pub(super) fn keyed_views(epoch: u64, wrapper: usize, backing: usize, k: sv_prim
     AttestedTarget { sampled, attachment }
 }
 
+/// # Safety
+/// The caller holds the title's publication borrow for the mapped backing.
+unsafe fn default_sampled_record(backing: usize) -> Result<usize> {
+    let slot = backing.checked_add(0x28).context("default texture sampled record overflow")?;
+    // SAFETY: the live default backing publishes its sampled record at +0x28.
+    let record = unsafe { (slot as *const usize).read_unaligned() };
+    ensure!(record != 0, "default texture backing {backing:#x} has no sampled record at +0x28");
+    Ok(record)
+}
+
 /// The image of `owner`, minted by the registry that owns it, or a named refusal naming the
 /// cell, the record and the stock creator when that registry has no native image for it.
 /// # Safety
@@ -233,12 +243,21 @@ pub(crate) unsafe fn attest_target(image: usize, epoch: u64, owner: TargetOwner,
             Ok(keyed_views(epoch, wrapper, backing, k))
         }
         TargetOwner::Texfamily { cell, name } => {
-            // SAFETY: engine cell of the mapped image (a texfamily view record pointer).
-            let record = unsafe { ((image + PE_SHIFT + cell as usize) as *const usize).read_unaligned() };
-            ensure!(record != 0, "MissingPublication: {name} [{cell:08X}] is null (no default texture record)");
-            let view = sv_prim::startup_prim_texfamily::acquire_sampled_view(image, record, None).with_context(|| {
-                format!("MissingPublication: {name} [{cell:08X}] = record {record:#x} has no native view in the texfamily registry")
+            use sv_prim::startup_prim_texfamily as tex;
+            // SAFETY: the mapped default cell holds a backing, as in row 181's default_is_native.
+            let backing = unsafe { ((image + PE_SHIFT + cell as usize) as *const usize).read_unaligned() };
+            ensure!(backing != 0, "MissingPublication: {name} [{cell:08X}] is null (no default texture backing)");
+            let owner = tex::resolve_backing(image, backing).with_context(|| {
+                format!("MissingPublication: {name} [{cell:08X}] = backing {backing:#x} has no native texfamily owner")
             })?;
+            // SAFETY: this job reads the published default backing while the engine owns it.
+            let record = unsafe { default_sampled_record(backing) }
+                .with_context(|| format!("MissingPublication: {name} [{cell:08X}] backing {backing:#x}"))?;
+            let view = tex::acquire_sampled_view(image, record, Some(backing)).with_context(|| {
+                format!("MissingPublication: {name} [{cell:08X}] backing {backing:#x} record {record:#x} has no native view in the texfamily registry")
+            })?;
+            ensure!(view.backing_generation() == owner.generation && Arc::ptr_eq(view.image(), &owner.image),
+                "MissingPublication: {name} [{cell:08X}] backing {backing:#x} changed while acquiring record {record:#x}");
             texfamily_target(epoch, record, view)
         }
         TargetOwner::LuminanceBank { backing } => {
@@ -641,6 +660,19 @@ pub(crate) fn install_blur_raster() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_texture_reads_the_sampled_record_from_the_backing() -> Result<()> {
+        let mut backing = [0u8; 0x30];
+        backing[..8].copy_from_slice(&0x1234usize.to_ne_bytes());
+        backing[0x28..].copy_from_slice(&0x5678usize.to_ne_bytes());
+        // SAFETY: the fixture contains a full pointer at +0x28 for both reads.
+        assert_eq!(unsafe { default_sampled_record(backing.as_ptr() as usize) }?, 0x5678);
+        backing[0x28..].fill(0);
+        let error = unsafe { default_sampled_record(backing.as_ptr() as usize) }.unwrap_err();
+        assert!(error.to_string().contains("no sampled record at +0x28"));
+        Ok(())
+    }
 
     fn range(mip0: u32, mips: u32, layer0: u32, layers: u32) -> vk::ImageSubresourceRange {
         vk::ImageSubresourceRange {

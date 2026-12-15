@@ -5,6 +5,19 @@ use crate::startup_prim_keyedtarget::{acquire_transient_buffer, transient_buffer
 use crate::startup_prim_rawview::RootBacking;
 use std::sync::Arc;
 
+// A texel mark permits both sampled and storage descriptors. Tie it to the
+// keyed allocation so the mark expires when the last backing lease retires.
+#[cfg(not(c07c08_fixture))]
+fn texel_owner(
+    usage: ash::vk::BufferUsageFlags,
+    lease: &Arc<dyn Send + Sync>,
+) -> Option<std::sync::Weak<dyn Send + Sync>> {
+    use ash::vk::BufferUsageFlags as Usage;
+    usage
+        .contains(Usage::UNIFORM_TEXEL_BUFFER | Usage::STORAGE_TEXEL_BUFFER)
+        .then(|| Arc::downgrade(lease))
+}
+
 /// Consult before row-252 placement in the existing raw-view root resolver.
 /// View construction is pass-independent; recorders still have to admit the
 /// actual pass through the keyed owner. The lease identity changes on every
@@ -16,6 +29,12 @@ pub(crate) fn keyed_buffer_root(image: usize, backing: usize) -> Option<RootBack
         return None;
     }
     let lease = root.lease();
+    // 06301225 creates B3F0410. Its raw alias B3F0418 (0630124D) feeds
+    // CS2705 USER2+0x50 as an R32_UINT storage texel buffer.
+    #[cfg(not(c07c08_fixture))]
+    if let Some(owner) = texel_owner(root.usage(), &lease) {
+        crate::startup_texel_views::mark_texel_capable(root.buffer, owner);
+    }
     let generation = Arc::as_ptr(&lease).cast::<()>().addr() as u64;
     Some(RootBacking {
         buffer: root.buffer,
@@ -24,6 +43,22 @@ pub(crate) fn keyed_buffer_root(image: usize, backing: usize) -> Option<RootBack
         generation,
         lease,
     })
+}
+
+#[cfg(all(test, not(c07c08_fixture)))]
+#[test]
+fn keyed_texel_mark_requires_both_roles_and_expires_with_backing() {
+    use ash::vk::BufferUsageFlags as Usage;
+    let lease: Arc<dyn Send + Sync> = Arc::new(());
+    let sampled = Usage::UNIFORM_TEXEL_BUFFER;
+    let storage = Usage::STORAGE_TEXEL_BUFFER;
+    for role in [Usage::empty(), sampled, storage] {
+        assert!(texel_owner(Usage::STORAGE_BUFFER | role, &lease).is_none());
+    }
+    let mark = texel_owner(Usage::STORAGE_BUFFER | sampled | storage, &lease).unwrap();
+    assert!(Arc::ptr_eq(&lease, &mark.upgrade().unwrap()));
+    drop(lease);
+    assert!(mark.upgrade().is_none());
 }
 
 /// The C09 binding reader needs the G3 registry; the standalone keyed fixture (`--cfg c07c08_fixture`)
