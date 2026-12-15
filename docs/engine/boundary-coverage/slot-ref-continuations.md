@@ -146,3 +146,9 @@ At 0092E0DE the original leaf reads the old reference at +E780h plus eight times
 The Rust owner combines the two writes only for the current thread's native state block, with matching address operands, a C0 slot below 1840 and both legacy references zero. The new view and dirty lanes stay intact. All other cases replay the release leaf and its original pending store. The replay call originates in the thunk, so its return PC is synthetic. No publisher receipt is consumed on this path. An original nonzero reference still takes the existing refcount, retirement and rollover logic.
 
 The census counts direct branches to these continuations. It does not mark the shared entry as a whole-body replacement. A staged branch does not establish a live call. Look for `SkylineVice native C0 slot finalized` in the verification log. The Unicorn test exercises both control paths and register arguments, skipping unsupported AVX save/restore instructions. Rust tests check the writes and rejection cases separately.
+
+### City15 split continuations
+
+The staged City14 PE still contained direct calls at 036AB296, 036AB2FC, 036AB466, 036B4BDA, 03846A90 and 0385207F. After native finalization the first four replay the original loads from the restored guest stack. The last two relocate the RIP-relative VBROADCASTSS displacement to read the same original float. Stock replay resumes at the first unmodified instruction after the call. The original store remains available for that route.
+
+The other six calls in 0318C870 are inside the existing frame-begin replacement. The staged code at each call and its following publication is NOP padding. The installer leaves those locations alone. The coverage scanner conservatively retains them as uncovered.

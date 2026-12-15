@@ -6,9 +6,17 @@ from installers.symbols import sym
 
 EXPORTS = (b"skylinevice_finalize_texture_slot",)
 _CALLEE_SAVED = frozenset(("rbx", "rbp", "r12", "r13", "r14", "r15"))
+_CLEAR_PREFIXES = {
+    0x036AB296: bytes.fromhex("488b542458488b742420"),
+    0x036AB2FC: bytes.fromhex("488b542458488b742420"),
+    0x036AB466: bytes.fromhex("488b742420"),
+    0x036B4BDA: bytes.fromhex("8a542460"),
+    0x03846A90: bytes.fromhex("c4e27918053e384306"),
+    0x0385207F: bytes.fromhex("c4e27918054f824206"),
+}
 
 
-def emit_finalize(base, site, ctx, slot, store_len, iat):
+def emit_finalize(base, site, ctx, slot, store_len, iat, prefix=b""):
     """Enter by JMP at ELF site. Only a handled result skips the caller's store."""
     if ctx not in _CALLEE_SAVED or slot not in _CALLEE_SAVED or not 1 <= store_len <= 15:
         raise ValueError(f"invalid C0 pending store at {site:08X}: {ctx}/{slot}, length {store_len}")
@@ -27,7 +35,16 @@ def emit_finalize(base, site, ctx, slot, store_len, iat):
     a.rel("0f85", "stock")
     a.emit(_RESTORE)
     a.emit("b800000000")  # mov eax, 0 without changing restored flags
-    a.rel("e9", _pe(site + 5 + store_len))
+    if prefix:
+        # Stack reads need the restored guest RSP. VBROADCASTSS has a RIP
+        # displacement at byte 5 and must still sample the original constant.
+        if prefix.startswith(bytes.fromhex("c4e2791805")) and len(prefix) == 9:
+            a.replay(site + 5, prefix, "r5")
+        elif prefix in _CLEAR_PREFIXES.values():
+            a.emit(prefix)
+        else:
+            raise ValueError(f"unknown C0 clear prefix at {site:08X}")
+    a.rel("e9", _pe(site + 5 + len(prefix) + store_len))
     a.at("stock")
     a.emit(_RESTORE)
     a.rel("e8", _pe(sym("ReplaceLegacyTextureSlotRefAndRelease")))
@@ -68,15 +85,18 @@ def install_texture_slot_finalize(scene_code, scene_code_rva, export_iat_rva, ap
             if _in_cut_body(site, read_instructions, ENTRY_CUT_BODIES):
                 continue
             original = b"\xe8" + struct.pack("<i", leaf - site - 5)
-            window = read_instructions(_pe(site), 16)
+            prefix = _CLEAR_PREFIXES.get(site, b"")
+            window = read_instructions(_pe(site), 16 + len(prefix))
             if window[:5] != original:
                 continue  # another producer already owns the call
-            regs = pending_registers(window[5:])
+            regs = pending_registers(window[5 + len(prefix):])
+            if prefix and (window[5:5 + len(prefix)] != prefix or regs is None):
+                raise ValueError(f"unexpected C0 pending clear at {site:08X}")
             if regs is None:
                 continue
             base = scene_code_rva + len(scene_code)
-            scene_code.extend(emit_finalize(base, site, *regs, 11, iat))
-            # Leave the pending store intact for stock replay and branch entries.
+            scene_code.extend(emit_finalize(base, site, *regs, 11, iat, prefix))
+            # Keep the original continuation for stock replay and branch entries.
             app_retarget(_pe(site), original.hex(), base, b"\xe9")
             installed.append(site)
     return installed
