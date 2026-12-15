@@ -1,4 +1,4 @@
-"""S1 1.3.5 console storage branch cuts of release and constructor arms (texfamily `free` which 6..12).
+"""S1 1.3.5 console storage branch cuts of release and constructor arms (texfamily `free` which 6..13).
 
 GPU-free and boot-free: checks every window and anchor against the retail ELF, runs the texfamily
 installer on a synthetic reader over the ELF, and decodes the emitted thunks (selector, export
@@ -60,6 +60,38 @@ def find_rel(code, base, opcode, target):
     return hits
 
 
+def check_typed_grid_corruption(read):
+    """Each dependency must fail before the installer allocates an IAT or emits a patch."""
+    for anchor, corrupt in (
+        (0x002F0BFD, 0x002F0BFF),  # RBX record copy
+        (0x002F0C0A, 0x002F0C0C),  # [RDI+18h] source
+        (0x002F0C0A, 0x002F0C12),  # null branch
+        (0x002F0C0A, 0x002F0C19),  # ownership flag
+        (0x002F0C1C, 0x002F0C22),  # RIP-relative pool base
+        (0x002F0C26, 0x002F0C2E),  # unsigned pool branch
+        (0x002F0C48, 0x002F0C4D),  # bucket vtable slot
+        (0x002F0C4E, 0x002F0C52),  # registration release target
+    ):
+        def altered(rva, size):
+            data = bytearray(read(rva, size))
+            offset = corrupt + PE - rva
+            if 0 <= offset < size:
+                data[offset] ^= 1
+            return bytes(data)
+
+        def unexpected(*args):
+            raise AssertionError(f"installer mutated output after corruption at {corrupt:#x}")
+
+        scene = bytearray()
+        try:
+            edge.install_prim_texfamily(scene, SCENE, unexpected, unexpected, altered)
+        except ValueError as exc:
+            assert str(exc) == f"Unexpected release console-storage bytes at ELF {anchor:#010x}"
+            assert not scene
+        else:
+            raise AssertionError(f"unguarded typed-grid byte at {corrupt:#x}")
+
+
 def main():
     default = _SV_ROOT / "_decomp/ps5-retail/eboot.elf"
     if not default.is_file():
@@ -76,6 +108,7 @@ def main():
         0x040D425A: (0x040D425A, 10, 0x040D4522),
         sym("ReleaseCameraConstantConsoleStorageBranch"): (0x0330C5BA, 11, 0x0330C5EE),
         sym("KeyedBufferPriorStorageBranch"): (0x0386BC5A, 12, 0x0386BDA3),
+        sym("TypedGridDefaultConsoleStorageBranch"): (0x002F0C1C, 13, 0x002F0C4E),
     }
     assert len(edge.CONSOLE_STORAGE_BRANCHES) == len(expected)
     for elf, which, window, ptr_move, relocation, rejoin in edge.CONSOLE_STORAGE_BRANCHES:
@@ -87,6 +120,11 @@ def main():
             unwind = read(rejoin + PE, 11)
             assert unwind[:6] == bytes.fromhex("4883c4085b5d")
             assert find_rel(unwind, rejoin, "e9", 0x002F2630) == [6]
+        if which == 13:
+            assert window == "4889f0482b056ae10c0e"
+            assert rejoin == sym("TypedGridDefaultRegistrationRejoin")
+            assert find_rel(read(rejoin + PE, 8), rejoin, "4889dfe8", 0x002F2630) == [0]
+            check_typed_grid_corruption(read)
         assert read(elf + PE, len(window) // 2) == bytes.fromhex(window), hex(elf)
         # Selector 12 resumes just before the pool-base read. Its RBX copy
         # must precede _SAVE, which borrows R11 as a spill pointer.
@@ -153,6 +191,11 @@ def main():
             replay = find_rel(code, entry, "4889f0482b05", sym("RendererLegacyStorageBaseInput") + PE)
             assert len(replay) == 1, "relocated replay"
             assert len(find_rel(code, entry, "e9", elf + 10 + PE)) == 1, "stock resume"
+            if which == 13:
+                restored = "415b415a415941585f5e5a59589d488da42480000000"
+                assert len(find_rel(code, entry, restored + "e9", 0x002F0C4E + PE)) == 1
+                assert code[:replay[0]].endswith(bytes.fromhex(restored))
+                assert find_rel(code, entry, "e9", 0x002F0C26 + PE) == [replay[0] + 10]
         assert code.endswith(bytes.fromhex("0f0b")), "refusal ends in the focused UD2"
     print(f"console storage branches: {len(expected)} cuts, {len(edge.CONSOLE_STORAGE_ANCHORS)} anchors match {elf_path.name}; "
           f"{len(patches)} texfamily windows installed without overlap")

@@ -32,6 +32,7 @@ SHIFT = 0x10000
 # docs/engine/boundary-coverage/chunks/lifecycle-{bufferroot,texbacking,other}.md
 # Never infer safe storage ownership or successful stock teardown from this classification.
 CONSOLE_STORAGE_CUTS = {
+    0x002F0BE0: (0x002F0C1C, "4889f0482b056ae10c0e", 0x002F0C4E, "4889dfe8da190000"),
     0x0330C590: (0x0330C5BA, "4889f0482b05cc270b0b", 0x0330C5EE, "4883c4085b5de93760fefc"),
     0x00C95770: (0x00C957FA, "4889f0482b058c95720d", 0x00C9582C, "4889dfe8fccd65ff"),
     0x00C87990: (0x00C87A17, "4889f0482b056f73730d", 0x00C87A49, "488b03488d0d3daa66ff"),
@@ -77,6 +78,12 @@ def svtext_jump(site, stock, rb, rs, section_at):
 def inside_console_storage_cut(callee, rb, rs, section_at):
     if callee not in CONSOLE_STORAGE_CUTS:
         return False
+    if callee == 0x002F0BE0:
+        # The grid observer replays the destructor. Check its actual entry
+        # window and the shared backing retirement at the CPU rejoin as well.
+        if not (svtext_jump(callee, bytes.fromhex("554889e541574156"), rb, rs, section_at)
+                and svtext_jump(0x002F2630, bytes.fromhex("554889e54157"), rb, rs, section_at)):
+            return False
     site, stock, rejoin, anchor = CONSOLE_STORAGE_CUTS[callee]
     anchor = bytes.fromhex(anchor)
     return (rb(rejoin + SHIFT, len(anchor)) == rs(rejoin + SHIFT, len(anchor)) == anchor

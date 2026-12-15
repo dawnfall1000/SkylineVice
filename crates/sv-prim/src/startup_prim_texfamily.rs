@@ -1998,6 +1998,14 @@ mod console_storage_flag_tests {
     use super::*;
 
     #[test]
+    fn typed_grid_default_free_dispatches_to_storage_bridge() {
+        // A null object is refused before reading guest memory. An unhandled
+        // selector would instead replay the stock window.
+        let status = unsafe { skylinevice_prim_texfamily_free(0, std::ptr::null_mut(), 13, 0) };
+        assert_eq!(status, crate::startup_lifetime::REFUSE);
+    }
+
+    #[test]
     fn native_shell_flags_never_carry_bit_2() {
         let desc = [0u8; 16];
         for a3 in 0..=255u8 {
@@ -5381,13 +5389,17 @@ pub fn release_guard(image: usize, record: usize, token: usize) -> bool {
 /// (native object), 2 is the named refusal (see `startup_lifetime`). Selector 11
 /// uses the same decision at 0330C5BA with the record in RDI. Selector 12
 /// checks the keyed prior in RBX at 0386BC5A before loading its guest storage.
+/// Selector 13 checks the owned typed grid storage at 002F0C1C after
+/// 002F0BE0 retires the native root. Stock bucket release rejoins at 002F0C4E.
 /// which 3 (w2-10):
 /// 04167006 in `04166FA0`, `ptr` = the backing whose state block 01BCB3A0 just produced; see
 /// `promote_states` (0 stock read, 1 native fill + epilogue, 2 UD2). All others return 0
 /// (replay the stock window).
 ///
 /// # Safety
-/// `image` is the mapped retail image; for `which == 2` `ptr` is a readable guest record.
+/// `image` is the mapped retail image. For selector 2 and selectors 6 through 13,
+/// a nonzero `ptr` must point to a readable guest record. Selectors 6 through
+/// 13 refuse a null record without accessing the image.
 pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _frame: *mut u64, which: u32, ptr: usize) -> u32 {
     std::panic::catch_unwind(|| match which {
         0 => {
@@ -5422,6 +5434,9 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _fra
         },
         12 => unsafe {
             crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::KeyedBufferPrior, ptr)
+        },
+        13 => unsafe {
+            crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::TypedGridDefault, ptr)
         },
         2 if ptr != 0 => release_guard(image, ptr, unsafe { rd::<usize>(ptr + 0x18) }) as u32,
         3 if ptr != 0 => promote_states(image, ptr),

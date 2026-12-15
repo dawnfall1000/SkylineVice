@@ -1,5 +1,6 @@
 callee	class	reason	evidence_site	patched_sites	stock_spans
 000012D0	stock-ok	Shared context-free RET; not renderer (31c0c3 starts at +1, not entry)	chunks/plumbing-a.tsv:000012D0; verified stock/stage RVA 000112D0=c3		000012D0:c3
+002F0BE0	covered-inside	Require typed grid entry observer, isolated storage arm, intact ownership gate and shared backing retirement	live-anykyty/grid-retire.md	002F0BE0;002F0C1C;002F2630	002F0C0A:488b77184885f6743b0fb74b10f6c1047432
 002F20C0	covered-inside	Require BOTH inline storage arm and registration/attached-view retirement	chunks/lifecycle-other.tsv:002F20C0; t_310ebed0	002F2164;002F2630	
 00C87990	covered-inside	Console storage arm and downstream retirement/unlink cuts; not a claim of lifetime success	chunks/lifecycle-texbacking.md:5-11	00C87A17;002F2630;03E93650;03E93563	
 0330C590	covered-inside	Require owned storage branch isolation, intact ownership gate and shared backing retirement	live-anykyty/camera-retire.md	0330C5BA;002F2630	0330C597:488907488b77184885f60f848960fefc0fb74f10f6c1040f847c60fefc554889e55350

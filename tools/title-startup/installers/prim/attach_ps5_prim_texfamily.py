@@ -185,12 +185,13 @@ CPU_LOCK_ANCHORS = (
 
 # S1 1.3.5: console storage branches of the release functions (named refusals, AGENTS rule b).
 # `ReleaseCameraConstantResourceRecordBacking 0330C590`,
+# the typed-grid default destructor at 002F0BE0,
 # `ReleaseRetailBufferRoot 00C95770`, `ReleaseTextureBackingReference 00C87990` and
 # `DestroyRetailBufferWithOwnedVertexLayout 002F20C0` reach these cuts only with
 # `[obj+0x10] & 4` and `[obj+0x18] != 0`.
 # The window `mov rax,rsi; sub rax,[RendererLegacyStorageBaseInput]` (RIP-relative read relocated on
 # replay) leads to the command-segment arm (owner context release list `[[rec+64]+0x12180]`) or the
-# `RenderConfigurationBucketAllocator` vtable-slot-2 free. `which 6/7/8` of the existing `free` export
+# `RenderConfigurationBucketAllocator` vtable-slot-2 free. `which 6/7/8/13` of the existing `free` export
 # (no new IAT ordinal), RCX = RBX (the object): 0 replays the window, 1 rejoins after both console
 # arms (native object: its storage is the native owner's), 2 = focused UD2 (pool-range storage, or a
 # null bucket allocator cell). Rejoin targets: `mov rdi,rbx; call 2F2630` / `mov rax,[rbx]` (slot-1
@@ -214,6 +215,8 @@ CONSOLE_STORAGE_BRANCHES = (
     # loads RSI from the prior, leaving both RIP-relative reads in place.
     (sym("KeyedBufferPriorStorageBranch"), 12, "498b73184889f0", "4889d9", (),
      sym("KeyedBufferPriorStorageRejoin")),
+    (sym("TypedGridDefaultConsoleStorageBranch"), 13, "4889f0482b056ae10c0e", "4889d9", (6, 10),
+     sym("TypedGridDefaultRegistrationRejoin")),
 )
 # Stock bytes the cut relies on: the branch conditions, both console arms, and the rejoin points.
 CONSOLE_STORAGE_ANCHORS = (
@@ -258,6 +261,13 @@ CONSOLE_STORAGE_ANCHORS = (
     (sym("KeyedBufferPriorStorageRejoin") - 0x29,
      "4885f67424488b3d2a54f20a488b074489c34189cfff50104c8b5d10448b4dd44189d84489f94c89db"),
     (sym("KeyedBufferPriorStorageRejoin"), "b800f0ffff23430c"),
+    # 002F0BFD saves the record in RBX. The storage load still uses RDI,
+    # then both stock gates skip to the registration release at 002F0C4E.
+    (sym("TypedGridDefaultConsoleStorageBranch") - 0x1F, "4889fb"),
+    (sym("TypedGridDefaultConsoleStorageBranch") - 0x12, "488b77184885f6743b0fb74b10f6c1047432"),
+    (sym("TypedGridDefaultConsoleStorageBranch") + 0xA, "483b057be10c0e0f829e010000"),
+    (sym("TypedGridDefaultConsoleStorageBranch") + 0x2C, "488b07ff5010"),
+    (sym("TypedGridDefaultRegistrationRejoin"), "4889dfe8da190000"),
 )
 
 # All five pixel planes go through the same Bink-specific CPU mapping contract.
@@ -399,7 +409,7 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
         thunk.restore()
         thunk.replay(*relocation)            # RIP-relative read, relocated
         fragment.extend(thunk.finish())
-    # S1 1.3.5: shared console storage bridge (which 6..12 of `free`).
+    # S1 1.3.5: shared console storage bridge (which 6..13 of `free`).
     for elf, which, window, ptr_move, relocation, rejoin in CONSOLE_STORAGE_BRANCHES:
         site, entry = _pe(elf), base + len(fragment)
         thunk = _Thunk(entry, site, window, iats)

@@ -1,0 +1,52 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "9e887bc3e1b1a2b6787f588396cd948b908db347",
+  "sources": {
+    "51f5d6e0db0b": [
+      "docs/engine/boundary-coverage/live-anykyty/gridretire-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "002F0C1C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3099676,
+      "stock": "4889f0482b056ae10c0e483b057be10c",
+      "requests": [
+        {
+          "name": "TypedGridDefaultConsoleStorageBranch",
+          "comment": "Default typed grid destruction reaches this branch with RBX holding the record, RSI holding non-null storage from +18 and ownership mask 4 set at +10. Unsigned pool test can reach 002F0DD1. Otherwise bit 1 selects the allocator for the +10 virtual free.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "51f5d6e0db0b:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "002F0C4E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3099726,
+      "stock": "4889dfe8da19000064488b0425000000",
+      "requests": [
+        {
+          "name": "TypedGridDefaultRegistrationRejoin",
+          "comment": "Null storage and clear ownership join released storage here. Pass RBX to 002F2630 for registration retirement before TLS allocator selection and final CPU destruction.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "51f5d6e0db0b:3"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/taajitter-names.tsv
+- id: site.store-camera-viewport-jitter
+  name: StoreCameraViewportJitter
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.scene
+  parent:
+    va: "0x01963F50"
+    id: fn.evaluate-camera-against-tls-active-camera
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01963FB7"
+  use:
+    role: Normalizes the incoming jitter against the viewport when the flag at camera +0x714 equals 1.
+    inputs: Incoming X and Y offsets and the viewport dimensions at camera +0x720. Each divisor is the corresponding dimension plus 0.5, truncated to an integer.
+    outputs: Stores the normalized XY pair at camera +0x708 and keeps it for the perspective projection update at 0x0196407C.
+  evidence:
+    level: static
+
+- id: site.load-camera-base-projection-shift
+  name: LoadCameraBaseProjectionShift
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.scene
+  parent:
+    va: "0x01963F50"
+    id: fn.evaluate-camera-against-tls-active-camera
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0196406A"
+  use:
+    role: Loads the base projection shift before the camera adds temporal jitter. A nonzero base shift alone does not establish jitter.
+    inputs: Base XY at camera +0x6F8 and the normalized offsets saved at 0x01963FB7.
+    outputs: The sum supplies the XY components of projection row 2 at camera +0xA0.
+  evidence:
+    level: static
+
+- id: fn.read-active-temporal-projection-jitter
+  name: ReadActiveTemporalProjectionJitter
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.scene
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01972480"
+  use:
+    role: Reads the active temporal projection offsets. Modes below 2 can transfer control directly to 0x062B7920.
+    inputs: Temporal mode, active receiver and scheduler index selected through thread-local storage.
+    outputs: On the direct path, returns the XY pair read at 0x019724E3 from receiver +0x0C + 8 times the index. This getter performs no motion vector conversion.
+  evidence:
+    level: static
+
+- id: site.publish-taa2-raw-jitter-xy
+  name: PublishTaa2RawJitterXY
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062EAB90"
+    id: fn.update-taa2-projection-jitter
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062EACEB"
+  use:
+    role: Publishes the raw TAA2 jitter for the selected scheduler slot.
+    inputs: Raw X and Y offsets, scheduler index and the two lanes preserved by the blend at 0x062EACE0.
+    outputs: Writes XY at TAA2 +0x190 + 16 times the index. The recorder reads these offsets at 0x062EAFD3 and 0x062EB06F.
+  evidence:
+    level: static
+
+- id: site.publish-taa2-projection-jitter-xy
+  name: PublishTaa2ProjectionJitterXY
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062EAB90"
+    id: fn.update-taa2-projection-jitter
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062EAD33"
+  use:
+    role: Publishes the projection offsets derived from raw TAA2 jitter.
+    inputs: Raw X and Y offsets and scheduler index.
+    outputs: Stores (2 × X, −2 × Y) at TAA2 +0x0C + 8 times the index. The direct getter reads this pair at 0x019724E3 before camera normalization.
+  evidence:
+    level: static
+
+- id: site.publish-taa2-half-jitter-difference
+  name: PublishTaa2HalfJitterDifference
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062EAB90"
+    id: fn.update-taa2-projection-jitter
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062EAD46"
+  use:
+    role: Measures the change in projection jitter between consecutive producer updates.
+    inputs: Current derived XY, the previous pair at TAA2 +0x1C and the scheduler index.
+    outputs: Writes half of the current pair minus half of the previous pair to TAA2 +0x24 + 8 times the index. GPU history acceptance remains a separate decision.
+  evidence:
+    level: static
+
+- id: site.remember-taa2-projection-jitter
+  name: RememberTaa2ProjectionJitter
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062EAB90"
+    id: fn.update-taa2-projection-jitter
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062EAD4C"
+  use:
+    role: Remembers the current projection jitter after the difference calculation at 0x062EAD46.
+    inputs: The derived XY pair published at 0x062EAD33.
+    outputs: Overwrites TAA2 +0x1C with the current pair. A later read of this field cannot establish the jitter of the previous submitted frame.
+  evidence:
+    level: static

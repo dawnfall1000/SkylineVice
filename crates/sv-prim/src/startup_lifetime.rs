@@ -19,6 +19,8 @@
 //!   vtable slot 2. Status: 0 replay stock, 1 skip both console arms (rejoin
 //!   00C9582C / 00C87A49 / 002F2196 / 01BCBFD3 / 040D4522 / 0330C5EE),
 //!   2 named refusal (focused UD2).
+//!   The default typed grid arm at 002F0C1C rejoins at 002F0C4E.
+//!   Its owned storage must follow the bucket release or refuse.
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -120,6 +122,8 @@ pub enum ConsoleSite {
     CameraConstantRecordBacking,
     /// 0386BC5A before the keyed buffer factory replaces the prior record.
     KeyedBufferPrior,
+    /// 002F0C1C in `DestroyRetailTypedGridRootDefault` after entry retirement.
+    TypedGridDefault,
 }
 
 pub const STOCK: u32 = 0;
@@ -158,10 +162,11 @@ pub unsafe fn read_console_storage_inputs(image: usize, obj: usize) -> ConsoleSt
 }
 
 pub fn console_storage_status(site: ConsoleSite, obj: usize, mut inputs: ConsoleStorageInputs) -> u32 {
-    if matches!(site, ConsoleSite::KeyedBufferPrior) {
-        // publish_buffer retains a VkBuffer lease alongside the guest backing.
-        // Neither the backing address nor that lease identifies its +0x18
-        // allocation. Preserve bucket release and reject legacy pool writes.
+    if matches!(site, ConsoleSite::KeyedBufferPrior | ConsoleSite::TypedGridDefault) {
+        // A keyed VkBuffer lease does not identify the guest +0x18 allocation.
+        // Native grid creators clear flags & 4, and 002F0BE0 already retires
+        // the grid root before reaching this owned-storage arm. A record match
+        // at either site cannot suppress the guest bucket release.
         inputs.native = false;
     }
     match console_storage_decision(inputs) {
@@ -180,7 +185,7 @@ pub fn console_storage_status(site: ConsoleSite, obj: usize, mut inputs: Console
     }
 }
 
-/// `skylinevice_prim_texfamily_free` which 6..12: releases and existing-object storage replacement.
+/// `skylinevice_prim_texfamily_free` selectors 6 through 13 handle releases and storage replacement.
 ///
 /// # Safety
 /// As [`read_console_storage_inputs`].
@@ -221,6 +226,24 @@ mod tests {
         assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { allocator: 0, ..bucket }), REFUSE);
         let pool = ConsoleStorageInputs { pool_base: 0x8000, pool_len: 0x2000, ..bucket };
         assert_eq!(console_storage_status(site, 1, pool), REFUSE);
+    }
+
+    #[test]
+    fn typed_grid_default_replays_owned_bucket_even_with_a_native_record() {
+        let site = ConsoleSite::TypedGridDefault;
+        for native in [true, false] {
+            for flags in [4, 6] {
+                let bucket = ConsoleStorageInputs {
+                    flags, storage: 0x9000, allocator: 1, native, ..Default::default()
+                };
+                assert_eq!(console_storage_status(site, 1, bucket), STOCK);
+                assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { allocator: 0, ..bucket }), REFUSE);
+                let pool = ConsoleStorageInputs { pool_base: 0x8000, pool_len: 0x2000, ..bucket };
+                assert_eq!(console_storage_status(site, 1, pool), REFUSE);
+                assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { flags: flags & !4, ..pool }), STOCK);
+                assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { storage: 0, ..pool }), STOCK);
+            }
+        }
     }
 
     #[test]

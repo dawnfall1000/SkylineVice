@@ -8,10 +8,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [taajitter](tools/ida/batches/taajitter/README.md) pin 67b2887f. Seven locations verified on reopen. Eight query copies refreshed, Zword revision 115.
-- **Latest boot** City38 built CS2705 and CS2706 pipelines and acquired 18/19 inherited inputs. 27 RT frames retired through epoch 1375. Loading art at 125 seconds. Scene 26, both material dispatches and PO-18 bindings changed since then. No newer game run. MV-14 lighting, PO-17 and PO-13 remain open.
+- **Canonical IDA** [gridretire](tools/ida/batches/gridretire/README.md) pin 5d759dfd. Two sites verified on reopen. Eight query copies refreshed, Zword revision 115.
+- **Latest boot** City88 reached world jobs. At 205 seconds the window still showed loading art. CS2705 could not acquire the diffuse list storage texel view, blocking 145 lighting draws. PO-17 lacked the default opaque black view. Native 3D presentation remains unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,124/5,116 (61.06%) PE isolation on City38. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,617 documented installed hooks across 14,552 anchored entries.
+- **Coverage** 3,149/5,116 (61.55%) PE isolation on City88, 1,967 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,618 documented installed hooks across 14,561 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Follow the PO-13 scene tuple through its by-reference calls and swaps. Verify projection, previous frame, motion conventions, exposure and output identity before RSF evaluation. Check the LUT reader, CS1447, rollover replay and keyed buffers.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 City88 — [typed grid retirement](docs/engine/boundary-coverage/live-anykyty/grid-retire.md)
+- Isolated 25 additional calls through 002F0BE0. The staged comparison against City87 changed only those calls. Six lifetime tests, 29 census tests, release branch checks and the loader gate passed.
+- Normal startup with the wind-tree caster skip and RSF diagnostics reached epoch 1338. PO-13 published scene 26, depth and motion. CS2705 USER[2]+0x50 failed texel capability lookup and PO-17 could not resolve 0E769EF0. Local evidence in target/ps5-kyty-city88.log.err and target/city88-frame.png.
+- Refreshed canonical export and community data. All 1,618 installed contracts documented, 14,561 anchored entries. Site checks and build passed.
 
 ### 2026-12-15 - Mode-6 jitter and the PS6302 scalar copy
 

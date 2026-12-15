@@ -6570,6 +6570,38 @@
         va: "0x002F0BE0"
   evidence:
     level: unreviewed
+- id: site.typed-grid-default-console-storage-branch
+  name: TypedGridDefaultConsoleStorageBranch
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002F0BE0"
+    id: fn.destroy-typed-grid-root-default
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002F0C1C"
+  evidence:
+    level: unreviewed
+- id: site.typed-grid-default-registration-rejoin
+  name: TypedGridDefaultRegistrationRejoin
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002F0BE0"
+    id: fn.destroy-typed-grid-root-default
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002F0C4E"
+  evidence:
+    level: unreviewed
 - id: fn.draw-vfx-vbuffer-element-auto
   name: DrawVfxVbufferElementAuto
   aliases:

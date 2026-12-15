@@ -1,0 +1,3 @@
+va	name	kind	comment
+002F0C1C	TypedGridDefaultConsoleStorageBranch	code	Default typed grid destruction reaches this branch with RBX holding the record, RSI holding non-null storage from +18 and ownership mask 4 set at +10. Unsigned pool test can reach 002F0DD1. Otherwise bit 1 selects the allocator for the +10 virtual free.
+002F0C4E	TypedGridDefaultRegistrationRejoin	code	Null storage and clear ownership join released storage here. Pass RBX to 002F2630 for registration retirement before TLS allocator selection and final CPU destruction.

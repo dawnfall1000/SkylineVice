@@ -309,6 +309,56 @@ class BoundaryCoverageTests(unittest.TestCase):
         self.assertEqual(rule.patched_sites, (0x0330C5BA, 0x002F2630))
         self.assertEqual(rule.stock_spans[0][0], 0x0330C597)
 
+    def test_grid_storage_requires_both_observers_cut_gate_and_rejoin(self):
+        callee = 0x002F0BE0
+        rule = bc.load_rules(bc.ROOT / "docs/engine/boundary-coverage/covered.tsv")[callee]
+        cuts = {
+            callee: bytes.fromhex("554889e541574156"),
+            0x002F0C1C: bytes.fromhex("4889f0482b056ae10c0e"),
+            0x002F2630: bytes.fromhex("554889e54157"),
+        }
+        gate = bytes.fromhex("488b77184885f6743b0fb74b10f6c1047432")
+        self.assertEqual(rule.patched_sites, tuple(cuts))
+        self.assertEqual(rule.stock_spans, ((0x002F0C0A, gate),))
+        base = {va + SHIFT: data for va, data in cuts.items()}
+        base[0x002F0C0A + SHIFT] = gate
+        base[0x002F0C4E + SHIFT] = bytes.fromhex("4889dfe8da190000")
+        stage = base.copy()
+        targets = {}
+        for i, (va, data) in enumerate(cuts.items()):
+            at = va + SHIFT
+            target = self.thunk + i * 0x100
+            targets[at] = target
+            stage[at] = self.reljmp(at, target) + b"\x90" * (len(data) - 5)
+            stage[target] = b"\x55"
+
+        def covered(stock=base, patched=stage, outside=None):
+            def rb(at, n):
+                return stock.get(at, b"")[:n]
+
+            def rs(at, n):
+                return patched.get(at, b"")[:n]
+
+            def section_at(at):
+                return b".svtext" if at in targets.values() and at != outside else b".elf0"
+
+            return (bc.rule_status(rule, rb, rs) == "callee-covered-inside"
+                    and inside_console_storage_cut(callee, rb, rs, section_at))
+
+        self.assertTrue(covered())
+        for site, target in targets.items():
+            with self.subTest(site=hex(site - SHIFT)):
+                self.assertFalse(covered(patched={**stage, site: base[site]}))
+                self.assertFalse(covered(patched={**stage, site: stage[site][:-1] + b"\xcc"}))
+                self.assertFalse(covered(patched={**stage, target: b""}))
+                self.assertFalse(covered(outside=target))
+        for site, data in base.items():
+            with self.subTest(stock=hex(site - SHIFT)):
+                damaged = data[:-1] + bytes([data[-1] ^ 1])
+                self.assertFalse(covered(stock={**base, site: damaged}))
+                if site not in targets:
+                    self.assertFalse(covered(patched={**stage, site: damaged}))
+
     def test_file_backed_read_cannot_cross_raw_section_end(self):
         pe = bytearray(256)
         struct.pack_into("<I", pe, 0x3C, 64)

@@ -1,0 +1,9 @@
+[
+  {
+    "va": "0x002F0C1C",
+    "role": "Check the owned allocation before the default typed-grid destructor releases storage.",
+    "inputs": "RBX holds the grid record. RSI is its non-null storage pointer from +0x18. Bit 2 at +0x10 establishes ownership and bit 1 selects the allocator.",
+    "outputs": "Replays the original bucket free for ordinary allocations. Refuses a legacy command-pool pointer or missing allocator. The earlier grid lease retirement cannot substitute for freeing this allocation. Registration cleanup resumes at 0x002F0C4E.",
+    "source": "crates/sv-prim/src/startup_lifetime.rs"
+  }
+]

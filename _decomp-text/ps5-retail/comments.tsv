@@ -21555,6 +21555,8 @@ va	kind	text
 002F0BC6	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 002F0BE0	line_rpt	r21-r24: DestroyRetailTypedGridRootDefault: Typed-grid root vtable 0A3DB2F0 slot 1; 025D5934..025D594E compares the prior root slot against this address then calls 0330C590 + sized free. Frees [root+18] only if word [root+10]&4. Inference: deleting-destructor role. r22-p2 retire hook window. [ida-queue-r22-p2.json]
 002F0BEF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+002F0C1C	line_rpt	gridretire [51f5d6e0db0b:2] | Default typed grid destruction reaches this branch with RBX holding the record, RSI holding non-null storage from +18 and ownership mask 4 set at +10. Unsigned pool test can reach 002F0DD1. Otherwise bit 1 selects the allocator for the +10 virtual free.
+002F0C4E	line_rpt	gridretire [51f5d6e0db0b:3] | Null storage and clear ownership join released storage here. Pass RBX to 002F2630 for registration retirement before TLS allocator selection and final CPU destruction.
 002F0DC3	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 002F0DCA	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 002F1116	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60

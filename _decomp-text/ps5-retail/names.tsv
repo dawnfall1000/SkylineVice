@@ -5572,6 +5572,8 @@ va	name	kind
 002F0AE9	call___stack_chk_fail_2f0ae9	code
 002F0BE0	DestroyRetailTypedGridRootDefault	function
 002F0BEF	reference___stack_chk_guard_2f0bef	code
+002F0C1C	TypedGridDefaultConsoleStorageBranch	code
+002F0C4E	TypedGridDefaultRegistrationRejoin	code
 002F0DCA	call___stack_chk_fail_2f0dca	code
 002F0E30	DrawRetailVfxVbufferElementAuto	function
 002F1116	call_sceAgcCbSetShRegisterRangeDirect_2f1116	code
