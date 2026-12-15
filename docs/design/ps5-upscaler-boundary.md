@@ -54,6 +54,21 @@ wrapper and publishes BF0F1A8 at 03FD04AF. Verify both generations at
 record time before crediting a compute write. The startup Bloom declaration selects
 the mounted stages but has no live PO-14 recorder yet.
 
+`native_post/bloom_route.rs` plans the two rows from the selected source W,
+eight sampled wrappers and eight optional companion views. The first
+variation is 0 for row 80 and 3 for row 86 (0629EFD6..0629EFEC).
+Compute level 1 selects variation 2. Subsequent compute levels and the
+graphics suffix use 0. Once a companion is absent the remaining levels
+stay on graphics. The planner tests every transition and checks sampled
+sources even on the compute path. The recorder still needs the constants,
+the intervening state updates after 0629F023 and the view lifetime checks.
+
+City91 recorded CS289 and CS2705/2706 at epoch 1302. MV-13 could not
+sample BE85BE8 for CS2707. MV-14 reported missing CS2708, null view
+records for B14, B479 and B10, and unresolved B11. The later MV-16
+shadow reveal was omitted. Its clear alone cannot establish the required
+shadow result. PO-17 still reported no full post write at row 100.
+
 ## City89 producer dependencies
 
 At epoch 1219 the material descriptor sets passed validation. The first

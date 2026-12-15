@@ -31,6 +31,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 — [Bloom routing](docs/design/ps5-upscaler-boundary.md#bloom-dependency-of-local-exposure)
+- Implemented the row 80 and 86 planner for all eight compute-to-graphics transitions and the all-compute path. The 253 focused tests passed, including three planner tests. No live PO-14 recording or new coverage credit.
+
 ### 2026-12-15 — [City91 scoped render state](docs/engine/boundary-coverage/chunks/phase-job-1.md)
 - Stage 276761eb passed 994 imports and 1,071 exports. Frame 433 recorded CS289 at 160×90×1 and CS2705/2706. No independent proof of mask completion. MV-13 lacked the shadow reveal for CS2707. MV-14 lacked CS2708 and pixel bindings. PO-17 lacked a full write. No RSF call.
 - After boot, reviewed 002CDFE0 and the converted TLS helper against both PEs. Exactly 63 direct sites changed to stock-ok. Boundary coverage rose from 3,149 to 3,212/5,116 (62.78%), leaving 1,904 uncovered. All 31 census tests passed. Engine Map rebuilt with 14,570 anchors.

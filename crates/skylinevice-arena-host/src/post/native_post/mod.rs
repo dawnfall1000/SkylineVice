@@ -25,6 +25,7 @@
 //! `NativePass` per PO id; the MainView owner's registry looks them up by
 //! `PassId`.
 
+pub(crate) mod bloom_route;
 pub(crate) mod chain;
 pub(crate) mod compute;
 pub(crate) mod entry;
