@@ -75,22 +75,19 @@ fn descriptor_count(rows: &[PrimaryGeometry]) -> Result<usize> {
 /// same immutable geometry, so it keeps its `GeometryKey` and the registry reuses its BLAS
 /// (live2z/live3a: a fresh generation per frame rebuilt ~180-270 BLAS every frame, 0 reused, and
 /// kept ~100 MB per frame alive until idle eviction). Bounded; cleared when it reaches the cap.
-/// Keyed with the build's layout-table index too: it is the prepared geometry's material field,
-/// which the registry checks on reuse (live3b: "geometry revision reused with different metadata").
-static PERSISTENT: std::sync::Mutex<BTreeMap<(Layout, u32), u64>> = std::sync::Mutex::new(BTreeMap::new());
+static PERSISTENT: std::sync::Mutex<BTreeMap<Layout, u64>> = std::sync::Mutex::new(BTreeMap::new());
 const PERSISTENT_CAP: usize = 1 << 15;
 
-fn persistent_generation(layout: &Layout, index: u32) -> Result<u64> {
+fn persistent_generation(layout: &Layout) -> Result<u64> {
     let mut map = PERSISTENT.lock().ok().context("RT layout identity poisoned")?;
-    let key = (layout.clone(), index);
-    if let Some(&known) = map.get(&key) {
+    if let Some(&known) = map.get(layout) {
         return Ok(known);
     }
     if map.len() >= PERSISTENT_CAP {
         map.clear();
     }
     let fresh = generation()?;
-    map.insert(key, fresh);
+    map.insert(layout.clone(), fresh);
     Ok(fresh)
 }
 
@@ -174,7 +171,7 @@ impl Models {
             let index = self.builds.len();
             let key = GeometryKey {
                 object: layout.model as u64,
-                generation: persistent_generation(&layout, u32::try_from(index)?)?,
+                generation: persistent_generation(&layout)?,
             };
             // Each immutable allocation has a single content revision.
             let prepared = prepare(key, key.generation, u32::try_from(index)?, &parts)?;
