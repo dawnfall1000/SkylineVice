@@ -718,6 +718,44 @@ fn uploaded_layer(image: usize, texture: &LutTexture) -> Result<ResolvedImage> {
     })
 }
 
+/// Creation facts for the full storage alias created alongside a Primary volume.
+/// The first dispatch must still supply its own layout transition and dependency.
+fn storage_facts(
+    image: vk::Image,
+    view: vk::ImageView,
+    extent: vk::Extent3D,
+    usage: vk::ImageUsageFlags,
+    allocation_generation: u64,
+) -> Result<ImageFacts> {
+    let spec = crate::startup_postfx_lut_resources::LutVolumeSpec::Primary;
+    ensure!(extent == spec.extent(), "unexpected postfx LUT storage extent {extent:?}");
+    ensure!(image != vk::Image::null() && view != vk::ImageView::null(), "missing postfx LUT image or storage view");
+    ensure!(allocation_generation != 0, "missing postfx LUT allocation generation");
+    ensure!(usage.contains(vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::SAMPLED), "incomplete postfx LUT usage {usage:?}");
+    Ok(ImageFacts {
+        image, view,
+        image_type: vk::ImageType::TYPE_3D,
+        view_type: vk::ImageViewType::TYPE_3D,
+        view_format: spec.format(),
+        extent,
+        mips: 1,
+        layers: 1,
+        samples: vk::SampleCountFlags::TYPE_1,
+        tiling: vk::ImageTiling::OPTIMAL,
+        usage,
+        view_usage: vk::ImageUsageFlags::STORAGE,
+        components: vk::ComponentMapping::default(),
+        view_range: vk::ImageSubresourceRange {
+            aspect_mask: vk::ImageAspectFlags::COLOR,
+            base_mip_level: 0,
+            level_count: 1,
+            base_array_layer: 0,
+            layer_count: 1,
+        },
+        allocation_generation,
+    })
+}
+
 impl LutOwners for LiveOwners {
     fn mounted_pass(&self, receiver: usize, bake: &LutBake) -> Result<Option<MountedLutPass>> {
         // startup_postfx_lut publishes the selectors but deliberately leaves O+98B0 null.
@@ -770,7 +808,11 @@ impl LutOwners for LiveOwners {
         let view = t.views.storage.with_context(|| {
             format!("T {target:#x}: transient ID {:#x} ({}) was published without a storage view", t.id, t.describe_owner())
         })?;
-        Ok(ResolvedImage { owner: format!("postfx bank ID {:#x}", t.id), image: t.image, view, facts: None, lease: t.lease })
+        let extent = crate::startup_output::startup_transient_postfx::writable_volume_extent(
+            self.image, backing as usize, target as usize, &t,
+        ).with_context(|| format!("T {target:#x} backing {backing:#x} transient ID {:#x}", t.id))?;
+        let facts = storage_facts(t.image, view, extent, t.image_usage, t.allocation_generation)?;
+        Ok(ResolvedImage { owner: format!("postfx bank ID {:#x}", t.id), image: t.image, view, facts: Some(facts), lease: t.lease })
     }
 }
 

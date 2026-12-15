@@ -383,6 +383,28 @@ fn dictionary_lut_requires_a_float_colour_volume() {
 }
 
 #[test]
+fn primary_storage_facts_distinguish_view_usage_and_volume_depth() {
+    use ash::vk::Handle;
+    let image = vk::Image::from_raw(1);
+    let view = vk::ImageView::from_raw(2);
+    let extent = vk::Extent3D { width: 33, height: 33, depth: 33 };
+    let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::COLOR_ATTACHMENT;
+    let facts = storage_facts(image, view, extent, usage, 91).unwrap();
+    assert_eq!(facts.allocation_generation, 91);
+    assert_eq!(facts.view_format, vk::Format::R16G16B16A16_SFLOAT);
+    assert_eq!((facts.image_type, facts.view_type), (vk::ImageType::TYPE_3D, vk::ImageViewType::TYPE_3D));
+    assert_eq!(facts.usage, usage);
+    assert_eq!(facts.view_usage, vk::ImageUsageFlags::STORAGE);
+    assert_eq!(facts.components.r, vk::ComponentSwizzle::IDENTITY);
+    assert_eq!((facts.extent.depth, facts.layers, facts.view_range.layer_count), (33, 1, 1));
+    assert_eq!((facts.mips, facts.view_range.level_count), (1, 1));
+    assert!(storage_facts(image, view, vk::Extent3D { depth: 1, ..extent }, usage, 91).is_err());
+    assert!(storage_facts(image, view, extent, vk::ImageUsageFlags::SAMPLED, 91).is_err());
+    assert!(storage_facts(image, view, extent, usage, 0).is_err());
+    assert!(storage_facts(image, vk::ImageView::null(), extent, usage, 91).is_err());
+}
+
+#[test]
 fn dictionary_facts_preserve_default_view_and_publication_generation() {
     use ash::vk::Handle;
     let image = vk::Image::from_raw(1);

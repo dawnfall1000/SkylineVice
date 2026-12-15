@@ -9,7 +9,7 @@ use sv_vkcore::vk_targets::StartupClear;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[path = "startup_transient_placement_plan.rs"]
@@ -51,6 +51,8 @@ pub(crate) struct TransientStorageAlias {
 #[derive(Clone)]
 pub(crate) struct TransientTexture {
     pub(crate) id: u16,
+    /// Stable across lease clones and exact republications, even when planner IDs recycle.
+    pub(crate) allocation_generation: u64,
     pub(crate) first_pass: u16,
     pub(crate) last_pass: u16,
     pub(crate) image: vk::Image,
@@ -110,6 +112,14 @@ pub(crate) struct TransientColorView {
 }
 
 pub(crate) static TEXTURES: Mutex<BTreeMap<(usize, usize), TransientTexture>> = Mutex::new(BTreeMap::new());
+static LAST_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+fn next_allocation_generation(last: &AtomicU64) -> Result<u64> {
+    // TEXTURES synchronizes publication. The counter only assigns unique identities.
+    last.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+        .map(|previous| previous + 1)
+        .map_err(|_| anyhow::anyhow!("transient texture allocation generation exhausted"))
+}
 
 /// # Safety
 /// The real title registration supplies a live backing descriptor with an
@@ -247,6 +257,7 @@ pub(crate) unsafe fn publish_transient_texture_native(
             format!("transient ID {id:#x} at backing {backing:#x} republished without retirement (previous from {origin}); entry replaced")
         });
     }
+    let allocation_generation = next_allocation_generation(&LAST_GENERATION)?;
     let stale: Vec<_> = textures
         .iter()
         .filter(|&(&(base, other), known)| base == image.addr() && other != backing && known.id == id)
@@ -264,6 +275,7 @@ pub(crate) unsafe fn publish_transient_texture_native(
         key,
         TransientTexture {
             id,
+            allocation_generation,
             first_pass,
             last_pass,
             image: image_handle,
@@ -919,6 +931,41 @@ mod survey_stop1_tests {
 mod owner_identity_tests {
     use super::*;
     use ash::vk::Handle;
+
+    #[test]
+    fn allocation_generation_never_wraps_or_reuses_zero() {
+        let last = AtomicU64::new(0);
+        assert_eq!(next_allocation_generation(&last).unwrap(), 1);
+        last.store(u64::MAX - 1, Ordering::Relaxed);
+        assert_eq!(next_allocation_generation(&last).unwrap(), u64::MAX);
+        assert!(next_allocation_generation(&last).is_err());
+        assert_eq!(last.load(Ordering::Relaxed), u64::MAX);
+    }
+
+    #[test]
+    fn exact_republication_preserves_generation_and_replacement_keeps_old_snapshot() {
+        let views = TransientViews { sampled: Some(vk::ImageView::from_raw(1)), storage: None, attachment: None };
+        let image = [0u8; 8];
+        let mut backing = [0u8; 0x40];
+        backing[0x10..0x12].copy_from_slice(&0x0981u16.to_le_bytes());
+        backing[0x12] = 7;
+        let key = (image.as_ptr().addr(), backing.as_ptr().addr());
+        let publish = |lease: Arc<dyn Send + Sync>| {
+            unsafe {
+                publish_transient_texture(image.as_ptr(), key.1, 1, 2, vk::Image::from_raw(2), views, lease).unwrap();
+            }
+            TEXTURES.lock().unwrap()[&key].clone()
+        };
+        let original = publish(Arc::new(()));
+        let repeated = publish(original.lease.clone());
+        let replacement = publish(Arc::new(()));
+        retire_transient_texture(image.as_ptr(), key.1).unwrap();
+        assert_ne!(original.allocation_generation, 0);
+        assert_eq!(original.allocation_generation, repeated.allocation_generation);
+        assert!(replacement.allocation_generation > original.allocation_generation);
+        assert!(Arc::ptr_eq(&original.lease, &repeated.lease));
+        assert!(!Arc::ptr_eq(&original.lease, &replacement.lease));
+    }
 
     #[test]
     fn refusal_description_names_the_publishing_owner_site() {

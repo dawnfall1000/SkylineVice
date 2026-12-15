@@ -101,6 +101,11 @@ pub(crate) struct PostfxBankOwner {
 struct Published {
     backing: usize,
     extent: vk::Extent3D,
+    allocator_id: u16,
+    writable_alias: usize,
+    image: vk::Image,
+    storage: Option<vk::ImageView>,
+    lease: std::sync::Weak<dyn Send + Sync>,
 }
 
 struct Bank {
@@ -110,6 +115,79 @@ struct Bank {
 }
 
 static BANK: Mutex<Option<Bank>> = Mutex::new(None);
+
+#[test]
+fn writable_lut_requires_the_live_bank_slot_and_allocation() {
+    use ash::vk::Handle;
+    let mut t = TransientTexture {
+        id: 0x47,
+        allocation_generation: 73,
+        first_pass: 0x9c,
+        last_pass: 0xa4,
+        image: vk::Image::from_raw(17),
+        views: TransientViews {
+            sampled: Some(vk::ImageView::from_raw(19)),
+            storage: Some(vk::ImageView::from_raw(20)),
+            attachment: None,
+        },
+        g4_mips: None,
+        storage_alias: None,
+        image_flags: vk::ImageCreateFlags::empty(),
+        image_usage: vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::SAMPLED,
+        origin: std::panic::Location::caller(),
+        lease: Arc::new(()),
+    };
+    let mut bank = Bank { image: 1, receiver: 2, records: std::array::from_fn(|_| None) };
+    let extent = LutVolumeSpec::Primary.extent();
+    bank.records[SCRATCH_COUNT] = Some(Published {
+        backing: 3, extent, allocator_id: 0x47, writable_alias: 4,
+        image: t.image, storage: t.views.storage, lease: Arc::downgrade(&t.lease),
+    });
+    assert_eq!(bank.writable_volume(1, 3, 4, &t).unwrap(), extent);
+    for (image, backing, alias) in [(2, 3, 4), (1, 2, 4), (1, 3, 5)] {
+        assert!(bank.writable_volume(image, backing, alias, &t).is_err());
+    }
+    bank.records.swap(0, SCRATCH_COUNT);
+    assert!(bank.writable_volume(1, 3, 4, &t).is_err());
+    bank.records.swap(0, SCRATCH_COUNT);
+    t.id = 0x48;
+    assert!(bank.writable_volume(1, 3, 4, &t).is_err());
+    t.id = 0x47;
+    t.views.storage = t.views.sampled;
+    assert!(bank.writable_volume(1, 3, 4, &t).is_err());
+    t.views.storage = Some(vk::ImageView::from_raw(20));
+    t.image = vk::Image::from_raw(18);
+    assert!(bank.writable_volume(1, 3, 4, &t).is_err());
+    t.image = vk::Image::from_raw(17);
+    t.lease = Arc::new(());
+    assert!(bank.writable_volume(1, 3, 4, &t).is_err());
+}
+
+impl Bank {
+    fn writable_volume(&self, image: usize, backing: usize, alias: usize, t: &TransientTexture) -> Result<vk::Extent3D> {
+        ensure!(self.image == image && alias != 0, "missing postfx LUT bank or writable alias");
+        // The title allocates IDs dynamically (city3 starts at 0x47). FIRST_ID indexes
+        // the static receiver layout only. Never subtract it from a live allocator ID.
+        let (index, published) = self.records.iter().enumerate().skip(SCRATCH_COUNT)
+            .filter_map(|(index, record)| record.as_ref().map(|record| (index, record)))
+            .find(|(_, record)| record.backing == backing && record.writable_alias == alias)
+            .context("writable alias and backing do not identify a published LUT volume")?;
+        let slot = RECORDS[index];
+        ensure!(
+            published.allocator_id == t.id && (slot.first_pass, slot.last_pass) == (t.first_pass, t.last_pass)
+                && published.extent == LutVolumeSpec::Primary.extent()
+                && published.image == t.image && published.storage.is_some() && published.storage == t.views.storage
+                && published.lease.ptr_eq(&Arc::downgrade(&t.lease)),
+            "postfx LUT slot {:#x} no longer owns transient ID {:#x} and its writable view", slot.slot, t.id
+        );
+        Ok(published.extent)
+    }
+}
+
+pub(crate) fn writable_volume_extent(image: usize, backing: usize, alias: usize, t: &TransientTexture) -> Result<vk::Extent3D> {
+    let bank = BANK.lock().map_err(|_| anyhow::anyhow!("postfx transient bank lock poisoned"))?;
+    bank.as_ref().context("missing live postfx bank")?.writable_volume(image, backing, alias, t)
+}
 
 unsafe fn read<T: Copy>(pointer: *const u8, offset: usize) -> T {
     unsafe { pointer.add(offset).cast::<T>().read_unaligned() }
@@ -307,9 +385,22 @@ pub unsafe extern "sysv64" fn skylinevice_publish_postfx_transient_bank(
                     && unsafe { read::<u8>(backing, 0x42) } == 1,
                 "unsupported postfx texture geometry or sampling for ID {id:#x}"
             );
+            // check_record validated the nonzero allocator ID at backing+12.
+            let allocator_id = unsafe { read::<u16>(backing, 0x12) };
+            let writable_alias = if volumes == 0 {
+                0
+            } else {
+                let alias = unsafe { read::<*const u8>(receiver, VOLUME_WRITE_ALIAS_BASE + 8 * (index - SCRATCH_COUNT)) };
+                ensure!(
+                    alias.is_null() || unsafe { read::<*const u8>(alias, 8) } == backing,
+                    "postfx LUT ID {id:#x} writable view has another backing"
+                );
+                alias.addr()
+            };
             if bank.records[index]
                 .as_ref()
-                .is_some_and(|old| old.backing == backing.addr() && old.extent == extent)
+                .is_some_and(|old| old.backing == backing.addr() && old.extent == extent
+                    && old.allocator_id == allocator_id && old.writable_alias == writable_alias)
             {
                 continue;
             }
@@ -322,28 +413,28 @@ pub unsafe extern "sysv64" fn skylinevice_publish_postfx_transient_bank(
                 register_fresh_scratch(image.addr(), &owner, usage)?;
                 owner
             } else {
-                let alias =
-                    unsafe { read::<*const u8>(receiver, VOLUME_WRITE_ALIAS_BASE + 8 * (index - SCRATCH_COUNT)) };
-                ensure!(
-                    alias.is_null() || unsafe { read::<*const u8>(alias, 8) } == backing,
-                    "postfx LUT ID {id:#x} writable view has another backing"
-                );
-                create_volume(!alias.is_null())?
+                create_volume(writable_alias != 0)?
             };
-            prepared.push((index, Some((wrapper, backing, extent, owner))));
+            let publication = Published {
+                backing: backing.addr(),
+                extent,
+                allocator_id,
+                writable_alias,
+                image: owner.image,
+                storage: owner.views.storage,
+                lease: Arc::downgrade(&owner.lease),
+            };
+            prepared.push((index, Some((wrapper, publication, owner))));
         }
         for (index, replacement) in prepared {
             if let Some(old) = &bank.records[index] {
                 retire_transient_texture(image, old.backing)?;
                 bank.records[index] = None;
             }
-            if let Some((wrapper, backing, extent, owner)) = replacement {
+            if let Some((wrapper, publication, owner)) = replacement {
                 let id = FIRST_ID + index as u16;
                 unsafe { publish_postfx_bank_texture(image, receiver, id, wrapper, owner) }?;
-                bank.records[index] = Some(Published {
-                    backing: backing.addr(),
-                    extent,
-                });
+                bank.records[index] = Some(publication);
             }
         }
         Ok(1)
