@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [tilebind](tools/ida/batches/tilebind/README.md) pin 12e24799. Eleven names and comments verified on reopen. Eight query copies refreshed, Zword revision 113.
-- **Latest boot** City38 built CS2705 and CS2706 pipelines and acquired 18/19 inherited inputs. 27 RT frames retired through epoch 1375. Loading art at 125 seconds. Scene 26 reader changed since this boot. Material dispatch, downstream lighting and PO-13 remain open.
+- **Latest boot** City38 built CS2705 and CS2706 pipelines and acquired 18/19 inherited inputs. 27 RT frames retired through epoch 1375. Loading art at 125 seconds. Scene 26, both material dispatches and PO-18 bindings changed since then. No newer game run. MV-14 lighting, PO-17 and PO-13 remain open.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,124/5,116 (61.06%) PE isolation on City38. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,617 documented installed hooks across 14,495 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - Material dispatch and luminance bindings, offline
+- [MV-08 and PO-18](docs/design/ps5-upscaler-boundary.md#material-dispatch-and-exposure-after-city38) now record the paired classification and reduction when inputs are ready and acquire native luminance and tap leases for separable blur.
+- 84 focused tests passed (target/city43-gpu.log). The mounted CS2706 GPU readback matched both images and 480 indirect dwords. CS2705 was lowered and its descriptors checked. No in-game claim.
+- Keep title launches on hold until the known gaps are implemented. The indirect consumer, exposure writer, temporal handoff and omitted post rows still need work.
 
 ### 2026-12-15 - City36 to City38 material inputs
 - [MV-08 input owners](docs/design/ps5-upscaler-boundary.md#city36-through-city38-material-inputs) advanced from 13 to 16 to 18 of 19. City38 B456 read 0x29. Replaced the guest wrapper walk with scene 26 primary acquisition after this run.

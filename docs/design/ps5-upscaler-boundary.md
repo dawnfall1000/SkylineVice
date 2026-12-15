@@ -1,5 +1,51 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## Material dispatch and exposure after City38
+
+The normal MV-08 row now prepares both material stages after the 120-command reset.
+It resolves the selected mounted technique and both pass links before recording.
+CS2705 requires the earlier CS518 reset in the same frame and checks both diffuse
+allocation generations. The three scalar stride fields belong to A501, C557 and
+A170, as verified by lowering the local mounted programs. The grid reader and list
+writer use typed texel views. The 1,025-element R16G16_UINT table reuses its row
+180 view after checking the allocation lease. The static sampler comes from the
+pipeline. Missing inputs omit the pair and leave the reset unclaimed.
+
+The direct dispatch uses the actual tile dimensions. A private R32 float view
+receives the original D32 depth bits, including pixels that CS2705 will leave
+alone. Only depth is copied back. CS2706 reads the two masks from those same
+images and mip levels with an 8 by 8 reduction. Its output dependency covers
+shader reads and indirect command reads. MV-14 checks recording identity and the
+argument lease. That check does not draw the lights or attest GPU completion.
+
+With SKYLINEVICE_DUMP set to the local package, run the focused tests from the
+repository root. These tests read the mounted shaders without starting the title.
+
+```text
+cargo test --release -p skylinevice-arena-host --lib -- --include-ignored --test-threads=1 native_mainview::tile native_mainview::water_row_resources native_lighting::weathering_inputs native_lighting::cascade_classify_live native_post::blur_taps native_post::exposure_pair native_post::rec_blur native_post::tests::blur
+```
+
+Local target/city43-gpu.log records 84 passes. The CS2706 test checks the actual
+mounted program on a physical GPU with a 17 by 10 logical source, poisoned
+padding, six reduced mask pairs and all 480 indirect dwords. Classification
+itself has mounted reflection coverage and separate transfer tests. Its live
+reads and outputs are still unverified.
+
+### Exposure dependencies
+
+The local luminance pair is allocated in the order of the 0386923C and
+03869278 calls. PO-18 row 101 acquires both current generations together and
+checks the reader tracker before sampling A. PS52 and PS53 consume B211E8EB
+through the structured root at receiver +1C0 and the sampled alias at +28.
+The constructor calls 014C9990 at 0394583A with the positive count at +29C
+and stride eight. The separate +1C8 bank does not feed those two shaders.
+The blur pass retains the initialized bank for both draws. No luminance data
+is synthesized when PO-17 has not produced A.
+
+Before another title run, finish the outstanding MV-14 light draws, PO-17
+bilateral grid and luminance writer, and downstream post and temporal owners.
+Keep the City38 loading-art capture as the last native observation.
+
 ## City36 through City38 material inputs
 
 With SKYLINEVICE_DIAG_RSF_INPUTS=1 the first MV-08 row 93 checks the mounted
