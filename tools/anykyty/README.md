@@ -151,3 +151,29 @@ Apply [0013](0013-external-label-poll.patch) after 0012 and rebuild. With KYTY_F
 In measure mode, frame_window.py reports label_profile_frames and mean_label_counts. Compare label_external_us and label_notify_us per frame alongside their respective counts. label_timer_count counts signalled timer returns within external waits. Older frames are excluded from these means. Partial counter sets fail validation.
 
 An isolated Windows probe on December 15 alternated 500 uncontended SleepConditionVariableCS timeouts (1 ms) with 500 timer waits (100 us, unlock and relock included). Median and p95 were 15.043 and 15.723 ms for the condition variable and 0.521 and 0.549 ms for the timer. No notifications were sent. Process timer resolution and workload can change these values. Measure matched frames before drawing conclusions about FPS.
+
+## Comparing live scene inputs
+
+Use the same save and camera for timing comparisons. Start each runner separately.
+After the executable has loaded, record the same fixed fields from PowerShell.
+
+```powershell
+py -3.12 -B tools/anykyty/scene_window.py reference (Get-Process app).Id target/reference-scene.tsv --count 300
+py -3.12 -B tools/anykyty/scene_window.py native (Get-Process kyty_emulator).Id target/native-scene.tsv --count 300
+```
+
+The sampler validates the executable name and two pinned instruction windows before
+reading. It opens a read-only process handle, defaults to one sample per second and
+refuses to overwrite a capture. It never writes guest memory or samples the GPU
+buffer. On the reference conversion the ELF base is the main module plus 0x10000.
+On the pinned native runner it is 0x900000000.
+
+The direct engine counter at E7C53BC is independent of the native recording epoch
+and of the reference present number. Match phases by the actual scene and sampled
+inputs. Discard rows with crossed_frame set for within-frame comparisons. A stable
+counter does not guarantee atomicity. UI is the ordered fade at AF0AD7C. Blur is
+the PO-25 scalar at BF0D460. Neither proves scene visibility. X and Y select the
+first lighting pair. The three-vertex mode and selector feed the argument reset.
+Guest recipe counts and view presence can both be zero on the native path because
+the CPU and Vulkan registries own those objects. Compare against the live
+SKYLINEVICE_DIAG_RSF_INPUTS audit before calling them missing.
