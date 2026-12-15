@@ -844,11 +844,12 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
     let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex).context("mounted mesh input")?;
     if let Some(draw) = primary {
         label.stage = Some((vertex.family, vertex.ordinal, sv_shader::fnv1a64(input.code)));
-        sv_core::startup_guard_log::observe_once("native-proxy-primary-pass", label.handle as u64, || {
+        let log = draw.branch_log();
+        sv_core::startup_guard_log::observe_once(log.pass_tag, label.handle as u64, || {
             let scope = sv_frame::recording_scope::current_native_recording();
             let slot = scope.and_then(|s| s.frame).map(|key| key.slot());
-            format!("001AE14C primary pass effect={name} stage={:x?} technique={selector} pass={ordinal} slot={slot:?} table={:#x} arguments={:x?} vertex={:#x} scope={scope:?}",
-                label.stage, draw.table, draw.arguments, draw.vertex)
+            format!("{} pass selected before recording effect={name} stage={:x?} technique={selector} pass={ordinal} slot={slot:?} table={:#x} arguments={:x?} word={:#010x} vertex={:#x} scope={scope:?}",
+                log.branch, label.stage, draw.table, draw.arguments, draw.word, draw.vertex)
         });
     }
     pass_kind(Some(sv_shader::ngg::is_fast_launch(&input))).admit()?;

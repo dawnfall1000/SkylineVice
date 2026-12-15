@@ -164,20 +164,42 @@ fn submit(
     2
 }
 
+pub(super) struct BranchLog {
+    pub(super) branch: &'static str,
+    pub(super) pass_tag: &'static str,
+    draw_tag: &'static str,
+}
+
+impl Primary {
+    pub(super) fn branch_log(self) -> BranchLog {
+        match self.arguments {
+            ProxyArguments::Private { .. } => BranchLog {
+                branch: "001AE178 private",
+                pass_tag: "native-proxy-private-pass",
+                draw_tag: "native-proxy-private-draw",
+            },
+            ProxyArguments::Shared(_) if self.word == 0 => BranchLog {
+                branch: "001AE178 cleared",
+                pass_tag: "native-proxy-cleared-pass",
+                draw_tag: "native-proxy-cleared-draw",
+            },
+            ProxyArguments::Shared(_) => BranchLog {
+                branch: "001AE14C primary",
+                pass_tag: "native-proxy-primary-pass",
+                draw_tag: "native-proxy-primary-draw",
+            },
+        }
+    }
+}
+
 pub(super) fn observed(
     label: &PassLabel,
     draw: Primary,
     rows: &ProxyRows,
     rec: &chokes::Recording<'_>,
 ) {
-    let (tag, branch) = if matches!(draw.arguments, ProxyArguments::Private { .. }) {
-        ("native-proxy-private-draw", "001AE178 private")
-    } else if draw.word == 0 {
-        ("native-proxy-cleared-draw", "001AE178 cleared")
-    } else {
-        ("native-proxy-primary-draw", "001AE14C primary")
-    };
-    sv_core::startup_guard_log::observe_once(tag, label.handle as u64, || {
+    let BranchLog { branch, draw_tag, .. } = draw.branch_log();
+    sv_core::startup_guard_log::observe_once(draw_tag, label.handle as u64, || {
         format!(
             "{branch} mesh list recorded graph={:?} slot={:?} frame={:?} effect={:?} technique={:?} pass={:?} stage={:x?} draw={draw:x?} pipeline={} mapped={} command={:?}",
             sv_frame::recording_scope::current_native_recording().map(|s| s.producer),
@@ -415,6 +437,26 @@ pub(super) fn finish_push(plan: &mut BindPlan, push: Push) -> Result<Push> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn branch_logs_distinguish_selections_and_recordings_for_one_pass() {
+        let draw = Primary { table: 1, vertex: 2, arguments: ProxyArguments::Shared(0xd38), word: 0 };
+        let cleared = draw.branch_log();
+        let primary = Primary { word: 0x9800_0d38, ..draw }.branch_log();
+        let private = Primary {
+            arguments: ProxyArguments::Private { owner: 3, record: 4, segment: 1 },
+            ..draw
+        }.branch_log();
+        for (log, branch, kind) in [
+            (cleared, "001AE178 cleared", "cleared"),
+            (primary, "001AE14C primary", "primary"),
+            (private, "001AE178 private", "private"),
+        ] {
+            assert_eq!(log.branch, branch);
+            assert_eq!(log.pass_tag, format!("native-proxy-{kind}-pass"));
+            assert_eq!(log.draw_tag, format!("native-proxy-{kind}-draw"));
+        }
+    }
+
     #[test]
     fn private_counts_bypass_shared_row_arithmetic_only_for_cleared_draws() -> Result<()> {
         let mut mem = crate::native_geometry::title_mem::FakeMemory::default();
