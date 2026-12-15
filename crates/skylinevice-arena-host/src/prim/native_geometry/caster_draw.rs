@@ -141,7 +141,16 @@ pub(super) fn record(
         // GPU breadcrumbs (AE): copy the GPU-produced indirect rows to host memory before the
         // draws so a device-lost report prints the task counts the hung draw read.
         if sv_vkcore::vk_diag::active() {
-            unsafe { readback_rows(rec, &instance, physical, commands) }?;
+            let detail = packets
+                .iter()
+                .map(|p| format!(
+                    "sel={} rel={} drawable={:#x} model={:#x} material={:#x} blocks={:?}",
+                    p.selector, p.relative, p.item.drawable, p.item.model, p.item.material,
+                    p.mesh.as_ref().map(|m| m.blocks)
+                ))
+                .collect::<Vec<_>>()
+                .join("; ");
+            unsafe { readback_rows(rec, &instance, physical, commands, detail) }?;
         }
         let loader = ash::ext::mesh_shader::Device::new(&instance, rec.device);
         // SAFETY: the same targets supplied the pipeline formats and extent.
@@ -217,6 +226,7 @@ unsafe fn readback_rows(
     instance: &ash::Instance,
     physical: vk::PhysicalDevice,
     commands: &[ProxyCommand],
+    detail: String,
 ) -> Result<()> {
     use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
     let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
@@ -277,6 +287,7 @@ unsafe fn readback_rows(
             mapped,
             commands.len(),
             3,
+            detail,
             Box::new(buffer),
         );
     }

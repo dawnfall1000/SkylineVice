@@ -80,6 +80,7 @@ struct Readback {
     words: *const u32,
     count: usize,
     stride: usize,
+    detail: String,
     _lease: Box<dyn std::any::Any + Send + Sync>,
 }
 // SAFETY: the pointer is a persistently mapped coherent allocation owned by `_lease`.
@@ -98,6 +99,7 @@ pub unsafe fn register_readback(
     words: *const u32,
     count: usize,
     stride: usize,
+    detail: String,
     lease: Box<dyn std::any::Any + Send + Sync>,
 ) {
     if !active() {
@@ -107,7 +109,7 @@ pub unsafe fn register_readback(
     if list.len() >= READBACK_KEEP {
         list.remove(0);
     }
-    list.push(Readback { label, frame_generation, words, count, stride, _lease: lease });
+    list.push(Readback { label, frame_generation, words, count, stride, detail, _lease: lease });
 }
 
 /// True once the device enabled checkpoints (never true while the env is unset).
@@ -277,7 +279,8 @@ pub fn report_device_lost() {
         // rows of executed copies are printed in full, sentinel-only batches only counted.
         let list = READBACKS.lock().unwrap_or_else(|e| e.into_inner());
         let mut frames: std::collections::BTreeMap<u64, (usize, usize, usize, u32, u32, u32)> = Default::default();
-        for r in list.iter() {
+        let mut last_executed: std::collections::BTreeMap<u64, usize> = Default::default();
+        for (index, r) in list.iter().enumerate() {
             let entry = frames.entry(r.frame_generation).or_default();
             entry.0 += 1;
             let mut executed = Vec::new();
@@ -293,7 +296,13 @@ pub fn report_device_lost() {
                 }
             }
             if !executed.is_empty() {
-                line!("SkylineVice GPU device lost: readback {} frame {}: {}", r.label, r.frame_generation, executed.join(" "));
+                line!("SkylineVice GPU device lost: readback #{index} {} frame {}: {} | {}", r.label, r.frame_generation, executed.join(" "), r.detail);
+                last_executed.insert(r.frame_generation, index);
+            }
+        }
+        for (&frame, &last) in &last_executed {
+            for (index, r) in list.iter().enumerate().skip(last + 1).filter(|(_, r)| r.frame_generation == frame).take(3) {
+                line!("SkylineVice GPU device lost: readback #{index} frame {frame} NOT copied (after the last copied #{last}): {} rows | {}", r.count, r.detail);
             }
         }
         for (frame, (batches, rows, executed, x, y, z)) in frames {
