@@ -362,10 +362,30 @@ unsafe fn wind_destination(
     let (buffer, mapped) = unsafe {
         mapped_destination(rec, instance, physical, BYTES, vk::BufferUsageFlags::STORAGE_BUFFER)?
     };
-    // SAFETY: the entire fresh allocation is mapped and coherent. Both the recording
-    // and the diagnostic registry hold leases independently of the descriptor.
+    // Only the recording owns this callback. The device-loss registry may keep
+    // the buffer alive well past retirement, or evict it while work is pending.
+    struct WindRetirement {
+        _buffer: Arc<sv_vkcore::vk_buffers::OwnedBuffer>,
+        address: usize,
+        detail: String,
+    }
+    impl Drop for WindRetirement {
+        fn drop(&mut self) {
+            // SAFETY: the recording has retired or was abandoned before submit.
+            // The coherent allocation stays mapped through the end of this call.
+            let words = std::ptr::with_exposed_provenance::<u32>(self.address);
+            unsafe { sv_vkcore::vk_diag::report_retired_wind(words, WORDS, &self.detail) };
+        }
+    }
+    // SAFETY: the entire fresh allocation is mapped and no draw references it yet.
+    unsafe { mapped.write_bytes(0xff, WORDS) };
+    (rec.retain)(Arc::new(WindRetirement {
+        _buffer: buffer.clone(),
+        address: mapped.expose_provenance(),
+        detail: format!("frame={} {detail}", rec.frame),
+    }))?;
+    // SAFETY: the registry gets its own lease on the initialized mapping.
     unsafe {
-        mapped.write_bytes(0xff, WORDS);
         sv_vkcore::vk_diag::register_readback(
             "caster wind lanes [v73,v15,v71,progress]",
             rec.frame,

@@ -1,4 +1,4 @@
-"""Summarize observed 0-6682 wind shader rows across each device-loss log.
+"""Summarize observed 0-6682 wind shader rows across retirement and device-loss reports.
 
 Counts are observations, including repeated lane indices from different draws.
 Missing writes do not establish where execution stopped. The binding 17 range

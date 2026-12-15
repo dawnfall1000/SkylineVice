@@ -8,8 +8,9 @@
 //! generation of the last executed markers (`vkGetQueueCheckpointData2NV`), followed by
 //! `vkGetDeviceFaultInfoEXT` (counts first, then data).
 
+use std::collections::VecDeque;
 use std::ffi::{CStr, c_char, c_void};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use ash::{Device, Instance, vk};
@@ -120,6 +121,32 @@ fn wind_lane(index: usize, row: &[u32]) -> Option<String> {
     })
 }
 
+/// Print up to four changed wind probes across all retired draws. A retired
+/// lease can also belong to a cancelled submission.
+///
+/// # Safety
+/// The caller retains the completed or cancelled lease through this call.
+/// `words` must point to `word_count` coherent, readable u32s with no pending writes.
+pub unsafe fn report_retired_wind(words: *const u32, word_count: usize, detail: &str) {
+    static REMAINING: AtomicUsize = AtomicUsize::new(4);
+    if REMAINING.load(Ordering::Relaxed) == 0 {
+        return;
+    }
+    let mut changed = Vec::new();
+    for i in 0..word_count / 4 {
+        let row: [u32; 4] = std::array::from_fn(|k| unsafe { words.add(i * 4 + k).read_volatile() });
+        if let Some(lane) = wind_lane(i, &row) {
+            changed.push(lane);
+        }
+    }
+    if changed.is_empty() {
+        return;
+    }
+    if REMAINING.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1)).is_ok() {
+        eprintln!("SkylineVice GPU retired wind probe changed={} | {detail}\n{}", changed.len(), changed.join("\n"));
+    }
+}
+
 #[derive(Default)]
 struct ReadbackFrame {
     batches: usize,
@@ -178,7 +205,7 @@ struct Readback {
 // SAFETY: the pointer is a persistently mapped coherent allocation owned by `_lease`.
 unsafe impl Send for Readback {}
 
-static READBACKS: Mutex<Vec<Readback>> = Mutex::new(Vec::new());
+static READBACKS: Mutex<VecDeque<Readback>> = Mutex::new(VecDeque::new());
 const READBACK_KEEP: usize = 8192;
 
 /// Register mapped, coherent words. A tree packet can end in a partial row.
@@ -199,9 +226,9 @@ pub unsafe fn register_readback(
     }
     let mut list = READBACKS.lock().unwrap_or_else(|e| e.into_inner());
     if list.len() >= READBACK_KEEP {
-        list.remove(0);
+        list.pop_front();
     }
-    list.push(Readback { label, frame_generation, words, word_count, kind, detail, _lease: lease });
+    list.push_back(Readback { label, frame_generation, words, word_count, kind, detail, _lease: lease });
 }
 
 /// True once the device enabled checkpoints (never true while the env is unset).
