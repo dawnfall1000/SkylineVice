@@ -76,7 +76,7 @@ for (const e of entries) {
       `Follow the installed ${hook.kind} to .svtext at RVA ${rva(hook.target)}.`,
     ], expect: `Staged PE SHA-256 ${proof.staged_sha256}`});
     const contract = contracts.get(va);
-    if (contract) {
+    if (contract?.implementation) {
       const originalRole = e.use?.role;
       e.use = {...e.use, ...contract};
       if (originalRole && originalRole !== contract.role)
@@ -85,6 +85,9 @@ for (const e of entries) {
     } else missingContracts.push(rva(va));
     verified++;
     hooks.delete(va);
+  } else if (contracts.has(va) && !contracts.get(va).implementation) {
+    e.use = {...contracts.get(va), ...e.use};
+    contracts.delete(va);
   }
   for (const a of byAddress.get(va) ?? []) if (!anchors.some(existing => existing.type === a.type)) anchors.push(a);
   e.locate.anchors = anchors;

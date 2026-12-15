@@ -1,0 +1,82 @@
+[
+  {
+    "va": "0x03848565",
+    "kind": "site",
+    "role": "Check whether the bilateral grid can run.",
+    "inputs": "Grid storage view at B3CF8B0, current recording context and BilateralGrid readiness.",
+    "outputs": "Missing prerequisites skip the dispatch and rejoin at 03848B80 before luminance.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/gridinputs-names.tsv"
+  },
+  {
+    "va": "0x03848592",
+    "kind": "site",
+    "role": "Match the scene and grid dimensions to the allocation request.",
+    "inputs": "Working tuple G or A, its backing dimensions and B3CF8B8 through B3CF8C4.",
+    "outputs": "A mismatch skips the grid. A match permits packing its constants.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/gridinputs-names.tsv"
+  },
+  {
+    "va": "0x038485F2",
+    "kind": "site",
+    "role": "Pack the 256-byte grid constant block.",
+    "inputs": "Range 157 frame constants, tonemap parameters and scene dimensions.",
+    "outputs": "CF4E9150 ends with reciprocal width and height followed by the two integer dimensions.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/gridinputs-names.tsv"
+  },
+  {
+    "va": "0x03848731",
+    "kind": "site",
+    "role": "Bind the current scene image for the grid.",
+    "inputs": "Working tuple G or A and semantic 978FD5DD.",
+    "outputs": "CS57 reads the sampled view at USER2+0x20 alongside the luminance bank and BF0F158.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/gridinputs-names.tsv"
+  },
+  {
+    "va": "0x03848B30",
+    "kind": "site",
+    "role": "Dispatch the bilateral grid.",
+    "inputs": "Three sampled images, the current exposure scalar, CF4E9150 constants and group counts from B3CF8C0 and B3CF8C4.",
+    "outputs": "CS57 writes the 32-slice volume at 65E2FF90. Group count Z is one.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/gridinputs-names.tsv"
+  },
+  {
+    "va": "0x03848B89",
+    "kind": "site",
+    "role": "Load the separate base log luminance source.",
+    "inputs": "Backing at offset 0xF8 of the range 157 record, captured from BF0F168.",
+    "outputs": "Selects the image used by the triangle even when the grid dispatch was skipped.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/gridinputs-names.tsv"
+  },
+  {
+    "va": "0x03848BB4",
+    "kind": "site",
+    "role": "Select the local luminance texture binding.",
+    "inputs": "Semantic 3F59FD49 and the sampled record of the BF0F168 backing.",
+    "outputs": "PS608 reads USER2+0. VS523 separately reads D5B8A0FD at USER2+0x20.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/gridinputs-names.tsv"
+  },
+  {
+    "va": "0x03848C22",
+    "kind": "site",
+    "role": "Select the luminance attachment.",
+    "inputs": "Luminance A at B3CF8E8, allocated before partner D at B3CF8F0.",
+    "outputs": "A becomes the destination for the base log luminance draw.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/gridinputs-names.tsv"
+  },
+  {
+    "va": "0x03848CEE",
+    "kind": "site",
+    "role": "Apply the base log luminance configuration.",
+    "inputs": "LocalExposure technique 9C7F5BB2, first variation and the selected attachment.",
+    "outputs": "Selects VS523 and PS608 for the automatic triangle.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/gridinputs-names.tsv"
+  },
+  {
+    "va": "0x03848DE9",
+    "kind": "site",
+    "role": "Draw base log luminance.",
+    "inputs": "Three generated vertices, the BF0F168 texture, default black and the current DAAF2AC8 exposure scalar.",
+    "outputs": "Writes luminance A for the two blur calls at 03849056 and 03849077.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/gridinputs-names.tsv"
+  }
+]

@@ -4350,6 +4350,166 @@
         va: "0x03846B79"
   evidence:
     level: unreviewed
+- id: site.check-bilateral-grid-storage-view
+  name: CheckBilateralGridStorageView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848565"
+  evidence:
+    level: unreviewed
+- id: site.load-bilateral-grid-working-backing
+  name: LoadBilateralGridWorkingBacking
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848592"
+  evidence:
+    level: unreviewed
+- id: site.pack-bilateral-grid-frame-constants
+  name: PackBilateralGridFrameConstants
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038485F2"
+  evidence:
+    level: unreviewed
+- id: site.select-grid-working-image-semantic
+  name: SelectGridWorkingImageSemantic
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848731"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-local-exposure-grid
+  name: DispatchLocalExposureGrid
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848B30"
+  evidence:
+    level: unreviewed
+- id: site.load-base-log-luminance-input
+  name: LoadBaseLogLuminanceInput
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848B89"
+  evidence:
+    level: unreviewed
+- id: site.select-base-log-luminance-texture
+  name: SelectBaseLogLuminanceTexture
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848BB4"
+  evidence:
+    level: unreviewed
+- id: site.load-base-log-luminance-destination
+  name: LoadBaseLogLuminanceDestination
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848C22"
+  evidence:
+    level: unreviewed
+- id: site.apply-base-log-luminance-configuration
+  name: ApplyBaseLogLuminanceConfiguration
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848CEE"
+  evidence:
+    level: unreviewed
+- id: site.draw-base-log-luminance-triangle
+  name: DrawBaseLogLuminanceTriangle
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848DE9"
+  evidence:
+    level: unreviewed
 - id: site.po18-build-local-exposure-blur-params
   name: PO18BuildLocalExposureBlurParams
   kind: site

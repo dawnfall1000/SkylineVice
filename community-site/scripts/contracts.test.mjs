@@ -16,6 +16,12 @@ test('contracts use unique numeric VAs and repository source files', t => {
   const write = rows => writeFileSync(join(dir,'a.json'), JSON.stringify(rows));
   write([row]);
   assert.equal(loadContracts(root).get(0x10ab).implementation, row.source);
+  write([{...row, kind:'site'}]);
+  const site = loadContracts(root).get(0x10ab);
+  assert.equal(site.implementation, undefined);
+  assert.equal(site.inputs, row.inputs);
+  write([{...row, kind:'typo'}]);
+  assert.throws(() => loadContracts(root), /invalid contract kind/);
   write([row, {...row, va:row.va.toLowerCase()}]);
   assert.throws(() => loadContracts(root), /duplicate/);
   for (const field of ['role','inputs','outputs','source']) {
