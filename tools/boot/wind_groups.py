@@ -25,6 +25,7 @@ HEADER = re.compile(
 
 @dataclass
 class Group(Observations):
+    max_index: int | None = None
     observed_bound: int = 0
     bound: int = 0
     partial: int = 0
@@ -33,6 +34,8 @@ class Group(Observations):
 
     def add(self, v73, v15, v71, progress):
         self.observe(v73, v15, v71)
+        if v73 != UNKNOWN:
+            self.max_index = max(self.max_index or 0, v73)
         self.observed_bound += v71 != UNKNOWN
         self.bound += progress == 1
         self.exited += progress == 2
@@ -98,6 +101,27 @@ def summarize(lines):
         yield probe
 
 
+def fetch_extent(detail, index):
+    """PC 19B0h reads four dwords at v73 * stride in binding 17 of this link.
+
+    Compare the mathematical end with the actual bound range. Never apply
+    City10's stride hypothesis to an older or incompletely sampled header.
+    """
+    if index is None or "stage=0-6682 " not in detail:
+        return "unknown"
+    fields = re.findall(r"binding_stride_range=\[([^\]]*)\]", detail)
+    if len(fields) != 1:
+        return "unknown"
+    matches = re.findall(r"\(17, (\d+), (\d+)\)", fields[0])
+    if len(matches) != 1:
+        return "unknown"
+    stride, size = map(int, matches[0])
+    if stride == 0 or size == 0:
+        return "unknown"
+    end = index * stride + 16
+    return f"{end}/{size} stride={stride} exceeds_range={int(end > size)}"
+
+
 def report(lines):
     for ordinal, probe in enumerate(summarize(lines), 1):
         identity = (f"report={ordinal} source={probe.source} probe={probe.index} "
@@ -112,7 +136,8 @@ def report(lines):
             yield (f"{identity} group={x} state={status} changed={group.changed} sentinel={sentinel} "
                    f"observed_bound={group.observed_bound} bound={group.bound} partial={group.partial} "
                    f"exit={group.exited} other={group.other} max_v71={maximum} "
-                   f"mismatches={ratio(group.mismatches, group.bound_checks)}")
+                   f"mismatches={ratio(group.mismatches, group.bound_checks)} "
+                   f"max_v73={group.max_index} binding17_end={fetch_extent(probe.detail, group.max_index)}")
 
 
 def main():

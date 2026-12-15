@@ -73,6 +73,8 @@ pub(super) fn record(
         );
         let mut plans = Vec::with_capacity(packets.len());
         let mut wind_barriers = Vec::new();
+        let mut pair = WindPair::default();
+        let paired = packets.len() == 2 && packets.iter().all(|p| tree_stages(p).0);
         let attached = |binding: &NativeBinding| {
             let NativeBinding::Image { image, .. } = binding else {
                 return false;
@@ -129,13 +131,37 @@ pub(super) fn record(
             };
             if let Some(binding) = pipeline.wind_probe {
                 let index = plans.len();
+                // Stride fields use pre-link binding numbers. Read the actual
+                // push bytes by stage, then label them with relocated bindings.
+                let mut strides = std::collections::BTreeMap::new();
+                for stage in &storage.plan.stages {
+                    if stage.flags != vk::ShaderStageFlags::MESH_EXT {
+                        continue;
+                    }
+                    let Some((_, _, bytes)) = draw.push.iter().find(|(flags, off, _)| {
+                        *flags == stage.flags && *off == stage.push_offset
+                    }) else { continue };
+                    for (field, at) in &stage.strides {
+                        let Some(local) = field.strip_prefix("buffer_stride_").and_then(|s| s.parse::<u32>().ok()) else { continue };
+                        let Some((_, linked)) = stage.remap.iter().find(|(from, _)| *from == local) else { continue };
+                        if let Some(word) = bytes.chunks_exact(4).nth(*at as usize) {
+                            strides.insert(*linked, u32::from_le_bytes(word.try_into().unwrap()));
+                        }
+                    }
+                }
+                let ranges: Vec<_> = storage.writes.iter().filter_map(|write| {
+                    let DescriptorResource::Buffer(slice) = &write.resource else { return None };
+                    strides.get(&write.binding).map(|stride| (write.binding, *stride, slice.range))
+                }).collect();
                 let detail = format!(
-                    "stage=0-6682 draw={index} groups_cap={} sel={} rel={} drawable={:#x} model={:#x} material={:#x} pipeline={:?} key={:?}",
+                    "stage=0-6682 draw={index} groups_cap={} sel={} rel={} drawable={:#x} model={:#x} material={:#x} pipeline={:?} key={:?} binding_stride_range={ranges:?}",
                     sv_shader::WIND_PROBE_GROUPS, packet.selector, packet.relative, packet.item.drawable, packet.item.model,
                     packet.item.material, draw.pipeline, rec.key
                 );
                 // SAFETY: this pipeline includes the diagnostic SSBO in its set layout.
-                let slice = unsafe { wind_destination(rec, &instance, physical, detail)? };
+                let slice = unsafe {
+                    wind_destination(rec, &instance, physical, detail, paired.then_some(&mut pair))?
+                };
                 wind_barriers.push(vk::BufferMemoryBarrier2::default()
                     .src_stage_mask(vk::PipelineStageFlags2::MESH_SHADER_EXT)
                     .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
@@ -186,7 +212,9 @@ pub(super) fn record(
                 ))
                 .collect::<Vec<_>>()
                 .join("; ");
-            unsafe { readback_rows(rec, &instance, physical, commands, detail) }?;
+            unsafe {
+                readback_rows(rec, &instance, physical, commands, detail, &mut pair)?
+            };
             // Read the option only with breadcrumbs active. Keep all copies before rendering.
             static ALL_PACKETS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
             let all = *ALL_PACKETS.get_or_init(|| {
@@ -241,7 +269,7 @@ pub(super) fn record(
                         "caster batch stage=0-6682 issued=1 materials={issued_trunks:#x?} before_draw={index} key={:?}",
                         rec.key
                     );
-                    mark_trunk_batch(rec, &instance, physical, detail, true)?;
+                    mark_trunk_batch(rec, &instance, physical, detail, true, &mut pair)?;
                     issued_trunks.clear();
                     let extent = chokes::begin_selected_mesh_rendering(rec, image, &targets)?;
                     scope = Rendering(rec.device, command);
@@ -318,7 +346,10 @@ pub(super) fn record(
                 issued_trunks.len(), rec.key
             );
             // SAFETY: rendering ended and the recording retains the diagnostic buffer.
-            unsafe { mark_trunk_batch(rec, &instance, physical, detail, split) }?;
+            unsafe { mark_trunk_batch(rec, &instance, physical, detail, split, &mut pair) }?;
+        }
+        if pair.ready() {
+            (rec.retain)(Arc::new(RetiredPair(pair)))?;
         }
         Ok(())
     })?;
@@ -379,6 +410,75 @@ unsafe fn mapped_destination(
     Ok((buffer, mapped))
 }
 
+// The first four generic retirement samples can all come from single draws.
+// Keep both draws and their exact indirect counts together until retirement,
+// independently of the bounded device-loss readback list.
+type ProbeBuffer = Arc<sv_vkcore::vk_buffers::OwnedBuffer>;
+
+#[derive(Default)]
+struct WindPair {
+    lanes: Vec<(ProbeBuffer, usize, String)>,
+    rows: Option<(ProbeBuffer, usize)>,
+    markers: Vec<(ProbeBuffer, usize)>,
+}
+
+impl WindPair {
+    fn ready(&self) -> bool {
+        self.lanes.len() == 2 && self.rows.is_some() && self.markers.len() == 2
+    }
+}
+
+struct RetiredPair(WindPair);
+
+fn matching_pair(rows: [u32; 6], markers: [u32; 2]) -> bool {
+    rows == [5, 1, 1, 6, 1, 1] && markers == [0xc057_6682; 2]
+}
+
+impl Drop for RetiredPair {
+    fn drop(&mut self) {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static REPORTED: AtomicBool = AtomicBool::new(false);
+        if REPORTED.load(Ordering::Relaxed) {
+            return;
+        }
+        let pair = &self.0;
+        let Some((_, address)) = &pair.rows else { return };
+        // SAFETY: only complete recording leases own this object. All buffers
+        // remain mapped and coherent. A cancelled recording leaves sentinels.
+        let rows = std::array::from_fn(|i| unsafe {
+            std::ptr::with_exposed_provenance::<u32>(*address).add(i).read_volatile()
+        });
+        let markers = std::array::from_fn(|i| unsafe {
+            std::ptr::with_exposed_provenance::<u32>(pair.markers[i].1).read_volatile()
+        });
+        if !matching_pair(rows, markers) || REPORTED.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        for (index, (_, address, detail)) in pair.lanes.iter().enumerate() {
+            let words = std::ptr::with_exposed_provenance::<u32>(*address);
+            let detail = format!("{detail} pair=5+6 markers=both groups_x={}", rows[index * 3]);
+            unsafe {
+                sv_vkcore::vk_diag::report_paired_wind(words, sv_shader::WIND_PROBE_WORDS, &detail);
+            }
+        }
+    }
+}
+
+#[test]
+fn retired_pair_requires_two_completed_indirect_draws_in_order() {
+    let rows = [5, 1, 1, 6, 1, 1];
+    let done = [0xc057_6682; 2];
+    assert!(matching_pair(rows, done));
+    for i in 0..rows.len() {
+        let mut pending = rows;
+        pending[i] = u32::MAX;
+        assert!(!matching_pair(pending, done));
+    }
+    assert!(!matching_pair([6, 1, 1, 5, 1, 1], done));
+    assert!(!matching_pair(rows, [done[0], u32::MAX]));
+    assert!(!matching_pair(rows, [u32::MAX, done[1]]));
+}
+
 /// Match the shader's workgroup cap, each lane has [v73, v15, v71, progress].
 /// A lost device can leave any subset of the words at the initial sentinel.
 unsafe fn wind_destination(
@@ -386,6 +486,7 @@ unsafe fn wind_destination(
     instance: &ash::Instance,
     physical: vk::PhysicalDevice,
     detail: String,
+    pair: Option<&mut WindPair>,
 ) -> Result<draws::BufferSlice> {
     const WORDS: usize = sv_shader::WIND_PROBE_WORDS;
     const BYTES: u64 = (WORDS * std::mem::size_of::<u32>()) as u64;
@@ -409,6 +510,9 @@ unsafe fn wind_destination(
     }
     // SAFETY: the entire fresh allocation is mapped and no draw references it yet.
     unsafe { mapped.write_bytes(0xff, WORDS) };
+    if let Some(pair) = pair {
+        pair.lanes.push((buffer.clone(), mapped.expose_provenance(), format!("frame={} {detail}", rec.frame)));
+    }
     (rec.retain)(Arc::new(WindRetirement {
         _buffer: buffer.clone(),
         address: mapped.expose_provenance(),
@@ -437,6 +541,7 @@ unsafe fn mark_trunk_batch(
     physical: vk::PhysicalDevice,
     detail: String,
     serialize: bool,
+    pair: &mut WindPair,
 ) -> Result<()> {
     use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
     let (buffer, mapped) = unsafe { readback_destination(rec, instance, physical, 4)? };
@@ -452,6 +557,9 @@ unsafe fn mark_trunk_batch(
         .dst_access_mask(A::HOST_READ)];
     unsafe {
         mapped.write(u32::MAX);
+        if serialize && pair.lanes.len() == 2 {
+            pair.markers.push((buffer.clone(), mapped.expose_provenance()));
+        }
         rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&before));
         rec.device.cmd_fill_buffer(rec.command, buffer.handle(), 0, 4, 0xC057_6682);
         rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&after));
@@ -476,10 +584,14 @@ unsafe fn readback_rows(
     physical: vk::PhysicalDevice,
     commands: &[ProxyCommand],
     detail: String,
+    pair: &mut WindPair,
 ) -> Result<()> {
     use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
     let bytes = (commands.len().max(1) * 12) as u64;
     let (buffer, mapped) = unsafe { readback_destination(rec, instance, physical, bytes)? };
+    if pair.lanes.len() == 2 && commands.len() == 2 {
+        pair.rows = Some((buffer.clone(), mapped.expose_provenance()));
+    }
     for (i, command) in commands.iter().enumerate() {
         let (a, b) = match command {
             ProxyCommand::Indirect { .. } => (0xFFFF_FFFFu32, 0xFFFF_FFFF),

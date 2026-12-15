@@ -18,6 +18,18 @@ def lane(index, v73=1, v15=0x100, v71=0, progress=1):
 
 
 class WindGroups(unittest.TestCase):
+    def test_extent_uses_actual_bound_stride_and_whole_four_word_fetch(self):
+        header = loss(3).strip() + " binding_stride_range=[(117, 4, 8), (17, 32, 80)]"
+        _, exact, exceeds, inactive, *_ = report([header, lane(0, 2), lane(128, 3),
+                                                  lane(256, UNKNOWN, UNKNOWN, UNKNOWN, 2)])
+        self.assertIn("binding17_end=80/80 stride=32 exceeds_range=0", exact)
+        self.assertIn("binding17_end=112/80 stride=32 exceeds_range=1", exceeds)
+        self.assertIn("binding17_end=unknown", inactive)
+        for detail in ["", " binding_stride_range=[(17, 0, 8)]",
+                       " binding_stride_range=[(17, 4, 8), (17, 4, 8)]"]:
+            group = list(report([loss(1).strip() + detail, lane(0)]))[1]
+            self.assertIn("binding17_end=unknown", group)
+
     def test_loss_counts_all_six_groups_and_preserves_partial_words(self):
         lines = [
             loss(7), lane(0, v15=0x12ff, v71=255), lane(127, v71=9, progress=2),

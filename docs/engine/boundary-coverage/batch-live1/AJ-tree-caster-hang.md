@@ -22,6 +22,27 @@ Legacy headers omit groups_cap and cover only two groups. An untouched
 sixth group is expected for a five-group draw. Progress 2 records a
 wave exit at 1F6Ch, before the later loops at 2A9Ch and 2C38h.
 
+### City98 retirement and paired selection
+
+The four generic reports all sampled draw 0 at generation 450. All
+2,496 changed lanes showed exit, 1,923 had both the word and its low
+byte, and the maximum observed bound was 1. This covers the sixth group
+but misses the second draw in the City97 pair.
+
+The next recorder keeps the generic budget and separately samples the
+first two-packet trunk batch whose copied rows are [5,1,1] and [6,1,1]
+in order and whose two individual completion words match at retirement.
+Look for `pair=5+6 markers=both` on both headers. The retained leases
+cover the indirect copies, markers and lane buffers. This sample proves
+the counts and completions in that recording. Cross-run identity still
+requires the program, drawable and material comparison.
+
+The header lists (relocated binding, pushed byte stride, bound byte
+range). For this 0-6682 link, wind_groups.py checks the largest sampled
+v73 at 19B0h using the four-dword fetch end v73 × stride + 16 at
+binding 17. Missing or ambiguous stride information gives an unknown
+extent. The check cannot validate accesses at other instructions.
+
 ## City97
 
 With the diagnostic 1-6423 omission still active, generation 467 reached

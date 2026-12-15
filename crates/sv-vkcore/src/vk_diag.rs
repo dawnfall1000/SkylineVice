@@ -121,6 +121,34 @@ fn wind_lane(index: usize, row: &[u32]) -> Option<String> {
     })
 }
 
+// Caller guarantees coherent, readable storage for the retired lease.
+unsafe fn decode_retired_wind(words: *const u32, word_count: usize) -> Vec<String> {
+    let mut changed = Vec::new();
+    for i in 0..word_count / 4 {
+        let row: [u32; 4] = std::array::from_fn(|k| unsafe { words.add(i * 4 + k).read_volatile() });
+        if let Some(lane) = wind_lane(i, &row) {
+            changed.push(lane);
+        }
+    }
+    changed
+}
+
+fn print_retired_wind(changed: &[String], detail: &str) {
+    let lanes = if changed.is_empty() { String::new() } else { format!("\n{}", changed.join("\n")) };
+    eprintln!("SkylineVice GPU retired wind probe changed={} | {detail}{lanes}", changed.len());
+}
+
+/// Print a host-selected draw even if every lane still contains the sentinel.
+/// The host limits pair selection independently of the generic report budget.
+///
+/// # Safety
+/// The caller must retain the completed or cancelled lease and provide
+/// word_count coherent, readable u32s with no pending writes through this call.
+pub unsafe fn report_paired_wind(words: *const u32, word_count: usize, detail: &str) {
+    let changed = unsafe { decode_retired_wind(words, word_count) };
+    print_retired_wind(&changed, detail);
+}
+
 /// Print up to four changed wind probes across all retired draws. A retired
 /// lease can also belong to a cancelled submission.
 ///
@@ -132,18 +160,12 @@ pub unsafe fn report_retired_wind(words: *const u32, word_count: usize, detail: 
     if REMAINING.load(Ordering::Relaxed) == 0 {
         return;
     }
-    let mut changed = Vec::new();
-    for i in 0..word_count / 4 {
-        let row: [u32; 4] = std::array::from_fn(|k| unsafe { words.add(i * 4 + k).read_volatile() });
-        if let Some(lane) = wind_lane(i, &row) {
-            changed.push(lane);
-        }
-    }
+    let changed = unsafe { decode_retired_wind(words, word_count) };
     if changed.is_empty() {
         return;
     }
     if REMAINING.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1)).is_ok() {
-        eprintln!("SkylineVice GPU retired wind probe changed={} | {detail}\n{}", changed.len(), changed.join("\n"));
+        print_retired_wind(&changed, detail);
     }
 }
 
@@ -597,6 +619,16 @@ pub fn report_device_lost() {
 #[cfg(test)]
 mod tests {
     use super::{ReadbackFrame, ReadbackKind::*};
+
+    #[test]
+    fn retired_wind_skips_sentinels_and_preserves_last_lane_index() {
+        let mut words = [u32::MAX; 768 * 4];
+        let decode = |data: &[u32]| unsafe { super::decode_retired_wind(data.as_ptr(), data.len()) };
+        assert!(decode(&words).is_empty());
+        words[767 * 4..].copy_from_slice(&[13, 513, 1, 2]);
+        assert_eq!(decode(&words), ["wind_lane index=767 v73=13 v15=513 v71=1 progress=2"]);
+        assert!(decode(&words[..words.len() - 1]).is_empty());
+    }
 
     #[test]
     fn wind_lanes_keep_partial_stores_separate_from_copies() {
