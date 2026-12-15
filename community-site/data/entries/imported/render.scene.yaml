@@ -1549,6 +1549,22 @@
         va: "0x02F5F2A2"
   evidence:
     level: unreviewed
+- id: site.compute-composite-camera-slot-from-prior-active
+  name: ComputeCompositeCameraSlotFromPriorActive
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.scene
+  parent:
+    va: "0x02F5F0C0"
+    id: fn.composite-selected-color-into-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02F5F347"
+  evidence:
+    level: unreviewed
 - id: site.skip-composite-camera-activation-when-unchanged
   name: SkipCompositeCameraActivationWhenUnchanged
   aliases:

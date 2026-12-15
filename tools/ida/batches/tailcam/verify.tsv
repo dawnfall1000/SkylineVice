@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+02DA797B	CompositeOrderedUiTailIntoSelectedOutput	02DA797B	ELF_BYTES_MATCH	PASS
+02F5F347	ComputeCompositeCameraSlotFromPriorActive	02F5F347	ELF_BYTES_MATCH	PASS
+05308D65	ActivateAlternateOutputSelectedCamera	05308D65	ELF_BYTES_MATCH	PASS
+053093D5	TestAlternateOutputHdrAfterOrderedUi	053093D5	ELF_BYTES_MATCH	PASS

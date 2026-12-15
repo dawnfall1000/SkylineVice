@@ -6206,6 +6206,38 @@
         va: "0x05308C40"
   evidence:
     level: unreviewed
+- id: site.activate-alternate-output-selected-camera
+  name: ActivateAlternateOutputSelectedCamera
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x05308C40"
+    id: fn.finish-alternate-output-render-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05308D65"
+  evidence:
+    level: unreviewed
+- id: site.test-alternate-output-hdr-after-ordered-ui
+  name: TestAlternateOutputHdrAfterOrderedUi
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x05308C40"
+    id: fn.finish-alternate-output-render-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x053093D5"
+  evidence:
+    level: unreviewed
 - id: site.blend-separate-ui-into-hdr-scene
   name: BlendSeparateUiIntoHdrScene
   kind: site

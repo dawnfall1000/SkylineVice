@@ -76190,6 +76190,7 @@ va	name	kind
 02DA742B	call_memset_2da742b	code
 02DA747B	call_memset_2da747b	code
 02DA7570	ReadSelectedCompositeColorBacking	code
+02DA797B	CompositeOrderedUiTailIntoSelectedOutput	code
 02DA7A76	reference___stack_chk_guard_2da7a76	code
 02DA7BE2	call___stack_chk_fail_2da7be2	code
 02DA7BF0	call___cxa_guard_acquire_2da7bf0	code
@@ -79194,6 +79195,7 @@ va	name	kind
 02F5F0D1	reference___stack_chk_guard_2f5f0d1	code
 02F5F257	ResolveRetailRegularCompositeDestination	code
 02F5F2A2	BindRetailRegularCompositeDestination	code
+02F5F347	ComputeCompositeCameraSlotFromPriorActive	code
 02F5F363	SkipRetailCompositeCameraActivationWhenUnchanged	code
 02F5F3ED	CheckHdrOutputEnableForImSelector5	code
 02F5F54F	SelectSdrUiToBackbufferPass	code
@@ -141482,7 +141484,9 @@ va	name	kind
 05308C07	LoadRegularFadeTargetOwnerForFrameStamp	code
 05308C40	FinishRetailAlternateOutputRenderCallback	function
 05308C51	reference___stack_chk_guard_5308c51	code
+05308D65	ActivateAlternateOutputSelectedCamera	code
 053092A2	call_scePthreadYield_53092a2	code
+053093D5	TestAlternateOutputHdrAfterOrderedUi	code
 05309453	reference___stack_chk_guard_5309453	code
 0530951A	call___stack_chk_fail_530951a	code
 05309528	call___cxa_guard_acquire_5309528	code
