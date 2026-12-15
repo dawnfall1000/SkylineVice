@@ -1,0 +1,212 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "bf329fe9984db6c7c36e0fa60cf6041aa0410fa1",
+  "sources": {
+    "2deca07e8d57": [
+      "docs/engine/boundary-coverage/live-anykyty/tilereset-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "036A5322",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57316130,
+      "stock": "803d785b300800c5f96ecec5f9d1c9c4",
+      "requests": [
+        {
+          "name": "SelectMaterialTileVertexMultiplier",
+          "comment": "Compare B9AAEA1 to zero. Nonzero selects 3 and zero selects 6 for the common constant at +8 through 036A538B. CS2703 uses this as an integer.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "2deca07e8d57:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A53FF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57316351,
+      "stock": "c5fa7f8c2470010000488b72080fb652",
+      "requests": [
+        {
+          "name": "StoreMaterialTileExtentPairs",
+          "comment": "Store four u32 values at common +10h. First pair from B9AABB8 and second from BF6DFC0. Each dimension shifted by wrapper mip and clamped to at least 1.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "2deca07e8d57:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A699A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57321882,
+      "stock": "e8e1a127fd4c8bb318210100418b06a9",
+      "requests": [
+        {
+          "name": "DispatchResetMaterialTileArguments",
+          "comment": "CS2703 writes 120 records in four groups. Vertex count is common[+8] times width and height from +10h and +14h. Other three words zero. Later CS2706 stores 1 to +4 of active records.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "2deca07e8d57:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A7A67",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57326183,
+      "stock": "488b054a3130084889df488b48088a40",
+      "requests": [
+        {
+          "name": "SelectMaterialTileReductionExtent",
+          "comment": "B9AABB8 wrapper mip selects dimensions for CS2706. Each 8 by 8 reduction ORs two planes. Cross product of group and material bits selects indirect record 30 times group plus material.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "2deca07e8d57:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AABB8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "MaterialTileGridPrimary",
+          "comment": "Dispatch extent source. Reference wrapper and B9AABC0 share one 20 by 12 R32_UINT backing.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "2deca07e8d57:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AABC0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "MaterialTileMaskStorage",
+          "comment": "Storage view bound by B9AAAB2 at 036A7863. Reduced material mask in the reference scene.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "2deca07e8d57:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AABD0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "MaterialTileGroupSource",
+          "comment": "Sampled through B9AAA50 at 036A777F. Reference 160 by 90 R8_UINT before reduction.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "2deca07e8d57:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AABE8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "MaterialTileGroupStorage",
+          "comment": "Storage through B9AAAB6 at 036A789D. Reference 20 by 12 R8_UINT after reduction.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "2deca07e8d57:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAEA1",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "MaterialTileThreeVertexMode",
+          "comment": "Nonzero chooses three vertices per tile at 036A5322. Zero chooses six.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "2deca07e8d57:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF6DFC0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "MaterialTileMaskSource",
+          "comment": "Sampled through B9AAA4C at 036A7729. Reference 160 by 90 R32_UINT before reduction. Common +18h and +1Ch clamp CS2706 image loads.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "2deca07e8d57:11"
+          ]
+        }
+      ]
+    }
+  ]
+}

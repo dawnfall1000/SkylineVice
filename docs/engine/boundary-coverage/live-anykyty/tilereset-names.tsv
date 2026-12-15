@@ -1,0 +1,11 @@
+va	name	kind	comment
+036A5322	SelectMaterialTileVertexMultiplier	code	Compare B9AAEA1 to zero. Nonzero selects 3 and zero selects 6 for the common constant at +8 through 036A538B. CS2703 uses this as an integer.
+036A53FF	StoreMaterialTileExtentPairs	code	Store four u32 values at common +10h. First pair from B9AABB8 and second from BF6DFC0. Each dimension shifted by wrapper mip and clamped to at least 1.
+036A699A	DispatchResetMaterialTileArguments	code	CS2703 writes 120 records in four groups. Vertex count is common[+8] times width and height from +10h and +14h. Other three words zero. Later CS2706 stores 1 to +4 of active records.
+036A7A67	SelectMaterialTileReductionExtent	code	B9AABB8 wrapper mip selects dimensions for CS2706. Each 8 by 8 reduction ORs two planes. Cross product of group and material bits selects indirect record 30 times group plus material.
+0B9AAEA1	MaterialTileThreeVertexMode	data	Nonzero chooses three vertices per tile at 036A5322. Zero chooses six.
+0B9AABB8	MaterialTileGridPrimary	data	Dispatch extent source. Reference wrapper and B9AABC0 share one 20 by 12 R32_UINT backing.
+0B9AABC0	MaterialTileMaskStorage	data	Storage view bound by B9AAAB2 at 036A7863. Reduced material mask in the reference scene.
+0B9AABD0	MaterialTileGroupSource	data	Sampled through B9AAA50 at 036A777F. Reference 160 by 90 R8_UINT before reduction.
+0B9AABE8	MaterialTileGroupStorage	data	Storage through B9AAAB6 at 036A789D. Reference 20 by 12 R8_UINT after reduction.
+0BF6DFC0	MaterialTileMaskSource	data	Sampled through B9AAA4C at 036A7729. Reference 160 by 90 R32_UINT before reduction. Common +18h and +1Ch clamp CS2706 image loads.

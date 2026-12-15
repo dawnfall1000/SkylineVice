@@ -90147,12 +90147,16 @@ va	name	kind
 036A512C	CallRetailDeferredTiledFrameJob	code
 036A51C6	MainViewRow88_ClassifierAuxStateCall	code
 036A51D5	MainViewRow89_ShadowTileClassifyCall	code
+036A5322	SelectMaterialTileVertexMultiplier	code
+036A53FF	StoreMaterialTileExtentPairs	code
 036A55E6	call_cosf_36a55e6	code
 036A55F7	call_cosf_36a55f7	code
 036A5B9A	call_sceKernelWaitEventFlag_36a5b9a	code
 036A60D5	ReadRevealSceneFloatPrimaryForCommonIndex	code
 036A611F	StoreTiledCommonSamplingIndexPair	code
 036A6712	UploadTiledCommon544ByteConstants	code
+036A699A	DispatchResetMaterialTileArguments	code
+036A7A67	SelectMaterialTileReductionExtent	code
 036A7AA6	DispatchTiledLightingClassification	code
 036A7BC9	MainViewRow99_ShadowTileBalanceCall	code
 036A80EA	call_sceAgcCbReleaseMem_36a80ea	code
@@ -270040,7 +270044,11 @@ va	name	kind
 0B9AAB88	DeferredTiledLaserTransferAlias	data
 0B9AAB90	g_RetailPass46To55DepthAttachmentAlias	data
 0B9AABA8	g_RetailPass46To55DepthSampledAlias	data
+0B9AABB8	MaterialTileGridPrimary	data
+0B9AABC0	MaterialTileMaskStorage	data
 0B9AABC8	TiledLightingArgumentStorageView	data
+0B9AABD0	MaterialTileGroupSource	data
+0B9AABE8	MaterialTileGroupStorage	data
 0B9AACB0	g_DeferredTiledLoopRootA	data
 0B9AACC0	g_DeferredTiledLoopViewA	data
 0B9AACD0	g_DeferredTiledLoopRootB	data
@@ -270050,6 +270058,7 @@ va	name	kind
 0B9AAD40	DeferredTiledShadowOffsetRootBank	data
 0B9AAD50	DeferredTiledShadowOffsetViewBank	data
 0B9AAE58	DeferredTiledResourceBankMode	data
+0B9AAEA1	MaterialTileThreeVertexMode	data
 0B9AAED0	DeferredTiledAuxiliaryTexelAlias	data
 0B9AAED8	TiledLightingRecipeCells	data
 0B9AB738	RegularPixelArmStoreSlot	data
@@ -270469,6 +270478,7 @@ va	name	kind
 0BF6DEF8	g_DepthOfFieldReceiver	data
 0BF6DF20	TemporalReconstructionInputCellE00	data
 0BF6DFB0	TiledLightingIndirectBufferRoot	data
+0BF6DFC0	MaterialTileMaskSource	data
 0BF6DFC8	g_RetailPass46To55DepthRoot	data
 0BF6E040	WaterFirstParityOwner	data
 0BF6E050	WaterFirstParityEnables	data

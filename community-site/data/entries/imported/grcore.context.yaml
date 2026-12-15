@@ -17549,6 +17549,38 @@
         va: "0x036A51D5"
   evidence:
     level: unreviewed
+- id: site.select-material-tile-vertex-multiplier
+  name: SelectMaterialTileVertexMultiplier
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A5322"
+  evidence:
+    level: unreviewed
+- id: site.store-material-tile-extent-pairs
+  name: StoreMaterialTileExtentPairs
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A53FF"
+  evidence:
+    level: unreviewed
 - id: site.read-reveal-scene-float-primary-for-common-index
   name: ReadRevealSceneFloatPrimaryForCommonIndex
   kind: site
@@ -17595,6 +17627,38 @@
     addresses:
       ps5-1.00:
         va: "0x036A6712"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-reset-material-tile-arguments
+  name: DispatchResetMaterialTileArguments
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A699A"
+  evidence:
+    level: unreviewed
+- id: site.select-material-tile-reduction-extent
+  name: SelectMaterialTileReductionExtent
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A7A67"
   evidence:
     level: unreviewed
 - id: site.dispatch-tiled-lighting-classification

@@ -29990,6 +29990,32 @@
         va: "0x0B9AABA8"
   evidence:
     level: unreviewed
+- id: data.material-tile-grid-primary
+  name: MaterialTileGridPrimary
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AABB8"
+  evidence:
+    level: unreviewed
+- id: data.material-tile-mask-storage
+  name: MaterialTileMaskStorage
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AABC0"
+  evidence:
+    level: unreviewed
 - id: data.tiled-lighting-argument-storage-view
   name: TiledLightingArgumentStorageView
   kind: data
@@ -30001,6 +30027,32 @@
     addresses:
       ps5-1.00:
         va: "0x0B9AABC8"
+  evidence:
+    level: unreviewed
+- id: data.material-tile-group-source
+  name: MaterialTileGroupSource
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AABD0"
+  evidence:
+    level: unreviewed
+- id: data.material-tile-group-storage
+  name: MaterialTileGroupStorage
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AABE8"
   evidence:
     level: unreviewed
 - id: data.g-deferred-tiled-loop-root-a
@@ -30118,6 +30170,19 @@
     addresses:
       ps5-1.00:
         va: "0x0B9AAE58"
+  evidence:
+    level: unreviewed
+- id: data.material-tile-three-vertex-mode
+  name: MaterialTileThreeVertexMode
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAEA1"
   evidence:
     level: unreviewed
 - id: data.deferred-tiled-auxiliary-texel-alias
@@ -35829,6 +35894,19 @@
     addresses:
       ps5-1.00:
         va: "0x0BF6DFB0"
+  evidence:
+    level: unreviewed
+- id: data.material-tile-mask-source
+  name: MaterialTileMaskSource
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BF6DFC0"
   evidence:
     level: unreviewed
 - id: data.g-pass46-to55-depth-root
