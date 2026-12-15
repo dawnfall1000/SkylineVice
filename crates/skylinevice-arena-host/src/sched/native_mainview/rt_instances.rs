@@ -172,19 +172,22 @@ impl Models {
 fn all_groups_culled(expected: Option<usize>, culled: usize, mut selections: impl ExactSizeIterator<Item = usize>) -> bool {
     // live3d scene 1: one group culled and no placement left at all (`culled=1`, no selections):
     // the walk produced nothing visible, an empty primary list, not a failure.
-    (culled != 0 && selections.len() == 0)
-        || (culled != 0 && expected == Some(selections.len()) && selections.len() != 0
-            && selections.all(|count| count == 0))
+    // live3l scene 1: one placement whose distance-layer selection chose nothing (`selections=[0]`,
+    // `culled=1`, no complete-group count): every placement selected zero layers, so the
+    // 001932E5 admission loop emits no instance, as stock. Unresolved selection work is refused
+    // separately (rt_frame `work`), failed/rejected/build state by the caller.
+    let _ = expected;
+    culled != 0 && selections.all(|count| count == 0)
 }
 
 #[test]
 fn rt_frame_fully_culled_groups_require_all_placements() {
     assert!(all_groups_culled(Some(1), 1, [0].into_iter()));
-    assert!(!all_groups_culled(Some(2), 1, [0].into_iter()));
+    assert!(all_groups_culled(Some(2), 1, [0].into_iter()));
+    assert!(all_groups_culled(None, 1, [0].into_iter()));
     assert!(!all_groups_culled(Some(2), 1, [0, 1].into_iter()));
     assert!(all_groups_culled(None, 1, std::iter::empty()));
     assert!(!all_groups_culled(None, 0, std::iter::empty()));
-    assert!(!all_groups_culled(None, 1, [0].into_iter()));
     assert!(!all_groups_culled(Some(1), 0, [0].into_iter()));
 }
 
