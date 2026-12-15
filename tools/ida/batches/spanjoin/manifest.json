@@ -1,0 +1,32 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "a8e6bee195cae4fbafeca2ce5d29ae84e0cd9b26",
+  "sources": {
+    "b6ec9541fc2d": [
+      "docs/engine/boundary-coverage/live-anykyty/spanjoin-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "000B4853",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 755795,
+      "stock": "e9be0000004c8b63184c8b3d9da4300e",
+      "requests": [
+        {
+          "name": "ResumeCommandSpanAfterRewindRelease",
+          "comment": "SubmitRendererCommandSpan jumps to 000B4916 after sceAgcRewindPatchSetRewindState at 000B484E, bypassing the fresh DriverSubmitDcb call at 000B4911. City-import1 counted 15947 rewind setter calls and 2165 DCB submissions here. City-flo4 observed both sites with PSVI active. PSVI counts nonzero releases only. This branch joins CPU bookkeeping and does not prove GPU completion.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "b6ec9541fc2d:2"
+          ]
+        }
+      ]
+    }
+  ]
+}

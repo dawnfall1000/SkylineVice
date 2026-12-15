@@ -1523,6 +1523,7 @@ va	name	kind
 000B47DD	AttachDcbCompletionStampToRetireRecord	code
 000B4841	call_sceAgcJumpPatchSetTarget_0300_b4841	code
 000B484E	call_sceAgcRewindPatchSetRewindState_b484e	code
+000B4853	ResumeCommandSpanAfterRewindRelease	code
 000B4911	call_sceAgcDriverSubmitDcb_b4911	code
 000B491A	PublishPhysicalDcbLaneZeroIssuedStamp	code
 000B4935	submission_reload_bootstrap_renderer_context	code
