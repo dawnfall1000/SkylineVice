@@ -141,6 +141,43 @@ fn depth_pair(attachment: &NativeBinding, sampled: &NativeBinding) -> Result<()>
     Ok(())
 }
 
+/// 00932913..942 binds [BF63D98]+8 then +28 on the active water path.
+/// The class-zero word comes from 0650DE21..3B. The keyed factory at
+/// 0386DACA uses format 39 and key 00670040 for this single-channel image.
+pub(super) fn water_index(m: &dyn TitleMemory, image: usize, slot: u16) -> Result<NativeBinding> {
+    let id = m.u16_at(m.global(0x0BF6_95F4))?;
+    ensure!(
+        id != 0 && id >> 2 == slot,
+        "CS289 water index semantic {id:#x}"
+    );
+    let wrapper = m.global_ptr(0x0BF6_3D98)?;
+    ensure!(wrapper != 0, "missing water index wrapper");
+    let root = m.u64_at(
+        wrapper
+            .checked_add(8)
+            .context("water index wrapper overflow")?,
+    )? as usize;
+    ensure!(root != 0, "missing water index backing");
+    let record = m.u64_at(
+        root.checked_add(0x28)
+            .context("water index root overflow")?,
+    )? as usize;
+    let view = keyed::sampled_wrapper(image, root, wrapper, record)?
+        .context("missing keyed water index sample")?;
+    ensure!(
+        matches!(
+            &view,
+            NativeBinding::Image {
+                format: vk::Format::R16_UINT,
+                role: ImageRole::Sampled,
+                ..
+            }
+        ),
+        "invalid water index {view:?}"
+    );
+    Ok(view)
+}
+
 pub(super) fn depth(m: &dyn TitleMemory, image: usize) -> Result<NativeBinding> {
     let wrapper = m.global_ptr(0x0BF6_3DB8)?;
     ensure!(wrapper != 0, "CS289 missing depth wrapper BF63DB8");

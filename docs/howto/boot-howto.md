@@ -2,6 +2,22 @@
 
 The title runs as the original ELF under the vendored KytyPS5 (`third_party/KytyPS5` + `tools/kyty/patches`). The Rust arena DLL is attached through a plan exported from the attached stock PE. Boots are unattended: input comes from `SV_INPUT_SCRIPT`, evidence from logs, a window PNG and svtrace probes. Who boots: the orchestrator, once per integrated batch. Workers do not build the shared tree, run tests or boot.
 
+## Inspect a tree caster batch
+
+With `SKYLINEVICE_GPU_BREADCRUMBS=1`, the caster recorder normally copies
+one packet per suspect stage in each batch. Add
+`SKYLINEVICE_DIAG_TREE_PACKETS=all` to capture buffers for every packet
+using 0-6682 or 1-6423. Match the zero-based draw index and material to
+the indirect rows in the same batch. Copies precede rendering. Readback
+storage is bounded and older entries can be evicted. Leave this option
+off for performance measurements.
+
+City90 frame 438 completed marker 161. Readback 162 recorded two indirect
+rows with five and six groups. Copies reached 185 before marker 186 failed
+to complete. The default capture included material 1088294F2C0 and omitted
+1088294F300. This bounds the incomplete batch without identifying which
+draw or instruction lost the device.
+
 ## Pause on skipped world draws
 
 Normal boots log omissions and continue. To inspect a live skip, set

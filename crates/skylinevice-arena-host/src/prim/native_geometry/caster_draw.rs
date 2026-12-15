@@ -183,11 +183,15 @@ pub(super) fn record(
                 .collect::<Vec<_>>()
                 .join("; ");
             unsafe { readback_rows(rec, &instance, physical, commands, detail) }?;
-            // Sample the first packet of each suspect stage, once if both occur together.
+            // Read the option only with breadcrumbs active. Keep all copies before rendering.
+            static ALL_PACKETS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            let all = *ALL_PACKETS.get_or_init(|| {
+                std::env::var("SKYLINEVICE_DIAG_TREE_PACKETS").as_deref() == Ok("all")
+            });
             let mut sampled = (false, false);
-            for packet in packets.iter() {
+            for (index, packet) in packets.iter().enumerate() {
                 let (trunk, pixel) = tree_stages(packet);
-                if (!trunk || sampled.0) && (!pixel || sampled.1) {
+                if !select_tree_packet(all, sampled, (trunk, pixel)) {
                     continue;
                 }
                 let Some(storage) = packet.storage.as_ref() else { continue };
@@ -196,13 +200,13 @@ pub(super) fn record(
                     let crate::startup_reader_draws::DescriptorResource::Buffer(slice) = &w.resource else { continue };
                     let source = storage.plan.bindings.iter().find(|b| b.binding == w.binding)
                         .map(|b| format!("{:?}", b.source)).unwrap_or_default();
-                    let detail = format!("tree packet stage={stage} material={:#x} binding {} {:?} {source} range {:#x}",
+                    let detail = format!("tree packet stage={stage} material={:#x} binding {} {:?} {source} range {:#x} draw={index}",
                         packet.item.material, w.binding, w.ty, slice.range);
                     unsafe { readback_buffer(rec, &instance, physical, slice, detail) }?;
                 }
                 sampled.0 |= trunk;
                 sampled.1 |= pixel;
-                if sampled == (true, true) {
+                if !all && sampled == (true, true) {
                     break;
                 }
             }
@@ -298,6 +302,11 @@ pub(super) fn record(
         Ok(())
     })?;
     Ok(packets.len())
+}
+
+// A packet with both stages needs a single copy even when both are new.
+fn select_tree_packet(all: bool, sampled: (bool, bool), (trunk, pixel): (bool, bool)) -> bool {
+    (trunk && (all || !sampled.0)) || (pixel && (all || !sampled.1))
 }
 
 fn tree_stages(packet: &Packet) -> (bool, bool) {
@@ -572,6 +581,25 @@ unsafe fn readback_buffer(
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn tree_packet_selector_only_repeats_suspect_stages_in_all_mode() {
+    let neither = (false, false);
+    let trunk = (true, false);
+    let pixel = (false, true);
+    let both = (true, true);
+    for sampled in [neither, trunk, pixel, both] {
+        assert!(!select_tree_packet(false, sampled, neither));
+        assert!(!select_tree_packet(true, sampled, neither));
+        for stages in [trunk, pixel, both] {
+            assert!(select_tree_packet(true, sampled, stages));
+        }
+        assert_eq!(select_tree_packet(false, sampled, trunk), !sampled.0);
+        assert_eq!(select_tree_packet(false, sampled, pixel), !sampled.1);
+        assert_eq!(select_tree_packet(false, sampled, both), sampled != both);
+    }
 }
 
 #[cfg(test)]

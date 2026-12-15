@@ -1,6 +1,71 @@
 //! Scene 26 optical pass gate, constants and dispatch at 036A13C5..036A1575.
-use crate::native_geometry::title_mem::TitleMemory;
-use anyhow::{Context, Result, ensure};
+use super::{water_inputs, water_ocean_resources, water_patch_record};
+use crate::{
+    native_geometry::title_mem::{TitleMemory, guest_tls},
+    startup_deferred_tiled_vk::Resource,
+    startup_reader_chokes::Lease,
+};
+use anyhow::{Context, Result, bail, ensure};
+
+const FRAME_BLOCK: u32 = 0xB78C_557C;
+const HEIGHTMAP: u32 = 0xADED_FF3F;
+
+pub(super) fn inherited(
+    m: &dyn TitleMemory,
+    hash: u32,
+    slot: u16,
+    record: usize,
+) -> Result<(Resource, Lease)> {
+    snapshot(
+        m,
+        hash,
+        slot,
+        record,
+        guest_tls(),
+        water_ocean_resources::constants,
+    )
+}
+
+fn snapshot<T>(
+    m: &dyn TitleMemory,
+    hash: u32,
+    slot: u16,
+    record: usize,
+    tls: Option<usize>,
+    upload: impl FnOnce(&[u8]) -> Result<T>,
+) -> Result<T> {
+    let semantic = match hash {
+        FRAME_BLOCK => 0x0BE4_542E,
+        HEIGHTMAP => 0x0BF6_9600,
+        _ => bail!("CS289 unknown inherited F{slot} semantic {hash:08X}"),
+    };
+    let id = m.u16_at(m.global(semantic))?;
+    ensure!(
+        id != 0 && id >> 2 == slot,
+        "CS289 F{slot} mismatched {hash:08X} semantic ID {id:#x}"
+    );
+    if hash == FRAME_BLOCK {
+        // F12 is the CPU block itself. CS289 reads +AB8h.
+        let cell = m.global(0x0BE3_CE20);
+        ensure!(
+            record == cell,
+            "CS289 stale F{slot} block {record:#x}, expected {cell:#x}"
+        );
+        let mut bytes = [0; 0xb20];
+        m.read_gpu_input(cell, &mut bytes)?;
+        upload(&bytes)
+    } else {
+        // F14 is a rotating record. CS289 +43Ch reads the first 32 bytes
+        // of the 48-byte heightmap row addressed by the selected record.
+        let row =
+            water_inputs::rotating_shell(m, tls.context("CS289 missing worker TLS")?, 0x0BF6_9608)?;
+        ensure!(
+            row != 0 && record == row,
+            "CS289 stale F{slot} row {record:#x}, expected {row:#x}"
+        );
+        upload(&water_patch_record::address_prefix::<48>(m, row)?)
+    }
+}
 
 pub(super) fn enabled(m: &dyn TitleMemory) -> Result<bool> {
     Ok(m.u8_at(m.global(0x0BF5_F4DC))? == 1 && m.u8_at(m.global(0x0BF5_F4DE))? & 1 != 0)
@@ -20,7 +85,9 @@ pub(super) fn pack(m: &dyn TitleMemory) -> Result<([u8; 128], [u32; 3])> {
     let mip = (m.u8_at(wrapper + 0x12)? >> 1) & 15;
     let width = u32::from(m.u16_at(root + 0x38)?) >> mip;
     let height = u32::from(m.u16_at(root + 0x3a)?) >> mip;
-    let groups = [width.div_ceil(8), height.div_ceil(8), 1];
+    // 036A16BC and 036A16BF halve the mip dimensions before the
+    // +7 and >>3 sequence. The reciprocals still use the full mip.
+    let groups = [(width >> 1).div_ceil(8), (height >> 1).div_ceil(8), 1];
 
     let index = m.u32_at(m.global(0x0E6B_6FEC))? as i32;
     let camera = m
@@ -64,6 +131,48 @@ mod tests {
     const WRAPPER: usize = 0x20000;
     const ROOT: usize = 0x30000;
 
+    #[test]
+    fn inherited_frame_block_keeps_the_shader_offset() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let block = m.g(0x0BE3_CE20);
+        m.write(m.g(0x0BE4_542E), &(12u16 << 2).to_le_bytes())?;
+        m.put_u32(block + 0xab8, 0x1234_5678)?;
+        snapshot(&m, FRAME_BLOCK, 12, block, None, |bytes| {
+            assert_eq!(bytes.len(), 0xb20);
+            assert_eq!(&bytes[0xab8..0xabc], &0x1234_5678u32.to_le_bytes());
+            Ok(())
+        })?;
+        for (hash, slot, record) in [
+            (FRAME_BLOCK, 11, block),
+            (FRAME_BLOCK, 12, block + 8),
+            (0, 12, block),
+        ] {
+            assert!(snapshot(&m, hash, slot, record, None, |_| Ok(())).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn inherited_heightmap_follows_the_current_ticket_and_record_backing() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let tls = Some(0x50000);
+        m.write(m.g(0x0BF6_9600), &(14u16 << 2).to_le_bytes())?;
+        m.put_u64(m.g(0x0BF6_9608), WRAPPER as u64)?;
+        m.put_u64(WRAPPER, ROOT as u64)?;
+        m.put_u64(WRAPPER + 8, 0x60000)?;
+        m.put_u64(ROOT + 0x18, 0x40000)?;
+        m.write(0x40000, &[0x5a; 48])?;
+        snapshot(&m, HEIGHTMAP, 14, ROOT, tls, |bytes| {
+            assert_eq!(bytes, &[0x5a; 48]);
+            Ok(())
+        })?;
+        assert!(snapshot(&m, HEIGHTMAP, 14, ROOT, None, |_| Ok(())).is_err());
+        assert!(snapshot(&m, HEIGHTMAP, 12, ROOT, tls, |_| Ok(())).is_err());
+        m.put_u32(m.g(0x0E7C_53BC), 1)?;
+        assert!(snapshot(&m, HEIGHTMAP, 14, ROOT, tls, |_| Ok(())).is_err());
+        Ok(())
+    }
+
     fn fixture() -> Result<FakeMemory> {
         let mut m = FakeMemory::default();
         m.put_u64(m.g(0x0BF6_3DB8), WRAPPER as u64)?;
@@ -98,9 +207,9 @@ mod tests {
     }
 
     #[test]
-    fn perspective_dispatches_full_mip_and_divides_by_each_global() -> Result<()> {
+    fn perspective_halves_before_rounding_and_divides_by_each_global() -> Result<()> {
         let (bytes, groups) = pack(&fixture()?)?;
-        assert_eq!(groups, [3, 2, 1]);
+        assert_eq!(groups, [1, 1, 1]);
         let mut expected = [0.0f32; 32];
         expected[..6].copy_from_slice(&[
             1.0 / 17.0,
@@ -114,6 +223,19 @@ mod tests {
         for (raw, value) in bytes.chunks_exact(4).zip(expected) {
             assert_eq!(raw, value.to_le_bytes());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn city90_dispatch_matches_the_mask_and_keeps_source_reciprocals() -> Result<()> {
+        let mut m = fixture()?;
+        m.put_u8(WRAPPER + 0x12, 0)?;
+        m.write(ROOT + 0x38, &2560u16.to_le_bytes())?;
+        m.write(ROOT + 0x3a, &1440u16.to_le_bytes())?;
+        let (bytes, groups) = pack(&m)?;
+        assert_eq!(groups, [160, 90, 1]);
+        assert_eq!(bytes[..4], (1.0f32 / 2560.).to_le_bytes());
+        assert_eq!(bytes[4..8], (1.0f32 / 1440.).to_le_bytes());
         Ok(())
     }
 

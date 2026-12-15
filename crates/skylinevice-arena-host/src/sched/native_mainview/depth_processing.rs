@@ -249,12 +249,23 @@ pub(super) fn optical(image: usize, ctx: &mut JobCtx<'_>) -> Result<()> {
 
 fn optical_signature() -> crate::startup_sv_pixel_binding::binder::CompSignature {
     use crate::startup_sv_pixel_binding::binder::{CompHint, CompSignature};
-    CompSignature(vec![CompHint {
+    let mut hints = vec![CompHint {
         stage: vk::ShaderStageFlags::COMPUTE.as_raw(),
         path: ResourcePath::user(2, 0x50).key(),
         comp: Comp::Uint,
         storage: Some(vk::Format::R8_UINT),
-    }])
+    }];
+    // 008C/0098 load B12, 0228 loads B395. Both are R16_UINT on the
+    // active water path. Verify the resolved format before dispatch.
+    for offset in [0xd00, 0xfe0] {
+        hints.push(CompHint {
+            stage: vk::ShaderStageFlags::COMPUTE.as_raw(),
+            path: ResourcePath::user(0, offset).key(),
+            comp: Comp::Uint,
+            storage: None,
+        });
+    }
+    CompSignature(hints)
 }
 
 fn prepare_stage(
@@ -389,6 +400,21 @@ fn prepare_stage(
                 .get(&(slots::semantic_class(k.table), k.slot))
                 .copied();
             let inherited = domain.and_then(|t| t.get(class, slot));
+            if optical
+                && k.table == Table::F
+                && let (Some(h @ (0xB78C_557C | 0xADED_FF3F)), Some(Bound::Record(p))) =
+                    (hash, inherited)
+            {
+                ensure!(
+                    !d.writable && matches!(d.kind, DescKind::StorageBuffer),
+                    "CS289 frame block role"
+                );
+                ensure!(
+                    domain.and_then(|t| t.pending_len(class, slot)) == Some(0),
+                    "pending CS289 frame block"
+                );
+                return super::optical_constants::inherited(m, h, k.slot, p.get());
+            }
             if matches!(inherited, Some(Bound::Null) | None) {
                 if !optical
                     && k.table == Table::F
@@ -467,6 +493,16 @@ fn prepare_stage(
                     "CS289 mask extent {extent:?} groups {groups:?}"
                 );
                 Some(out)
+            } else if optical
+                && k.table == Table::B
+                && hash == Some(0x1548_8d3d)
+                && matches!(inherited, Some(Bound::Null) | None)
+            {
+                ensure!(
+                    domain.and_then(|t| t.pending_len(class, slot)).unwrap_or(0) == 0,
+                    "pending CS289 water index"
+                );
+                Some(super::optical_views::water_index(m, image, k.slot)?)
             } else if optical && k.table == Table::B && matches(0x0B3E_FA92)? {
                 let Bound::NativeSampledImage(get) =
                     super::water_row_resources::scene(19, m.global_ptr(0x0BF1_A470)?)?
@@ -584,6 +620,22 @@ fn prepare_stage(
                 }
             };
             detail.push_str(&format!(" {n:?}"));
+            if optical
+                && [0xd00, 0xfe0]
+                    .into_iter()
+                    .any(|at| d.source == ResourcePath::user(0, at))
+            {
+                ensure!(
+                    matches!(
+                        &n,
+                        NativeBinding::Image {
+                            format: vk::Format::R16_UINT,
+                            ..
+                        }
+                    ),
+                    "CS289 unsigned input {n:?}"
+                );
+            }
             let endpoint = match &n {
                 NativeBinding::Image { lease, .. } => (image_resource(&n, &d.kind)?, lease.clone()),
                 NativeBinding::Buffer {
@@ -756,6 +808,22 @@ fn mounted_optical_storage_matches_scene26() -> Result<()> {
         }
     );
     assert_eq!(writes[0].binding, 17);
+    for offset in [0xd00, 0xfe0] {
+        let sample = cs
+            .descriptors
+            .iter()
+            .find(|d| d.source == ResourcePath::user(0, offset))
+            .context("missing water index")?;
+        assert!(
+            matches!(
+                sample.kind,
+                DescKind::SampledImage {
+                    comp: Comp::Uint,
+                    ..
+                }
+            ) && !sample.writable
+        );
+    }
     assert_eq!(cs.push.dwords, 6);
     Ok(())
 }

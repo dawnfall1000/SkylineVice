@@ -7,8 +7,10 @@ CS289 in the main mounted FXDB has code hash 980fbba1abacdbcb. At offsets
 lane to address the source. At B58 it selects a zero or one. B60 and B64
 restore the group index as the store coordinates and B68 loads the image
 descriptor at USER[2]+50. B74 writes one mask texel per group. The
-destination extent therefore equals the dispatched group counts. The
-source mip dimensions are rounded up to groups of eight only once.
+destination extent therefore equals the dispatched group counts.
+036A16BC and 036A16BF halve the selected source mip dimensions before
+rounding each up to groups of eight. For 2560 by 1440 the result is 160
+by 90. The reciprocals still use the full source mip.
 
 The shared depth recorder selects the mounted classification variation
 14 and lowers binding 17 with the R8_UINT companion's numeric type. The
@@ -23,6 +25,21 @@ as CS280. Its words 4 and 5 divide the scalar at 09C7B1B0 by the two
 published values at 0D79C06C. The source is the keyed water mip at BF63DB8.
 Job 82 continues to select variation 5 with its own halved grid.
 
+City90 reached range 70 at epoch 1318. The recorder rejected its initial
+320 by 180 grid before dispatch. It also reported two unowned constant
+records and an absent sampled slot. The corrected bindings are as follows.
+
+| Shader read | Engine publication | Validation |
+|---|---|---|
+| F12, USER[0] pointer 1280 | B78C557C, block BE3CE20 | Check BE4542E and the exact address, snapshot B20 bytes including offset AB8 |
+| F14, USER[0] pointer 1298 | ADEDFF3F, rotating BF69608 | Check BF69600 and the worker-selected row before snapshotting 48 bytes. Shader 43C reads the first 32 |
+| B395, USER[0]+FE0 | 15488D3D, water raster index | For the active water path, follow BF63D98 to the keyed backing and its sampled record at +28. Resolve the real R16_UINT view |
+| B12, USER[0]+D00 | 0F0A6594, inherited image | Use the resolved R16_UINT view for integer loads at 08C and 098 |
+
+These corrections have mounted and CPU test evidence. City90 did not run
+the corrected dispatch. The device was lost in frame 438 with only one
+tree-caster completion marker reached.
+
 ## Bloom dependency of local exposure
 
 The PO-14 caller at 03846309 places BF0F168 in the bloom request at +20.
@@ -32,8 +49,9 @@ owner at 03847848 with ESI=0. Only this call continues through the chain.
 If +50 and +58 are both present, level 1 uses compute. If +60 is also
 present, level 2 goes from +18 to +60 at 0629F32E. Otherwise the graphics
 path at 0629F45D uses +18 and +20. The next level reads +20 on both paths.
-Verify that the writable +60 view aliases the sampled +20 generation
-before crediting a compute write. The startup Bloom declaration selects
+At 03FD04A3 the companion constructor takes the backing from the +20
+wrapper and publishes BF0F1A8 at 03FD04AF. Verify both generations at
+record time before crediting a compute write. The startup Bloom declaration selects
 the mounted stages but has no live PO-14 recorder yet.
 
 ## City89 producer dependencies
