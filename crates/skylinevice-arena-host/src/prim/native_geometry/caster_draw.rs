@@ -39,13 +39,14 @@ pub(super) fn record(
         scissor.extent.width > 0 && scissor.extent.height > 0,
         "empty caster viewport"
     );
-    let (device, enabled, instance) = {
+    let (device, enabled, instance, physical) = {
         let pool = crate::vk_device::lock_renderer_pool()?;
         let pool = pool.as_ref().context("missing caster renderer")?;
         (
             pool.device.handle(),
             pool.enabled_shader_features,
             pool.owner.instance.clone(),
+            pool.physical,
         )
     };
     let caps = enabled.mesh_shader()?;
@@ -137,6 +138,11 @@ pub(super) fn record(
             // SAFETY: execute barriers before opening dynamic rendering.
             unsafe { draws::prepare_mesh_reads(rec, image, draw)? };
         }
+        // GPU breadcrumbs (AE): copy the GPU-produced indirect rows to host memory before the
+        // draws so a device-lost report prints the task counts the hung draw read.
+        if sv_vkcore::vk_diag::active() {
+            unsafe { readback_rows(rec, &instance, physical, commands) }?;
+        }
         let loader = ash::ext::mesh_shader::Device::new(&instance, rec.device);
         // SAFETY: the same targets supplied the pipeline formats and extent.
         // No other scope is open on this job segment.
@@ -202,4 +208,77 @@ pub(super) fn record(
         Ok(())
     })?;
     Ok(packets.len())
+}
+
+/// Diagnostic only (`SKYLINEVICE_GPU_BREADCRUMBS`): one 12-byte row per indirect caster draw,
+/// copied after the producers' writes and before the draws; direct draws record their CPU count.
+unsafe fn readback_rows(
+    rec: &mut crate::startup_reader_chokes::Recording<'_>,
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    commands: &[ProxyCommand],
+) -> Result<()> {
+    use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
+    let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+    let bytes = (commands.len().max(1) * 12) as u64;
+    let mut buffer = unsafe {
+        sv_vkcore::vk_buffers::OwnedBuffer::allocate(
+            rec.device,
+            &memory,
+            bytes,
+            vk::BufferUsageFlags::TRANSFER_DST,
+            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+        )?
+    };
+    let mapped = unsafe { buffer.map_coherent()? } as *mut u32;
+    for (i, command) in commands.iter().enumerate() {
+        let (a, b) = match command {
+            ProxyCommand::Indirect { .. } => (0xFFFF_FFFFu32, 0xFFFF_FFFF),
+            ProxyCommand::Direct(groups) => (*groups, 0xD1EC_7000),
+        };
+        unsafe {
+            mapped.add(i * 3).write(a);
+            mapped.add(i * 3 + 1).write(b);
+            mapped.add(i * 3 + 2).write(0xFFFF_FFFF);
+        }
+    }
+    let barrier = [vk::MemoryBarrier2::default()
+        .src_stage_mask(S::ALL_COMMANDS)
+        .src_access_mask(A::MEMORY_WRITE)
+        .dst_stage_mask(S::COPY)
+        .dst_access_mask(A::TRANSFER_READ)];
+    unsafe {
+        rec.device
+            .cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&barrier));
+    }
+    for (i, command) in commands.iter().enumerate() {
+        if let ProxyCommand::Indirect { buffer: source, offset } = *command {
+            unsafe {
+                rec.device.cmd_copy_buffer(
+                    rec.command,
+                    source,
+                    buffer.handle(),
+                    &[vk::BufferCopy { src_offset: offset, dst_offset: (i * 12) as u64, size: 12 }],
+                );
+            }
+        }
+    }
+    let after = [vk::MemoryBarrier2::default()
+        .src_stage_mask(S::COPY)
+        .src_access_mask(A::TRANSFER_WRITE)
+        .dst_stage_mask(S::ALL_COMMANDS)
+        .dst_access_mask(A::MEMORY_READ | A::HOST_READ)];
+    unsafe {
+        rec.device
+            .cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&after));
+        sv_vkcore::vk_diag::register_readback(
+            "caster indirect rows [x,y,z] (direct: [groups,0xd1ec7000,-1])",
+            rec.frame,
+            mapped,
+            commands.len(),
+            3,
+            Box::new(buffer),
+        );
+    }
+    Ok(())
 }

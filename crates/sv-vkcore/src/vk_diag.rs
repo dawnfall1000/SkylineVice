@@ -72,6 +72,44 @@ static NEXT_SEQ: AtomicU64 = AtomicU64::new(1);
 static REPORTED: AtomicBool = AtomicBool::new(false);
 static TABLE: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
 
+/// One host-visible copy of GPU-produced words taken before their consumer (indirect rows), kept
+/// alive (leaked lease) so a device-lost report can print what the hung consumer read.
+struct Readback {
+    label: &'static str,
+    frame_generation: u64,
+    words: *const u32,
+    count: usize,
+    stride: usize,
+    _lease: Box<dyn std::any::Any + Send + Sync>,
+}
+// SAFETY: the pointer is a persistently mapped coherent allocation owned by `_lease`.
+unsafe impl Send for Readback {}
+
+static READBACKS: Mutex<Vec<Readback>> = Mutex::new(Vec::new());
+const READBACK_KEEP: usize = 64;
+
+/// Register `count` rows of `stride` u32 words at `words` (mapped, coherent, owned by `lease`).
+///
+/// # Safety
+/// `words` stays mapped and valid for `count * stride` u32 while `lease` lives.
+pub unsafe fn register_readback(
+    label: &'static str,
+    frame_generation: u64,
+    words: *const u32,
+    count: usize,
+    stride: usize,
+    lease: Box<dyn std::any::Any + Send + Sync>,
+) {
+    if !active() {
+        return;
+    }
+    let mut list = READBACKS.lock().unwrap_or_else(|e| e.into_inner());
+    if list.len() >= READBACK_KEEP {
+        list.remove(0);
+    }
+    list.push(Readback { label, frame_generation, words, count, stride, _lease: lease });
+}
+
 /// True once the device enabled checkpoints (never true while the env is unset).
 #[inline]
 pub fn active() -> bool {
@@ -216,6 +254,22 @@ pub fn report_device_lost() {
                 ),
             }
         }
+    }
+    {
+        let list = READBACKS.lock().unwrap_or_else(|e| e.into_inner());
+        for r in list.iter() {
+            let mut rows = Vec::with_capacity(r.count);
+            for i in 0..r.count {
+                let row: Vec<u32> = (0..r.stride).map(|k| unsafe { r.words.add(i * r.stride + k).read_volatile() }).collect();
+                rows.push(format!("{i}:{row:?}"));
+            }
+            line!("SkylineVice GPU device lost: readback {} frame {}: {}", r.label, r.frame_generation, rows.join(" "));
+        }
+    }
+    // vkGetDeviceFaultInfoEXT crashed the NVIDIA driver after a loss (live2a, live2f): opt-in.
+    if std::env::var_os("SKYLINEVICE_GPU_FAULT_INFO").is_none() {
+        line!("SkylineVice GPU device lost: device fault query skipped (set SKYLINEVICE_GPU_FAULT_INFO=1)");
+        return;
     }
     if let Some(get) = state.fault_info {
         unsafe {
