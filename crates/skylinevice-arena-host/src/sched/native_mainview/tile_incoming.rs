@@ -140,6 +140,42 @@ fn check(b: &PlannedBinding, native: &NativeBinding) -> Result<()> {
     Ok(())
 }
 
+fn sampled_type(kind: &sv_shader::DescKind) -> Result<vk::ImageViewType> {
+    use sv_shader::{DescKind, ImageDim};
+    use vk::ImageViewType as View;
+    let DescKind::SampledImage { dim, arrayed, ms: false, .. } = kind else {
+        bail!("unsupported tiled sampled record {kind:?}");
+    };
+    Ok(match (*dim, *arrayed) {
+        (ImageDim::D1, false) => View::TYPE_1D,
+        (ImageDim::D1, true) => View::TYPE_1D_ARRAY,
+        (ImageDim::D2, false) => View::TYPE_2D,
+        (ImageDim::D2, true) => View::TYPE_2D_ARRAY,
+        (ImageDim::D3, false) => View::TYPE_3D,
+        (ImageDim::Cube, false) => View::CUBE,
+        (ImageDim::Cube, true) => View::CUBE_ARRAY,
+        _ => bail!("unsupported tiled image shape {kind:?}"),
+    })
+}
+
+// Keep the selected graphics record. A mounted dictionary publication may
+// have no ordinary reader binding, but must still match its current token.
+fn sampled_record(image: usize, record: usize, kind: &sv_shader::DescKind) -> Result<NativeBinding> {
+    use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
+    let expected = sampled_type(kind)?;
+    if let Some((binding, actual)) =
+        chokes::resolve_sampled_shape(image, record, expected == vk::ImageViewType::CUBE)?
+    {
+        ensure!(actual == Some(expected) || (actual.is_none() && expected == vk::ImageViewType::TYPE_2D),
+                "tiled view {record:#x} expected {expected:?}, got {actual:?}");
+        return Ok(binding);
+    }
+    let token = ImageMemory::live()?.u64_at(
+        record.checked_add(0x18).context("tiled texture token overflow")?,
+    )? as usize;
+    crate::native_geometry::dictionary_image(None, record, token, expected)
+}
+
 fn structured(
     owner: &'static str,
     slice: crate::startup_reader_draws::BufferSlice,
@@ -249,6 +285,9 @@ pub(super) fn acquire(
                     );
                     storage.binding()
                 }
+                Bound::Record(p) if k.table == Table::B && b.ty == Ty::SAMPLED_IMAGE => {
+                    sampled_record(image, p.get(), &b.kind)?
+                }
                 Bound::Record(p) => {
                     let inline = if k.table == Table::A
                         && binder::read_only_storage_buffer(plan, &programs, k)
@@ -294,6 +333,19 @@ pub(super) fn acquire(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dictionary_records_preserve_shader_shape() {
+        use sv_shader::{Comp, DescKind, ImageDim};
+        let view = |dim, arrayed, ms| sampled_type(&DescKind::SampledImage {
+            dim, arrayed, ms, comp: Comp::Float,
+        });
+        assert_eq!(view(ImageDim::D2, true, false).unwrap(), vk::ImageViewType::TYPE_2D_ARRAY);
+        assert_eq!(view(ImageDim::Cube, false, false).unwrap(), vk::ImageViewType::CUBE);
+        assert_eq!(view(ImageDim::D3, false, false).unwrap(), vk::ImageViewType::TYPE_3D);
+        assert!(view(ImageDim::D3, true, false).is_err());
+        assert!(view(ImageDim::D2, false, true).is_err());
+    }
 
     #[test]
     fn typed_reads_consume_complete_texels_after_bias() {

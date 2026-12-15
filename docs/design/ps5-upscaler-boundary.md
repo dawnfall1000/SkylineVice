@@ -69,6 +69,28 @@ records for B14, B479 and B10, and unresolved B11. The later MV-16
 shadow reveal was omitted. Its clear alone cannot establish the required
 shadow result. PO-17 still reported no full post write at row 100.
 
+## City95 tiled lighting inputs
+
+The first row 234 report contains 143 incoming-binding lines for 145 draws.
+Compare two complete reports with
+`py -3.12 -B tools/census/tile_binding_delta.py target/ps5-kyty-city94.log.err target/ps5-kyty-city95.log.err`.
+The comparison expands grouped draws and checks the resolved list for every
+previous omission. City95 reduced missing occurrences from 3,805 to 3,149
+and distinct missing slots from 50 to 39. The same draws resolved A163,
+A490, B12, B168, B205, B207, B395, B464, B466, B488 and F10 with no new
+omissions. No draw reached recording. Another 35 draws failed before the
+incoming binding check.
+
+The tiled pixel programs declare unsigned inputs at USER2 offsets D0,
+290, D00 and FE0. A populated record keeps its selected view and tries
+the mounted dictionary only if the ordinary reader has no binding. Null
+B488 and F10 use the inherited C5967399 and DA94F6AF publications. B395
+uses the active water index for 15488D3D. The inactive default remains
+unresolved. B201, B428, B493 and B494 still carry view records with no
+token at +18. An absent token does not establish a default texture.
+CS289 recorded, but shadow reveal still lacked classifier output. None of
+these binding checks establishes post colour availability for RSF.
+
 ## Shadow input before tiled lighting
 
 The MainView list numbers calls by address. Row 275 is an out-of-line

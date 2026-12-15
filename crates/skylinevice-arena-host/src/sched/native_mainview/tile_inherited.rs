@@ -214,7 +214,7 @@ fn resource(
     }
 }
 
-// City91. The offsets identify the shader loads. Require the cooked
+// City91..94. The offsets identify the shader loads. Require the cooked
 // semantic and publication kind before reusing a frame owner.
 fn pixel_request(
     key: SlotKey,
@@ -225,11 +225,14 @@ fn pixel_request(
     let hash = match (key.table, at, value) {
         (Table::B, 0x640, Bound::Record(_)) => 0xFE00_AECB,
         (Table::B, 0x8e0, Bound::Null) => 0x8FDE_7540,
+        (Table::B, 0xac0, Bound::Null) => 0xC596_7399,
         (Table::B, 0xf60, Bound::Record(_)) => 0x25CD_C3C1,
+        (Table::B, 0xfe0, Bound::Null) => 0x1548_8D3D,
         (Table::B, 0xcc0, Bound::Record(_)) => 0x819F_BAEC,
         (Table::B, 0x10e0, Bound::Null) => 0x26AC_6217,
         (Table::F, 0x1280, Bound::Record(_)) => 0xB78C_557C,
         (Table::F, 0x1298, Bound::Record(_)) => 0xADED_FF3F,
+        (Table::F, 0x12a0, Bound::Null) => 0xDA94_F6AF,
         _ => return None,
     };
     let id = semantic(semantic_class(key.table), hash);
@@ -256,6 +259,14 @@ pub(super) fn pixel_resource(
         ((0, at @ (0xf60 | 0xcc0), Table::B), Bound::Record(p)) => {
             let index = if at == 0xf60 { 1 } else { 3 };
             super::tile_frame_views::indexed(m, image, key.slot.into(), index, Some(p.get())).map(Some)
+        }
+        ((0, 0xfe0, Table::B), Bound::Null) => {
+            // 0650DE21..3B supplies the CS289 water-index semantic.
+            ensure!(
+                super::optical_constants::enabled(m)?,
+                "MV-14 B395 15488D3D inactive water-index default unavailable"
+            );
+            super::optical_views::water_index(m, image, key.slot).map(Some)
         }
         ((0, 0x10e0, Table::B), Bound::Null) => {
             super::tile_frame_views::indexed(m, image, key.slot.into(), 5, None).map(Some)
@@ -372,8 +383,11 @@ mod tests {
             (Table::B, 10, 200, 0xFE00_AECB, Bound::record(1)),
             (Table::B, 11, 284, 0x8FDE_7540, Bound::Null),
             (Table::B, 14, 492, 0x25CD_C3C1, Bound::record(4)),
+            (Table::B, 395, 508, 0x1548_8D3D, Bound::Null),
             (Table::B, 479, 408, 0x819F_BAEC, Bound::record(5)),
             (Table::B, 487, 540, 0x26AC_6217, Bound::Null),
+            (Table::B, 488, 344, 0xC596_7399, Bound::Null),
+            (Table::F, 10, 596, 0xDA94_F6AF, Bound::Null),
             (Table::F, 12, 592, 0xB78C_557C, Bound::record(2)),
             (Table::F, 14, 595, 0xADED_FF3F, Bound::record(3)),
         ] {

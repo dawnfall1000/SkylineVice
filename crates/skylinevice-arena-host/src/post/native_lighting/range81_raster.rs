@@ -55,6 +55,26 @@ pub(super) fn program(
     linked_program(db, name, ordinal, enabled, false, &mut |class, hash| engine_semantic_id(image, class, hash))
 }
 
+fn pixel_reflection(tiled: bool) -> sv_shader::reflect::ReflectOptions {
+    let mut views = sv_shader::reflect::ReflectOptions::default();
+    if tiled {
+        // All 240 mounted recipes have SPI_SHADER_COL_FORMAT 0x14.
+        // EXP MRT1.x supplies the raw word for scene 10 (R32_UINT).
+        views.uint32_color_targets = 1 << 1;
+        // The same side table as CS2705, relocated to USER2 in these draws.
+        // 5414EF43 and 4A536606 are integer texel views. A60170D6 and
+        // BC851C9B are R8_UINT and R16_UINT images. PS6175 shifts the
+        // result of the +40 load (0B04) by 17 at 0B18.
+        // City94 also binds A490 (+D0 placed) and A163 (+290 misc) as
+        // R32_UINT, and B12 (+D00 texfamily) as R16_UINT. B395 (+FE0)
+        // samples the active R16_UINT water image also used by CS289.
+        for byte in [0x40, 0xc0, 0xd0, 0x290, 0x3a0, 0x4c0, 0xd00, 0xfe0] {
+            views.comp_hints.insert(sv_shader::ResourcePath::user(2, byte).key(), sv_shader::Comp::Uint);
+        }
+    }
+    views
+}
+
 /// MV-14 and MV-15 use the same paired VS/PS lowering and stride relocation.
 pub(crate) fn linked_program(
     db: &EffectReadiness,
@@ -73,24 +93,14 @@ pub(crate) fn linked_program(
     let p = pass_stage_input(db, &pass.stages, pixel)?;
     let defaults = Options::default();
     let mut vertex_views = sv_shader::reflect::ReflectOptions::default();
-    let mut pixel_views = sv_shader::reflect::ReflectOptions::default();
+    let pixel_views = pixel_reflection(tiled);
     if tiled {
-        // All 240 mounted recipes have SPI_SHADER_COL_FORMAT 0x14.
-        // EXP MRT1.x supplies the raw word for scene 10 (R32_UINT).
-        pixel_views.uint32_color_targets = 1 << 1;
         // VS6348 tests the group and material bit masks with v_and_b32 at
         // 017C and 0198. The third image participates in a float comparison.
         ensure!(vertex.ordinal == 6348 && sv_shader::fnv1a64(v.code) == 0x1af98648138fbbd0,
             "unexpected tile vertex program");
         for byte in [0x60, 0x80] {
             vertex_views.comp_hints.insert(sv_shader::ResourcePath::user(4, byte).key(), sv_shader::Comp::Uint);
-        }
-        // The same side table as CS2705, relocated to USER2 in these draws.
-        // 5414EF43 and 4A536606 are integer texel views. A60170D6 and
-        // BC851C9B are R8_UINT and R16_UINT images. PS6175 shifts the
-        // result of the +40 load (0B04) by 17 at 0B18.
-        for byte in [0x40, 0xc0, 0x3a0, 0x4c0] {
-            pixel_views.comp_hints.insert(sv_shader::ResourcePath::user(2, byte).key(), sv_shader::Comp::Uint);
         }
     }
     let (vs, ps) = lower_stage(&p, &defaults, enabled, |pixel, opts|
@@ -119,6 +129,21 @@ pub(crate) fn linked_program(
         binder::range81_plan(&user, &link.keys(), &programs)?
     };
     Ok(Program { plan, stages })
+}
+
+#[cfg(test)]
+#[test]
+fn tiled_pixel_uint_hints_are_scoped_to_the_verified_user2_views() {
+    use sv_shader::{Comp, ResourcePath};
+    let tiled = pixel_reflection(true);
+    for byte in [0x40, 0xc0, 0xd0, 0x290, 0x3a0, 0x4c0, 0xd00, 0xfe0] {
+        assert_eq!(tiled.comp_hints.get(&ResourcePath::user(2, byte).key()), Some(&Comp::Uint));
+        assert!(!tiled.comp_hints.contains_key(&ResourcePath::user(0, byte).key()));
+    }
+    for byte in [0xe0, 0x280, 0x2a0, 0xce0, 0xd20, 0xfc0, 0x1000] {
+        assert!(!tiled.comp_hints.contains_key(&ResourcePath::user(2, byte).key()));
+    }
+    assert!(pixel_reflection(false).comp_hints.is_empty());
 }
 
 /// Formats the pipeline renders into: the range-81 color and depth views.
