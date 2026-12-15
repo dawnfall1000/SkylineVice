@@ -251,6 +251,23 @@ impl std::ops::Deref for ImageTracker {
     }
 }
 
+/// Any write access bit (a use with one of these may change the image contents).
+fn writes(access: vk::AccessFlags2) -> bool {
+    access.intersects(
+        vk::AccessFlags2::SHADER_WRITE
+            | vk::AccessFlags2::SHADER_STORAGE_WRITE
+            | vk::AccessFlags2::COLOR_ATTACHMENT_WRITE
+            | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE
+            | vk::AccessFlags2::TRANSFER_WRITE
+            | vk::AccessFlags2::HOST_WRITE
+            | vk::AccessFlags2::MEMORY_WRITE
+            | vk::AccessFlags2::ACCELERATION_STRUCTURE_WRITE_KHR
+            | vk::AccessFlags2::COMMAND_PREPROCESS_WRITE_NV
+            | vk::AccessFlags2::TRANSFORM_FEEDBACK_WRITE_EXT
+            | vk::AccessFlags2::TRANSFORM_FEEDBACK_COUNTER_WRITE_EXT,
+    )
+}
+
 impl ImageTracker {
     pub fn set_dims(&mut self, mips: u32, layers: u32) -> Result<(), TrackerError> {
         self.layout.set_dims(mips, layers)?;
@@ -285,8 +302,13 @@ impl ImageTracker {
                 .or_insert_with(|| self.layout.clone());
         }
         let barriers = self.layout.plan(range, want, discard)?;
-        // A later identical clear is still a different producer.
-        self.initial = None;
+        // A later identical clear (or any other write, or a discard) is a different producer; a
+        // read-only use keeps the contents and so the first-clear provenance (live1z: the water
+        // surface history and mask, read untouched again on the next frame, lost their receipt
+        // at the first read).
+        if discard || !matches!(want, Want::State(s) if !writes(s.access)) {
+            self.initial = None;
+        }
         for (&bit, t) in &mut self.defined {
             if defined_aspects.as_raw() & bit != 0 {
                 t.plan(range, want, discard)?;
@@ -341,6 +363,46 @@ impl ImageTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_only_use_keeps_initial_provenance_and_a_write_drops_it() {
+        let mut tracker = ImageTracker::default();
+        let clear = AccessState {
+            layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            stage: vk::PipelineStageFlags2::CLEAR,
+            access: vk::AccessFlags2::TRANSFER_WRITE,
+        };
+        let read = AccessState {
+            layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+            access: vk::AccessFlags2::SHADER_SAMPLED_READ,
+        };
+        let write = AccessState {
+            layout: vk::ImageLayout::GENERAL,
+            stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+            access: vk::AccessFlags2::SHADER_STORAGE_WRITE,
+        };
+        let receipt = super::super::InitialTransfer {
+            key: sv_frame::FrameGeneration::synthetic(1, 2),
+            command: vk::CommandBuffer::from_raw(3),
+            format: vk::Format::R16_SFLOAT,
+            zero_uint: false,
+        };
+        tracker.set_all(Some(clear));
+        tracker.initial = Some(receipt);
+        tracker.plan(None, Want::State(read), false, vk::ImageAspectFlags::COLOR).unwrap();
+        assert_eq!(tracker.initial, Some(receipt));
+        tracker.plan(None, Want::State(read), false, vk::ImageAspectFlags::COLOR).unwrap();
+        assert_eq!(tracker.initial, Some(receipt));
+        tracker.plan(None, Want::OrderOnly, false, vk::ImageAspectFlags::COLOR).unwrap();
+        assert!(tracker.initial.is_none());
+        tracker.initial = Some(receipt);
+        tracker.plan(None, Want::State(read), true, vk::ImageAspectFlags::COLOR).unwrap();
+        assert!(tracker.initial.is_none());
+        tracker.initial = Some(receipt);
+        tracker.plan(None, Want::State(write), false, vk::ImageAspectFlags::COLOR).unwrap();
+        assert!(tracker.initial.is_none());
+    }
 
     #[test]
     fn another_identical_clear_cannot_inherit_initial_provenance() {
