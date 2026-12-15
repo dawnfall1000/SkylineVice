@@ -1,11 +1,14 @@
 //! CS2705 USER2 +60. The shader updates only selected depth pixels. Preserve
 //! the rest as D32 bits, and never copy or clear stencil. Image copies between
 //! depth and color go through a device-local buffer (as in RSF depth export).
+use crate::startup_reader_chokes::{self as chokes, ImageRole, NativeBinding, Recording};
 use anyhow::{Context, Result, ensure};
 use ash::{
     Device, Instance,
     vk::{self, AccessFlags2 as A, ImageLayout as L, PipelineStageFlags2 as S},
 };
+use std::sync::Arc;
+use sv_frame::resource_access::{AccessState, Want};
 use sv_vkcore::{
     vk_buffers::OwnedBuffer,
     vk_targets::{AttachmentSpec, OwnedAttachment, StartupClear},
@@ -190,67 +193,69 @@ impl Scratch {
 #[path = "tile_depth_gpu.rs"]
 mod gpu;
 
-/// Only for the opt-in input audit. Copy out of a tracked source once.
-/// Without a dispatched writer, never copy the scratch back into the title.
-pub(super) fn observe_seed(
+/// USER2 +0x60 storage view. The scratch owns its barriers and reaches
+/// GENERAL during seed. A first-use discard here would erase unmodified pixels.
+pub(super) fn storage(scratch: Arc<Scratch>) -> NativeBinding {
+    let target = &scratch.image;
+    NativeBinding::Image {
+        owner: "CS2705 material depth scratch",
+        role: ImageRole::Sampled,
+        image: target.image,
+        view: target.view,
+        format: target.spec.format,
+        extent: vk::Extent3D {
+            width: target.spec.extent.width,
+            height: target.spec.extent.height,
+            depth: 1,
+        },
+        usage: target.spec.usage,
+        range: target.spec.range,
+        dimensions: (1, 1),
+        clear: None,
+        lease: scratch,
+    }
+}
+
+/// Use a fresh scratch and the validated tile_depth::acquire attachment.
+/// The callback binds storage(scratch.clone()) in GENERAL and leaves it there.
+/// On failure retain the original depth and restore the caller's access state.
+pub(super) fn around_dispatch(
+    rec: &mut Recording<'_>,
     base: usize,
-    frame: sv_frame::FrameGeneration,
-    binding: &crate::startup_reader_chokes::NativeBinding,
+    binding: &NativeBinding,
+    scratch: Arc<Scratch>,
+    dispatch: impl FnOnce(&mut Recording<'_>) -> Result<()>,
 ) -> Result<()> {
-    use crate::startup_reader_chokes::{self as chokes, NativeBinding};
-    use sv_frame::resource_access::{AccessState, Want};
     let NativeBinding::Image {
         image,
         format,
         extent,
         dimensions,
         lease,
+        usage,
+        role,
         ..
     } = binding
     else {
         anyhow::bail!("missing material depth image")
     };
-    let old = chokes::tracked_whole_access(base, *image)?;
-    let Some(state) = old.filter(|s| s.layout != L::UNDEFINED) else {
-        eprintln!("SkylineVice CS2705 depth seed skipped {frame:?} no tracked contents {old:?}");
-        return Ok(());
-    };
-    let extent = vk::Extent2D {
-        width: extent.width,
-        height: extent.height,
-    };
-    let scratch = match crate::vk_device::with_startup_device(|instance, physical, device| unsafe {
-        Scratch::new(instance, physical, device, extent)
-    }) {
-        Ok(v) => std::sync::Arc::new(v),
-        Err(e) => {
-            eprintln!("SkylineVice CS2705 depth scratch unavailable {e:#}");
-            return Ok(());
-        }
-    };
-    super::services::with_job_recording(&mut |rec| {
-        ensure!(
-            rec.key == Some(frame) && rec.device.handle() == scratch.image.device.handle(),
-            "material depth recorder changed"
-        );
-        (rec.retain)(scratch.clone())?;
-        chokes::apply_image_access(
-            rec,
-            base,
-            *image,
-            *format,
-            Some(*dimensions),
-            None,
-            Want::State(AccessState {
-                layout: L::TRANSFER_SRC_OPTIMAL,
-                stage: S::COPY,
-                access: A::TRANSFER_READ,
-            }),
-            lease,
-        )?;
-        // SAFETY: tile_depth::acquire checked the single subresource and usage.
-        // Both owners are retained by the same recording.
-        unsafe { scratch.seed(rec.command, *image) };
+    ensure!(
+        rec.device.handle() == scratch.image.device.handle()
+            && *role == ImageRole::Depth
+            && *format == vk::Format::D32_SFLOAT_S8_UINT
+            && *dimensions == (1, 1)
+            && extent.width == scratch.image.spec.extent.width
+            && extent.height == scratch.image.spec.extent.height
+            && extent.depth == 1
+            && usage
+                .contains(vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::TRANSFER_DST),
+        "CS2705 incompatible depth {binding:?} dimensions {dimensions:?} extent {extent:?} usage {usage:?} for scratch {:?}",
+        scratch.image.spec.extent
+    );
+    let old = chokes::tracked_whole_access(base, *image)?
+        .filter(|s| s.layout != L::UNDEFINED)
+        .context("CS2705 requires defined material depth before dispatch")?;
+    let transition = |rec: &mut Recording<'_>, state| {
         chokes::apply_image_access(
             rec,
             base,
@@ -260,10 +265,37 @@ pub(super) fn observe_seed(
             None,
             Want::State(state),
             lease,
+        )
+    };
+    (rec.retain)(scratch.clone())?;
+    transition(
+        rec,
+        AccessState {
+            layout: L::TRANSFER_SRC_OPTIMAL,
+            stage: S::COPY,
+            access: A::TRANSFER_READ,
+        },
+    )?;
+    // Both resources are retained for this command buffer. The tracker moves
+    // both D32S8 aspects together, while the copies select only depth.
+    unsafe { scratch.seed(rec.command, *image) };
+    let result = dispatch(rec).and_then(|()| {
+        transition(
+            rec,
+            AccessState {
+                layout: L::TRANSFER_DST_OPTIMAL,
+                stage: S::COPY,
+                access: A::TRANSFER_WRITE,
+            },
         )?;
-        eprintln!(
-            "SkylineVice CS2705 depth seed recorded {frame:?} {extent:?} restored access {state:?}"
-        );
+        unsafe { scratch.restore(rec.command, *image) };
         Ok(())
-    })
+    });
+    match (result, transition(rec, old)) {
+        (Err(error), Err(cleanup)) => Err(error.context(format!(
+            "CS2705 also failed to restore depth access: {cleanup:#}"
+        ))),
+        (Err(error), _) | (_, Err(error)) => Err(error),
+        (Ok(()), Ok(_)) => Ok(()),
+    }
 }

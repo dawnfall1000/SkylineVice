@@ -3,7 +3,12 @@
 use crate::startup_row180_ph_g3::{G3View, view};
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
-use std::{fmt, sync::Arc};
+use std::{
+    collections::VecDeque,
+    fmt,
+    sync::{Arc, Mutex},
+};
+use sv_frame::FrameGeneration;
 
 const ARGUMENTS: usize = 0x0B3F_0400;
 const LIST: usize = 0x0B3F_0410;
@@ -13,6 +18,84 @@ pub(super) struct Diffuse {
     pub(super) arguments: G3View,
     /// USER2 + 0x50, indexed store at 0x1A20.
     pub(super) list: G3View,
+}
+
+// Keep only recording evidence. The command recorder retains the actual
+// allocation, and its fence independently establishes GPU completion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Reset {
+    image: usize,
+    frame: FrameGeneration,
+    buffer: vk::Buffer,
+    offset: u64,
+    range: u64,
+    root_generation: u64,
+    alias_generation: u64,
+}
+
+impl Reset {
+    fn for_view(image: usize, frame: FrameGeneration, view: &G3View) -> Self {
+        let b = view.descriptor();
+        Self {
+            image,
+            frame,
+            buffer: b.buffer,
+            offset: b.offset,
+            range: b.range,
+            root_generation: view.buffer.generation,
+            alias_generation: view.generation,
+        }
+    }
+}
+
+struct Resets(VecDeque<Reset>);
+
+impl Resets {
+    // At most one pending consumer per title image and command slot.
+    // Bound abandoned entries even if the title reloads at a new base.
+    const LIMIT: usize = 16;
+
+    fn begin(&mut self, image: usize, frame: FrameGeneration) {
+        self.0
+            .retain(|r| r.image != image || r.frame.slot() != frame.slot());
+    }
+
+    fn publish(&mut self, reset: Reset) {
+        self.begin(reset.image, reset.frame);
+        if self.0.len() == Self::LIMIT {
+            self.0.pop_front();
+        }
+        self.0.push_back(reset);
+    }
+
+    fn consume(&mut self, expected: Reset) -> Result<()> {
+        let recorded = self
+            .0
+            .iter()
+            .position(|r| r.image == expected.image && r.frame == expected.frame)
+            .and_then(|i| self.0.remove(i))
+            .with_context(|| {
+                format!("CS2705 requires an unconsumed CS518 reset for {expected:?}")
+            })?;
+        // A replaced binding invalidates this reset even if a later request
+        // returns to the earlier view in the same frame.
+        ensure!(
+            recorded == expected,
+            "CS2705 arguments changed after CS518: {recorded:?} -> {expected:?}"
+        );
+        Ok(())
+    }
+}
+
+static RESETS: Mutex<Resets> = Mutex::new(Resets(VecDeque::new()));
+
+fn resets() -> Result<std::sync::MutexGuard<'static, Resets>> {
+    RESETS.lock().ok().context("CS518 reset ledger poisoned")
+}
+
+/// Consume once immediately before recording CS2705's atomic add at 0x19DC.
+pub(super) fn require_reset(image: usize, frame: FrameGeneration, diffuse: &Diffuse) -> Result<()> {
+    resets()?.consume(Reset::for_view(image, frame, &diffuse.arguments))
 }
 
 fn summary(v: &G3View) -> impl fmt::Debug {
@@ -147,6 +230,90 @@ mod tests {
         assert!(!disjoint(b.offset(316), a));
         assert!(disjoint(a, b.offset(256).buffer(vk::Buffer::from_raw(2))));
     }
+
+    fn reset() -> Reset {
+        Reset {
+            image: 1,
+            frame: FrameGeneration::synthetic(2, 3),
+            buffer: vk::Buffer::from_raw(4),
+            offset: 256,
+            range: 64,
+            root_generation: 5,
+            alias_generation: 6,
+        }
+    }
+
+    #[test]
+    fn reset_is_local_to_image_and_full_frame_and_consumed_once() -> Result<()> {
+        let mut receipts = Resets(VecDeque::new());
+        let r = reset();
+        receipts.publish(r);
+        assert!(receipts.consume(Reset { image: 2, ..r }).is_err());
+        assert!(
+            receipts
+                .consume(Reset {
+                    frame: FrameGeneration::synthetic(7, 3),
+                    ..r
+                })
+                .is_err()
+        );
+        assert!(
+            receipts
+                .consume(Reset {
+                    frame: FrameGeneration::synthetic(2, 4),
+                    ..r
+                })
+                .is_err()
+        );
+        receipts.consume(r)?;
+        assert!(receipts.consume(r).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn changed_arguments_invalidate_the_recorded_reset() {
+        let mut receipts = Resets(VecDeque::new());
+        let r = reset();
+        for changed in [
+            Reset {
+                buffer: vk::Buffer::from_raw(8),
+                ..r
+            },
+            Reset { offset: 512, ..r },
+            Reset { range: 32, ..r },
+            Reset {
+                root_generation: 6,
+                ..r
+            },
+            Reset {
+                alias_generation: 7,
+                ..r
+            },
+        ] {
+            receipts.publish(r);
+            assert!(receipts.consume(changed).is_err());
+            assert!(receipts.consume(r).is_err());
+        }
+    }
+
+    #[test]
+    fn abandoned_and_reused_slots_cannot_accumulate() -> Result<()> {
+        let mut receipts = Resets(VecDeque::new());
+        let r = reset();
+        receipts.publish(r);
+        receipts.begin(r.image, FrameGeneration::synthetic(2, 4));
+        assert!(receipts.consume(r).is_err());
+        for image in 1..=Resets::LIMIT + 1 {
+            receipts.publish(Reset { image, ..r });
+        }
+        assert_eq!(receipts.0.len(), Resets::LIMIT);
+        assert!(receipts.consume(r).is_err());
+        receipts.consume(Reset {
+            image: Resets::LIMIT + 1,
+            ..r
+        })?;
+        Ok(())
+    }
 }
 
 // 06304072/7F. Both profiling arms in MainView call the same producer.
@@ -161,6 +328,8 @@ pub(super) fn record_reset(image: usize, frame: sv_frame::FrameGeneration) -> Re
         native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory},
         startup_effect_readiness::PassStages,
     };
+    // A gated or failed recording cannot leave an earlier attempt eligible.
+    resets()?.begin(image, frame);
     let m = ImageMemory::live()?;
     ensure!(m.global(0) == image + PE_BIAS, "wrong diffuse title image");
     if !enabled(&m)? {
@@ -203,6 +372,7 @@ pub(super) fn record_reset(image: usize, frame: sv_frame::FrameGeneration) -> Re
         unsafe { update(rec.device, rec.command, b) };
         Ok(())
     })?;
+    resets()?.publish(Reset::for_view(image, frame, &alias));
     super::job::log_once("diffuse-reset", || {
         format!("MV-02 CS518 recorded {frame:?} selector={selector} args={b:?}")
     });

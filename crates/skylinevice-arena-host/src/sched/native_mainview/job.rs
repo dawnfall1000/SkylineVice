@@ -726,7 +726,7 @@ impl MainViewJob {
                         ctx.select_range(63)?;
                         super::tile_diffuse::record_reset(run.env.image, run.recording.context("diffuse reset frame")?)?;
                     }
-                    if select && seq == 234 { super::tile_lighting::observe(run.env.image); }
+                    if select && seq == 234 { super::tile_lighting::observe(run.env.image,run.recording); }
                     let row = mv_row(seq);
                     unowned.entry(row.pass).or_default().push(seq);
                 }

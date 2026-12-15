@@ -34,10 +34,10 @@ pub(super) fn lower(
     Ok(shader)
 }
 
-pub(super) fn check_pipeline(
+pub(super) fn pipeline(
     shader: &sv_shader::Lowered,
     enabled: EnabledShaderFeatures,
-) -> Result<&'static str> {
+) -> Result<std::sync::Arc<crate::startup_deferred_tiled_vk::TiledPipeline>> {
     let guard = vk_device::lock_renderer_pool()?;
     let pool = guard.as_ref().context("missing material tile pool")?;
     crate::startup_deferred_tiled_vk::TiledPipeline::build_with_features(
@@ -48,8 +48,7 @@ pub(super) fn check_pipeline(
         enabled,
         std::slice::from_ref(shader),
         None,
-    )?;
-    Ok("built")
+    )
 }
 use sv_shader::{
     Comp, DescKind, Descriptor, ImageDim, ResourcePath,
@@ -88,6 +87,12 @@ fn apply(h: &mut ReflectOptions, rows: &[Row]) {
 
 pub(super) fn initial(h: &mut ReflectOptions) {
     apply(h, INITIAL);
+    // CS2705 loads an integer flag and the R16G16_UINT record pair,
+    // then writes a packed dword to the indirect diffuse list.
+    for (user, byte) in [(0, 0x40), (0, 0xc0), (2, 0x50)] {
+        h.comp_hints
+            .insert(ResourcePath::user(user, byte).key(), Comp::Uint);
+    }
     // City38 scene 26, R8_UINT. The shader reads unsigned components.
     h.comp_hints
         .insert(ResourcePath::user(0, 0x3a0).key(), Comp::Uint);
@@ -149,7 +154,7 @@ mod tests {
     fn only_the_proven_user2_images_receive_hints() {
         let mut h = ReflectOptions::default();
         initial(&mut h);
-        assert_eq!((h.comp_hints.len(), h.storage_formats.len()), (9, 6));
+        assert_eq!((h.comp_hints.len(), h.storage_formats.len()), (12, 6));
         assert_eq!(
             h.comp_hints[&ResourcePath::user(0, 0x3a0).key()],
             Comp::Uint
@@ -227,6 +232,108 @@ mod tests {
             "0x0 duplicate",
         ] {
             assert!(error.contains(label), "{error}");
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+pub(super) mod retail {
+    use super::*;
+    use std::io::{Read, Seek, SeekFrom};
+    use std::sync::Arc;
+    use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
+
+    pub(in super::super) fn mounted_effect() -> Result<EffectReadiness> {
+        let mut file = sv_core::dump::open_shaders_rpf()?;
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0e90_0dbf];
+        file.read_exact(&mut bytes)?;
+        let path = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let db = decode_mode_one(
+            MountedMember {
+                expected_path: path,
+                opened_path: path,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes,
+        )
+        .map_err(|e| anyhow::anyhow!("decode mounted FXDB: {e:?}"))?;
+        EffectReadiness::build_for_effect(Arc::new(db), false, "tiled_lighting")
+            .map_err(|e| anyhow::anyhow!("tiled_lighting at {:#x}: {:?}", e.offset, e.reason))
+    }
+
+    #[test]
+    #[ignore = "reads the mounted PS5 FXDB"]
+    fn verify_material_packets_against_retail() -> Result<()> {
+        let db = mounted_effect()?;
+        let effect = db
+            .effect("tiled_lighting")
+            .context("missing material effect")?;
+        for (variation, ordinal, total) in [(2, 2705, 29), (3, 2706, 6)] {
+            let pass = effect.pass(1, variation).context("missing pass")?;
+            let PassStages::Compute(id) = pass.stages else {
+                anyhow::bail!("not compute")
+            };
+            ensure!(id.ordinal == ordinal, "wrong stage {id:?}");
+            let input = sv_shader::fxdb::pass_stage_input(&db, &pass.stages, id)?;
+            ensure!(
+                sv_shader::fnv1a64(input.code)
+                    == if variation == 2 {
+                        0x15628da88f9a9d77
+                    } else {
+                        0x69e4b997289c5eb0
+                    },
+                "changed CS{ordinal}"
+            );
+            let mut hints = ReflectOptions::default();
+            if variation == 2 {
+                initial(&mut hints)
+            } else {
+                reduction(&mut hints)
+            }
+            let lowered =
+                sv_shader::lower_with_reflection(&input, &sv_shader::Options::default(), &hints)?;
+            verify(&lowered.descriptors, variation == 3)?;
+            ensure!(
+                lowered.descriptors.len() == total,
+                "CS{ordinal} descriptors {:?}",
+                lowered.descriptors
+            );
+            eprintln!("CS{ordinal} scalar layout {:?}", lowered.push.fields);
+            for d in &lowered.descriptors {
+                if let DescKind::Sampler { static_words } = d.kind {
+                    ensure!(static_words.is_some(), "dynamic material sampler");
+                }
+                if let DescKind::TexelBuffer { storage, comp } = d.kind {
+                    ensure!(
+                        comp == Comp::Uint && storage == (d.source == ResourcePath::user(2, 0x50)),
+                        "wrong material texel {d:?}"
+                    );
+                }
+            }
+            for f in &lowered.push.fields {
+                if f.name == "user" {
+                    continue;
+                }
+                let i: u32 = f
+                    .name
+                    .strip_prefix("buffer_stride_")
+                    .context("unknown scalar")?
+                    .parse()?;
+                let d = lowered
+                    .descriptors
+                    .iter()
+                    .find(|d| d.binding == i)
+                    .context("stride source missing")?;
+                ensure!(
+                    [(0, 0x40), (2, 0x50), (0, 0xc0)]
+                        .iter()
+                        .any(|&(u, b)| d.source == ResourcePath::user(u, b)),
+                    "unknown stride {d:?}"
+                );
+            }
         }
         Ok(())
     }

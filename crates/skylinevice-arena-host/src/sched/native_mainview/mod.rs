@@ -31,6 +31,11 @@ mod tile_diffuse;
 mod tile_common;
 mod tile_gated_sample;
 mod tile_formats;
+mod tile_dispatch;
+mod tile_packet;
+mod tile_image_bind;
+mod tile_mask_receipt;
+mod tile_texels;
 mod tile_frame_views;
 mod tile_inherited;
 mod tile_sample;
@@ -206,3 +211,6 @@ pub fn install(registry: &mut JobRegistry) -> anyhow::Result<()> {
     registry.register(0x011E_EE70, Arc::new(crate::native_lighting::caster::Job))?;
     registry.register(queued_entry, owner)
 }
+
+#[cfg(test)]
+mod tile_reduce_gpu;
