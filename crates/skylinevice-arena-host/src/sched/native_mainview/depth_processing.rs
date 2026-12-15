@@ -680,12 +680,15 @@ fn prepare_stage(
                     }
                 }
             };
-            if let (Some(cell), true, NativeBinding::Image { image, .. }) = (output, d.writable, &n)
+            if let (Some(cell), true, NativeBinding::Image { image, view, range, lease, .. }) = (output, d.writable, &n)
             {
                 writes.push(crate::native_lighting::cascade_reveal_live::Cs280Write {
                     cell,
                     hash,
                     image: *image,
+                    view: *view,
+                    range: *range,
+                    lease: lease.clone(),
                 });
             }
             endpoints.push((n, d.writable));

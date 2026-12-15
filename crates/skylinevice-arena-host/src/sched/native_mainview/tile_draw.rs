@@ -125,6 +125,9 @@ pub(super) fn record(image: usize, key: FrameGeneration, ctx: &mut JobCtx<'_>) -
     .peekable();
     let first_group = draws.peek().context("missing MV-14 plan")?.group;
     let args = tile_indirect::acquire(image, key);
+    if args.is_ok() {
+        super::tile_cache::warm(image, key, &m, draws.clone());
+    }
     let device = crate::vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
     let cmd = *ctx.segment().context("missing MV-14 segment")?;
     let mut shared = super::tile_descriptors::Shared::default();

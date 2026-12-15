@@ -22,7 +22,7 @@ const SITES: [[u32; 2]; 4] = [
     [0x063D_4E09, 0x063D_4F91],
 ];
 
-pub(super) fn plan(x: f32, y: f32) -> impl Iterator<Item = Draw> {
+pub(super) fn plan(x: f32, y: f32) -> impl Iterator<Item = Draw> + Clone {
     // 063D4B08..3F compares against D79AE88 and D79AE8C with vucomiss/ja.
     // An unordered comparison falls through to the next instruction.
     let first = if 0.999 > x || y > 0.001 { 3u32 } else { 0 };

@@ -1465,15 +1465,11 @@ impl PreparedCompute {
         if let Some((code, _)) = &transformed {
             input.code = code;
         }
-        // Owner hints for paths no typed view covers (unsigned shadow buffers).
+        // Supply the owner's initial component types before constructing the packet.
         // The bound views' component signature overrides them below (AA3c).
         let mut hints = hints.clone();
         match program {
-            ShadowProgram::Classifier(k) => {
-                for (path, _) in classifier_bindings(k) {
-                    hints.comp_hints.insert(path.key(), Comp::Uint);
-                }
-            }
+            ShadowProgram::Classifier(k) => classifier_hints(k, &mut hints),
             ShadowProgram::Reveal(_) => {
                 hints
                     .comp_hints
@@ -2738,6 +2734,17 @@ pub fn classifier_groups(layout: StorageLayout, kernel: ClassifierKernel) -> [u3
         CopyCounts | SetDirectionalVisible => [1, 1, 1],
     }
 }
+fn classifier_hints(kernel: ClassifierKernel, hints: &mut sv_shader::reflect::ReflectOptions) {
+    for (path, _) in classifier_bindings(kernel) {
+        hints.comp_hints.insert(path.key(), Comp::Uint);
+    }
+    if kernel == ClassifierKernel::ClassifyTiles {
+        // CS123 A617 (8360B569) reads the R16_UINT light array through a
+        // uniform texel view. The array lives outside classifier storage.
+        hints.comp_hints.insert(ResourcePath::user(2, 0x30).key(), Comp::Uint);
+    }
+}
+
 fn classifier_bindings(kernel: ClassifierKernel) -> Vec<(ResourcePath, u32)> {
     use ClassifierKernel::*;
     let rows: &[(u16, u32, u32)] = match kernel {

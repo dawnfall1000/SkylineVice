@@ -316,7 +316,7 @@ pub enum Role {
     Primary,
     /// 99822A87: `RetailPackedSceneColorWritableCompanion` storage.
     Companion,
-    /// F807710A: A4A0 sampled, `*(*(*0BF1A4A0+8)+0x28)`, with the live CS280 receipt.
+    /// F807710A: A4A0 sampled primary or guest wrapper, with the live CS280 receipt.
     TailA4A0,
     /// 277A0A74: CPU planes (BE7EF20), the same `QuadUpload` CS123 classified.
     Planes,
@@ -474,6 +474,9 @@ pub(crate) struct Cs280Write {
     pub cell: u32,
     pub hash: Option<u32>,
     pub image: vk::Image,
+    pub range: vk::ImageSubresourceRange,
+    pub view: vk::ImageView,
+    pub lease: crate::startup_reader_chokes::Lease,
 }
 
 struct Scene13Receipt {
@@ -481,10 +484,75 @@ struct Scene13Receipt {
     dependency: Arc<WrittenDependency>,
 }
 
+#[derive(Clone)]
 struct A4a0Receipt {
     backing: u64,
     image: vk::Image,
+    scene: Option<A4a0Scene>,
     dependency: Arc<WrittenDependency>,
+}
+
+#[derive(Clone)]
+struct A4a0Scene {
+    primary: SceneTargetHit,
+    storage: SceneTargetHit,
+}
+
+fn same_a4a0_range(a: vk::ImageSubresourceRange, b: vk::ImageSubresourceRange) -> bool {
+    a.aspect_mask == b.aspect_mask && a.base_mip_level == b.base_mip_level
+        && a.level_count == b.level_count && a.base_array_layer == b.base_array_layer
+        && a.layer_count == b.layer_count
+}
+
+// City96d: a native primary is an opaque title token. Its +8 word is
+// unrelated to the backing selected by the companion at 0BF1A4A8.
+fn a4a0_primary(
+    t: &dyn TitleRead,
+    wrapper: u64,
+    publication: NonZeroU64,
+    mut lookup: impl FnMut(u64, NonZeroU64) -> Result<Option<SceneTargetHit>>,
+) -> Result<Option<A4a0Scene>> {
+    let Some(primary) = lookup(wrapper, publication)? else { return Ok(None) };
+    ensure!(!primary.companion && primary.input.engine_backing == wrapper,
+        "[0BF1A4A0] {wrapper:#x} is not the scene primary");
+    let token = t.u64(Addr::Global(A4A0_STORAGE_CELL))?;
+    let storage = lookup(token, publication)?.context("[0BF1A4A8] storage companion unpublished")?;
+    let (p, s) = (&primary.input, &storage.input);
+    ensure!(
+        storage.companion && s.engine_backing == token && token != wrapper
+            && primary.index == storage.index
+            && primary.generation == storage.generation
+            && primary.resource_publication == storage.resource_publication
+            && Arc::ptr_eq(&p.lease, &s.lease)
+            && p.image == s.image && p.view != s.view && same_a4a0_range(p.range, s.range),
+        "A4A0 primary {wrapper:#x} scene[{}] and companion {token:#x} scene[{}] disagree on owner or subresource",
+        primary.index, storage.index
+    );
+    Ok(Some(A4a0Scene { primary, storage }))
+}
+
+fn check_a4a0_owner(saved: Option<&A4a0Scene>, current: Option<&A4a0Scene>) -> Result<()> {
+    match (saved, current) {
+        (None, None) => Ok(()),
+        (Some(old), Some(new)) => {
+            // Both pairs have already been checked internally. Compare both
+            // view identities, excluding the reader's temporary content epoch.
+            for (a, b) in [(&old.primary, &new.primary), (&old.storage, &new.storage)] {
+                ensure!(
+                    a.index == b.index && a.generation == b.generation
+                        && a.resource_publication == b.resource_publication
+                        && a.input.engine_backing == b.input.engine_backing
+                        && a.input.image == b.input.image && a.input.view == b.input.view
+                        && same_a4a0_range(a.input.range, b.input.range)
+                        && Arc::ptr_eq(&a.input.lease, &b.input.lease),
+                    "stale A4A0 scene[{}] generation {} publication {} at reveal",
+                    a.index, a.generation, a.resource_publication
+                );
+            }
+            Ok(())
+        }
+        _ => bail!("A4A0 changed between scene publication and guest wrapper"),
+    }
 }
 
 struct Cs280Receipts {
@@ -543,6 +611,30 @@ fn scene13_receipt(rec: &Recording<'_>, family: u32, writes: &[Cs280Write]) -> R
     Ok(Scene13Receipt { source, dependency })
 }
 
+fn a4a0_written(
+    t: &dyn TitleRead,
+    w: &Cs280Write,
+    publication: NonZeroU64,
+    lookup: impl FnMut(u64, NonZeroU64) -> Result<Option<SceneTargetHit>>,
+) -> Result<(u64, Option<A4a0Scene>)> {
+    let wrapper = t.u64(Addr::Global(A4A0_CELL))?;
+    ensure!(wrapper != 0, "[0BF1A4A0] null");
+    if let Some(scene) = a4a0_primary(t, wrapper, publication, lookup)? {
+        let storage = &scene.storage.input;
+        // depth_processing_outputs::acquire directly leases a SceneTargetBatch,
+        // so a replacement allocation cannot pass by recycling its handles.
+        ensure!(w.cell == A4A0_STORAGE_CELL && w.hash == Some(0x82C3_5A4D)
+            && w.image == storage.image && w.view == storage.view
+            && same_a4a0_range(w.range, storage.range) && Arc::ptr_eq(&w.lease, &storage.lease),
+            "CS280 A4A0 write [{:08X}] hash {:x?} image {:?} view {:?} does not match 82C35A4D companion {:?}/{:?} or its lease",
+            w.cell, w.hash, w.image, w.view, storage.image, storage.view);
+        return Ok((scene.primary.input.engine_backing, Some(scene)));
+    }
+    let backing = t.u64(Addr::Ptr(wrapper + 8))?;
+    ensure!(backing != 0, "[0BF1A4A0]+8 null");
+    Ok((backing, None))
+}
+
 fn a4a0_receipt(
     rec: &Recording<'_>,
     t: &dyn TitleRead,
@@ -550,11 +642,8 @@ fn a4a0_receipt(
     writes: &[Cs280Write],
 ) -> Result<A4a0Receipt> {
     let w = written(writes, A4A0_STORAGE_CELL)?;
-    let wrapper = t.u64(Addr::Global(A4A0_CELL))?;
-    ensure!(wrapper != 0, "[0BF1A4A0] null");
-    let backing = t.u64(Addr::Ptr(wrapper + 8))?;
-    ensure!(backing != 0, "[0BF1A4A0]+8 null");
     let publication = shadow::next_output_publication(NonZeroU64::MIN)?.value();
+    let (backing, scene) = a4a0_written(t, w, publication, scene_target_view)?;
     // SAFETY: as scene13_receipt; the A4A0 companion [0BF1A4A8] is a view of the same
     // backing the sampled alias F807710A reads (ConstructTextureViewOfExistingBacking).
     let dependency = Arc::new(unsafe {
@@ -571,6 +660,7 @@ fn a4a0_receipt(
     Ok(A4a0Receipt {
         backing,
         image: w.image,
+        scene,
         dependency,
     })
 }
@@ -733,8 +823,11 @@ pub(super) fn wrapper_view(t: &dyn TitleRead, image: usize, cell: u32, publicati
 }
 
 /// One native scene-target publication a title value names.
+#[derive(Clone)]
 pub(super) struct SceneTargetHit {
     pub index: usize,
+    generation: u64,
+    resource_publication: NonZeroU64,
     /// `publication[1]` (storage companion) rather than `publication[0]` (sampled primary).
     pub companion: bool,
     pub input: ImageInput,
@@ -789,11 +882,18 @@ pub(super) fn scene_target_view(value: u64, publication: NonZeroU64) -> Result<O
         lease,
     };
     input.validate()?;
-    Ok(Some(SceneTargetHit { index, companion, input }))
+    Ok(Some(SceneTargetHit {
+        index, companion, input, generation: owner.output_generation,
+        resource_publication: owner.resource_publication(),
+    }))
 }
 
 fn wrapper_view_records(t: &dyn TitleRead, image: usize, cell: u32, publication: NonZeroU64) -> Result<ImageInput> {
     let wrapper = t.u64(Addr::Global(cell))?;
+    sampled_wrapper_record(t, image, cell, wrapper, publication)
+}
+
+fn sampled_wrapper_record(t: &dyn TitleRead, image: usize, cell: u32, wrapper: u64, publication: NonZeroU64) -> Result<ImageInput> {
     ensure!(
         wrapper != 0,
         "[{cell:08X}] null wrapper: stock binds its default slot (no native default owner joined)"
@@ -817,7 +917,7 @@ fn wrapper_view_records(t: &dyn TitleRead, image: usize, cell: u32, publication:
         .with_context(|| format!("[{cell:08X}] wrapper={wrapper:#x} record={record:#x}"))
 }
 
-/// A4A0 (`*(*(*cell+8)+0x28)`) sampled, carrying the CS280 content receipt of this frame.
+/// A4A0 sampled, carrying the CS280 content receipt of this frame.
 pub(super) fn tail_a4a0(
     t: &dyn TitleRead,
     image: usize,
@@ -825,7 +925,8 @@ pub(super) fn tail_a4a0(
     publication: NonZeroU64,
 ) -> Source {
     let resolved = (|| -> Result<Source> {
-        let mut input = wrapper_view(t, image, A4A0_CELL, publication)?;
+        let wrapper = t.u64(Addr::Global(A4A0_CELL))?;
+        let scene = a4a0_primary(t, wrapper, publication, scene_target_view)?;
         let slot = CS280
             .lock()
             .map_err(|_| anyhow::anyhow!("CS280 receipt slot poisoned"))?;
@@ -837,7 +938,14 @@ pub(super) fn tail_a4a0(
             "CS280 receipt belongs to frame {:?}, reveal {key:?}",
             receipts.key
         );
-        let r = receipts.a4a0.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let r = receipts.a4a0.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?.clone();
+        drop(slot);
+        // A retired primary must never be dereferenced as a guest wrapper.
+        check_a4a0_owner(r.scene.as_ref(), scene.as_ref())?;
+        let mut input = match scene {
+            Some(scene) => scene.primary.input,
+            None => sampled_wrapper_record(t, image, A4A0_CELL, wrapper, publication)?,
+        };
         ensure!(
             r.backing == input.engine_backing && r.image == input.image,
             "CS280 wrote backing {:#x} image {:?}, the sampled A4A0 view is backing {:#x} image {:?}",
@@ -1744,6 +1852,128 @@ pub(super) fn record(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::title::fake::FakeTitle;
+
+    fn a4a0_fixture() -> (FakeTitle, A4a0Scene, Cs280Write) {
+        let mut t = FakeTitle::default();
+        t.put_u64(Addr::Global(A4A0_CELL), 0x1000);
+        t.put_u64(Addr::Global(A4A0_STORAGE_CELL), 0x2000);
+        // No mapping for 0x1008. Reading through the native token must fail.
+        let primary = SceneTargetHit {
+            index: 20,
+            generation: 4,
+            resource_publication: NonZeroU64::new(8).unwrap(),
+            companion: false,
+            input: ImageInput {
+                engine_backing: 0x1000,
+                publication: NonZeroU64::MIN,
+                image: vk::Image::from_raw(1),
+                view: vk::ImageView::from_raw(2),
+                format: vk::Format::R32_SFLOAT,
+                usage: vk::ImageUsageFlags::SAMPLED,
+                range: vk::ImageSubresourceRange::default()
+                    .aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+                total_mips: 1,
+                total_layers: 1,
+                backing_extent: [64, 64],
+                lease: Arc::new(()),
+            },
+        };
+        let mut storage = primary.clone();
+        storage.companion = true;
+        storage.input.engine_backing = 0x2000;
+        storage.input.view = vk::ImageView::from_raw(3);
+        storage.input.usage = vk::ImageUsageFlags::STORAGE;
+        let w = Cs280Write {
+            cell: A4A0_STORAGE_CELL,
+            hash: Some(0x82C3_5A4D),
+            image: storage.input.image,
+            view: storage.input.view,
+            range: storage.input.range,
+            lease: storage.input.lease.clone(),
+        };
+        (t, A4a0Scene { primary, storage }, w)
+    }
+
+    fn a4a0_join(t: &FakeTitle, scene: &A4a0Scene, w: &Cs280Write) -> Result<(u64, Option<A4a0Scene>)> {
+        a4a0_written(t, w, NonZeroU64::MIN, |token, _| Ok(match token {
+            0x1000 => Some(scene.primary.clone()),
+            0x2000 => Some(scene.storage.clone()),
+            _ => None,
+        }))
+    }
+
+    #[test]
+    fn a4a0_native_write_requires_the_actual_companion_and_lease() {
+        let (t, scene, mut w) = a4a0_fixture();
+        let (backing, saved) = a4a0_join(&t, &scene, &w).unwrap();
+        assert_eq!(backing, scene.primary.input.engine_backing);
+        assert!(saved.is_some());
+        let changes: [fn(&mut A4a0Scene); 8] = [
+            |s: &mut A4a0Scene| s.primary.companion = true,
+            |s: &mut A4a0Scene| s.storage.companion = false,
+            |s: &mut A4a0Scene| s.storage.index += 1,
+            |s: &mut A4a0Scene| s.storage.generation += 1,
+            |s: &mut A4a0Scene| s.storage.resource_publication = NonZeroU64::MIN,
+            |s: &mut A4a0Scene| s.primary.input.lease = Arc::new(()),
+            |s: &mut A4a0Scene| s.primary.input.range.base_array_layer += 1,
+            |s: &mut A4a0Scene| s.primary.input.image = vk::Image::from_raw(10),
+        ];
+        for change in changes {
+            let mut other = scene.clone();
+            change(&mut other);
+            assert!(a4a0_join(&t, &other, &w).is_err());
+        }
+        w.hash = None;
+        assert!(a4a0_join(&t, &scene, &w).is_err());
+        w.hash = Some(0x82C3_5A4D);
+        w.view = scene.primary.input.view;
+        assert!(a4a0_join(&t, &scene, &w).is_err());
+        w.view = scene.storage.input.view;
+        w.range.base_mip_level += 1;
+        assert!(a4a0_join(&t, &scene, &w).is_err());
+        w.range = scene.storage.input.range;
+        w.lease = Arc::new(());
+        assert!(a4a0_join(&t, &scene, &w).is_err());
+    }
+
+    #[test]
+    fn a4a0_reveal_refuses_republished_targets_even_with_reused_handles() {
+        let (t, scene, w) = a4a0_fixture();
+        let (_, saved) = a4a0_join(&t, &scene, &w).unwrap();
+        let check = |current: Option<&A4a0Scene>| check_a4a0_owner(saved.as_ref(), current);
+        let mut current = scene.clone();
+        current.primary.input.publication = NonZeroU64::new(99).unwrap();
+        assert!(check(Some(&current)).is_ok());
+        assert!(check(None).is_err());
+        for hit in [&mut current.primary, &mut current.storage] {
+            hit.generation += 1;
+        }
+        assert!(check(Some(&current)).is_err());
+        let mut current = scene.clone();
+        current.primary.resource_publication = NonZeroU64::MIN;
+        current.storage.resource_publication = NonZeroU64::MIN;
+        assert!(check(Some(&current)).is_err());
+        let mut current = scene.clone();
+        current.primary.input.lease = Arc::new(());
+        current.storage.input.lease = current.primary.input.lease.clone();
+        assert!(check(Some(&current)).is_err());
+    }
+
+    #[test]
+    fn a4a0_only_unregistered_wrappers_use_guest_backing() {
+        let (mut t, scene, w) = a4a0_fixture();
+        t.put_u64(Addr::Ptr(0x1008), 0x3000);
+        let fallback = |t: &FakeTitle| a4a0_written(t, &w, NonZeroU64::MIN, |_, _| Ok(None));
+        let (backing, saved) = fallback(&t).unwrap();
+        assert_eq!(backing, 0x3000);
+        assert!(check_a4a0_owner(saved.as_ref(), None).is_ok());
+        assert!(check_a4a0_owner(saved.as_ref(), Some(&scene)).is_err());
+        t.put_u64(Addr::Global(A4A0_STORAGE_CELL), 0);
+        assert!(a4a0_join(&t, &scene, &w).is_err());
+        t.put_u64(Addr::Ptr(0x1008), 0);
+        assert!(fallback(&t).is_err());
+    }
 
     #[test]
     fn dispatch_plan_is_stock_18_indirect_slots() {

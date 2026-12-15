@@ -84,6 +84,18 @@ pub(crate) fn linked_program(
     tiled: bool,
     semantic: &mut dyn FnMut(u8, u32) -> u16,
 ) -> Result<Program> {
+    let stages = lower_pair(db, name, ordinal, enabled, tiled)?;
+    link_pair(db, name, ordinal, tiled, stages, semantic)
+}
+
+/// Pure mounted shader work. Guest semantic lookups stay on the renderer thread.
+pub(crate) fn lower_pair(
+    db: &EffectReadiness,
+    name: &'static str,
+    ordinal: usize,
+    enabled: EnabledShaderFeatures,
+    tiled: bool,
+) -> Result<Vec<binder::LoweredStage>> {
     let effect = db.effect(name).with_context(|| format!("{name}: effect not in the mounted readiness"))?;
     let pass = effect.passes.get(ordinal).with_context(|| format!("{name}: no pass {ordinal}"))?;
     let PassStages::Graphics { vertex, fragment: Some(pixel), .. } = pass.stages else {
@@ -120,6 +132,18 @@ pub(crate) fn linked_program(
             vertex_tables: [8usize, 10].iter().filter_map(|&k| reflection.direct_user_dwords[k]).collect(),
         });
     }
+    Ok(stages)
+}
+
+pub(crate) fn link_pair(
+    db: &EffectReadiness,
+    name: &'static str,
+    ordinal: usize,
+    tiled: bool,
+    stages: Vec<binder::LoweredStage>,
+    semantic: &mut dyn FnMut(u8, u32) -> u16,
+) -> Result<Program> {
+    let effect = db.effect(name).with_context(|| format!("{name}: effect not in the mounted readiness"))?;
     let link = link_graphics_pass(db, effect, name, ordinal, semantic)?;
     let user = PassUserData::from_link_bytes(link.user)?;
     let programs = stages.iter().map(binder::LoweredStage::program).collect::<Vec<_>>();

@@ -140,6 +140,29 @@ fn shadow_finalizer_selects_slot0_separately_from_selected_slot() {
     assert!(directional_groups([2, 2], 32).is_err());
 }
 #[test]
+fn cs123_light_array_hint_is_local_and_preserves_owned_storage() {
+    use ClassifierKernel::*;
+    let light = ResourcePath::user(2, 0x30).key();
+    let neighbour = ResourcePath::user(2, 0x40).key();
+    let mut hints = sv_shader::reflect::ReflectOptions::default();
+    hints.comp_hints.insert(neighbour.clone(), Comp::Float);
+    classifier_hints(ClassifyTiles, &mut hints);
+    assert_eq!(hints.comp_hints.get(&light), Some(&Comp::Uint));
+    assert_eq!(hints.comp_hints.get(&neighbour), Some(&Comp::Float));
+    let storage = ResourcePath::user(0, 0x620);
+    assert_eq!(hints.comp_hints.get(&storage.key()), Some(&Comp::Uint));
+    assert_eq!(classifier_bindings(ClassifyTiles), vec![(storage, 0x28)]);
+    for kernel in [
+        UnifiedClearRaster, UnifiedClearRay, BalanceCost, ReduceRaster, ReduceRay,
+        CopyCounts, WriteRasterList, WriteRayList, SetDirectionalVisible,
+    ] {
+        let mut other = sv_shader::reflect::ReflectOptions::default();
+        classifier_hints(kernel, &mut other);
+        assert!(!other.comp_hints.contains_key(&light), "{kernel:?}");
+    }
+}
+
+#[test]
 fn shadow_source_grids_and_counter_aliases_not_32_lanes() {
     let l = StorageLayout::for_extent([1920, 1080]).unwrap();
     assert_eq!(

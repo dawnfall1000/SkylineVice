@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [planezero](tools/ida/batches/planezero/README.md) pin 0d6b20fb. Five sites verified on reopen. Eight query copies refreshed, Zword revision 115.
-- **Latest boot** City95 reached frame generation 436 with caster stage 1-6423 skipped. No device loss observed in 235 seconds. Loading art remained visible at 212 seconds. MV-14 omitted all 180 draws. No RSF provider call.
+- **Latest boot** City96d reached world generation 452 with caster stage 1-6423 skipped. The retail watchdog fired during the first world frame before the scheduled capture. No native world presentation confirmed.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,230/5,116 (63.14%) PE isolation on the reviewed City95 pair, 1,886 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,582 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 — City96d classifier and tiled lighting
+- 379 release tests passed. All 994 imports resolved. The staged PE census held at 3,230/5,116. The last MV-14 input audit preceded the deliberate null write at 08BD3A40. Timing alone does not establish which work triggered the watchdog.
+- Three classifier stages prepared. CS123, CS124 and CS130 refused. The feedback ring selected cursor 2, read root 101859EFE0 and write view 10185A9460. No GPU completion receipt. CS289 and CS2705/2706 recorded, CS2707 still needs shadow reveal.
+- The 598EAD6B geometry buffer and four water textures dropped out of the missing reports. Local evidence in target/ps5-kyty-city96d.log.err and target/city96d-gate.txt.
 
 ### 2026-12-15 — [Zero-size classifier and reveal uploads](tools/ida/batches/planezero/README.md)
 - Verified both call sites and the three empty-upload branches. A zero semantic word keeps the previous slot. With a selected word and no quads, the engine clears the slot.

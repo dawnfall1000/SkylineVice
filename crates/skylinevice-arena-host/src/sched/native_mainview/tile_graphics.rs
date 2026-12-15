@@ -14,7 +14,7 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 use sv_effects::startup_effect_db::name_hash;
 
-const GROUPS: [(DeferredEffect, &str); 4] = [
+pub(super) const GROUPS: [(DeferredEffect, &str); 4] = [
     (TiledStandard, "tiled_lighting_standard"),
     (TiledWetness, "tiled_lighting_wetness"),
     (TiledUnderwater, "tiled_lighting_underwater"),
@@ -150,6 +150,10 @@ fn link(
     semantic: &mut dyn FnMut(u8, u32) -> u16,
 ) -> Result<Linked> {
     let program = linked_program(db, name, index, enabled, true, semantic)?;
+    validated(name, index, program)
+}
+
+pub(super) fn validated(name: &str, index: usize, program: Program) -> Result<Linked> {
     crate::startup_sv_pixel_binding::binder::check_vertex_inputs(&program.stages, &[])?;
     let plan = &program.plan;
     let banks = bank_slots(&program)?;

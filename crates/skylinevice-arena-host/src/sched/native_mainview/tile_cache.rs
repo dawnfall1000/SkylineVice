@@ -19,8 +19,156 @@ use std::{
 };
 use sv_frame::FrameGeneration;
 
+use super::{tile_graphics, tile_plan::Draw};
+use crate::native_lighting::range81_raster;
+use crate::startup_effect_readiness::PassStages;
+
 #[derive(Default)]
-pub(crate) struct Cache(BTreeMap<u32, Arc<Entry>>);
+pub(crate) struct Cache {
+    entries: BTreeMap<u32, Arc<Entry>>,
+    warmed: bool,
+}
+
+/// Only immutable mounted code goes to the workers. Keep title reads,
+/// semantic resolution, descriptor creation and draw order on this thread.
+/// A failed warmup always falls through to the ordinary per-draw path.
+pub(super) fn warm(
+    image: usize,
+    key: FrameGeneration,
+    mem: &dyn crate::native_geometry::title_mem::TitleMemory,
+    draws: impl Iterator<Item = Draw>,
+) {
+    let Some((device, enabled)) = crate::vk_device::try_shader_device() else {
+        return;
+    };
+    let Ok(Some(existing)) = with_lighting(key, |owner| {
+        let cache = &owner.tiled;
+        Ok((!cache.warmed).then(|| {
+            cache
+                .entries
+                .keys()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>()
+        }))
+    }) else {
+        return;
+    };
+    let start = std::time::Instant::now();
+    let mut tasks = Vec::new();
+    for draw in draws {
+        if existing.contains(&draw.recipe) {
+            continue;
+        }
+        let Ok(recipe) = tile_graphics::recipe(image, mem, draw) else {
+            continue;
+        };
+        let Some((_, pass)) = recipe.pass() else {
+            continue;
+        };
+        let PassStages::Graphics {
+            fragment: Some(pixel),
+            ..
+        } = &pass.stages
+        else {
+            continue;
+        };
+        if pixel.family == 1 && super::tile_readers::verified(pixel.ordinal) {
+            tasks.push((draw, recipe));
+        }
+    }
+    let workers = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(6)
+        .min(tasks.len());
+    if workers < 2 {
+        return;
+    }
+    let mut slots: Vec<_> = (0..tasks.len())
+        .map(|_| std::sync::OnceLock::new())
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for _ in 0..workers {
+            let worker = std::thread::Builder::new()
+                .name("tile-lowering".into())
+                .stack_size(8 << 20);
+            if let Ok(handle) = worker.spawn_scoped(scope, || {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some((draw, recipe)) = tasks.get(i) else {
+                        break;
+                    };
+                    let Some((db, pass)) = recipe.pass() else {
+                        continue;
+                    };
+                    let name = tile_graphics::GROUPS[draw.group as usize].1;
+                    if let Ok(stages) =
+                        range81_raster::lower_pair(db, name, pass.ordinal, enabled, true)
+                    {
+                        let _ = slots[i].set(stages);
+                    }
+                }
+            }) {
+                handles.push(handle);
+            }
+        }
+        for handle in handles {
+            if handle.join().is_err() {
+                eprintln!(
+                    "MV-14 worker stopped. Remaining pairs will compile during draw selection."
+                );
+            }
+        }
+    });
+    let lowering = start.elapsed();
+    let total = tasks.len();
+    let mut ready = BTreeMap::new();
+    for ((draw, recipe), slot) in tasks.into_iter().zip(slots.drain(..)) {
+        let Some(stages) = slot.into_inner() else {
+            continue;
+        };
+        let Some((db, pass)) = recipe.pass() else {
+            continue;
+        };
+        let name = tile_graphics::GROUPS[draw.group as usize].1;
+        let mut probes = Vec::new();
+        let program =
+            range81_raster::link_pair(db, name, pass.ordinal, true, stages, &mut |class, hash| {
+                let id = engine_semantic_id(image, class, hash);
+                probes.push((class, hash, id));
+                id
+            });
+        if let Ok(link) = program.and_then(|p| tile_graphics::validated(name, pass.ordinal, p)) {
+            ready.insert(
+                draw.recipe,
+                Arc::new(Entry {
+                    link,
+                    image,
+                    device,
+                    recipe,
+                    probes,
+                    pipeline: Mutex::default(),
+                }),
+            );
+        }
+    }
+    let count = ready.len();
+    if with_lighting(key, |owner| {
+        for (id, entry) in ready {
+            owner.tiled.entries.entry(id).or_insert(entry);
+        }
+        owner.tiled.warmed = true;
+        Ok(())
+    })
+    .is_ok()
+    {
+        eprintln!(
+            "MV-14 cold pairs ready={count}/{total} workers={workers} lowering={lowering:?} total={:?}",
+            start.elapsed()
+        );
+    }
+}
 
 pub(super) struct Entry {
     pub(super) link: Linked,
@@ -42,7 +190,7 @@ pub(super) fn acquire(
     let (_, pass) = selection.recipe.pass().context("missing MV-14 pass")?;
     // Drop the worker context borrow before resolving semantics or lowering.
     // The retained recipe keeps its original mounted declarations alive.
-    let current = with_lighting(key, |owner| Ok(owner.tiled.0.get(&id).cloned()))?;
+    let current = with_lighting(key, |owner| Ok(owner.tiled.entries.get(&id).cloned()))?;
     if let Some(entry) = current
         && entry.image == image
         && entry.device == device
@@ -67,7 +215,9 @@ pub(super) fn acquire(
         probes,
         pipeline: Mutex::default(),
     });
-    let old = with_lighting(key, |owner| Ok(owner.tiled.0.insert(id, entry.clone())))?;
+    let old = with_lighting(key, |owner| {
+        Ok(owner.tiled.entries.insert(id, entry.clone()))
+    })?;
     drop(old);
     Ok(entry)
 }
