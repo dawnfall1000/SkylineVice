@@ -1,0 +1,2692 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "7d57cd46fac71c1788dcfe961c1970f37d5ce5e4",
+  "sources": {
+    "4da57ce53cdf": [
+      "docs/engine/boundary-coverage/live1-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "00227890",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 2275472,
+      "stock": "554889e5415741564154534c8b254ee3",
+      "requests": [
+        {
+          "name": "DeclareShadowRevealAccesses",
+          "comment": "[P3-reveal] Range-82 access declarations only (RecordResourceAccessBookkeeping 133 owner+0x28/BE85BF0/packed companion, 131 BE85BA8+0x10, 129 TemporalReconstructionInputReference08, 134 owner+0x18); no GPU work. Contract N section 1. Called at 036ABB35.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:111"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "011F5D6D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18849133,
+      "stock": "4c89b4c1181100008b7b08e8831f6402",
+      "requests": [
+        {
+          "name": "RunRetailSecondaryTemporalReconstruction_StorePhaseInput08",
+          "comment": "[AN-job15] mov [CDC68D0+lane*8+0x1118], r14: CDC68D0[lane+547] = TemporalReconstructionInputReference08 (ELF bytes verified, zword site 011F5D50); replayed by native_post::job15",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:65"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "011F5D78",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18849144,
+      "stock": "e8831f640248833d433f1f09000f85fe",
+      "requests": [
+        {
+          "name": "RunRetailSecondaryTemporalReconstruction_CallPostChain",
+          "comment": "[AN-job15] call RenderFrameWithTemporalReconstruction 03837D00, edi = *(u32*)(a1+8); return address 011F5D7D = entry::CALLER_SECONDARY",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:66"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "011F5D94",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18849172,
+      "stock": "48c780e0ffffff00000000498b042448",
+      "requests": [
+        {
+          "name": "RunRetailSecondaryTemporalReconstruction_ClearActiveCamera",
+          "comment": "[AN-job15] mov qword [fs:0-0x20], 0 (active camera); replayed by native_post::job15",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:67"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "012DE6D0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 19801808,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "RecordPostfxFullscreenPass",
+          "comment": "[AD1-postfx] AD1 (was sub_12DE6D0). (a1 1392 B record, a2 96 B record, a3 colour destination or 0 = keep current, a4 input record, a5 postfx relative pass = BindRenderConfigurationToContext variation r9d, a6 render-configuration record). Applies 012DE9B0 state, stores (1/w,1/h,0,0) from u16 a4+0x38 at a2+0x40, binds a4+0x28 at postfx dictionary semantic E2184FED (only [BF0E700]==2) and RetailDefaultBlackOpaque2dSlot at D5B8A0FD, then 012DE850. Native: post/native_post/rec_postfx.rs postfx_pass.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "012DE850",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 19802192,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "RecordPostfxFullscreenPassToTarget",
+          "comment": "[AD1-postfx] AD1 (was sub_12DE850). a3!=0: SelectRenderPhaseColorTargets(ctx,1,&a3,1), no depth, ctx+74284=1, +74674|=0x40, +74020=1; uv offset a8 / scale a9 (null = 0 / 1) into 0197AF70. Also called directly from 03847A92, 0384AD23, 0384D7D4.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "012DE9B0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 19802544,
+      "stock": "554889e548833d04b31009000f855b01",
+      "requests": [
+        {
+          "name": "ApplyPostfxPassFixedState",
+          "comment": "[AD1-postfx] AD1 (was sub_12DE9B0). raster byte [A91CCD4] -> ctx+1221C, colour word [A91CCD6] -> ctx+12228, depth word [A91CCD8] -> ctx+1221E, blend constants (1,1,1,1) -> ctx+121C0, sample mask ~0 -> ctx+12210, stencil reference 255 -> ctx+12218.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "018E5003",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26120195,
+      "stock": "48833db54cb008007405e8eeaf71fe64",
+      "requests": [
+        {
+          "name": "CompositeRetailOrderedUiHdrOutputBodyEntry",
+          "comment": "[AI2-hdrcomposite] LABEL_7 of 018E4F80 (cmp qword [ThirdFinishWeakCell], 0); reached only with g_retailActiveRenderCallbackRecord 0E6B7038 empty after the scheduler once-guard. AI2 installer cut (absent TLS-0x28 context) -> native_post::ordered_hdr",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:49"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "018E523B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26120763,
+      "stock": "ff152784620a8b051d67ed0c89054384",
+      "requests": [
+        {
+          "name": "CompositeRetailOrderedUiHdrOutputCaptureCallShort",
+          "comment": "[AI2-hdrcomposite] same capture call on the v16 == 0 path with v20",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:55"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "018E5B3B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26123067,
+      "stock": "e8908b9fff488b85d8f3ffff488b8dd0",
+      "requests": [
+        {
+          "name": "CompositeRetailOrderedUiHdrOutputPass29Call",
+          "comment": "[AI2-hdrcomposite] 012DE6D0(v145 rbp-0xC00, v152 rbp-0x690, dest v143[0], input cur+8, 29, cfg r9 = [B3D1520] or [B3D1528] by dest format +0x13 vs cfg +0x1F) (bit 1 arm)",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:51"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "018E5D06",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26123526,
+      "stock": "ff155c79620a8b05525ced0c4c8ba578",
+      "requests": [
+        {
+          "name": "CompositeRetailOrderedUiHdrOutputCaptureCall",
+          "comment": "[AI2-hdrcomposite] indirect call [BF0D668](B+0x404, ctx, *(byte BF0D64C ? BF0D628 : BF0D688), cur) on a capture request (phase 0, B+0x404 == 1)",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:54"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "018E5E60",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26123872,
+      "stock": "e86b889fff4d39fc41f6d6488b1d3641",
+      "requests": [
+        {
+          "name": "CompositeRetailOrderedUiHdrOutputTailCopyCall",
+          "comment": "[AI2-hdrcomposite] 012DE6D0 relative 25 cur -> v20 (r13) when cur != v20",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:52"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "018E5F0E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26124046,
+      "stock": "e8bd879fff48833da53db008007405e8",
+      "requests": [
+        {
+          "name": "CompositeRetailOrderedUiHdrOutputSecondaryCopyCall",
+          "comment": "[AI2-hdrcomposite] 012DE6D0 relative 25 v107 -> v21 (secondary leg)",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:53"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "018E612F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26124591,
+      "stock": "488b03483b45d075124881c4880c0000",
+      "requests": [
+        {
+          "name": "CompositeRetailOrderedUiHdrOutputEpilogue",
+          "comment": "[AI2-hdrcomposite] shared stack-guard epilogue of 018E4F80 (mov rax,[rbx]; rbx = guard slot loaded at 018E4F94); rejoin of the AI2 body cut",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:50"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0197AF70",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26734448,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "BuildMenuPostfxConstantsAndBindings",
+          "comment": "[AD1-postfx] AD1 alias RecordPostfxFullscreenDrawWithConfiguration: existing name kept but misleading. Writes a2+0..0x30 and +0x58, publishes 96 B (67716450) and 1392 B (4EE7C63F) only when [BF0E700]==2, BindRenderConfigurationToContext(effect+C68,+C70,ctx,record a4,selector byte a5=[A91CCDA],variation r9=012DE6D0 a5), then 0197B3A0 draws.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0197B3A0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26735520,
+      "stock": "554889e541574156535048833d0ee9a6",
+      "requests": [
+        {
+          "name": "ConsumeColdRetailImPositionRecipeAndAggregate",
+          "comment": "[AD1-postfx] AD1 alias DrawPostfxFullscreenTriangleFromColdPositions: IM position recipe + StartupImPredecessorColdAggregate stream (stride 8), primitive 5, RendererDrawAuto(ctx,3,first 3): cold records 3..5 (0,0),(0,2),(2,0).",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02DA4F70",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 47878000,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "RecordRetailOrderedUiCompositePass_Phase30Job",
+          "comment": "[W0-job30] U3 W0: native job owner native_post::job30 registered under this body VA (record thunk 02DA4F60 resolved by the dispatcher). Steps without a native owner are omitted by name.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:119"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02DA50CE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 47878350,
+      "stock": "48899cc11811000041f687d415000002",
+      "requests": [
+        {
+          "name": "Job30PhaseInputTableStore",
+          "comment": "[W0-job30] CDC68D0[fs:-0x144 lane + 547] = [0BF1A428] TemporalReconstructionInputReference08 under [phase+15D4] & 1. Replayed natively when the guest TLS is known.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:121"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02DA50E4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 47878372,
+      "stock": "e8172ca90048833dcf4b6407004c89bd",
+      "requests": [
+        {
+          "name": "call_RenderFrameWithTemporalReconstruction_job30",
+          "comment": "[W0-job30] Job 30 post chain call, edi = *(u32*)(phase+8), return 02DA50E9; gated by [phase+15D4] & 3 == 3 (02DA5086, 02DA50D6). Native: entry::run_native_post_call in the job scope.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:120"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02DA5231",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 47878705,
+      "stock": "8a057568a10b4c89bda8f7ffff4c89b5",
+      "requests": [
+        {
+          "name": "Job30OutputSelectionBegin",
+          "comment": "[W0-job30] Job 30 step 4 colour/depth output selection 02DA5231..02DA5390 (+ arms 02DA7CBB, 02DA812F). Native decision: native_post::output_select::select.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:123"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02DA73FC",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 47887356,
+      "stock": "e81fdd44fe488dbda0f8ffffba700500",
+      "requests": [
+        {
+          "name": "Job30UiCompositePostRange183",
+          "comment": "[W0-job30] SwitchRetailLegacyCommandRange(183) (second arm at 02DA744C) when v509 (ordered-UI source) and UiCompositePostBank[73296*hi(E6B6FFC)] has work (+34992 byte or +34996 i32 > 0).",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:125"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02DA815B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 47890779,
+      "stock": "4883b8e8fbffff000f84ced1ffff488d",
+      "requests": [
+        {
+          "name": "Job30SceneModeColorTlsTest",
+          "comment": "[W0-job30] cmp qword fs:[-0x418], 0: the g_retailSceneModeSelectedColorTarget arm needs a non-null thread cell (HDR enable 0E7BBBB4 == 1 and RetailTransientRendererMode == 1).",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:124"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0315E5E1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 51783137,
+      "stock": "48898898210100488b93600c00000fb6",
+      "requests": [
+        {
+          "name": "StoreDepthProcessingHboPassRecord",
+          "comment": "[X3-reveal] mov [ctx+0x12198], rcx with rcx = effect.C70 + 24*(B+5) (0315E5DC lea ...+0x78): selects the CS280 pass record before 0315EA73.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:131"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0315EA73",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 51784307,
+      "stock": "e808217cfd4c8bb318210100418b06a9",
+      "requests": [
+        {
+          "name": "DispatchDepthProcessingHboCS280",
+          "comment": "[X3-reveal] RecordScheduledItemComputeDispatch(ctx, w>>3, h>>3, 1) in RenderFrameLightingAndWeatheringTail 0315CB80 after binding word_B3EFAA8 (82C35A4D, A4A0 companion 0BF1A4A8) and word_B3EFAAE (CEB1404A, scene13 companion 0BF1A430). Pass record B+5 = ComputeClassificationTechnique variation 5 = CS280 CS_DepthProcessingHBO (ELF bytes 0315E5DC lea rcx,[rdi+rcx*8+0x78]; selected-technique pass table, semantic-routes.tsv). Native owner: sched/native_mainview/depth_processing.rs (pass(selector 1, 5), ordinal 280). Unique writer of scene13 and A4A0 in 0315CB80 (no CS275 dispatch there).",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:130"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0315FDA9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 51789225,
+      "stock": "e8d20d7cfd498b9e182101008b03a900",
+      "requests": [
+        {
+          "name": "DispatchDeferredTiledClassificationB12",
+          "comment": "[X3-reveal] Full-resolution 8x8 dispatch ((w+7)>>3, (h+7)>>3) with pass record B+12 (0315CB80 pseudo-C +288) = ComputeClassificationTechnique variation 12 = CS287. Not CS280 (contract Q section 4 candidate, refuted by the record index).",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:132"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03160092",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 51789970,
+      "stock": "e8e90a7cfd498b9e182101008b03a900",
+      "requests": [
+        {
+          "name": "DispatchDeferredTiledClassificationB13",
+          "comment": "[X3-reveal] A4C0 mip-sized 8x8 dispatch with pass record B+13 (pseudo-C +312) = ComputeClassificationTechnique variation 13 = CS288. Not CS280 (contract Q section 4 candidate, refuted by the record index).",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:133"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A51C6",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57315782,
+      "stock": "e86558d902488b3dd6f47d084889dee8",
+      "requests": [
+        {
+          "name": "MainViewRow88_ClassifierAuxStateCall",
+          "comment": "[P2c-classify] call 0643AA30 (row 88), native via classifier_lights::prepare_row88 from cascade_classify_live.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:108"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A51D5",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57315797,
+      "stock": "e8c661d90248833dde4ad406000f85be",
+      "requests": [
+        {
+          "name": "MainViewRow89_ShadowTileClassifyCall",
+          "comment": "[P2c-classify] call 0643B3A0 (row 89, CS123); native captures payloads + light arrays here, records CS123 with CS124..130 at row 99.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:109"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A7BC9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57326537,
+      "stock": "e81243d902e81d1dd902e8889df6fe4c",
+      "requests": [
+        {
+          "name": "MainViewRow99_ShadowTileBalanceCall",
+          "comment": "[P2c-classify] call 0643BEE0 (row 99, CS124..CS130), only when owner+0x108 == 1 (036A7BA2).",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:110"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036ABBAD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57342893,
+      "stock": "f68403b0610000010f84db0000004883",
+      "requests": [
+        {
+          "name": "MainViewRange82_CascadeShadowEnableTest",
+          "comment": "[P3-reveal] test byte [CascadeShadowSceneState+0x3360*(parity^1)+0x61B0], 1; je 036ABC96 skips composite and reveal. Verified bytes (capstone).",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:112"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036ABC5A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57343066,
+      "stock": "e8610dda02488b3dcabbab08e8857fb4",
+      "requests": [
+        {
+          "name": "MainViewRange82_CompositeCall",
+          "comment": "[P3-reveal] call RenderCascadeShadowComposite 0644C9C0 when owner null or owner+0x108 != 1 (MV-09 arm).",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:113"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036BA9AB",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57403819,
+      "stock": "f68403b0610000040f85fc0100004883",
+      "requests": [
+        {
+          "name": "MainViewRange82_RevealFlagTest",
+          "comment": "[P3-reveal] test byte [bank+0x61B0], 4; jne 036BABB5 (reveal) else 036BA9B9 directional finalizer.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:114"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036BABDB",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57404379,
+      "stock": "e87027d802e9b1030000448a64244048",
+      "requests": [
+        {
+          "name": "MainViewRange82_RevealCall",
+          "comment": "[P3-reveal] call DispatchShadowRevealTiles 0643D350 (rdi=[0BE846A8], rsi=fs:-0x28 ctx).",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:115"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "038380EE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 58966254,
+      "stock": "4c8964241848898424200100000f8596",
+      "requests": [
+        {
+          "name": "RenderFrameWithTemporalReconstruction_StoreViewSettingsRow",
+          "comment": "[AP3] AP3 [R ELF]: the only store of rsp+18 (V); r12 = UiCompositePostBank 0CD4E270 + 0x11E50 * i32 [0E6B6FEC] (03837ED4..03837EF6).",
+          "kinds": [
+            "line"
+          ],
+          "sources": [
+            "4da57ce53cdf:78"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03848F56",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59035478,
+      "stock": "4c8db424c0140000488d9c24000d0000",
+      "requests": [
+        {
+          "name": "PO18BuildLocalExposureBlurParams",
+          "comment": "[AD2-blur] AD2 [R 03848F56..0384904F]: inline default 272 B blur block D0 (kernel 1) and tuple (A=[0B3CF8E8], D=[0B3CF8F0]) for the two RecordBlurFiltersPass calls 03849056/03849077 (cfg 0B3CF988, bank and accumulation null).",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4da57ce53cdf:31"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03865290",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59150992,
+      "stock": "554889e5535089fbe863010000e86e03",
+      "requests": [
+        {
+          "name": "ReleaseNestedDisplayFullSizeSlot",
+          "comment": "[AL-postenv] AL2 [I]: releases qword_BF0E1D0 (ReleaseRetailTextureViewReference, store 0) then 03865400/03865610; callers 03864D90 (03864DF3), ReleaseRow179PostFxTargetsThunk 064B0930 (064B0932). Name is an inference from the body.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:64"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03868D90",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59166096,
+      "stock": "e8fb1800004883c420488903498b0648",
+      "requests": [
+        {
+          "name": "CreatePostFxOutputTarget_CreateNestedDisplayFullSize",
+          "comment": "[AL-postenv] AL2: CreateKeyedRenderTargetAndView(12124323, ..) whose result is stored into *a1 = &NestedDisplayFullSizeSlot (from CreatePostFxSceneTargets a4). Hex-Rays 03868D10; call VA from the rmap evidence, not re-verified with zword site.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:63"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0398B0A0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 60354720,
+      "stock": "554889e54156534989f6488b374889fb",
+      "requests": [
+        {
+          "name": "CreatePostFxLutVolumeBank",
+          "comment": "[AS2-lutbake] AS2: thirteen calls of 0398B1D0 over receiver O+9788+8k (volumes) / rsi=O+97F0+8k (writable views), pass intervals A4009C (k=0..7,10), AE00AE (k=8,11), B700B7 (k=9,12). Evidence: ELF 0398B0A0..0398B1CF. Native owner skylinevice_publish_postfx_transient_bank (startup_transient_postfx.rs).",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:93"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0398B1D0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 60355024,
+      "stock": "554889e541574156534883ec484c8b35",
+      "requests": [
+        {
+          "name": "CreatePostFxLutVolumeAndWritableView",
+          "comment": "[AS2-lutbake] AS2: 0386A690 keyed 33x33x33 format 0x0A volume (request 0x210021/0x21, rbp-0x5E) stored to the volume cell, then ConstructTextureViewOfExistingBacking 01BC9780 at 0398B28C writes the writable view (T of RecordPostFxLutBake 06492830) into the alias cell. Evidence: ELF 0398B1D0..0398B2AD.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:94"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0398B28C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 60355212,
+      "stock": "e8efe423fe4889c14c89f848890b498b",
+      "requests": [
+        {
+          "name": "PostFxLutWritableViewConstructSite",
+          "comment": "[AS2-lutbake] AS2: call ConstructTextureViewOfExistingBacking 01BC9780 creating the writable LUT view [O+97F0+8k] / [L+9830] / [L+9848] over the volume backing.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:95"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "05251F00",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 86335232,
+      "stock": "554889e54156534883ec104c8b359680",
+      "requests": [
+        {
+          "name": "DrawRetailOrderedUiFadeOverSelectedTarget",
+          "comment": "[AD5-jobui] AD5: was sub_5251F00. ELF bytes 05251F19..05251F6A: exits unless (DC90BE0==0 || [DC90BE0+14h]==0) && E7688D8!=0 && fade [0AF0AD7C]>0; arg 1 additionally needs byte [0AF0AD81]!=0 (arg 0 skips that test, so arg 0 is not a no-op). Draw block 05251F70 selects v509-or-null colour, no depth, then RetailFadeDraw 08C10070. Callers 02DA7836 (arg 0), 02DA7876 (arg 1), 031B6DDB.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:32"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "05251F45",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 86335301,
+      "stock": "4084ff7418c5f057c9c5f82ec1760e80",
+      "requests": [
+        {
+          "name": "DrawRetailOrderedUiFade_ArgBlendGateTest",
+          "comment": "[AD5-jobui] AD5: test dil,dil; je 05251F62 - arg 0 skips the BYTE1(UiCompositeFadeState) [0AF0AD81] test.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:33"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "05251F70",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 86335344,
+      "stock": "48833d487d1905000f8413010000e87d",
+      "requests": [
+        {
+          "name": "DrawRetailOrderedUiFade_DrawBlock",
+          "comment": "[AD5-jobui] AD5: common draw block of both args (cmp [ThirdFinishWeakCell],0 ...), ends in RetailFadeDraw 08C10070.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:34"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062A8B60",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103467872,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "RecordPostFxFullscreenDrawWithConstants",
+          "comment": "[AI1-postfxops] AI1 alias RecordFreezeFrameOverlayDraw: gate effect && a2 && [a1+4] && a3[0]==1 && !(0 >= a3+0x34); 32 B record a3[0x10..0x28]+a3[0x30..0x38] at +0x124; captured view at +0x122; config +0x138 relative 0; DrawAuto(3,0). Native rec_postfx_ops::freeze_frame_overlay.",
+          "kinds": [
+            "func"
+          ],
+          "sources": [
+            "4da57ce53cdf:40"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062BABE0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103541728,
+      "stock": "554889e541574156534883ec684c8b3d",
+      "requests": [
+        {
+          "name": "BindTurbulentDisplaceConstants",
+          "comment": "[AI1-postfxops] AI1: 80 B record (062BAD58) from record a1 and destination extent xmm0/xmm1; layout in rec_postfx_ops::turbulent_constants (+8 = 1440/[D6FABB4], +0xC = 0.001*[+8], +0x10 = (w*0.0005)*[+0xC]).",
+          "kinds": [
+            "func"
+          ],
+          "sources": [
+            "4da57ce53cdf:47"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062BADF0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103542256,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "RecordTurbulentDisplaceComposite",
+          "comment": "[AI1-postfxops] AI1: (record, destination) gate (+0x62 || +0x61&1) && [+8],[+0xC],[+0x68] > 0; noise technique SELECTORS[27] relative 0, no sampled input; returns 1 when drawn. Hex-Rays truncates the body.",
+          "kinds": [
+            "func"
+          ],
+          "sources": [
+            "4da57ce53cdf:48"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062FB028",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103804968,
+      "stock": "81b894000000fffffcffc4e27918c574",
+      "requests": [
+        {
+          "name": "DeferredTiledPortalTransformArguments",
+          "comment": "[AR-portal] 062FB028..0A8: d=half(+70h) lane; x lane sign-flipped by 09C7BE20 unless u32[+94h]==FFFCFFFFh; r=vrcpps(d), e=vfmsub213ps(d,r,1.0), r'=vfnmadd132ps(e,r,r); rows = r' * record +40h/+50h/+60h (all four lanes); xmm3 = (-1.0 09C7B0AC, 0.5 09C7B784, inv_min, inv_min), inv_min from 062FADF8..AE26 = 1.0/maxss(minss(|+A4h|,|+A8h|), 09C7B790 epsilon). Native portal_draw.rs::transform (AR).",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:90"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062FB0F0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103805168,
+      "stock": "4180bc059f000000010f853804000048",
+      "requests": [
+        {
+          "name": "DeferredTiledPortalPostPublishRecheck",
+          "comment": "[AR-portal] cmp byte [record+9Fh],1 after the 06557440 call (bank re-read from 0E6B6FECh); gates the stream (062FB12A..B488) and draw 062FB4BA, not the CPU publication (AR).",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:91"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064398F0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105109744,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "PublishCascadeShadowRevealCameraConstants",
+          "comment": "[P1-payload] P1: sets active camera +0x6CC=1 and fs:-0xA40=1; camera +0x714==1 -> ActivateViewportCore 0196C4A0, else rebuilds +0x80..0xBF (mirror +0x2C0) and calls ComputeDerivedCameraMatrices 01959C50 + UpdateRendererForActiveCamera 0195A3D0; then ActivateRetailCameraConstants 01969FC0 on a 0x730 camera copy and builds the 0x230-byte 37F2F968 record published to word_BE85DC4. Native port: post/native_lighting/shadow_payload.rs (callees not ported).",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:98"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643A3D9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105112537,
+      "stock": "e862d4b202b808010000c4c278f78424",
+      "requests": [
+        {
+          "name": "PublishCascadeShadowRevealCameraConstants_CascadeRowsMemcpy",
+          "comment": "[P1-payload] P1: memcpy(D+0x130, scene bank +0x5F74, count<<6), count = signed dword scene bank +0x6034; count 4 overwrites the view*projection rows at D+0x1F0; count > 4 overruns the stack canary.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:100"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643A4D9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105112793,
+      "stock": "c5fa108350050000c5fa108b5c050000",
+      "requests": [
+        {
+          "name": "PublishCascadeShadowRevealCameraConstants_ViewportRebuild",
+          "comment": "[P1-payload] P1: camera +0x714 != 1 arm: ortho-style rows +0x80..0xBF from +0x550..+0x55C, +0x6D0/+0x6D4, +0x6F8/+0x6FC; copied to +0x2C0..+0x2FF.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:101"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643AA30",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105114160,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "UpdateCascadeShadowClassifierAuxState",
+          "comment": "[X2-classlights] Row 88 (036A51C6). owner+0x124==1 (ray arm): rotates the owner+0xB0 typed-buffer triple shell, reads a GPU float via LockRetailDynamicRingSlotForCpu 0133CA50, stores owner+0x12C and selects aux+0x180 in {1,4}. Raster arm: aux=[0CC360C0], aux+0x18C=0, then if !handle predicate (00C1CD10/016675A0/00143690 on dword 0ADB07DC/0ADB07E4) or aux+0x188==5: aux+0x180=4, aux+0x18C=aux[0x1C1]&1. rsi (ctx) unused on the raster arm. Native calls stock on raster, refuses ray. Inferred role name.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:127"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643B3A0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105116576,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "DispatchCascadeShadowClassifierLightBounds",
+          "comment": "[X2-classlights] Row 89 (036A51D5) CS123 dispatch. After 0298FF80/064398F0: builds per-light view-space AABBs from BE770E0[hi32(E6B6FE8)] (count @+4, 80-byte records @+8) into a 24 B/light R32G32B32 typed buffer (owner word +0xAC, id 7DB0A16B) and one u32 1<<(byte R+0xC & 31) per light as R16_UINT (word +0xAE, id 8360B569); v169=min(2*count,1400); stores owner+0x100=v169 before publishing owner+0xB8 constants (word +0xA2). Ported bit-exact in native_lighting/classifier_lights.rs. Inferred role name.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:126"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06492DF8",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105475576,
+      "stock": "c5fb100d481e8003488b8d28f5ffff80",
+      "requests": [
+        {
+          "name": "RecordPostFxLutBakeRecordFill",
+          "comment": "[AS2-lutbake] AS2: start of the 2704 B (0xA90) record fill at rbp-0xAC0 (ends 06493224; published at 06493267 to class-3 slot u16[O+9922]). Ported in native_post/lut_bake.rs fill_record; gaps 0x728/0x780/0x7E0/0x840..0x860/0x8B0/0x910/0x970..0x990 are never written by stock.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:96"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06493827",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105478183,
+      "stock": "e854d348fa498b9e182101008b03a900",
+      "requests": [
+        {
+          "name": "RecordPostFxLutBakeComputeDispatch",
+          "comment": "[AS2-lutbake] AS2: RecordScheduledItemComputeDispatch(ctx, (a5+7)>>3, (a5+7)>>3, a5) = 5x5x33 at edge 33.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:97"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06557440",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 106280000,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "PublishFrameCameraProjectionRow285Patch",
+          "comment": "[AR-portal] Called from 062FB0A8 (DeferredTiled_FrameLighting portal arm), 036B6DE6 and 0322A5EF. Four full xmm0..3 float4 arguments stored at RetailFrameCameraProjectionConstants (0C032590, 5 rows x 0x154) +0xD0..0x10F: selector u8[fs-3F8h]==0 broadcasts each vector to rows 0..4, otherwise row = selector + u8[fs-144h] (four scalar lane stores). Per vector: bit 40 at +20h of non-null [fs:0]-28h/-3F0h; selector 1 ORs 4 into bytes 0C036A00/14/28 + 4*row, else broadcasts dword_09C7A330 into 0C036A00..2C, qword 0C036A30 |= 0x400000004, byte 0C036A38 |= 4. No GPU effect; draw-time callbacks 0654ABE0/065492A0 publish the row as A96F368C (A285). Native replica portal_draw.rs::publish (AR, ELF disassembly + Hex-Rays 06557440.c).",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4da57ce53cdf:89"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F684EA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116835562,
+      "stock": "e8814322fc48833dc9174803007428e8",
+      "requests": [
+        {
+          "name": "HairWorldFrameBeginCall",
+          "comment": "[U2-finish] U2 role (existing name): job 62 world-frame begin; native begin skylinevice_begin_startup_frame (non-admitted) then begin_world_frame_primary acquires and clears the primary lease of (output generation, frame.output_slot); identified by the innermost stock-job scope fn 06F684C0",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:116"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F70AF5",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116869877,
+      "stock": "e8264628fa8a05008a030484c00f846c",
+      "requests": [
+        {
+          "name": "call_SetRegularFinishMode_third_copy",
+          "comment": "[U2-finish] U2 role (existing name): SwitchRetailLegacyCommandRange(ctx,192) of job 64 = world frame end range; native owner skylinevice_set_world_frame_end_range (range 192 outside a native job: no-op, frame.mode = C0)",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:117"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F70B41",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116869953,
+      "stock": "e8aaccaafa498b0424483b45d80f85ef",
+      "requests": [
+        {
+          "name": "call_FinishRetailFrameEnd_third_copy",
+          "comment": "[U2-finish] U2 role (existing name): FinishRetailFrameEnd(RendererStartupOwner) of job 64 = world frame finish and present; native owner skylinevice_finish_and_present_world_frame (presents the primary lease; logs \"world frame presented without a terminal write (job 30 not native)\" when no pass wrote it)",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "4da57ce53cdf:118"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "082129A0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 136407456,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "RecordPostFxDrawableRecordsOverlay",
+          "comment": "[AP3] AP3 [R ELF 082129B4..08212A0B]: entry gate bank D51A7B0 + 0x7B0*(1 - u32 [D51B760]) byte +0x10 == 1 and (a1 == 0 or dword [D51A448 + 0xD0*u32(i8 bank+0x1C)] != 0), else returns at 08213616. Name is an inference from AO3 (drawable records + SubmitDrawableGeometryVariants).",
+          "kinds": [
+            "func"
+          ],
+          "sources": [
+            "4da57ce53cdf:88"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "09AC30D0",
+      "flags": 4,
+      "kind": "file",
+      "size": 16,
+      "offset": 162296016,
+      "stock": "0000803f00000000000000000000803f",
+      "requests": [
+        {
+          "name": "BlurFiltersDefaultParamsVector90",
+          "comment": "[AD2-blur] AD2 [R]: f32x4 (1,0,0,1) stored at params +0x90 by the inline default blur block (03848FCA PO-18, PO-22).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:29"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "09C7A330",
+      "flags": 4,
+      "kind": "file",
+      "size": 16,
+      "offset": 164094768,
+      "stock": "04000000ccafe638555515bf920a863e",
+      "requests": [
+        {
+          "name": "RetailFrameDirtyPhaseMaskBit2Broadcast",
+          "comment": "[AR-portal] dword 4, vbroadcastss source for the 06557440 broadcast mask update (AR, ELF data).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:92"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "09C7B2D8",
+      "flags": 4,
+      "kind": "file",
+      "size": 16,
+      "offset": 164098776,
+      "stock": "0000803e0000f040cdcc4cbb395688c1",
+      "requests": [
+        {
+          "name": "CascadeShadowClassifierRayQuarter",
+          "comment": "[X2-classlights] binary32 0.25 (3E800000); 0643AA30 seta threshold against the ray-arm GPU float. Inferred role name.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:129"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "09C8EF00",
+      "flags": 4,
+      "kind": "file",
+      "size": 16,
+      "offset": 164179712,
+      "stock": "0000c842333373409a99193f0000003f",
+      "requests": [
+        {
+          "name": "BlurFiltersDefaultParamsE4",
+          "comment": "[AD2-blur] AD2 [R]: f32x8 (100,3.8,0.6,0.5,100,2.4,1,1) stored at params +0xE4 by the inline default blur block (03849017).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:30"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "09C921A0",
+      "flags": 4,
+      "kind": "file",
+      "size": 16,
+      "offset": 164192672,
+      "stock": "1d0000001d0000001d0000001d000000",
+      "requests": [
+        {
+          "name": "BlurFiltersKernelTapCaps",
+          "comment": "[AD2-blur] AD2 [R ELF bytes]: u32 tap cap per kernel 1..8 = 29,29,29,29,29,0,97,97 (062A189D, 062A272C).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:27"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "09D2EF78",
+      "flags": 4,
+      "kind": "file",
+      "size": 16,
+      "offset": 164835192,
+      "stock": "d92a57fc682c57fca82b57fc262c57fc",
+      "requests": [
+        {
+          "name": "BlurFiltersPassScalarSetupDispatch",
+          "comment": "[AD2-blur] AD2 [R 062A1A20..1A4F]: rel32 jump table by raw RSI of RecordBlurFiltersPass scalar setup: 0->062A1A51, 1->062A1BE0, 2->062A1B20, 3->062A1B9E, 4->062A1ADC.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:26"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "09DCA888",
+      "flags": 4,
+      "kind": "file",
+      "size": 16,
+      "offset": 165472392,
+      "stock": "61000000610000006100000000000000",
+      "requests": [
+        {
+          "name": "BlurFiltersRawTechniqueTapCaps",
+          "comment": "[AD2-blur] AD2 [R ELF bytes]: u32 tap cap per raw technique 1..4 = 97,97,97,0 (062A1885).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:28"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0A3E9CC8",
+      "flags": 6,
+      "kind": "file",
+      "size": 16,
+      "offset": 171891912,
+      "stock": "00000000000000000000000000000000",
+      "requests": [
+        {
+          "name": "RetailSecondaryTemporalPostCallWeakCell",
+          "comment": "[AN-job15] weak hook cell tested at 011F5D7D after the post call (two hook calls when nonzero); also read by 0816D650 at entry; inference: instrumentation hook like ThirdFinishWeakCell",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:68"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0A91C11A",
+      "flags": 6,
+      "kind": "file",
+      "size": 16,
+      "offset": 177340698,
+      "stock": "ff0000003442030000000000803fffff",
+      "requests": [
+        {
+          "name": "Row180ImBlitDrawTechnique",
+          "comment": "[AD1-postfx] AD1. u8 technique index of im blit_draw (AFFD2FC6) for g_row180ImEffectObject, set by 02992DC0; used by 064A9C80.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:16"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0A91CCD4",
+      "flags": 6,
+      "kind": "file",
+      "size": 16,
+      "offset": 177343700,
+      "stock": "ff00ff01ff01ffffff01ff0100008042",
+      "requests": [
+        {
+          "name": "PostfxPassRasterStateId",
+          "comment": "[AD1-postfx] AD1. u8 raster state id applied by 012DE9B0 (runtime; ELF init 0xFF).",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0A91CCD6",
+      "flags": 6,
+      "kind": "file",
+      "size": 16,
+      "offset": 177343702,
+      "stock": "ff01ff01ffffff01ff01000080420000",
+      "requests": [
+        {
+          "name": "PostfxPassColorStateId",
+          "comment": "[AD1-postfx] AD1. u16 colour/blend state id applied by 012DE9B0 (runtime; ELF init 0x01FF).",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0A91CCD8",
+      "flags": 6,
+      "kind": "file",
+      "size": 16,
+      "offset": 177343704,
+      "stock": "ff01ffffff01ff01000080420000f041",
+      "requests": [
+        {
+          "name": "PostfxPassDepthStateId",
+          "comment": "[AD1-postfx] AD1. u16 depth-stencil state id applied by 012DE9B0 (runtime; ELF init 0x01FF).",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0A91CCDA",
+      "flags": 6,
+      "kind": "file",
+      "size": 16,
+      "offset": 177343706,
+      "stock": "ffffff01ff01000080420000f0410000",
+      "requests": [
+        {
+          "name": "PostfxTechniqueSelector",
+          "comment": "[AD1-postfx] AD1. u8 technique selector of postfx technique PostFx (6E413D11); startup_row179_postfx MAIN_SELECTOR.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0AF0AD81",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "UiCompositeFadeBlendGateByte",
+          "comment": "[AD5-jobui] AD5: BYTE1 of UiCompositeFadeState 0AF0AD80; gates sub_5251F00(1) only (05251F54 cmp byte, 0).",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:35"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3D2B48",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailHdrPaperWhiteConstant",
+          "comment": "[AP1-po16] AP1: f32 written once by 062BB8D8 from BuildHdrPaperWhiteConstants; 062BB670 lane +0x38 = value * 0.1 (09C7D2C8) / f32[CD26110].",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:72"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3D2B50",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailHdrPaperWhiteConstantsGuard",
+          "comment": "[AP1-po16] AP1: __cxa_guard byte of the function-local static at 0B3D2B48 in 062BB670 (062BB79D/062BB881); initializer BuildHdrPaperWhiteConstants 062BB920.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:71"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE770E0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "ClassifierLightBoundsBankTable",
+          "comment": "[X2-classlights] Per update-thread bank (stride 16, index hi32 of E6B6FE8): u32 light count @+4, u64 pointer to 80-byte light records @+8 (float4 min @+0, float4 max @+0x10, mask bit byte @+0xC, axis rows @+0x20/+0x30/+0x40). Read by 0643B3A0. Inferred role name.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:128"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE7EF20",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "CascadeShadowRevealCpuPayload",
+          "comment": "[P1-payload] P1 (existing name kept): 0298FF80 copies 16-byte planes (4 per scene quad, <= 1400) here; uploaded as 277A0A74 typed buffer stride 16.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:102"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE846A0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "CascadeShadowRevealPayloadQuadCount",
+          "comment": "[P1-payload] P1 (existing name kept): 0298FF80 stores planes/4 (signed), <= 350.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:103"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE85BB8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailCascadeDepthWrapperBankSibling",
+          "comment": "[X3-reveal] RetailCascadeDepthWrapperBank+0x10 (bank 0BE85BA8): cascade depth wrapper 0092F9B0:167 binds to 36D8D85F (word BE85DE4) as *(*(wrapper+8)+0x28); null selects RetailImOptionalContextImage 0E769EE8. Alias of the bank's optional keyed sibling.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:134"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE85DC4",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_cascadeShadowRevealConstantsSemanticId",
+          "comment": "[P1-payload] P1: u16 class-3 semantic id of FXDB hash 37F2F968 (0x230 bytes, from 064398F0); 0 = record not published. Read by CS123 USER[2]+0x148 and CS137..154 USER[4]+0x58/+0x88 (contract N).",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:99"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BED1F04",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "EntityMaskPostFxMaskTechnique",
+          "comment": "[AD1-postfx] AD1. u8 technique index of EntityMask PostFxMask (4337BFFE), set by 029A0F70.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BED1F08",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "EntityMaskConstantsSlot",
+          "comment": "[AD1-postfx] AD1. u16 LookupClassedFxdbSemanticId(21248024, 3): 32 B record of 0646CA00.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BED1F18",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "EntityMaskFirstInputSlot",
+          "comment": "[AD1-postfx] AD1. u16 LookupClassedFxdbSemanticId(7E7EACCD, 0): 0646CA00 a1+0x28.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BED1F1A",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "EntityMaskSecondInputSlot",
+          "comment": "[AD1-postfx] AD1. u16 LookupClassedFxdbSemanticId(C26192EB, 0): 0646CA00 a2+0x28.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:15"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BED1F60",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "ImBlitDrawTechnique",
+          "comment": "[AD1-postfx] AD1. u8 technique index of im blit_draw (AFFD2FC6) for g_ImEffect_0BED1F58, set by 029A0F70; used by 06463960.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:19"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BED1F62",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "ImBlitTextureSlot",
+          "comment": "[AD1-postfx] AD1. u16 LookupClassedFxdbSemanticId(212469A4, 0): 06463960 source.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:20"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BED1F64",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "ImBlitConstantsSlot",
+          "comment": "[AD1-postfx] AD1. u16 LookupClassedFxdbSemanticId(7E6FE9B6, 3): 06463960 96 B record.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:21"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BED1F90",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_postFxBankRouteRows",
+          "comment": "[AP3] AP3 [R ELF 0384BA43/0384C175]: 0x38-byte rows indexed by i32 [0E6B6F90 + 0x58 or 0x5C] (0x5C when fs:-F0 & 6 or & 0x20); +0x10 / +0x12 admission bytes, +0x1C..0x33 the 24 B EntityMask rectangle of seq 122.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:79"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BED2000",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_postFxImRectangleRows",
+          "comment": "[AP3] AP3 [R ELF 0384BA67..BAAF]: 48-byte rows selected by u32 [BED2060] ^ 1; +0x20 xmm (r0..r3) admits seq 117/118 when -r0 <= r2 and -r1 <= r3 (ordered).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:80"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BED2060",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_postFxImRectangleRowSelect",
+          "comment": "[AP3] AP3 [R ELF 0384BA61]: u32 row selector of BED2000 (xor 1).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:81"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF00018",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "Wrapper10_BF00008",
+          "comment": "[P2c-classify] qword at ymmword_BF00008+0x10: wrapper whose [+8] object +0x28 view record 0643B3A0:361/443 bind to D9865C25 (owner word +0x94) when (lo64(E676600) & [C2FD0A0]) != 0, byte BF032F6 bit0 and lo64(E676600) != 0; else RetailDefaultTransparentBlack2dSlot. Role of the object not recovered (inference: optional scene input).",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:104"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF032F6",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "ClassifierInputEnable_BF032F6",
+          "comment": "[P2c-classify] bit 0 gates the D9865C25 BF00008 arm in 0643B3A0 (both copies, :362/:444).",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:105"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0BFA8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "Row180ImBlitTextureSlot",
+          "comment": "[AD1-postfx] AD1. u16 LookupClassedFxdbSemanticId(212469A4, 0): 064A9C80 source.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:17"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0BFAA",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "Row180ImBlitConstantsSlot",
+          "comment": "[AD1-postfx] AD1. u16 LookupClassedFxdbSemanticId(7E6FE9B6, 3): 064A9C80 96 B record.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:18"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0BFC0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_postFxCaptureRectangleMode",
+          "comment": "[AP3] AP3 [R ELF 0384AD2C..AD55]: u32 mode; 1 -> seq 119 (+ seq 120 descriptor copy), 2 -> seq 121; with byte BF0BFC4.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:82"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0BFC4",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_postFxCaptureRectangleFlags",
+          "comment": "[AP3] AP3 [R ELF 0384AD32]: byte; nonzero admits seq 119/121; bit 0 with mode 1 stores dword 4 into [[C31D4A8]] (0384BF29).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:83"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0D454",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_PostFxBlurFadeMode",
+          "comment": "[AD2-blur] AD2 [R 03852F84..0385301C]: PO-25 blur fade mode word (title-written); a 0<->nonzero transition restarts the fade timer; fade = t when nonzero, 1-t when zero.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:22"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0D458",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_PostFxBlurFadeStartCounter",
+          "comment": "[AD2-blur] AD2 [R 03852FA2..03852FAE]: frame counter [0E76F238] (clamped >= 1) captured at the last fade-mode transition; 0 = never started (fade cell kept).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:23"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0D45C",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_PostFxBlurFadePreviousMode",
+          "comment": "[AD2-blur] AD2 [R 03852FB4..03852FBA]: previous g_PostFxBlurFadeMode, copied after each change.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:24"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0D460",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_PostFxBlurFadeAmount",
+          "comment": "[AD2-blur] AD2 [R 0385300A]: G25 fade; t = (counter-start)*(1/300), clamped to [0.15,1] (lower bound by blend), stored t or 1-t; RecordBlurFiltersPass at 03853104 runs only when > 0.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:25"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0D65C",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailOrderedUiCaptureState",
+          "comment": "[AI2-hdrcomposite] dword capture state (7 resets the phase; 4 with phase 2 resets it); qword with the phase at +4",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:56"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0D660",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailOrderedUiCapturePhase",
+          "comment": "[AI2-hdrcomposite] dword phase 0/1/2 (xchg stores in 018E4F80)",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:57"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0D668",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailOrderedUiCaptureCallback",
+          "comment": "[AI2-hdrcomposite] console-side capture hook pointer called by 018E4F80 on a request (inferred role)",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:58"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0D690",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailOrderedUiCaptureRequestEpoch",
+          "comment": "[AI2-hdrcomposite] RendererFrameEpoch at the capture request; phase 1 -> 2 after two frames",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:59"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0D820",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailPostFxTonemapOverlayBindings",
+          "comment": "[AP1-po16] AP1: a1 of RecordPostFxTonemapOverlay 062BB670 at 03847EEB/0384838A: u16 texture slot of the easing image (bound only when slot and image+0x28 are nonzero and changed), +2 u8 HDR paper-white request (062BB78E). Role from code reading.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:70"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0E1D0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "NestedDisplayFullSizeSlot",
+          "comment": "[AL-postenv] AL2: keyed render target (key 12124323) created by CreateKeyedRenderTargetAndView 0386A690 at 03868D90 in CreatePostFxOutputTarget 03868D10 (CreatePostFxSceneTargets 03868C30 <- 03864D90 <- AllocateRetailRow179PostFxImageBank 03FCFED0); released by 03865290. Native owner: the 0386A690 keyed-target registry (cell -> wrapper -> backing wrapper+8); native_post::live_env::WORKING_SLOT.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:62"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0E700",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "PostfxSemanticPhase",
+          "comment": "[AD1-postfx] AD1. u32; 2 = postfx semantic dictionaries (BF0E6C8/BF0E6D0 constants, BF0E6E0/BF0E6E8 textures) published; startup_row179_postfx MAIN_PHASE.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0EFE8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_MosaicTechniqueSelector",
+          "comment": "[AI1-postfxops] AI1: u8 index of technique 4BC4D82B in Mosaic (InitMosaicEffect 02993590).",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:41"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0EFEA",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_MosaicSemanticIds",
+          "comment": "[AI1-postfxops] AI1: u16 pair, low = CA9160AC class 0 (source), high = 2BA1FD76 class 3 (16 B constants); read by RecordMosaicPass 062B0FD0.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:42"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0EFF0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_MosaicConfigurations",
+          "comment": "[AI1-postfxops] AI1: 6 state records [3*variation + lane] (lane 0x18/0x1C/0x1A -> 0/1/2), built by 062B0DF0 from StartupColorMaskAllStateId, ClearDisabledDepthStencilStateId, StartupRasterPreset2StateId.",
+          "kinds": [
+            "table"
+          ],
+          "sources": [
+            "4da57ce53cdf:43"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0F0F0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_postFxMenuScaleTarget",
+          "comment": "[AP3] AP3 [R ELF 038567A1, 038568B8]: keyed wrapper; seq 194/195b colour destination, seq 195a(ii) source back(BF0F0F0) -> P. Creator not mapped [?].",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:84"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0F200",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailPostFxFootageBackdrop",
+          "comment": "[AP1-po16] AP1: backdrop view of RecordPostFxCompositeLayers 064939E0 at 03848275 (a4), passed to both 06493D50 set calls; also the IM precursor 06495670 attachment (AO1 section 95).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:74"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0F208",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_PostFxFootageIntermediateF",
+          "comment": "[AP2-po25] keyed intermediate F (key 11403427, format 1A): backdrop of 06493D50 at 03852B7E/038531C4/03853532 (AO2).",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:77"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF189D0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailUiVideoFallbackFrame0",
+          "comment": "[AP1-po16] AP1: fallback frame view of 06493D50 when a found video record has no frame, byte +0x77 negative and byte +0x78 == 0 (06494149).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:75"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF189D8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailUiVideoFallbackFrame1",
+          "comment": "[AP1-po16] AP1: as 0BF189D0 for byte +0x78 == 1 (06494152).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:76"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF6DBE8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_postFxCaptureEpoch",
+          "comment": "[AP3] AP3 [R ELF 03855C93]: u32 epoch stamp from [E7BB964] when the capture arm arms.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:87"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0C0664EC",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_postFxCaptureState",
+          "comment": "[AP3] AP3 [R ELF 03855BDE..03855C89]: u32 capture/footage state; == 2 with back(S) != 0 -> stores 3 and [BF6DBE8] = [E7BB964]; read by 065272F0 (seq 192).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:85"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0C0664F0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_postFxCaptureWrapper",
+          "comment": "[AP3] AP3 [R ELF 03855C82]: capture destination wrapper (062BBE30 arg3); null skips the footage/IM capture arms.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:86"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0C2FD0A0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "ClassifierInputMask_C2FD0A0",
+          "comment": "[P2c-classify] mask ANDed with lo64(E676600) (0643B3A0:359/441).",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:107"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0C31D4A8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_FreezeFrameOwner",
+          "comment": "[AI1-postfxops] AI1: 320 B FreezeFrame owner (02522BC0 alloc, InitFreezeFrameEffect 02522C60): +4 armed byte, +0x118 effect \"FreezeFrame\", +0x120/+0x121 technique selectors 5829A145/D8E03D79, +0x122 texture slot CA9160AC c0, +0x124 constant slot 9D51B18C c3, +0x128 captured keyed target (064B0940), +0x130/+0x138 state records (colour mask all / blend preset 2). Read by 062A8B60.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:39"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0CD260F8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailEmbeddedPostFxLutBacking",
+          "comment": "[AP1-po16] AP1: qword store at 01FED3A0 (once, guarded by u8[O+39392]) of [[O+39688]+8] when u8[O+39792]==1 (the BakeColorLUT embedded gate byte E+0x188, E=O+39400), else 0. LUT backing, not exposure feedback (AO1 section 93).",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:73"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0CD27E70",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "OrderedUiRectanglePayloadCount",
+          "comment": "[AD5-jobui] AD5 (AB11 section 2): dword count gating the step-5a DeadEyeTargets / TurbulentDisplace rectangle block of 02DA4F70 (pseudoc 479-480); payload table CD27530. Inference: role from the callees only.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:38"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0CD28248",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TurbulentDisplaceSelectorBytes",
+          "comment": "[AI1-postfxops] AI1: 28 technique selector bytes (SELECTORS order of startup_turbulent_displace); 062BA480 indexes by i32 record+0x64, 062BADF0 uses [CD28263] (index 27, noise).",
+          "kinds": [
+            "table"
+          ],
+          "sources": [
+            "4da57ce53cdf:44"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0CD28264",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TurbulentDisplaceSemanticIds",
+          "comment": "[AI1-postfxops] AI1: 4 u16: CA9160AC c0 source, 0E3738BB c0 second input, A19D39F7 c0 lookup buffer, 22534F59 c3 80 B constants.",
+          "kinds": [
+            "table"
+          ],
+          "sources": [
+            "4da57ce53cdf:45"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0CD28278",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TurbulentDisplaceStateRecords",
+          "comment": "[AI1-postfxops] AI1: 30 x 8 B state records bound by Row180InternAltImBind: [mode] for 062BA480, 27/28/29 for 062BADF0 by target format 0x57/0x18/0x1A.",
+          "kinds": [
+            "table"
+          ],
+          "sources": [
+            "4da57ce53cdf:46"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0CDC68D0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RenderPhaseLaneInputTable",
+          "comment": "[W0-job30] Inferred name: qword table indexed by render lane + 547 at 02DA50CE (job 30 stores the temporal input reference). Role of the other slots not established.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:122"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0CDC7A0C",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "CascadeStandaloneColorForce",
+          "comment": "[X3-reveal] byte_CDC7A0C: 0092F9B0:158 selects PrimTexfamilyStandaloneCellA/B (E108D4E3/7FF6261C) when nonzero or bank flags (bank+0x61B0) bit 0x40; else RetailImOptionalContextImage. Inferred role from the single read site.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4da57ce53cdf:135"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0D1707DD",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "SecondaryTemporalSkipSub816D650Byte",
+          "comment": "[AN-job15] byte tested before 011F5E6B: zero makes RunRetailSecondaryTemporalReconstruction call sub_816D650(0, 0); inference from 011F5B30 pseudo-C only",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:69"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0D6FA0B8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "OrderedUiPass29CountDword",
+          "comment": "[AI2-hdrcomposite] u32 converted to float into v145+0x94 lane 0 when HDR (018E59A1); role not established (inference: a count/extent)",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:61"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0DC90BE0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailOrderedUiFadeSuppressOwner",
+          "comment": "[AD5-jobui] AD5 inference: pointer; a nonzero dword at +0x14 suppresses the 05251F00 fade (05251F19..05251F29). Role of the owner not recovered.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:36"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E676600",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "ClassifierInputMask_E676600",
+          "comment": "[P2c-classify] low qword ANDed with qword_C2FD0A0 and tested nonzero for the D9865C25 BF00008 arm (0643B3A0:359/441).",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:106"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E7688D8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailOrderedUiFadeEnableOwner",
+          "comment": "[AD5-jobui] AD5 inference: qword that must be nonzero for the 05251F00 fade (05251F2F). Role of the owner not recovered.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:37"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E7BB964",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RendererFrameEpoch",
+          "comment": "[AI2-hdrcomposite] u32 frame epoch read by the 018E4F80 capture state machine (018E5D2C)",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4da57ce53cdf:60"
+          ]
+        }
+      ]
+    }
+  ]
+}

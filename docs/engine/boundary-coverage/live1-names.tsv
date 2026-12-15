@@ -101,10 +101,10 @@ va	name	kind	comment
 0643A4D9	PublishCascadeShadowRevealCameraConstants_ViewportRebuild	site	[P1-payload] P1: camera +0x714 != 1 arm: ortho-style rows +0x80..0xBF from +0x550..+0x55C, +0x6D0/+0x6D4, +0x6F8/+0x6FC; copied to +0x2C0..+0x2FF.
 0BE7EF20	CascadeShadowRevealCpuPayload	global	[P1-payload] P1 (existing name kept): 0298FF80 copies 16-byte planes (4 per scene quad, <= 1400) here; uploaded as 277A0A74 typed buffer stride 16.
 0BE846A0	CascadeShadowRevealPayloadQuadCount	global	[P1-payload] P1 (existing name kept): 0298FF80 stores planes/4 (signed), <= 350.
-0BF00018	ymmword_BF00008_Wrapper10	global	[P2c-classify] qword at ymmword_BF00008+0x10: wrapper whose [+8] object +0x28 view record 0643B3A0:361/443 bind to D9865C25 (owner word +0x94) when (lo64(E676600) & [C2FD0A0]) != 0, byte BF032F6 bit0 and lo64(E676600) != 0; else RetailDefaultTransparentBlack2dSlot. Role of the object not recovered (inference: optional scene input).
-0BF032F6	byte_BF032F6_ClassifierInputEnable	global	[P2c-classify] bit 0 gates the D9865C25 BF00008 arm in 0643B3A0 (both copies, :362/:444).
-0E676600	xmmword_E676600_ClassifierInputMask	global	[P2c-classify] low qword ANDed with qword_C2FD0A0 and tested nonzero for the D9865C25 BF00008 arm (0643B3A0:359/441).
-0C2FD0A0	qword_C2FD0A0_ClassifierInputMask	global	[P2c-classify] mask ANDed with lo64(E676600) (0643B3A0:359/441).
+0BF00018	Wrapper10_BF00008	global	[P2c-classify] qword at ymmword_BF00008+0x10: wrapper whose [+8] object +0x28 view record 0643B3A0:361/443 bind to D9865C25 (owner word +0x94) when (lo64(E676600) & [C2FD0A0]) != 0, byte BF032F6 bit0 and lo64(E676600) != 0; else RetailDefaultTransparentBlack2dSlot. Role of the object not recovered (inference: optional scene input).
+0BF032F6	ClassifierInputEnable_BF032F6	global	[P2c-classify] bit 0 gates the D9865C25 BF00008 arm in 0643B3A0 (both copies, :362/:444).
+0E676600	ClassifierInputMask_E676600	global	[P2c-classify] low qword ANDed with qword_C2FD0A0 and tested nonzero for the D9865C25 BF00008 arm (0643B3A0:359/441).
+0C2FD0A0	ClassifierInputMask_C2FD0A0	global	[P2c-classify] mask ANDed with lo64(E676600) (0643B3A0:359/441).
 036A51C6	MainViewRow88_ClassifierAuxStateCall	site	[P2c-classify] call 0643AA30 (row 88), native via classifier_lights::prepare_row88 from cascade_classify_live.
 036A51D5	MainViewRow89_ShadowTileClassifyCall	site	[P2c-classify] call 0643B3A0 (row 89, CS123); native captures payloads + light arrays here, records CS123 with CS124..130 at row 99.
 036A7BC9	MainViewRow99_ShadowTileBalanceCall	site	[P2c-classify] call 0643BEE0 (row 99, CS124..CS130), only when owner+0x108 == 1 (036A7BA2).
