@@ -32,8 +32,8 @@ APS5_STACK_THREADS_PER_TICK=${8-$absent}"
   fi
 }
 
-check_mode "$imports" "$trace_file" 0 custom 9
 export APS5_TRACE_ARGS=1 APS5_STACK_SAMPLE_KIB=99 APS5_STACK_THREADS_PER_TICK=99
+check_mode "$absent" "$absent" "$absent" off "$absent"
 check_mode "$absent" "$absent" "$absent" off "$absent" play
 check_mode "$absent" "$absent" "$absent" 1 0 measure
 check_mode "$imports" "$trace_file" "$absent" off "$absent" sites
@@ -41,9 +41,15 @@ check_mode "$imports" "$trace_file" 20 off "$absent" sample 16 8
 check_mode "$imports" "$trace_file" 5 1 "$absent" full
 export APS5_TRACE_ARGS=0
 check_mode all "$trace_file" "$absent" off "$absent" imports "$absent" "$absent" 1
+flag_settings=$(dry_run --log-imports run-1.test 30)
+mode_settings=$(dry_run run-1.test 30 imports)
+[[ $flag_settings == "$mode_settings" ]] || {
+  echo '--log-imports differs from imports mode' >&2
+  exit 1
+}
 unset APS5_TRACE_ARGS APS5_STACK_SAMPLE_KIB APS5_STACK_THREADS_PER_TICK
 unset APS5_STACK_SAMPLE_MS KYTY_FRAME_PROFILE KYTY_FRAME_PROFILE_GPU_EVERY
-check_mode "$imports" "$trace_file" "$absent" "$absent" "$absent"
+check_mode "$absent" "$absent" "$absent" off "$absent"
 
 reject() {
   local status=0
@@ -59,4 +65,7 @@ done
 reject run '1+1' play
 reject run 30 unknown
 reject run 30 play extra
+for mode in play measure sites imports sample full; do
+  reject --log-imports run 30 "$mode"
+done
 echo 'run2 dry-run checks passed'

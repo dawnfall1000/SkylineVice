@@ -31,6 +31,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - AnyKyty startup logging
+
+Normal [run2.sh](tools/anykyty/README.md) launches now select play. Use --log-imports for all traced libraries with counts and first integer register samples per site. Launcher dry runs passed with stale trace settings and conflicting modes. Standalone Kyty probe tests passed. No new gameplay timing measured.
+
 ### 2026-12-15 - city-import1 and native handoffs
 AnyKyty city-import1 exited normally. Its last complete snapshot contained 169,390,113 calls across 42 libraries. The [local join](tools/anykyty/README.md) decoded 21,456 distinct title call sites. The map shows counts on 927 entries. Local register samples are excluded.
 City-ab2 standard polling yielded 1.75 and 1.77 FPS versus 1.70 and 1.67 with 100 µs polling. Keep the 1 ms default. Stamp failures were dominated by depth and zero image epoch.

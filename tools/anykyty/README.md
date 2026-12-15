@@ -18,7 +18,7 @@ Run `py -3.12 -B tools/anykyty/ab_windows.py RUN.log frames.jsonl` from the proj
 
 ### Local pass-through import samples
 
-Apply `0007-import-args.patch` after the earlier CallTrace patches and rebuild libc. Run `bash tools/anykyty/run2.sh import-check 180 imports` for all libraries handled by the import tracer. The original handler receives control after register restoration. Every ten seconds the writer refreshes `import-check.calls.sites` and `import-check.calls.args.tsv`. The latter contains a count and the first six SysV integer register values sampled per import and return address. Only the first invocation supplies the register snapshot. Unused registers are not necessarily arguments. No pointers are dereferenced and no return values are recorded. Keep the samples local. The bounded site table can miss sites under saturation.
+Apply `0007-import-args.patch` after the earlier CallTrace patches and rebuild libc. Run `bash tools/anykyty/run2.sh --log-imports import-check 180` for all libraries handled by the import tracer. The original handler receives control after register restoration. Every ten seconds the writer refreshes `import-check.calls.sites` and `import-check.calls.args.tsv`. The latter contains a count and the first six SysV integer register values sampled per import and return address. Only the first invocation supplies the register snapshot. Unused registers are not necessarily arguments. No pointers are dereferenced and no return values are recorded. Keep the samples local. The bounded site table can miss sites under saturation.
 
 An Engine Map anchor locates code or data. It does not imply a call through the import tracer. Internal jumps, data and unexecuted sites have no import samples unless the path also enters a traced import.
 
@@ -67,12 +67,13 @@ Apply 0001 then [0002](0002-bounded-stack.patch) to the pinned G:/ak tree. Build
 
 | Mode | Import sites | Stack samples | Frame profile |
 |---|---|---|---|
-| play | off | off | off |
+| play (default) | off | off | off |
 | measure | off | off | wall times, GPU timestamps disabled |
-| sites | on | off | off |
+| imports (alias for --log-imports) | all traced libraries, counts and first integer arguments per site | off | off |
+| sites | graphics libraries | off | off |
 | sample | on | every 20 ms, up to 8 threads and 16 KiB each | off |
 | full | on | every 5 ms, up to 512 threads and 256 KiB each | on |
 
-Omitting the mode preserves historical import tracing and inherited settings. Use `--dry-run` before the label to inspect the effective settings. Unset APS5_STACK_SAMPLE_MS to stop sampling. A value of zero selects 2 ms. The sampler copies a bounded stack snapshot, resumes the thread, then filters return addresses. The bounds APS5_STACK_SAMPLE_KIB and APS5_STACK_THREADS_PER_TICK default to 256 and 512. The lighter mode rotates through thread IDs and can miss short calls or deep producers. Compare samples only with the same settings.
+Omitting the mode selects play and clears inherited import tracing, stack sampling and frame profiling settings. Use `bash tools/anykyty/run2.sh --dry-run --log-imports` to inspect capture settings. Choose either the flag or a positional mode. Unset APS5_STACK_SAMPLE_MS to stop sampling. A value of zero selects 2 ms. The sampler copies a bounded stack snapshot, resumes the thread, then filters return addresses. The bounds APS5_STACK_SAMPLE_KIB and APS5_STACK_THREADS_PER_TICK default to 256 and 512. The lighter mode rotates through thread IDs and can miss short calls or deep producers. Compare samples only with the same settings.
 
 For a matched city segment run `py -3.12 -B tools/anykyty/frame_window.py G:/gta6-run/_FrameProfile/2026-12-14_17-10-52/frames.jsonl --first 3818 --end 4217`. These 400 completed run5 frames averaged 1.323 FPS with p90 876.881 ms and p99 1237.430 ms. Per frame there were 1813 draws, 3097 dispatches, 219.5 guest flush submissions and 257.3 ms GPU busy. The guest spent 626.4 ms waiting for labels. Execute spent 354.2 ms idle, 100.1 ms in the image heap and 7.1 ms waiting for compilation. Thread times overlap. Match save, camera, cache state, work counts and defects before attributing changes to tracing. This is a baseline only.

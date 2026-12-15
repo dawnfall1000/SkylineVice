@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
-# Boot the AnyKyty-converted PPSA38500. Omit the mode for the original
-# import trace with inherited stack sampling and frame profiler settings.
+# Boot the AnyKyty-converted PPSA38500. Import tracing requires an explicit option.
 usage() {
-  echo 'usage: run2.sh [--dry-run] [name [seconds [play|measure|sites|imports|sample|full]]]' >&2
+  echo 'usage: run2.sh [--dry-run] [--log-imports] [name [seconds [play|measure|sites|imports|sample|full]]]' >&2
   exit 2
 }
 
 dry_run=0
 if [[ ${1-} == --dry-run ]]; then dry_run=1; shift; fi
-(( $# <= 3 )) || usage
+if [[ ${1-} == --log-imports ]]; then
+  shift
+  (( $# <= 2 )) || usage
+  mode=imports
+else
+  (( $# <= 3 )) || usage
+  mode=${3-play}
+fi
 N=${1-run2}
 T=${2-1800}
 # Keep files under the run directory and avoid Windows device aliases.
@@ -23,29 +29,25 @@ trace_sites() {
   export APS5_TRACE_CALLS="${1-libSceAgc,libSceAgcDriver,libSceVideoOut,libSceAmpr}"
   export APS5_TRACE_CALLS_FILE="G:/gta6-run/$N.calls"
 }
-if (( $# < 3 )); then
-  trace_sites
-else
-  # Zero still enables the stack sampler. Only an absent variable disables it.
-  unset APS5_TRACE_CALLS APS5_TRACE_CALLS_FILE APS5_TRACE_ARGS APS5_STACK_SAMPLE_MS KYTY_FRAME_PROFILE_GPU_EVERY
-  unset APS5_STACK_SAMPLE_KIB APS5_STACK_THREADS_PER_TICK
-  export KYTY_FRAME_PROFILE=off
-  case $3 in
-    play) ;;
-    measure) export KYTY_FRAME_PROFILE=1 KYTY_FRAME_PROFILE_GPU_EVERY=0 ;;
-    sites) trace_sites ;;
-    imports) trace_sites all; export APS5_TRACE_ARGS=1 ;;
-    sample)
-      trace_sites
-      export APS5_STACK_SAMPLE_MS=20 APS5_STACK_SAMPLE_KIB=16 APS5_STACK_THREADS_PER_TICK=8
-      ;;
-    full)
-      trace_sites
-      export APS5_STACK_SAMPLE_MS=5 KYTY_FRAME_PROFILE=1
-      ;;
-    *) usage ;;
-  esac
-fi
+# Zero still enables the stack sampler. Only an absent variable disables it.
+unset APS5_TRACE_CALLS APS5_TRACE_CALLS_FILE APS5_TRACE_ARGS APS5_STACK_SAMPLE_MS KYTY_FRAME_PROFILE_GPU_EVERY
+unset APS5_STACK_SAMPLE_KIB APS5_STACK_THREADS_PER_TICK
+export KYTY_FRAME_PROFILE=off
+case $mode in
+  play) ;;
+  measure) export KYTY_FRAME_PROFILE=1 KYTY_FRAME_PROFILE_GPU_EVERY=0 ;;
+  sites) trace_sites ;;
+  imports) trace_sites all; export APS5_TRACE_ARGS=1 ;;
+  sample)
+    trace_sites
+    export APS5_STACK_SAMPLE_MS=20 APS5_STACK_SAMPLE_KIB=16 APS5_STACK_THREADS_PER_TICK=8
+    ;;
+  full)
+    trace_sites
+    export APS5_STACK_SAMPLE_MS=5 KYTY_FRAME_PROFILE=1
+    ;;
+  *) usage ;;
+esac
 
 if (( dry_run )); then
   for key in APS5_PAD_INPUT_FILE ANYPS5_OVERLAY APS5_TRACE_CALLS APS5_TRACE_CALLS_FILE APS5_TRACE_ARGS \
