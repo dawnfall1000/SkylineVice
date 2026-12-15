@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00090C43	BranchOnEmptyTransientViewUpload	00090C43	ELF_BYTES_MATCH	PASS
+0009114B	CheckEmptyTransientViewSlot	0009114B	ELF_BYTES_MATCH	PASS
+000914F5	ClearEmptyTransientViewBinding	000914F5	ELF_BYTES_MATCH	PASS
+0643BA40	BindClassifierShadowQuadPlanes	0643BA40	ELF_BYTES_MATCH	PASS
+0643D44B	BindRevealShadowQuadPlanes	0643D44B	ELF_BYTES_MATCH	PASS

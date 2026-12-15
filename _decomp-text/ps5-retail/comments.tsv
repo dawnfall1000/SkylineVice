@@ -13712,12 +13712,14 @@ va	kind	text
 00090B42	line_rpt	call libSceAgc/libSceAgc sceAgcSetNop, NID K2mciNVxUCE, target ELF VA 0x8f68e40
 00090BE1	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00090C24	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+00090C43	line_rpt	planezero [06659c42a4ec:2] | 00090C40 tests byte count in r12. Zero takes 0009114B without allocation or memcpy. The populated arm packs the transient view.
 00090CCC	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 00090E6A	line_rpt	call libkernel/libkernel sceKernelUsleep, NID 1jfXLRVzisc, target ELF VA 0x8f670e0
 00090F59	line_rpt	call libSceAgc/libSceAgc sceAgcCbNopGetSize, NID t7PlZ9nt5Lc, target ELF VA 0x8f68f80
 0009101B	line_rpt	call libSceAgc/libSceAgc sceAgcDcbCondExec, NID BIPexNBSGog, target ELF VA 0x8f69090
 0009105D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0009109F	line_rpt	call libSceAgc/libSceAgc sceAgcDcbJump, NID xSAR0LTcRKM, target ELF VA 0x8f690a0
+0009114B	line_rpt	planezero [06659c42a4ec:3] | Shift semantic word by two and test context+40+8*slot. Return zero if already clear. Otherwise 000914F5 clears the existing reference.
 0009116A	line_rpt	call libSceAgc/libSceAgc Ikfdt-rIqCE, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0\ncall libSceAgc/libSceAgc sceAgcJumpPatchSetTarget_0300, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0
 0009117E	line	switch 41 cases
 000911AA	line	switch jump
@@ -13757,6 +13759,7 @@ va	kind	text
 0009148F	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 000914E1	line_rpt	call libSceAgc/libSceAgc sceAgcCondExecPatchSetEnd, NID ORWsxIbk4TE, target ELF VA 0x8f68e10
 000914EB	line_rpt	call libSceAgc/libSceAgc sceAgcSetNop, NID K2mciNVxUCE, target ELF VA 0x8f68e40
+000914F5	line_rpt	planezero [06659c42a4ec:4] | 000914FE clears context+40+8*slot. Dirty the semantic group at +20 and release the old slot via 0009151E. This is a null publication, not retained plane storage.
 000915E9	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0009168B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00092E05	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -235958,10 +235961,12 @@ va	kind	text
 0643AC38	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0643B3B8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0643B92C	line_rpt	ReadHairTileExtentBackingForState. Static inference from stock code. +30 selection depends on mask/fallback; guards dependent 0643B983, not evidence that a command was sent. Source: target/handoff-hairA2.md.
+0643BA40	line_rpt	planezero [06659c42a4ec:5] | Owner+A4 nonzero selects the slot. Pass BE7EF20, BE846A0 shifted by 6 and stride 16 to 00090C10 for classifier plane semantic 277A0A74. City95 count zero takes the clear arm.
 0643BB28	line_rpt	ReadHairTileExtentBackingForBinding. Static inference from stock code. Static +30 read with fallback path; fixture guard is not a GPU binding implementation. Source: target/handoff-hairA2.md.
 0643BE39	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0643BEA0	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0643D364	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0643D44B	line_rpt	planezero [06659c42a4ec:6] | Owner+A4 nonzero selects the slot. Same BE7EF20 and count times 64 as 0643BA40, stride 16. Zero bytes clear the slot before the 18 reveal variants. Does not clear indirect arguments.
 0643D6D6	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0643D6F8	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0643D700	line_rpt	r35-r41: Inference (r39-f3): called at 0699D076 after water; reaches 0643D8A0 (terrain effect/warmup recipe, 0643DB84 closed static r36-c1). Per-frame terrain 011F50A5 is a different path. || ida-queue-r36-c1.json: r36-c1: Row 181 terrain init (0699D076): lookup 0643D8CB, scan 0643D8D7, warmup descriptor 0643DB36..DBAE (r12=0 -> desc[0x15]=desc[0x1a..0x1f]=0, formats 1C/1C/1C). [ida-queue-r36-c1.json,ida-queue-r39-f3.json] | aliases (conflicting names, less specific evidence): row181_terrain_init

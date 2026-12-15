@@ -1,0 +1,6 @@
+va	name	kind	comment
+00090C43	BranchOnEmptyTransientViewUpload	code	00090C40 tests byte count in r12. Zero takes 0009114B without allocation or memcpy. The populated arm packs the transient view.
+0009114B	CheckEmptyTransientViewSlot	code	Shift semantic word by two and test context+40+8*slot. Return zero if already clear. Otherwise 000914F5 clears the existing reference.
+000914F5	ClearEmptyTransientViewBinding	code	000914FE clears context+40+8*slot. Dirty the semantic group at +20 and release the old slot via 0009151E. This is a null publication, not retained plane storage.
+0643BA40	BindClassifierShadowQuadPlanes	code	Owner+A4 nonzero selects the slot. Pass BE7EF20, BE846A0 shifted by 6 and stride 16 to 00090C10 for classifier plane semantic 277A0A74. City95 count zero takes the clear arm.
+0643D44B	BindRevealShadowQuadPlanes	code	Owner+A4 nonzero selects the slot. Same BE7EF20 and count times 64 as 0643BA40, stride 16. Zero bytes clear the slot before the 18 reveal variants. Does not clear indirect arguments.

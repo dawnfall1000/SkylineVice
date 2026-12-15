@@ -1,0 +1,112 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "ee1bd648bc31deff792c06092720b5faf86ffb35",
+  "sources": {
+    "06659c42a4ec": [
+      "docs/engine/boundary-coverage/live-anykyty/planezero-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "00090C43",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 609347,
+      "stock": "0f8402050000488bb3202601008b8340",
+      "requests": [
+        {
+          "name": "BranchOnEmptyTransientViewUpload",
+          "comment": "00090C40 tests byte count in r12. Zero takes 0009114B without allocation or memcpy. The populated arm packs the transient view.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "06659c42a4ec:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0009114B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 610635,
+      "stock": "c1e90248837ccb40000f859b03000045",
+      "requests": [
+        {
+          "name": "CheckEmptyTransientViewSlot",
+          "comment": "Shift semantic word by two and test context+40+8*slot. Return zero if already clear. Otherwise 000914F5 clears the existing reference.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "06659c42a4ec:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "000914F5",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 611573,
+      "stock": "4180e703b80100000048c744cb400000",
+      "requests": [
+        {
+          "name": "ClearEmptyTransientViewBinding",
+          "comment": "000914FE clears context+40+8*slot. Dirty the semantic group at +20 and release the old slot via 0009151E. This is a null publication, not retained plane storage.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "06659c42a4ec:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643BA40",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105118272,
+      "stock": "e8cb51c5f94889df4c89e64889c2e87d",
+      "requests": [
+        {
+          "name": "BindClassifierShadowQuadPlanes",
+          "comment": "Owner+A4 nonzero selects the slot. Pass BE7EF20, BE846A0 shifted by 6 and stride 16 to 00090C10 for classifier plane semantic 277A0A74. City95 count zero takes the clear arm.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "06659c42a4ec:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643D44B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105124939,
+      "stock": "e8c037c5f94889df4c89fe4889c2e872",
+      "requests": [
+        {
+          "name": "BindRevealShadowQuadPlanes",
+          "comment": "Owner+A4 nonzero selects the slot. Same BE7EF20 and count times 64 as 0643BA40, stride 16. Zero bytes clear the slot before the 18 reveal variants. Does not clear indirect arguments.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "06659c42a4ec:6"
+          ]
+        }
+      ]
+    }
+  ]
+}

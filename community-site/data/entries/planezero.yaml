@@ -1,0 +1,105 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/planezero-names.tsv
+- id: site.branch-on-empty-transient-view-upload
+  name: BranchOnEmptyTransientViewUpload
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00090C10"
+    id: fn.upload-and-bind-transient-buffer-view-dcb
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00090C43"
+  use:
+    role: Selects the empty upload path.
+    inputs: The byte count saved in R12 from RCX.
+    outputs: Zero jumps to 0009114B. A nonzero size continues into transient allocation.
+  evidence:
+    level: static
+
+- id: site.check-empty-transient-view-slot
+  name: CheckEmptyTransientViewSlot
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00090C10"
+    id: fn.upload-and-bind-transient-buffer-view-dcb
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0009114B"
+  use:
+    role: Checks whether a zero-byte upload replaces an existing slot.
+    inputs: The semantic word in ECX and graphics context in RBX.
+    outputs: An empty slot returns zero. An occupied slot branches to 000914F5.
+  evidence:
+    level: static
+
+- id: site.clear-empty-transient-view-binding
+  name: ClearEmptyTransientViewBinding
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00090C10"
+    id: fn.upload-and-bind-transient-buffer-view-dcb
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000914F5"
+  use:
+    role: Clears a previously occupied transient view.
+    inputs: The selected slot index and low two bits of the semantic word.
+    outputs: Clears the slot, marks its group dirty and releases the previous reference through 0009151E.
+  evidence:
+    level: static
+
+- id: site.bind-classifier-shadow-quad-planes
+  name: BindClassifierShadowQuadPlanes
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0643B3A0"
+    id: fn.dispatch-cascade-shadow-classifier-light-bounds
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643BA40"
+  use:
+    role: Publishes shadow planes to the tile classifier.
+    inputs: The selected owner word at +A4, plane data at BE7EF20 and count at BE846A0.
+    outputs: Binds 64 bytes per quad with stride 16. A zero count clears the selected slot.
+  evidence:
+    level: static
+
+- id: site.bind-reveal-shadow-quad-planes
+  name: BindRevealShadowQuadPlanes
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0643D350"
+    id: fn.dispatch-shadow-reveal-tiles
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643D44B"
+  use:
+    role: Publishes the classifier plane data for the 18 reveal variants.
+    inputs: The reveal owner word at +A4 and the same quad count and data used at 0643BA40.
+    outputs: Clears the selected slot for zero quads or binds four float4 planes per quad. Indirect arguments remain separate.
+  evidence:
+    level: static
