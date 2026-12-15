@@ -30,6 +30,7 @@ pub(crate) mod output_select;
 pub(crate) mod producer_state;
 pub(crate) mod rec_blur;
 pub(crate) mod rec_postfx;
+pub(crate) mod rec_postfx_ops;
 pub(crate) mod table;
 pub(crate) mod temporal;
 pub(crate) mod temporal_cpu;

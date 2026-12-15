@@ -1,0 +1,11 @@
+va	name	kind	comment
+0C31D4A8	g_FreezeFrameOwner	global	AI1: 320 B FreezeFrame owner (02522BC0 alloc, InitFreezeFrameEffect 02522C60): +4 armed byte, +0x118 effect "FreezeFrame", +0x120/+0x121 technique selectors 5829A145/D8E03D79, +0x122 texture slot CA9160AC c0, +0x124 constant slot 9D51B18C c3, +0x128 captured keyed target (064B0940), +0x130/+0x138 state records (colour mask all / blend preset 2). Read by 062A8B60.
+062A8B60	RecordPostFxFullscreenDrawWithConstants	func	AI1 alias RecordFreezeFrameOverlayDraw: gate effect && a2 && [a1+4] && a3[0]==1 && !(0 >= a3+0x34); 32 B record a3[0x10..0x28]+a3[0x30..0x38] at +0x124; captured view at +0x122; config +0x138 relative 0; DrawAuto(3,0). Native rec_postfx_ops::freeze_frame_overlay.
+0BF0EFE8	g_MosaicTechniqueSelector	global	AI1: u8 index of technique 4BC4D82B in Mosaic (InitMosaicEffect 02993590).
+0BF0EFEA	g_MosaicSemanticIds	global	AI1: u16 pair, low = CA9160AC class 0 (source), high = 2BA1FD76 class 3 (16 B constants); read by RecordMosaicPass 062B0FD0.
+0BF0EFF0	g_MosaicConfigurations	table	AI1: 6 state records [3*variation + lane] (lane 0x18/0x1C/0x1A -> 0/1/2), built by 062B0DF0 from StartupColorMaskAllStateId, ClearDisabledDepthStencilStateId, StartupRasterPreset2StateId.
+0CD28248	g_TurbulentDisplaceSelectorBytes	table	AI1: 28 technique selector bytes (SELECTORS order of startup_turbulent_displace); 062BA480 indexes by i32 record+0x64, 062BADF0 uses [CD28263] (index 27, noise).
+0CD28264	g_TurbulentDisplaceSemanticIds	table	AI1: 4 u16: CA9160AC c0 source, 0E3738BB c0 second input, A19D39F7 c0 lookup buffer, 22534F59 c3 80 B constants.
+0CD28278	g_TurbulentDisplaceStateRecords	table	AI1: 30 x 8 B state records bound by Row180InternAltImBind: [mode] for 062BA480, 27/28/29 for 062BADF0 by target format 0x57/0x18/0x1A.
+062BABE0	BindTurbulentDisplaceConstants	func	AI1: 80 B record (062BAD58) from record a1 and destination extent xmm0/xmm1; layout in rec_postfx_ops::turbulent_constants (+8 = 1440/[D6FABB4], +0xC = 0.001*[+8], +0x10 = (w*0.0005)*[+0xC]).
+062BADF0	RecordTurbulentDisplaceComposite	func	AI1: (record, destination) gate (+0x62 || +0x61&1) && [+8],[+0xC],[+0x68] > 0; noise technique SELECTORS[27] relative 0, no sampled input; returns 1 when drawn. Hex-Rays truncates the body.
