@@ -4,7 +4,9 @@
 
 ## Profiling slow reference frames
 
-Apply `0003-dcc-reuse-profile.patch` and `0004-replay-ab.patch` with `git apply` in the AnyKyty tree and rebuild with `build-win.cmd`. Both diagnostics ran in city-ab1. The subsequent settings warning fix still needs a rebuild.
+Apply patches 0003 through 0006 in order with `git apply` in the AnyKyty tree and rebuild with `build-win.cmd`. The reuse and replay diagnostics ran in city-ab1. The city-ab2 build includes the settings warning fix, label polling comparison and stamp failure counts.
+
+For city-ab2 use `KYTY_AB=30:KYTY_FAST_LABEL_POLL`, `KYTY_AB_START=1460`, `KYTY_AB_SETTLE=6` and `KYTY_DCC_REUSE_PROFILE=1` in measure mode. A uses the original 1 ms host retry interval and B uses 100 µs. Both arms still wait for the comparison to pass. The start present was chosen to exclude the workload transition near present 1340 in city-ab1. Confirm this on the new capture. Read `[kyty-dcc-stamp]` to distinguish failures constructing an alias stamp from failures reusing one.
 
 * Set `KYTY_DCC_REUSE_PROFILE=1` for per-thread summaries after 65,536 checks. Read retry and post-resolve counts separately. Clear failure reasons overlap the other counts.
 * Use `KYTY_AB=40:KYTY_REPLAY_GPU_PAGE_READS` and `KYTY_AB_SETTLE=8` in measure mode to alternate replay in the same process. Delay the comparison until gameplay with `KYTY_AB_START`. Replay defaults on. Check phase transitions and output before interpreting `tools/kyty_ab_report.py` from the external tree.

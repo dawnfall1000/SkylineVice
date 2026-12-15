@@ -1,0 +1,150 @@
+diff --git a/core/kyty/common/runtimeSwitches.cpp b/core/kyty/common/runtimeSwitches.cpp
+index ba80d666d0..36a23ba618 100644
+--- a/core/kyty/common/runtimeSwitches.cpp
++++ b/core/kyty/common/runtimeSwitches.cpp
+@@ -26,6 +26,7 @@
+ constexpr Entry Entries[] = {
+     {"KYTY_GENERIC_COMPUTE_VARIANT", "0", "1"},
+     {"KYTY_REPLAY_GPU_PAGE_READS", "0", "1"},
++    {"KYTY_FAST_LABEL_POLL", "0", "1"},
+ };
+ 
+ static_assert(std::size(Entries) == SwitchCount);
+@@ -33,13 +34,14 @@
+ bool Initial(size_t index) {
+ 	const char* value = std::getenv(Entries[index].name);
+ 	if (static_cast<Switch>(index) == Switch::ReplayGpuPageReads) return value == nullptr || value[0] != '0';
++	if (static_cast<Switch>(index) == Switch::FastLabelPoll) return value != nullptr && std::string_view {value} == Entries[index].on;
+ 	return value == nullptr || std::string_view {value} != Entries[index].off;
+ }
+ 
+ }
+ 
+ namespace Detail {
+-constinit std::atomic<bool> g_on[SwitchCount] {true, true};
++constinit std::atomic<bool> g_on[SwitchCount] {true, true, false};
+ }
+ 
+ namespace {
+diff --git a/core/kyty/common/runtimeSwitches.h b/core/kyty/common/runtimeSwitches.h
+index e842970e7c..ed8e66dfdc 100644
+--- a/core/kyty/common/runtimeSwitches.h
++++ b/core/kyty/common/runtimeSwitches.h
+@@ -14,6 +14,7 @@
+ enum class Switch : uint32_t {
+ 	GenericComputeVariant,
+ 	ReplayGpuPageReads,
++	FastLabelPoll,
+ 	Count
+ };
+ 
+diff --git a/core/kyty/graphics/guest_gpu/graphicsRun.cpp b/core/kyty/graphics/guest_gpu/graphicsRun.cpp
+index 7fbdceb74f..21e6da1db2 100644
+--- a/core/kyty/graphics/guest_gpu/graphicsRun.cpp
++++ b/core/kyty/graphics/guest_gpu/graphicsRun.cpp
+@@ -81,7 +81,13 @@
+ 
+ constexpr size_t OperationQueueSize = 4096;
+ constexpr size_t ResolvedQueueSize = 256;
+-constexpr uint32_t ExternalLabelPollUs = 1000;
++
++static uint32_t ExternalLabelPollUs() {
++#if defined(ANYPS5_KYTY)
++	if (Common::RuntimeSwitches::On(Common::RuntimeSwitches::Switch::FastLabelPoll)) return 100;
++#endif
++	return 1000;
++}
+ 
+ static bool TableContinueEnabled() {
+ 	static const bool enabled = [] {
+@@ -1667,7 +1673,7 @@
+ 		if (unchanged) {
+ 			if (wait) {
+ 				probe->host_retry = std::chrono::steady_clock::now() +
+-				                    std::chrono::microseconds(ExternalLabelPollUs);
++				                    std::chrono::microseconds(ExternalLabelPollUs());
+ 			}
+ 			probe->result.store(Result::Failed, std::memory_order_release);
+ 			if (notifier != nullptr) notifier->NotifyLabelProgress();
+@@ -1692,7 +1698,7 @@
+ 			std::memcpy(&passed, output->Mapped().data(), sizeof(passed));
+ 			if (!passed && probe->condition.wait) {
+ 				probe->host_retry = std::chrono::steady_clock::now() +
+-				                    std::chrono::microseconds(ExternalLabelPollUs);
++				                    std::chrono::microseconds(ExternalLabelPollUs());
+ 			}
+ 			probe->result.store(passed ? Result::Passed : Result::Failed, std::memory_order_release);
+ 			if (notifier != nullptr) notifier->NotifyLabelProgress();
+@@ -1714,7 +1720,7 @@
+ 		probe->flushed_sample = true;
+ 	}
+ 	if (wait && !passed) {
+-		probe->host_retry = std::chrono::steady_clock::now() + std::chrono::microseconds(ExternalLabelPollUs);
++		probe->host_retry = std::chrono::steady_clock::now() + std::chrono::microseconds(ExternalLabelPollUs());
+ 	}
+ 	probe->result.store(passed ? Result::Passed : Result::Failed, std::memory_order_release);
+ 	if (notifier != nullptr) notifier->NotifyLabelProgress();
+@@ -2329,7 +2335,7 @@
+ 						});
+ 						KYTY_FRAME_STAGE(WaitLabel);
+ 						if (poll_external) {
+-							gpu->m_work_available.WaitFor(&gpu->m_queue_mutex, ExternalLabelPollUs);
++							gpu->m_work_available.WaitFor(&gpu->m_queue_mutex, ExternalLabelPollUs());
+ 						} else {
+ 							gpu->m_work_available.Wait(&gpu->m_queue_mutex);
+ 						}
+diff --git a/core/libs/prx/libSceAgcDriver/KytyShim/src/Settings.cpp b/core/libs/prx/libSceAgcDriver/KytyShim/src/Settings.cpp
+index 16ae3b82b1..2d0606690f 100644
+--- a/core/libs/prx/libSceAgcDriver/KytyShim/src/Settings.cpp
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/src/Settings.cpp
+@@ -46,6 +46,7 @@
+     "KYTY_EARLY_FLIP",
+     "KYTY_F32_PRODUCT_NO_CONTRACTION",
+     "KYTY_FALLBACKS",
++    "KYTY_FAST_LABEL_POLL",
+     "KYTY_FAST_TLS",
+     "KYTY_FRAME_PROFILE",
+     "KYTY_FRAME_PROFILE_GPU_EVERY",
+diff --git a/core/libs/prx/libSceAgcDriver/KytyShim/tests/AbSwitches.cpp b/core/libs/prx/libSceAgcDriver/KytyShim/tests/AbSwitches.cpp
+index c9eba27a9f..220a1f274d 100644
+--- a/core/libs/prx/libSceAgcDriver/KytyShim/tests/AbSwitches.cpp
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/tests/AbSwitches.cpp
+@@ -195,6 +195,30 @@
+ 	Check(Switches::On(id), "GPU page read replay defaults to on");
+ }
+ 
++void LabelPollArms() {
++	constexpr auto id = Switch::FastLabelPoll;
++	SetVariable("KYTY_FAST_LABEL_POLL", nullptr);
++	Switches::Reload();
++	Check(!Switches::On(id), "fast label polling defaults to off");
++	Ab::Config config;
++	Check(Ab::Parse("1:KYTY_FAST_LABEL_POLL", "", "0", config).empty(), "the label polling A/B parses");
++	Ab::Run run(config);
++	static_cast<void>(run.AtPresent(1, 0.0, 0.0));
++	Check(!Switches::On(id), "phase A keeps the default label poll interval");
++	static_cast<void>(run.AtPresent(2, 1.0, 1.0));
++	Check(Switches::On(id), "phase B enables fast label polling");
++	static_cast<void>(run.AtPresent(3, 2.0, 2.0));
++	Check(!Switches::On(id), "phase A restores the default label poll interval");
++	SetVariable("KYTY_FAST_LABEL_POLL", "1");
++	Switches::Reload();
++	Check(Switches::On(id), "one enables fast label polling");
++	SetVariable("KYTY_FAST_LABEL_POLL", "0");
++	Switches::Reload();
++	Check(!Switches::On(id), "zero disables fast label polling");
++	SetVariable("KYTY_FAST_LABEL_POLL", nullptr);
++	Switches::Reload();
++}
++
+ int Flips() {
+ 	Ab::Start();
+ 	Check(Ab::Configured() && Ab::Listed(Switch::GenericComputeVariant), "KYTY_AB lists KYTY_GENERIC_COMPUTE_VARIANT");
+@@ -229,6 +253,7 @@
+ 	Phases();
+ 	EnvironmentArms();
+ 	ReplayArms();
++	LabelPollArms();
+ 	if (g_failures != 0) {
+ 		std::fprintf(stderr, "%d failure(s)\n", g_failures);
+ 		return 1;
