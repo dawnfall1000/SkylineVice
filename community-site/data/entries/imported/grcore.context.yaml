@@ -17693,6 +17693,22 @@
         va: "0x036BABDB"
   evidence:
     level: unreviewed
+- id: site.main-view-horizon-frame-scalar
+  name: MainView_HorizonFrameScalar
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036BAC8B"
+  evidence:
+    level: unreviewed
 - id: site.release-horizon-cull-constants-slot
   name: ReleaseHorizonCullConstantsSlot
   kind: site
