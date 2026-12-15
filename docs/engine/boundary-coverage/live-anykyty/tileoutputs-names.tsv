@@ -1,0 +1,14 @@
+va	name	kind	comment
+036A6B08	LoadInitialMaterialOutput0	code	Bind storage view B9AAB38 through B9AAAE6 before CS2705. First of three 320 by 180 integer outputs on City32b.
+036A6B42	LoadInitialMaterialOutput1	code	Bind B9AAB48 through B9AAAE8 before CS2705. First R16_UINT output in publication order.
+036A6B7C	LoadInitialMaterialOutput2	code	Bind B9AAB58 through B9AAAEA before CS2705. Second R16_UINT output in publication order.
+036A6D18	LoadInitialMaterialSampledInput	code	B9AAB70 sampled through B9AAA8C before CS2705. City32b backing is 80 by 45 R8_UINT.
+036A6DC1	LoadInitialMaterialDepthAlias	code	Storage record B9AAB98 through B9AAAB0. Shares BF6DFC8 backing in City32b. Native writable interpretation unresolved.
+0B9AAB30	InitialMaterialOutput0Primary	data	City32b wrapper +8 shares a 320 by 180 R32_UINT backing with B9AAB38.
+0B9AAB38	InitialMaterialOutput0Storage	data	Storage record at 036A6B08. B9AAAE6 before CS2705.
+0B9AAB40	InitialMaterialOutput1Primary	data	City32b wrapper +8 shares a 320 by 180 R16_UINT backing with B9AAB48.
+0B9AAB48	InitialMaterialOutput1Storage	data	Storage record at 036A6B42. B9AAAE8 before CS2705.
+0B9AAB50	InitialMaterialOutput2Primary	data	City32b wrapper +8 shares a 320 by 180 R16_UINT backing with B9AAB58.
+0B9AAB58	InitialMaterialOutput2Storage	data	Storage record at 036A6B7C. B9AAAEA before CS2705.
+0B9AAB70	InitialMaterialSampledPrimary	data	City32b R8_UINT sampled input 80 by 45. See 036A6D18.
+0B9AAB98	InitialMaterialDepthAlias	data	Storage record at 036A6DC1. Shares the depth backing, contents and aspect unresolved.

@@ -29973,6 +29973,97 @@
         va: "0x0B9AAB20"
   evidence:
     level: unreviewed
+- id: data.initial-material-output0-primary
+  name: InitialMaterialOutput0Primary
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAB30"
+  evidence:
+    level: unreviewed
+- id: data.initial-material-output0-storage
+  name: InitialMaterialOutput0Storage
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAB38"
+  evidence:
+    level: unreviewed
+- id: data.initial-material-output1-primary
+  name: InitialMaterialOutput1Primary
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAB40"
+  evidence:
+    level: unreviewed
+- id: data.initial-material-output1-storage
+  name: InitialMaterialOutput1Storage
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAB48"
+  evidence:
+    level: unreviewed
+- id: data.initial-material-output2-primary
+  name: InitialMaterialOutput2Primary
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAB50"
+  evidence:
+    level: unreviewed
+- id: data.initial-material-output2-storage
+  name: InitialMaterialOutput2Storage
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAB58"
+  evidence:
+    level: unreviewed
+- id: data.initial-material-sampled-primary
+  name: InitialMaterialSampledPrimary
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAB70"
+  evidence:
+    level: unreviewed
 - id: data.deferred-tiled-job-range-f0-alias
   name: DeferredTiledJobRangeF0Alias
   kind: data
@@ -30025,6 +30116,19 @@
     addresses:
       ps5-1.00:
         va: "0x0B9AAB90"
+  evidence:
+    level: unreviewed
+- id: data.initial-material-depth-alias
+  name: InitialMaterialDepthAlias
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAB98"
   evidence:
     level: unreviewed
 - id: data.g-pass46-to55-depth-sampled-alias

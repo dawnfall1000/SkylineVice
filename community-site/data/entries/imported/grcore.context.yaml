@@ -17645,6 +17645,86 @@
         va: "0x036A699A"
   evidence:
     level: unreviewed
+- id: site.load-initial-material-output0
+  name: LoadInitialMaterialOutput0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A6B08"
+  evidence:
+    level: unreviewed
+- id: site.load-initial-material-output1
+  name: LoadInitialMaterialOutput1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A6B42"
+  evidence:
+    level: unreviewed
+- id: site.load-initial-material-output2
+  name: LoadInitialMaterialOutput2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A6B7C"
+  evidence:
+    level: unreviewed
+- id: site.load-initial-material-sampled-input
+  name: LoadInitialMaterialSampledInput
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A6D18"
+  evidence:
+    level: unreviewed
+- id: site.load-initial-material-depth-alias
+  name: LoadInitialMaterialDepthAlias
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A6DC1"
+  evidence:
+    level: unreviewed
 - id: site.load-material-indirect-diffuse-list-view
   name: LoadMaterialIndirectDiffuseListView
   kind: site

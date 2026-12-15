@@ -26,7 +26,7 @@ pub(crate) fn acquire(m: &dyn TitleMemory, image: usize) -> Result<Planes> {
     })
 }
 
-fn wrapper(m: &dyn TitleMemory, cell: u32) -> Result<(usize, usize)> {
+pub(super) fn wrapper(m: &dyn TitleMemory, cell: u32) -> Result<(usize, usize)> {
     let record = m.global_ptr(cell)?;
     ensure!(record != 0, "missing wrapper");
     let backing = m.u64_at(record.checked_add(8).context("wrapper overflow")?)? as usize;
@@ -39,7 +39,11 @@ fn level(size: [u32; 2], mip: u32) -> [u32; 2] {
 }
 
 pub(super) fn dispatch(m: &dyn TitleMemory) -> Result<(usize, u32, [u32; 2])> {
-    let (record, backing) = wrapper(m, DISPATCH)?;
+    dispatch_for(m, DISPATCH)
+}
+
+pub(super) fn dispatch_for(m: &dyn TitleMemory, cell: u32) -> Result<(usize, u32, [u32; 2])> {
+    let (record, backing) = wrapper(m, cell)?;
     let flags = m.u8_at(record.checked_add(0x12).context("dispatch view overflow")?)?;
     let mip = u32::from((flags >> 1) & 15);
     let size = m.u32_at(

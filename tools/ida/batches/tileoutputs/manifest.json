@@ -1,0 +1,272 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "b75176fe71fff7b525e1d1810eabea765332be76",
+  "sources": {
+    "cf1c2eea998b": [
+      "docs/engine/boundary-coverage/live-anykyty/tileoutputs-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "036A6B08",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57322248,
+      "stock": "488b0d2940300889c2c1ea0248398cd3",
+      "requests": [
+        {
+          "name": "LoadInitialMaterialOutput0",
+          "comment": "Bind storage view B9AAB38 through B9AAAE6 before CS2705. First of three 320 by 180 integer outputs on City32b.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cf1c2eea998b:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A6B42",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57322306,
+      "stock": "488b0dff3f300889c2c1ea0248398cd3",
+      "requests": [
+        {
+          "name": "LoadInitialMaterialOutput1",
+          "comment": "Bind B9AAB48 through B9AAAE8 before CS2705. First R16_UINT output in publication order.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cf1c2eea998b:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A6B7C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57322364,
+      "stock": "488b0dd53f300889c2c1ea0248398cd3",
+      "requests": [
+        {
+          "name": "LoadInitialMaterialOutput2",
+          "comment": "Bind B9AAB58 through B9AAAEA before CS2705. Second R16_UINT output in publication order.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cf1c2eea998b:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A6D18",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57322776,
+      "stock": "488b05513e3008488b4008488b40280f",
+      "requests": [
+        {
+          "name": "LoadInitialMaterialSampledInput",
+          "comment": "B9AAB70 sampled through B9AAA8C before CS2705. City32b backing is 80 by 45 R8_UINT.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cf1c2eea998b:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A6DC1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57322945,
+      "stock": "488b0dd03d300889c2c1ea0248398cd3",
+      "requests": [
+        {
+          "name": "LoadInitialMaterialDepthAlias",
+          "comment": "Storage record B9AAB98 through B9AAAB0. Shares BF6DFC8 backing in City32b. Native writable interpretation unresolved.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cf1c2eea998b:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAB30",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "InitialMaterialOutput0Primary",
+          "comment": "City32b wrapper +8 shares a 320 by 180 R32_UINT backing with B9AAB38.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "cf1c2eea998b:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAB38",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "InitialMaterialOutput0Storage",
+          "comment": "Storage record at 036A6B08. B9AAAE6 before CS2705.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "cf1c2eea998b:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAB40",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "InitialMaterialOutput1Primary",
+          "comment": "City32b wrapper +8 shares a 320 by 180 R16_UINT backing with B9AAB48.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "cf1c2eea998b:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAB48",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "InitialMaterialOutput1Storage",
+          "comment": "Storage record at 036A6B42. B9AAAE8 before CS2705.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "cf1c2eea998b:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAB50",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "InitialMaterialOutput2Primary",
+          "comment": "City32b wrapper +8 shares a 320 by 180 R16_UINT backing with B9AAB58.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "cf1c2eea998b:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAB58",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "InitialMaterialOutput2Storage",
+          "comment": "Storage record at 036A6B7C. B9AAAEA before CS2705.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "cf1c2eea998b:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAB70",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "InitialMaterialSampledPrimary",
+          "comment": "City32b R8_UINT sampled input 80 by 45. See 036A6D18.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "cf1c2eea998b:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAB98",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "InitialMaterialDepthAlias",
+          "comment": "Storage record at 036A6DC1. Shares the depth backing, contents and aspect unresolved.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "cf1c2eea998b:14"
+          ]
+        }
+      ]
+    }
+  ]
+}

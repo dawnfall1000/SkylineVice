@@ -1,5 +1,69 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City33 initial material bindings
+
+The native MV-08 audit joined the mounted tiled_lighting variation 2 to the
+[engine publications](../../tools/ida/batches/tileoutputs/README.md) at epoch 1414.
+With SKYLINEVICE_DIAG_RSF_INPUTS=1, match the CS2705 log's user[stage] and
+8 times each SlotKey.dword to the local main bindings.tsv rows for effect 785,
+pass 3 and stage 5-2705. A table F entry identifies the pointer before the final
+load. Slots are observed identifiers on this build. They do not prove that the
+inherited inputs have been populated.
+
+| Binding | Shader source | Table and slot | Descriptor | Access |
+|---|---|---|---|---|
+| 0 | USER[2][0x120]+0x0 | F75 | StorageBuffer | read |
+| 1 | USER[2][0x130]+0x0 | F86 | StorageBuffer | read |
+| 2 | USER[2]+0x0 | A285 | StorageBuffer | read |
+| 3 | USER[0]+0x180 | A146 | StorageBuffer | read |
+| 4 | USER[2]+0x10 | A286 | StorageBuffer | read |
+| 5 | USER[0]+0x40 | A501 | TexelBuffer | read |
+| 6 | USER[0][0x1280]+0x0 | F12 | StorageBuffer | read |
+| 7 | USER[0]+0x3a0 | B456 | SampledImage | read |
+| 8 | USER[0]+0x640 | B10 | SampledImage | read |
+| 9 | USER[0]+0xca0 | B183 | SampledImage | read |
+| 10 | USER[0]+0xac0 | B488 | SampledImage | read |
+| 11 | USER[0]+0x8e0 | B11 | SampledImage | read |
+| 12 | USER[2][0x128]+0x0 | F17 | StorageBuffer | read |
+| 13 | USER[2]+0x20 | B1112 | SampledImage | read |
+| 14 | USER[0]+0x160 | A144 | StorageBuffer | read |
+| 15 | USER[0]+0x4c0 | B199 | SampledImage | read |
+| 16 | USER[0][0x12a0]+0x0 | F10 | StorageBuffer | read |
+| 17 | USER[2]+0x60 | D551 | StorageImage | write |
+| 18 | USER[2]+0xa0 | D559 | StorageImage | write |
+| 19 | USER[0][0x1288]+0x0 | F11 | StorageBuffer | read |
+| 20 | USER[2]+0x100 | D562 | StorageImage | write |
+| 21 | USER[2]+0x40 | C549 | StorageBuffer | atomic add |
+| 22 | USER[2]+0x50 | C557 | TexelBuffer | write |
+| 23 | USER[0]+0xc0 | A170 | TexelBuffer | read |
+| 24 | USER[0]+0x920 | B169 | SampledImage | read |
+| 25 | USER[2]+0x80 | D558 | StorageImage | write |
+| 26 | USER[2]+0xc0 | D560 | StorageImage | write |
+| 27 | USER[2]+0xe0 | D561 | StorageImage | write |
+| 28 | inline | static | Sampler | read |
+
+The B9AAB38, B9AAB48 and B9AAB58 storage records select D558, D560 and
+D561. Their 320 by 180 integer views share an extent. B9AABB0 and B9AABD8
+select D559 and D562 on distinct 160 by 90 targets. The latter two pass
+their backing to CS2706. City33 resolved all five leases and 160 by 90 by 1
+groups. The sampled B9AAB70 is B1112. Its live slot still needs a sampled
+image lease. B3F0408 at C549 resolves 64 bytes for the atomic at 0x19DC.
+B3F0418 at C557 resolves 115,200 separate bytes for the formatted store
+at 0x1A20. Verify the initial counter and formatted list view before dispatch.
+
+D551 at USER[2]+0x60 is B9AAB98. This shares BF6DFC8 backing with the
+depth target used by rows 234 and 239. Shader offsets 0x854, 0xD98, 0x12D8
+and 0x1818 conditionally store floats after multiplying converted integers
+by 0x37800080 (the float encoding of 1/65535). This is consistent with the
+depth component of engine format 0x76 (D16 plus S8). The native owner may
+use D32_SFLOAT_S8_UINT. Preserve unwritten pixels, D16 quantization and
+stencil when transferring the result. A depth attachment view alone does
+not provide a writable storage image. CS2705 was not dispatched.
+
+The normal startup run used diagnostic caster omissions. The capture at
+epoch 1439 showed loading art. RT serials 1 through 36 submitted and retired
+through epoch 1449. These receipts cover RT and cannot validate the masks.
+
 ## City32b material tile arguments
 
 MV-08 row 93 at 036A699A selects tiled_lighting variation 0 through B9AAAF2.

@@ -42,10 +42,42 @@ pub(crate) fn constant_key(link: &NativePassLink) -> Result<Option<SlotKey>> {
 
 /// Two sampled planes, two storage planes, then the indirect argument buffer.
 pub(crate) fn paths(m: &dyn TitleMemory, link: &NativePassLink) -> Result<[ResourcePath; 5]> {
+    resolve(m, link, INPUTS)
+}
+
+// 036A6AFC..036A6EBF. Keep the engine publication order. The middle
+// texture is sampled, the sixth storage image aliases a depth backing.
+// These paths describe slots only and do not authorize a depth UAV.
+const STORAGE: &[u32] = &[0x60, 0x80, 0xa0, 0xc0, 0xe0, 0x100];
+const INITIAL: [(u32, Table, &[u32]); 9] = [
+    (0x0B9A_AAE6, Table::D, STORAGE),
+    (0x0B9A_AAE8, Table::D, STORAGE),
+    (0x0B9A_AAEA, Table::D, STORAGE),
+    (0x0B9A_AAB2, Table::D, STORAGE),
+    (0x0B9A_AAB6, Table::D, STORAGE),
+    (0x0B9A_AA8C, Table::B, &[0x20]),
+    (0x0B9A_AAB0, Table::D, STORAGE),
+    (0x0B9A_AAA8, Table::C, &[0x50]),
+    (0x0B9A_AAB8, Table::C, &[0x40]),
+];
+
+pub(super) fn initial(m: &dyn TitleMemory, link: &NativePassLink) -> Result<[ResourcePath; 9]> {
+    ensure!(
+        link.ordinal == 2705 && link.effect == "tiled_lighting",
+        "wrong initial material pass"
+    );
+    resolve(m, link, INITIAL)
+}
+
+fn resolve<const N: usize>(
+    m: &dyn TitleMemory,
+    link: &NativePassLink,
+    inputs: [(u32, Table, &[u32]); N],
+) -> Result<[ResourcePath; N]> {
     let keys = link.keys();
     let mut errors = Vec::new();
     let mut resolved = Vec::new();
-    for (va, table, allowed) in INPUTS {
+    for (va, table, allowed) in inputs {
         let result = (|| -> Result<ResourcePath> {
             let id = m.u16_at(m.global(va))?;
             ensure!(id != 0, "unpublished semantic");
@@ -77,11 +109,12 @@ pub(crate) fn paths(m: &dyn TitleMemory, link: &NativePassLink) -> Result<[Resou
     }
     ensure!(
         errors.is_empty(),
-        "CS2706 failed {errors:?} resolved {resolved:x?} keys {keys:x?}"
+        "CS{} failed {errors:?} resolved {resolved:x?} keys {keys:x?}",
+        link.ordinal
     );
-    let pairs: [(u32, ResourcePath); 5] = resolved
+    let pairs: [(u32, ResourcePath); N] = resolved
         .try_into()
-        .map_err(|_| anyhow::anyhow!("CS2706 incomplete resource set"))?;
+        .map_err(|_| anyhow::anyhow!("CS{} incomplete resource set", link.ordinal))?;
     Ok(pairs.map(|(_, path)| path))
 }
 
@@ -93,13 +126,17 @@ mod tests {
     };
 
     fn fixture() -> Result<(FakeMemory, NativePassLink)> {
+        fixture_for(INPUTS, [0x20, 0, 0x70, 0x50, 0x40], 2706)
+    }
+
+    fn fixture_for<const N: usize>(
+        inputs: [(u32, Table, &[u32]); N],
+        offsets: [u16; N],
+        ordinal: usize,
+    ) -> Result<(FakeMemory, NativePassLink)> {
         let mut m = FakeMemory::default();
         let mut keys = Vec::new();
-        for (i, ((va, table, _), offset)) in INPUTS
-            .into_iter()
-            .zip([0x20, 0, 0x70, 0x50, 0x40])
-            .enumerate()
-        {
+        for (i, ((va, table, _), offset)) in inputs.into_iter().zip(offsets).enumerate() {
             let slot = 30 + i as u16;
             m.write(m.g(va), &(slot * 4 + 1).to_le_bytes())?;
             keys.push(SlotKey {
@@ -114,19 +151,35 @@ mod tests {
         let table = NativeSlotTable {
             stage: 1,
             side_index: 1,
-            block_qwords: 18,
+            block_qwords: 40,
             keys,
         };
         Ok((
             m,
             NativePassLink {
                 effect: "tiled_lighting",
-                ordinal: 2706,
+                ordinal,
                 tables: vec![table],
                 user,
                 misses: vec![],
             },
         ))
+    }
+
+    #[test]
+    fn initial_preserves_atomic_and_texel_roles() -> Result<()> {
+        let offsets = [0xe0, 0xc0, 0x80, 0xa0, 0x100, 0x20, 0x60, 0x50, 0x40];
+        let (m, mut link) = fixture_for(INITIAL, offsets, 2705)?;
+        link.tables[0].keys.reverse();
+        assert_eq!(
+            initial(&m, &link)?,
+            offsets.map(|n| ResourcePath::user(2, n.into()))
+        );
+        link.tables[0].keys[0].dword = 10;
+        link.tables[0].keys[1].dword = 8;
+        let error = initial(&m, &link).unwrap_err().to_string();
+        assert!(error.contains("0B9AAAA8") && error.contains("0B9AAAB8"));
+        Ok(())
     }
 
     #[test]

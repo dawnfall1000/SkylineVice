@@ -25,6 +25,32 @@ fn records([x, y]: [u32; 2], triangle: bool) -> Result<[u8; 1920]> {
     Ok(bytes)
 }
 
+fn initial_link(m: &dyn TitleMemory, image: usize) -> Result<String> {
+    let selector = usize::from(m.u8_at(m.global(0xb9aaaf2))?);
+    let db = crate::startup_post_services::effect_readiness("tiled_lighting")?;
+    let e = db
+        .effect("tiled_lighting")
+        .context("missing tiled effect")?;
+    let pass = e.pass(selector, 2).context("missing initial tile pass")?;
+    let PassStages::Compute(id) = pass.stages else {
+        bail!("missing initial tile compute")
+    };
+    ensure!(
+        (id.family, id.ordinal) == (5, 2705),
+        "unexpected initial stage {id:?}"
+    );
+    let link = slots::link_compute_stage(&db, e, "tiled_lighting", id, &mut |class, hash| {
+        slots::engine_semantic_id(image, class, hash)
+    })?;
+    let paths = tile_link::initial(m, &link);
+    Ok(format!(
+        "paths={paths:?} user={:?} keys={:?} misses={:?}",
+        link.user,
+        link.keys(),
+        link.misses
+    ))
+}
+
 fn inspect(m: &dyn TitleMemory, image: usize) -> Result<String> {
     let planes = tile_planes::acquire(m, image);
     let links = (|| -> Result<_> {
@@ -56,6 +82,12 @@ pub(super) fn record(image: usize, frame: sv_frame::FrameGeneration) -> Result<(
     ensure!(m.global(0) == image + PE_BIAS, "wrong title image");
     static DIAG: OnceLock<bool> = OnceLock::new();
     if *DIAG.get_or_init(|| std::env::var("SKYLINEVICE_DIAG_RSF_INPUTS").as_deref() == Ok("1")) {
+        super::job::log_once("material-initial-inputs", || {
+            let outputs = super::tile_outputs::acquire(&m, image);
+            let diffuse = super::tile_diffuse::acquire(image);
+            let link = initial_link(&m, image);
+            format!("CS2705 outputs={outputs:?} diffuse={diffuse:?} link={link:?}")
+        });
         super::job::log_once("material-mask-inputs", || {
             format!("CS2706 input audit {:?}", inspect(&m, image))
         });
