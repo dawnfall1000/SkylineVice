@@ -1,0 +1,4 @@
+va	name	kind	comment
+036A13C5	TestWaterOpticalDepthMaskProducerGate	code	Main-view row 53 setup requires byte BF5F4DC equal to 1 and BF5F4DE bit 0 set. Both off branches rejoin at 036A198E. Consumer shared-bit selection alone does not establish a write.
+036A1709	BindSceneTailMaskCompanionSemantic	code	BF1A4E8 companion from 036A16B5 or 036A1702. B3EFAC2 word selects the D slot at context +39C0. Zero semantic bypasses the update. Candidate CS289 USER[2]+50 writer.
+036A18BF	DispatchWaterOpticalDepthMask	code	Row 53 calls 00920B80 with rounded 8 by 8 groups and z=1. B3EFA88 root and B3EFA91 selector with +150 pass offset identify deferred_tiled variation 14 CS289. Static edge only. City89 reported uninitialized scene 26 at the CS2705 reader.

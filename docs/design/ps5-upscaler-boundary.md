@@ -1,5 +1,36 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City89 producer dependencies
+
+At epoch 1219 the material descriptor sets passed validation. The first
+uninitialized read was the scene 26 tail mask, a 160 by 90 R8_UINT image
+at 0xff2e9654d0. MV-14 could issue none of the 145 eligible draws. The 35
+unverified readers remain separate. PO-17 passed the opaque black lookup.
+Its draw lacked a full write to VIEW_F168 (320 by 180 B10G11R11, generation
+1). The grid also reported missing sources E8676FC2, 978FD5DD and 8C7DCC95.
+The initial allocation clear cannot establish any of these producers.
+
+The original main-view branch at 036A13C5 requires byte BF5F4DC equal to 1
+and BF5F4DE bit 0 set. The consumer's shared-bit test alone cannot prove
+the writer ran. The producer uses BF63DB8 at 036A141A and publishes a
+128-byte constant range at 036A159A. It reads BF1A470 at 036A15D2 and
+the selected view through r15 at 036A1676. BF1A4E8 is the writable
+companion of BF1A4E0 (04239E1B and 04239E73). At 036A16B5..1745 the
+companion enters the D table through B3EFAC2. The root B3EFA88 and
+selector B3EFA91 select ComputeClassificationTechnique variation 14
+(+0x150, pass 23, CS289). Row 53 dispatches at 036A18BF with rounded
+8 by 8 groups and z=1. Verify the store type for D semantic 54C16767
+at USER[2]+0x50 before enabling this dispatch. The existing reflection
+reports Float and the target needs Uint. Preserve the access bookkeeping
+at 036A16FD and after 036A190E. No write receipt exists yet.
+
+At epoch 1221 the camera matrices had an exactly transposed rotation.
+The translated row of the forward product exceeded 0.001 while the
+reverse product remained within tolerance. The camera check now bounds
+the extra error per axis by the measured rotation residual times the
+absolute position. This only applies to affine transposed pairs. The
+projection inverse and reverse translation checks retain the original limit.
+
 ## City88 world frames
 
 The staged run reached epoch 1818 with the wind-tree caster skip. The window

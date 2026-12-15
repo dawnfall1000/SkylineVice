@@ -25,17 +25,46 @@ pub(super) struct Transforms {
 
 // The two City27 banks have residuals below 0.0002. Accumulate in f64 so
 // cancellation in the translated row does not add another f32 rounding step.
+fn residual(left: &Matrix, right: &Matrix, i: usize, j: usize) -> f64 {
+    let value: f64 = (0..4)
+        .map(|k| f64::from(left[i][k]) * f64::from(right[k][j]))
+        .sum();
+    (value - if i == j { 1. } else { 0. }).abs()
+}
+
 fn inverse_pair(a: &Matrix, b: &Matrix) -> bool {
-    [(a, b), (b, a)].into_iter().all(|(left, right)| {
-        left.iter().enumerate().all(|(i, row)| {
-            (0..4).all(|j| {
-                let product: f64 = (0..4)
-                    .map(|k| f64::from(row[k]) * f64::from(right[k][j]))
-                    .sum();
-                let expected = if i == j { 1.0 } else { 0.0 };
-                (product - expected).abs() < 0.001
-            })
-        })
+    [(a, b), (b, a)]
+        .into_iter()
+        .all(|(left, right)| (0..4).all(|i| (0..4).all(|j| residual(left, right, i, j) < 0.001)))
+}
+
+// City89, epoch 1221. The engine stores the transposed camera basis.
+// For a world position p = b[3].xyz the small
+// linear residual E = (a*b).xyz - I contributes -p*E to the translation.
+// Bound only that contribution, independently for each world axis.
+fn camera_inverse_pair(a: &Matrix, b: &Matrix) -> bool {
+    if inverse_pair(a, b) {
+        return true;
+    }
+    let affine = |m: &Matrix| m.each_ref().map(|row| row[3]) == [0., 0., 0., 1.];
+    if !affine(a)
+        || !affine(b)
+        || !(0..3).all(|i| (0..3).all(|j| a[i][j] == b[j][i]))
+        || !a.iter().chain(b).flatten().all(|v| v.is_finite())
+    {
+        return false;
+    }
+
+    (0..3).all(|j| {
+        let mut drift = 0.;
+        for k in 0..3 {
+            let error = residual(a, b, k, j);
+            if error >= 0.001 || residual(b, a, k, j) >= 0.001 {
+                return false;
+            }
+            drift += f64::from(b[3][k]).abs() * error;
+        }
+        residual(b, a, 3, j) < 0.001 && residual(a, b, 3, j) < 0.001 + drift
     })
 }
 
@@ -118,9 +147,10 @@ pub(super) fn capture_with_owner(
     }
     let [world_to_view, jittered_view_to_clip, view_to_world] = matrices;
     ensure!(
-        inverse_pair(&world_to_view, &view_to_world),
+        camera_inverse_pair(&world_to_view, &view_to_world),
         "RSF camera view and basis disagree index={} bank={} +40={world_to_view:?} +C0={view_to_world:?}",
-        camera.index, camera.bank
+        camera.index,
+        camera.bank
     );
     let normalized_jitter = projection_jitter(mem, camera, owner, row)?;
     let mut p = jittered_view_to_clip;
@@ -235,6 +265,50 @@ mod tests {
         assert_eq!(transforms.view_to_world[3][0], 2016.0938);
         assert_eq!(transforms.world_to_view[3][2], -2536.2366);
         assert_eq!(transforms.clip_to_view[3][2], -1.0);
+    }
+
+    #[test]
+    fn city89_camera_retains_the_measured_basis_and_translation() -> Result<()> {
+        // PO13 epoch 1221, bank 1, index 1. Only the view and basis were
+        // logged, so keep the independent projection from the City27 fixture.
+        let a: Matrix = [
+            [0.6246343, 0.065721184, 0.7781467, 0.0],
+            [0.7809171, -0.052568857, -0.62241834, 0.0],
+            [2.380489e-7, 0.9964523, -0.08415913, 0.0],
+            [-2499.9795, -79.33221, -698.69257, 1.0],
+        ];
+        let b: Matrix = [
+            [0.6246343, 0.7809171, 2.380489e-7, 0.0],
+            [0.065721184, -0.052568857, 0.9964523, 0.0],
+            [0.7781467, -0.62241834, -0.08415913, 0.0],
+            [2110.4731, 1513.228, 20.24993, 1.0],
+        ];
+        assert!(!inverse_pair(&a, &b));
+        let (mut mem, mut camera) = city27();
+        camera.bank = 1;
+        let row = mem.g(CAMERA_ROWS) + 0x730;
+        for (offset, matrix) in [(0x40, a), (0xc0, b)] {
+            for (i, &v) in matrix.iter().flatten().enumerate() {
+                mem.put_f32(row + offset + i * 4, v)?;
+            }
+        }
+        let captured = capture(&mem, &camera)?;
+        assert_eq!(captured.world_to_view, a);
+        assert_eq!(captured.view_to_world, b);
+
+        for (i, j, change) in [
+            (3, 0, 0.01),
+            (3, 1, 0.01),
+            (3, 2, 0.01),
+            (0, 3, f32::EPSILON),
+            (0, 2, 1e-12),
+            (3, 1, f32::INFINITY),
+        ] {
+            let mut changed = b;
+            changed[i][j] += change;
+            assert!(!camera_inverse_pair(&a, &changed), "basis [{i}][{j}]");
+        }
+        Ok(())
     }
 
     const OFFSET: [f32; 2] = [0.5 / 2560., -0.75 / 1440.];
