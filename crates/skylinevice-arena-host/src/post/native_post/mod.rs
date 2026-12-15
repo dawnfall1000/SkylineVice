@@ -25,6 +25,7 @@ pub(crate) mod frame_contract;
 pub(crate) mod job30;
 pub(crate) mod output_select;
 pub(crate) mod producer_state;
+pub(crate) mod rec_postfx;
 pub(crate) mod table;
 pub(crate) mod temporal;
 pub(crate) mod temporal_cpu;
