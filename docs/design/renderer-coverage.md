@@ -2,6 +2,15 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## Compare staged builds
+
+Run `py -3.12 -B tools/census/boundary_delta.py target/city21b-coverage/edges.tsv target/city22-coverage/edges.tsv --top 10` with the two saved inventories.
+The comparison requires identical call sites, callers, targets and branch kinds.
+Review the individual transitions even when the percentage stays flat.
+The final ranking counts sites uncovered in both builds. A change to an
+existing native implementation may affect runtime results without changing
+any of these classifications.
+
 ## Coverage contract for continuation
 
 Start with the union of the stock operation inventory, mounted selections, native source candidates and observed work. A log provides one observation of this union. Loss of a log line must never shrink the expected set. Track three outcomes separately.
