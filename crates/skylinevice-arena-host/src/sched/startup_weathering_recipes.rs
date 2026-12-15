@@ -61,7 +61,8 @@ fn registers(bytes: &[u8]) -> Vec<(u32, u32)> {
 /// The lowering's component type follows it (AA3c).
 pub(crate) const WEATHERING_MASK_FORMAT: vk::Format = vk::Format::R16_UINT;
 
-fn lower(db: &EffectReadiness, variant: &StageVariant) -> Result<Lowered> {
+/// `comps`: the bound views' component signature (AA3b); empty lowers the static default.
+fn lower(db: &EffectReadiness, variant: &StageVariant, comps: &binder::CompSignature) -> Result<Lowered> {
     let id = variant.id;
     let bytes = db.catalog().bytes();
     let program = db
@@ -127,6 +128,8 @@ fn lower(db: &EffectReadiness, variant: &StageVariant) -> Result<Lowered> {
             hints.comp_hints.insert(sv_shader::ResourcePath::user(0, byte).key(), binder::format_component(WEATHERING_MASK_FORMAT));
         }
     }
+    // The static hints above are the base variant; the bound views' signature wins per path.
+    comps.apply(&mut hints, if id.family == 5 { vk::ShaderStageFlags::COMPUTE } else { vk::ShaderStageFlags::empty() });
     // r51-s9: stock options first; a refused pixel stage retries as the r49-p3
     // single-sample variant, whose contract `prepare_graphics` enforces.
     crate::startup_sv_pixel_binding::lower_stage_with_reflection(
@@ -174,7 +177,7 @@ impl Recipes {
             let key = StageVariant { id, links };
             let lowered: &Result<Arc<Lowered>, String> = lowered
                 .entry(key.clone())
-                .or_insert_with(|| lower(db, &key).map(Arc::new).map_err(|e| format!("{e:#}")));
+                .or_insert_with(|| lower(db, &key, &binder::CompSignature::default()).map(Arc::new).map_err(|e| format!("{e:#}")));
             lowered
                 .as_ref()
                 .cloned()
@@ -249,6 +252,28 @@ impl Recipes {
         Ok(Self { ready })
     }
 
+    /// The compute recipe's stage lowered for `comps` (the default signature is the prepared base).
+    /// The interface must match the base; `binder::specialize` re-checks every descriptor.
+    pub(crate) fn lower_compute_variant(
+        &self,
+        db: &EffectReadiness,
+        recipe: Recipe,
+        comps: &binder::CompSignature,
+    ) -> Result<Arc<Lowered>> {
+        let stages = self.get(recipe)?;
+        let Link::Compute(id) = stages.link else {
+            bail!("expected a Weathering compute recipe");
+        };
+        let base = stages.stages.first().context("Weathering compute recipe has no stage")?;
+        let lowered = lower(db, &StageVariant { id, links: vec![] }, comps)
+            .with_context(|| format!("Weathering {recipe:?} component variant {comps:?}"))?;
+        ensure!(
+            lowered.workgroup == base.workgroup && lowered.push == base.push,
+            "Weathering {recipe:?} component variant changed the stage interface"
+        );
+        Ok(Arc::new(lowered))
+    }
+
     fn get(&self, recipe: Recipe) -> Result<&RecipeStages> {
         self.ready
             .get(&recipe)
@@ -260,7 +285,8 @@ impl Recipes {
 
 #[derive(Clone, Hash, PartialEq, Eq)]
 enum PipelineKey<K> {
-    Compute(StageId),
+    /// Stage and the component signature it was lowered for (empty = the base variant).
+    Compute(StageId, binder::CompSignature),
     Graphics(Recipe, StageId, StageId, K),
 }
 
@@ -425,10 +451,51 @@ impl<K: Clone + Eq + std::hash::Hash> PipelineCache<K> {
                 && local.iter().product::<u32>() <= self.limits.max_compute_work_group_invocations,
             "Weathering workgroup exceeds device limits"
         );
-        let key = PipelineKey::Compute(id);
+        let key = PipelineKey::Compute(id, binder::CompSignature::default());
         if let Some(found) = self.pipelines.get(&key) {
             return Ok(found.clone());
         }
+        let pipeline = self.compute_pipeline(recipe, stages)?;
+        self.pipelines.insert(key, pipeline.clone());
+        Ok(pipeline)
+    }
+
+    /// [`Self::prepare_compute`] for the stage lowered for `comps` (`Recipes::lower_compute_variant`).
+    ///
+    /// # Safety
+    /// As [`Self::prepare_compute`].
+    pub(crate) unsafe fn prepare_compute_variant(
+        &mut self,
+        recipe: Recipe,
+        comps: &binder::CompSignature,
+        lowered: Arc<Lowered>,
+    ) -> Result<Arc<Pipeline>> {
+        let base = self.recipes.get(recipe)?;
+        let Link::Compute(id) = base.link else {
+            bail!("expected a Weathering compute recipe");
+        };
+        let key = PipelineKey::Compute(id, comps.clone());
+        if let Some(found) = self.pipelines.get(&key) {
+            return Ok(found.clone());
+        }
+        let stages = RecipeStages { link: base.link, stages: vec![lowered] };
+        let pipeline = self.compute_pipeline(recipe, &stages)?;
+        self.pipelines.insert(key, pipeline.clone());
+        Ok(pipeline)
+    }
+
+    fn compute_pipeline(&self, recipe: Recipe, stages: &RecipeStages) -> Result<Arc<Pipeline>> {
+        let local = stages.stages[0]
+            .workgroup
+            .context("missing Weathering local size")?;
+        ensure!(
+            local
+                .into_iter()
+                .zip(self.limits.max_compute_work_group_size)
+                .all(|(n, max)| n != 0 && n <= max)
+                && local.iter().product::<u32>() <= self.limits.max_compute_work_group_invocations,
+            "Weathering workgroup exceeds device limits"
+        );
         let mut pipeline = self.layout(recipe, stages, &[vk::ShaderStageFlags::COMPUTE])?;
         let modules = pipeline.modules()?;
         let infos = [vk::ComputePipelineCreateInfo::default()
@@ -440,9 +507,7 @@ impl<K: Clone + Eq + std::hash::Hash> PipelineCache<K> {
         })?;
         drop(modules);
         pipeline.pipeline = handle;
-        let pipeline = Arc::new(pipeline);
-        self.pipelines.insert(key, pipeline.clone());
-        Ok(pipeline)
+        Ok(Arc::new(pipeline))
     }
 
     /// # Safety
