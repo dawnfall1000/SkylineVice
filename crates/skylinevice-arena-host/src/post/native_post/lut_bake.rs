@@ -50,7 +50,7 @@ use crate::startup_txd_views::{STARTUP_TXD_VIEWS, TxdViewDescription};
 pub(crate) mod lut_slots;
 
 #[path = "lut_record.rs"]
-mod lut_record;
+pub(super) mod lut_record;
 #[path = "lut_images.rs"]
 mod lut_images;
 #[path = "lut_dispatch.rs"]

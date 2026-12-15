@@ -40,6 +40,11 @@ pub(crate) struct BilateralGrid {
 }
 
 impl BilateralGrid {
+    pub(crate) fn selection(&self) -> Result<(Arc<EffectReadiness>, usize)> {
+        ensure!(self.admitted(), "BilateralGrid registration incomplete");
+        Ok((Arc::clone(&self.readiness), self.technique.context("no grid technique")?))
+    }
+
     fn prepare(readiness: Arc<EffectReadiness>, semantics: &EffectSemantics) -> Result<Self> {
         let effect = readiness
             .effect(EFFECT)

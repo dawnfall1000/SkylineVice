@@ -244,6 +244,15 @@ fn record_segment(
                         // colour) the refused row and the rest of the PO are omitted by name and
                         // the chain continues, as for a PO without a recorder; an output PO
                         // propagates the refusal.
+                        (Err(error), _) if error.is::<super::po17::RecordingFailure>() => return Err(error),
+                        // The independent triangle at 03848DE9 is also reached when
+                        // the grid takes its skip edge to 03848B80.
+                        (Err(error), Missing::Skip) if def.id == "PO-17" && seq == 99 => {
+                            if LOGGED_ROWS.lock().is_ok_and(|mut seen| seen.insert(seq)) {
+                                eprintln!("SkylineVice PO-17 grid omitted, continuing luminance: {error:#}");
+                            }
+                            continue;
+                        }
                         (Err(error), Missing::Skip) => {
                             if LOGGED_ROWS.lock().is_ok_and(|mut seen| seen.insert(seq)) {
                                 eprintln!(

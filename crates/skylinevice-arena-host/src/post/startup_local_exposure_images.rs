@@ -16,7 +16,7 @@ const GRID_DEPTH: u32 = 32;
 
 struct Images {
     image: usize,
-    grid: Option<Arc<DefaultTexture>>,
+    grid: Option<Arc<ExposureImage>>,
     luminance: [Option<Arc<ExposureImage>>; 2],
 }
 
@@ -203,7 +203,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_local_exposure_grid(
                 return Ok(0);
             }
         };
-        owner.grid = Some(grid.texture);
+        owner.grid = Some(Arc::new(grid));
         unsafe {
             image
                 .add(GRID_EXTENT)
@@ -318,12 +318,29 @@ pub(crate) fn startup_local_exposure_images(
     let state = IMAGES.lock().ok()?;
     let owner = state.as_ref().filter(|owner| owner.image == image)?;
     Some((
-        Arc::clone(owner.grid.as_ref()?),
+        Arc::clone(&owner.grid.as_ref()?.texture),
         [
             Arc::clone(&owner.luminance[0].as_ref()?.texture),
             Arc::clone(&owner.luminance[1].as_ref()?.texture),
         ],
     ))
+}
+
+/// 03848B30 writes the bilateral grid. Acquire its specific allocation and
+/// sampled/storage view together, independently of the luminance pair.
+pub(crate) fn grid(image: usize) -> Result<Arc<ExposureImage>> {
+    let state = IMAGES
+        .lock()
+        .ok()
+        .context("LocalExposure image lock poisoned")?;
+    let owner = state
+        .as_ref()
+        .filter(|owner| image != 0 && owner.image == image)
+        .context("MissingPublication: LocalExposure title owner")?;
+    owner
+        .grid
+        .clone()
+        .context("MissingPublication: LocalExposure bilateral grid")
 }
 
 /// PO-18 consumes A/D independently of the separately retired bilateral grid.

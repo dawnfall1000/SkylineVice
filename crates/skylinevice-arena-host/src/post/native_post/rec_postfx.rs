@@ -113,6 +113,8 @@ pub(crate) mod semantic {
     pub(crate) const BLUR_TAPS: u32 = 0xB211_E8EB;
     pub(crate) const BLUR_SOURCE: u32 = 0xCA91_60AC;
     pub(crate) const BLUR_CONSTANTS: u32 = 0x0C22_B4DD;
+    pub(crate) const LUMINANCE_SOURCE: u32 = 0x3F59_FD49;
+    pub(crate) const EXPOSURE: u32 = 0xDAAF_2AC8;
 }
 
 // ---------------------------------------------------------------- CPU records (bit-exact)
@@ -257,6 +259,8 @@ pub(crate) enum PostfxProgram {
     /// `BlurFilters` technique by constructor hash (`rec_blur::BLUR_CONFIGS`), relative 0
     /// (`DrawBlurFiltersQuad 062A0980`, AB3 section 1).
     BlurFilters { technique: u32 },
+    /// `03848DE9` selects `ComputeBilateralGridBaseLogLuminance`, relative 0.
+    LocalExposure,
 }
 
 impl PostfxProgram {
@@ -269,6 +273,7 @@ impl PostfxProgram {
             Self::TurbulentDisplace { .. } => "TurbulentDisplace",
             Self::FreezeFrameOverlay => "FreezeFrame",
             Self::BlurFilters { .. } => "BlurFilters",
+            Self::LocalExposure => "LocalExposure",
         }
     }
     pub(crate) fn technique_hash(self) -> u32 {
@@ -280,6 +285,7 @@ impl PostfxProgram {
             Self::TurbulentDisplace { technique } => technique,
             Self::FreezeFrameOverlay => 0xD8E0_3D79,
             Self::BlurFilters { technique } => technique,
+            Self::LocalExposure => 0x9C7F_5BB2,
         }
     }
     pub(crate) fn relative(self) -> usize {
@@ -290,6 +296,7 @@ impl PostfxProgram {
             | Self::ImBlitDraw
             | Self::TurbulentDisplace { .. }
             | Self::FreezeFrameOverlay
+            | Self::LocalExposure
             | Self::BlurFilters { .. } => 0,
         }
     }
@@ -737,6 +744,34 @@ pub(crate) unsafe fn blur_draw(call: BlurDrawCall<'_>, state: RasterStateFacts, 
         records: vec![(semantic::BLUR_CONSTANTS, call.constants.to_vec())],
         vertex: Vertex::None,
         destination: call.destination.clone(),
+        state,
+    };
+    unsafe { prepare(request, env) }
+}
+
+/// `03848DE9` draws a fullscreen triangle with the mounted LocalExposure
+/// VS523/PS608 pair. Exposure is a read-only buffer from the luminance owner.
+/// # Safety
+/// As [`postfx_pass`].
+pub(super) unsafe fn luminance(
+    source: &TargetRef,
+    black: &TargetRef,
+    exposure: super::frame_contract::BufferRef,
+    destination: &TargetRef,
+    state: RasterStateFacts,
+    env: PrepareEnv<'_>,
+) -> Result<PreparedPostfx> {
+    let request = Request {
+        site: 0x0384_8DE9,
+        program: PostfxProgram::LocalExposure,
+        images: vec![
+            SemanticImage { hash: semantic::LUMINANCE_SOURCE, target: source.clone() },
+            SemanticImage { hash: semantic::POSTFX_BLACK, target: black.clone() },
+        ],
+        buffers: vec![SemanticBuffer { hash: semantic::EXPOSURE, buffer: exposure }],
+        records: Vec::new(),
+        vertex: Vertex::None,
+        destination: destination.clone(),
         state,
     };
     unsafe { prepare(request, env) }
@@ -1541,6 +1576,14 @@ mod tests {
 
     fn f32s(bytes: &[u8]) -> Vec<f32> {
         bytes.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect()
+    }
+
+    #[test]
+    fn local_exposure_selects_base_log_luminance() {
+        let program = PostfxProgram::LocalExposure;
+        assert_eq!(program.effect(), "LocalExposure");
+        assert_eq!(program.technique_hash(), name_hash(b"ComputeBilateralGridBaseLogLuminance"));
+        assert_eq!(program.relative(), 0);
     }
 
     #[test]

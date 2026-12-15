@@ -190,9 +190,9 @@ pub(crate) mod startup_blurred_edges_configurations;
 #[path = "post/startup_output/startup_telescopic_sight.rs"]
 mod startup_telescopic_sight;
 #[path = "post/startup_local_exposure.rs"]
-mod startup_local_exposure;
+pub(crate) mod startup_local_exposure;
 #[path = "post/startup_bilateral_grid.rs"]
-mod startup_bilateral_grid;
+pub(crate) mod startup_bilateral_grid;
 #[path = "post/startup_mosaic.rs"]
 mod startup_mosaic;
 #[path = "post/startup_heat_haze.rs"]

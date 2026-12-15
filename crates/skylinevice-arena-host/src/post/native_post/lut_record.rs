@@ -51,9 +51,13 @@ pub(super) fn publish(
     record: &CpuRecord,
     batch: u64,
 ) -> Result<ResourceSnapshot> {
-    let slice = ring
-        .ring
-        .write(compute_bytes(record)?, RECORD_BYTES as u64)?;
+    publish_bytes(ring, compute_bytes(record)?, batch)
+}
+
+pub(in crate::native_post) fn publish_bytes(
+    ring: &mut ArenaConstantRing, bytes: &[u8], batch: u64,
+) -> Result<ResourceSnapshot> {
+    let slice = ring.ring.write(bytes, bytes.len() as u64)?;
     let facts = BufferFacts {
         buffer: slice.buffer,
         size: ring.ring.active_buffer_size(&slice)?,
@@ -84,7 +88,7 @@ pub(super) fn publish(
     };
     Ok(ResourceSnapshot {
         binding: NativeBinding::Buffer {
-            owner: "postfx LUT record",
+            owner: "postfx compute constants",
             buffer: slice.buffer,
             offset: slice.offset,
             range: slice.range,

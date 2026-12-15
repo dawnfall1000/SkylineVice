@@ -64,6 +64,15 @@ struct Configurations {
 
 static OWNER: Mutex<Option<LocalExposure>> = Mutex::new(None);
 
+pub(crate) fn luminance_stages(image: usize) -> Result<[StageId; 2]> {
+    let owner = OWNER.lock().ok().context("LocalExposure lock poisoned")?;
+    let config = owner.as_ref().and_then(|o| o.configurations.as_ref())
+        .context("LocalExposure has no retained configuration")?;
+    ensure!(config.image == image, "LocalExposure title image changed");
+    let primary = config.primary.as_ref().context("LocalExposure phase has no luminance pass")?;
+    Ok(primary.stages)
+}
+
 fn register() -> Result<u32> {
     let full = full_effects()?;
     if !full.contains_effect(EFFECT) {

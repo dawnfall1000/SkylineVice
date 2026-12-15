@@ -1156,7 +1156,13 @@ impl BlurOps {
     /// The fixed per-row sequences of AB3 section 5.
     pub fn record_site(&self, site: BlurSite, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<bool> {
         match site {
-            BlurSite::Po18Seq101 => self.po18_seq101(ctx, frame).map(|()| true),
+            BlurSite::Po18Seq101 => {
+                if let Ok(env) = crate::native_mainview::services::job_env()
+                    && !super::po16::range157(&super::po16::JobImage { image: env.image }, 101)? {
+                    return Ok(false);
+                }
+                self.po18_seq101(ctx, frame).map(|()| true)
+            }
             // Stock draws nothing for a zero bank.
             BlurSite::Po28Seq212 | BlurSite::Po28Seq214 => {
                 po28_zero_bank(site);
@@ -1181,6 +1187,7 @@ impl BlurOps {
         // replacement destination with a previous frame's source.
         let pair = crate::native_mainview::services::job_env().and_then(|env| {
             let [a, d] = super::exposure_pair::acquire(frame, env.image)?;
+            super::po17::require_draw(frame, &a, &d)?;
             let facts = a.facts.fact();
             let runs = sv_prim::startup_reader_chokes::tracked_runs(env.image, facts.image)?;
             ensure!(super::live_env::contents_of(&runs, &facts.view_range) == super::compute::Contents::Initialized,

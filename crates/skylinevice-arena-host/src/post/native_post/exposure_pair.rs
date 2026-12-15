@@ -17,7 +17,7 @@ pub(super) fn acquire(frame: &PostFrame, image: usize) -> Result<[TargetRef; 2]>
     ])
 }
 
-fn target(epoch: u64, site: u64, owner: Arc<ExposureImage>) -> Result<TargetRef> {
+pub(super) fn target(epoch: u64, site: u64, owner: Arc<ExposureImage>) -> Result<TargetRef> {
     let facts = owner.facts.fact();
     ensure!(
         owner.texture.device().handle().as_raw() == epoch

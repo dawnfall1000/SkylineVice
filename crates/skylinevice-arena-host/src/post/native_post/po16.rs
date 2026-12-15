@@ -530,7 +530,7 @@ fn receiver(mem: &dyn TitleMemory, seq: u16) -> Result<usize> {
 }
 
 /// Range-157 gate (`038482D9..038482FA`): `u8[BF0D600]==1 && u8[B3CF8F8]==1 && u8[B3CF8F9]&1`.
-fn range157(mem: &dyn TitleMemory, seq: u16) -> Result<bool> {
+pub(super) fn range157(mem: &dyn TitleMemory, seq: u16) -> Result<bool> {
     let (a, b, c) = (
         mem.u8_at(mem.global(cell::RANGE157_A))?,
         mem.u8_at(mem.global(cell::RANGE157_B))?,
@@ -887,8 +887,8 @@ pub(crate) fn record_row_with(
 // ---------------------------------------------------------------- live site
 
 /// The job's mapped title image (`JobEnv::image`, PE base; globals at `image + 0x10000 + va`).
-struct JobImage {
-    image: usize,
+pub(super) struct JobImage {
+    pub(super) image: usize,
 }
 
 impl TitleMemory for JobImage {

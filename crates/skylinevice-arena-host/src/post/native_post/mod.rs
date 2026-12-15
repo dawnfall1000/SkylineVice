@@ -81,6 +81,7 @@ mod po16_tests;
 /// builtin-site hook before the first native run. Each output-pass owner adds its line here.
 pub(crate) fn register_output_sites() -> anyhow::Result<()> {
     po16::register_sites()?;
+    po17::register_sites()?;
     po25::register_po25_sites()?;
     po20_27::register_sites()?;
     Ok(())
@@ -95,3 +96,8 @@ pub fn native_passes() -> Vec<std::sync::Arc<dyn sv_frame::frame_graph::NativePa
 
 mod blur_taps;
 mod exposure_pair;
+mod grid_constants;
+mod grid_exposure;
+mod grid_images;
+mod grid_program;
+mod po17;

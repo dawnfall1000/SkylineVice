@@ -109,6 +109,8 @@ pub(crate) enum TargetOwner {
     Keyed { cell: u32, name: &'static str, creator: &'static str },
     /// A texfamily view record in an engine cell (default textures).
     Texfamily { cell: u32, name: &'static str },
+    /// 0299374F creates the luminance root. 038487FC reads its backing's sampled record.
+    LuminanceBank { backing: usize },
 }
 
 /// `NestedDisplayFullSizeSlot` 0BF0E1D0, the 018E4F80 working image.
@@ -237,45 +239,57 @@ pub(crate) unsafe fn attest_target(image: usize, epoch: u64, owner: TargetOwner,
             let view = sv_prim::startup_prim_texfamily::acquire_sampled_view(image, record, None).with_context(|| {
                 format!("MissingPublication: {name} [{cell:08X}] = record {record:#x} has no native view in the texfamily registry")
             })?;
-            let native = view.image();
-            // texfamily creates 1D, 2D (cube-compatible or not) and 3D images without 2D_ARRAY
-            // compatibility, so the view type determines the image type exactly.
-            let image_type = match view.view_type() {
-                vk::ImageViewType::TYPE_1D | vk::ImageViewType::TYPE_1D_ARRAY => vk::ImageType::TYPE_1D,
-                vk::ImageViewType::TYPE_3D => vk::ImageType::TYPE_3D,
-                _ => vk::ImageType::TYPE_2D,
-            };
-            let facts = ImageFacts {
-                image: native.image,
-                view: view.view(),
-                image_type,
-                view_type: view.view_type(),
-                view_format: view.format(),
-                extent: native.extent,
-                mips: native.mips,
-                layers: native.layers,
-                samples: vk::SampleCountFlags::TYPE_1,
-                tiling: vk::ImageTiling::OPTIMAL,
-                usage: native.usage,
-                // texfamily views carry no VkImageViewUsageCreateInfo: the image usage.
-                view_usage: native.usage,
-                components: native.swizzle,
-                view_range: view.range(),
-                allocation_generation: view.backing_generation(),
-            };
-            let backing = view.backing_key();
-            let target = TargetRef {
-                engine_view_identity: record,
-                backing_identity: backing,
-                publication: PublicationKey { device_epoch: epoch, owner_instance: TEXFAMILY_OWNER, generation: view.view_generation() },
-                // SAFETY: the texfamily owner's sampled view of this backing generation (OPTIMAL,
-                // one sample, sampled mapping `swizzle`), leased by the acquired view itself.
-                facts: unsafe { facts.attest() },
-                lease: Arc::new(view),
-            };
-            Ok(AttestedTarget { sampled: Some(target), attachment: None })
+            texfamily_target(epoch, record, view)
+        }
+        TargetOwner::LuminanceBank { backing } => {
+            ensure!(backing >= 0x10000, "missing luminance backing");
+            let slot = backing.checked_add(0x28).context("luminance record overflow")?;
+            // SAFETY: PO-16 captured the mapped root's backing on this job.
+            let record = unsafe { (slot as *const usize).read_unaligned() };
+            let view = sv_prim::startup_prim_texfamily::acquire_sampled_view(image, record, Some(backing))?;
+            texfamily_target(epoch, record, view)
         }
     }
+}
+
+fn texfamily_target(epoch: u64, record: usize, view: sv_prim::startup_prim_texfamily::OwnedSampledView) -> Result<AttestedTarget> {
+    let native = view.image();
+    // texfamily creates 1D, 2D (cube-compatible or not) and 3D images without 2D_ARRAY
+    // compatibility, so the view type determines the image type exactly.
+    let image_type = match view.view_type() {
+        vk::ImageViewType::TYPE_1D | vk::ImageViewType::TYPE_1D_ARRAY => vk::ImageType::TYPE_1D,
+        vk::ImageViewType::TYPE_3D => vk::ImageType::TYPE_3D,
+        _ => vk::ImageType::TYPE_2D,
+    };
+    let facts = ImageFacts {
+        image: native.image,
+        view: view.view(),
+        image_type,
+        view_type: view.view_type(),
+        view_format: view.format(),
+        extent: native.extent,
+        mips: native.mips,
+        layers: native.layers,
+        samples: vk::SampleCountFlags::TYPE_1,
+        tiling: vk::ImageTiling::OPTIMAL,
+        usage: native.usage,
+        // texfamily views carry no VkImageViewUsageCreateInfo: the image usage.
+        view_usage: native.usage,
+        components: native.swizzle,
+        view_range: view.range(),
+        allocation_generation: view.backing_generation(),
+    };
+    let backing = view.backing_key();
+    let target = TargetRef {
+        engine_view_identity: record,
+        backing_identity: backing,
+        publication: PublicationKey { device_epoch: epoch, owner_instance: TEXFAMILY_OWNER, generation: view.view_generation() },
+        // SAFETY: the texfamily owner's sampled view of this backing generation (OPTIMAL,
+        // one sample, sampled mapping `swizzle`), leased by the acquired view itself.
+        facts: unsafe { facts.attest() },
+        lease: Arc::new(view),
+    };
+    Ok(AttestedTarget { sampled: Some(target), attachment: None })
 }
 
 /// `Contents` of `range` from the reader image tracker's runs `(mip0, mips, layer0, layers,
