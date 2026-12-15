@@ -1,0 +1,67 @@
+--- a/core/kyty/common/frameProfile.h
++++ b/core/kyty/common/frameProfile.h
+@@ -147,6 +147,13 @@
+ 	GuestFlushCoalesced,
+ 	GuestFlushNoSuccessor,
+ 	GuestFlushLimit,
++	GuestForceYield,
++	GuestForceComplete,
++	GuestForceHost,
++	GuestForceRewind,
++	GuestForceBlocked,
++	GuestForcePending,
++	GuestForceSuspend,
+ 	Count
+ };
+ 
+--- a/core/kyty/common/frameProfile.cpp
++++ b/core/kyty/common/frameProfile.cpp
+@@ -94,7 +94,9 @@
+     "compute_compile_defects", "graphics_compile_defects",
+     "host_import_queries", "host_import_requested_bytes", "host_import_fallbacks", "host_import_fallback_bytes",
+     "translations", "translate_us",
+-    "guest_flush_forced", "guest_flush_idle", "guest_flush_coalesced", "guest_flush_no_successor", "guest_flush_limit"};
++    "guest_flush_forced", "guest_flush_idle", "guest_flush_coalesced", "guest_flush_no_successor", "guest_flush_limit",
++    "guest_force_yield", "guest_force_complete", "guest_force_host", "guest_force_rewind", "guest_force_blocked",
++    "guest_force_pending", "guest_force_suspend"};
+ 
+ constexpr std::array<std::string_view, GaugeCount> GaugeNames {"vram_mib", "vram_budget_mib", "mirror_mib",
+                                                                "pipelines"};
+--- a/core/kyty/graphics/guest_gpu/graphicsRun.cpp
++++ b/core/kyty/graphics/guest_gpu/graphicsRun.cpp
+@@ -2647,7 +2647,18 @@
+ 					}
+ 				}
+ 				if (flush) {
+-					cp.BufferFlush(!complete || deferred_active);
++					const bool force = !complete || deferred_active;
++					if (force) {
++						// Count the producer decision here. GuestFlushForced counts executed callbacks.
++						using Common::FrameProfile::Counter;
++						const auto reason = submission.yielded ? Counter::GuestForceYield
++						                  : complete           ? Counter::GuestForceComplete
++						                  : waiting_on_host    ? Counter::GuestForceHost
++						                  : waiting_on_rewind  ? Counter::GuestForceRewind
++						                                       : Counter::GuestForceBlocked;
++						Common::FrameProfile::Count(reason);
++					}
++					cp.BufferFlush(force);
+ 					m_batch_open = false;
+ 					ResetDeferredFlush();
+ 				}
+@@ -2661,6 +2672,7 @@
+ 					const auto newest = m_renderer.GetCommandScheduler().NewestPendingGuestOperation(
+ 					    range.begin, range.end - range.begin, submission.wait_flushed);
+ 					if (newest != 0) {
++						Common::FrameProfile::Count(Common::FrameProfile::Counter::GuestForcePending);
+ 						cp.BufferFlush();
+ 						m_batch_open = false;
+ 						ResetDeferredFlush();
+@@ -2688,6 +2700,7 @@
+ 				});
+ 			}
+ #endif
++			Common::FrameProfile::Count(Common::FrameProfile::Counter::GuestForceSuspend);
+ 			cp.BufferFlush();
+ 			m_batch_open = false;
+ 			ResetDeferredFlush();

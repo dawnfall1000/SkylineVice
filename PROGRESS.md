@@ -8,10 +8,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [tailcam](tools/ida/batches/tailcam/README.md) pin 2517a14c. Four camera and composition sites verified on reopen. Eight query copies refreshed, three Hex-Rays bodies, Zword revision 105.
+- **Canonical IDA** [horizon340](tools/ida/batches/horizon340/README.md) pin ac964a10. Verified 036BAC8B on reopen. Eight query copies refreshed, Hex-Rays header only, Zword revision 105.
 - **Latest boot** city6 recorded pass 92 for both primary slots. The submitted 3840x2160 output at epoch 1222 shows the loading artwork. Gameplay, native 3D output and uninterrupted audio remain unverified. LUT binding and TXD upload completion verified, dispatch pending.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 2,796/5,116 (54.65%) PE isolation on city6. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
+- **Coverage** 2,796/5,116 (54.65%) PE isolation on city8. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Verify the two-layer fabric path, alternate UI camera and the next non-loading frame. Complete the LUT dispatch and verify its next reader.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City6 stop and horizon light inputs
+
+- City6 repeated the City5 fabric refusal at epoch 1325. It also discarded 118 compute batches at 036BAC12 on A150. City7 staged the fabric fix and presentation logs. City8 presented the sampled route at generation 1588 and advanced past A150 to a stock F17 view at stage 1 dword 8. The batch still discards before dispatch.
+- MV-15 selected 857 lights and 14 groups. [CS340](docs/engine/boundary-coverage/live-anykyty/horizon340-names.tsv) reads the selected owner or fallback frame at +114h. The dispatch snapshots eight bytes before address narrowing and rebases s7 on a private binding. All 26 focused tests passed.
+- [AnyKyty](tools/anykyty/README.md#forced-flush-measurement) averaged 0.92 and 1.73 FPS in two busy windows. The execute thread coalesced zero flushes. Both windows overlapped compilation.
 
 ### 2026-12-15 - Two-layer fabric material
 

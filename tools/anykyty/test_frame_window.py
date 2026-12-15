@@ -63,11 +63,39 @@ class FrameWindowTests(unittest.TestCase):
         self.write(row, frame(2))
         report = summarize(self.path, last=2)
         self.assertEqual(report["flush_profile_frames"], 1)
+        self.assertEqual(report["force_profile_frames"], 0)
+        self.assertEqual(report["mean_force_counts"], {})
         self.assertEqual(report["mean_flush_counts"]["guest_flush_forced"], 4)
         self.assertEqual(report["mean_submits_by"]["guest_flush"], 1.5)
         del row["counts"]["guest_flush_idle"]
         self.write(row)
         with self.assertRaisesRegex(ValueError, "guest_flush_idle"):
+            summarize(self.path, last=1)
+
+    def test_force_reasons_have_independent_coverage_and_queued_execution(self):
+        first, second = frame(1), frame(2)
+        reasons = dict(guest_force_yield=1, guest_force_complete=2, guest_force_host=3,
+                       guest_force_rewind=4, guest_force_blocked=5, guest_force_pending=6,
+                       guest_force_suspend=7)
+        first["counts"].update(reasons)
+        second["counts"].update(dict.fromkeys(reasons, 0))
+        second["counts"].update(guest_flush_forced=28, guest_flush_idle=0,
+                                guest_flush_coalesced=0, guest_flush_no_successor=0,
+                                guest_flush_limit=0)
+        self.write(first, second, frame(3))
+        report = summarize(self.path, last=3)
+        self.assertEqual(report["force_profile_frames"], 2)
+        self.assertEqual(report["mean_force_counts"], {k: v / 2 for k, v in reasons.items()})
+        self.assertEqual(report["flush_profile_frames"], 1)
+        self.assertEqual(report["mean_flush_counts"]["guest_flush_forced"], 28)
+        for bad in (None, -1, True, 1.5, "1"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "guest_force_host"):
+                first["counts"]["guest_force_host"] = bad
+                self.write(first)
+                summarize(self.path, last=1)
+        del first["counts"]["guest_force_host"]
+        self.write(first)
+        with self.assertRaisesRegex(ValueError, "guest_force_host"):
             summarize(self.path, last=1)
 
     def test_thread_waits_are_separate_and_sparse(self):

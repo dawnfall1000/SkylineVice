@@ -14,6 +14,8 @@ from pathlib import Path
 COUNTERS = ("draws", "dispatches", "compiles", "skipped", "null_images")
 FLUSH_COUNTERS = tuple("guest_flush_" + suffix for suffix in
                        ("forced", "idle", "coalesced", "no_successor", "limit"))
+FORCE_COUNTERS = tuple("guest_force_" + suffix for suffix in
+                       ("yield", "complete", "host", "rewind", "blocked", "pending", "suspend"))
 
 
 def records(path, excluded):
@@ -48,6 +50,14 @@ def timing(value, frame, field):
     return value
 
 
+def add_counts(frame, counts, names, totals):
+    for name in names:
+        value = counts.get(name)
+        if type(value) is not int or value < 0:
+            raise ValueError(f"frame {frame}: missing or invalid {name}")
+        totals[name] += value
+
+
 def summarize(path, *, last=None, first=None, end=None):
     if last is None:
         if first is None or end is None or first < 0 or first > end:
@@ -78,6 +88,8 @@ def summarize(path, *, last=None, first=None, end=None):
     profiled_frames = 0
     flush_totals = Counter()
     flush_frames = 0
+    force_totals = Counter()
+    force_frames = 0
     submits, waits, wait_counts = Counter(), Counter(), Counter()
     wall, gpu = [], []
     for frame, row in enumerate(window, first):
@@ -119,18 +131,15 @@ def summarize(path, *, last=None, first=None, end=None):
                 if type(wait["n"]) is not int or wait["n"] < 0:
                     raise ValueError(f"frame {frame}: invalid wait count {key}")
                 wait_counts[key] += wait["n"]
-        if any(name in row["counts"] for name in FLUSH_COUNTERS):
+        counts = row["counts"]
+        # A forced flush can execute in a later frame than the producer decision.
+        if any(name in counts for name in FLUSH_COUNTERS):
             flush_frames += 1
-            for name in FLUSH_COUNTERS:
-                value = row["counts"].get(name)
-                if type(value) is not int or value < 0:
-                    raise ValueError(f"frame {frame}: missing or invalid {name}")
-                flush_totals[name] += value
-        for name in COUNTERS:
-            value = row["counts"].get(name)
-            if type(value) is not int or value < 0:
-                raise ValueError(f"frame {frame}: missing or invalid {name}")
-            totals[name] += value
+            add_counts(frame, counts, FLUSH_COUNTERS, flush_totals)
+        if any(name in counts for name in FORCE_COUNTERS):
+            force_frames += 1
+            add_counts(frame, counts, FORCE_COUNTERS, force_totals)
+        add_counts(frame, counts, COUNTERS, totals)
 
     wall.sort()
     duration = math.fsum(wall)
@@ -146,6 +155,8 @@ def summarize(path, *, last=None, first=None, end=None):
         "mean_submits_by": {name: total / count for name, total in submits.items()},
         "flush_profile_frames": flush_frames,
         "mean_flush_counts": {name: total / flush_frames for name, total in flush_totals.items()},
+        "force_profile_frames": force_frames,
+        "mean_force_counts": {name: total / force_frames for name, total in force_totals.items()},
         "thread_profile_frames": profiled_frames,
         "mean_thread_stage_ms": {name: total / profiled_frames for name, total in thread_stages.items()},
         "mean_wait_ms": {name: total / count for name, total in waits.items()},

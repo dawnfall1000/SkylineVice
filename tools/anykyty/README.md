@@ -90,3 +90,14 @@ Apply 0001 then [0002](0002-bounded-stack.patch) to the pinned G:/ak tree. Build
 Omitting the mode selects play and clears inherited import tracing, stack sampling and frame profiling settings. Use `bash tools/anykyty/run2.sh --dry-run --log-imports` to inspect capture settings. Choose either the flag or a positional mode. Unset APS5_STACK_SAMPLE_MS to stop sampling. A value of zero selects 2 ms. The sampler copies a bounded stack snapshot, resumes the thread, then filters return addresses. The bounds APS5_STACK_SAMPLE_KIB and APS5_STACK_THREADS_PER_TICK default to 256 and 512. The lighter mode rotates through thread IDs and can miss short calls or deep producers. Compare samples only with the same settings.
 
 For a matched city segment run `py -3.12 -B tools/anykyty/frame_window.py G:/gta6-run/_FrameProfile/2026-12-14_17-10-52/frames.jsonl --first 3818 --end 4217`. These 400 completed run5 frames averaged 1.323 FPS with p90 876.881 ms and p99 1237.430 ms. Per frame there were 1813 draws, 3097 dispatches, 219.5 guest flush submissions and 257.3 ms GPU busy. The guest spent 626.4 ms waiting for labels. Execute spent 354.2 ms idle, 100.1 ms in the image heap and 7.1 ms waiting for compilation. Thread times overlap. Match save, camera, cache state, work counts and defects before attributing changes to tracing. This is a baseline only.
+
+### Forced flush measurement
+
+The local city-flush1 capture from 2026-12-15_10-57-25 used patch 0008 in measure mode with import logging off. These inclusive windows overlapped a Rust build, so they establish which path ran and cannot establish a speedup.
+
+| Frames | FPS | Draws/frame | Dispatches/frame | Forced flushes/frame | Guest label wait ms/frame | Execute idle ms/frame |
+|---|---:|---:|---:|---:|---:|---:|
+| 1327-1366 | 1.728 | 1849 | 2779.1 | 218.95 | 484.9 | 281.3 |
+| 1438-1477 | 0.924 | 1873 | 2751.8 | 218.00 | 932.5 | 579.4 |
+
+Neither window recorded idle flushes, coalescing, shader compilation, skipped operations or null images. The idle coalescer cannot affect these forced calls. Guest wait and execute idle overlap. Patch 0009 counts the seven producer decisions separately. Compare against completed submissions across a long window because callbacks can cross a frame boundary. Closing this capture exceeded the two-second GPU drain allowance and the process exited.
