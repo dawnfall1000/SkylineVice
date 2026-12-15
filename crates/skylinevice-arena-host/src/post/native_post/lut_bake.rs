@@ -37,6 +37,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::sync::Arc;
+use sv_vkcore::vk_upload_ring::UploadPoint;
 
 use super::compute::{ComputeProgram, ComputeSelection, ImageFacts, ProgramIdentity, SelectedPass, select_compute_pass};
 use super::frame_contract::CpuRecord;
@@ -570,6 +571,9 @@ pub(crate) struct ResolvedImage {
     pub view: vk::ImageView,
     /// Creation parameters only. Upload ordering belongs to the recording.
     pub facts: Option<ImageFacts>,
+    /// Eager dictionary upload for this exact lease. Other owners carry
+    /// their own dependencies. Absence does not imply readiness.
+    pub txd_upload: Option<UploadPoint>,
     pub lease: Lease,
 }
 
@@ -693,6 +697,7 @@ fn dictionary_layer(texture: &LutTexture) -> Result<ResolvedImage> {
     let facts = dictionary_facts(lease.description(), image, view, lease.resource().usage(), texture.token)?;
     Ok(ResolvedImage {
         owner: format!("mounted TXD texture {:#x} token {:#x}", texture.texture, texture.token),
+        txd_upload: Some(lease.resource().upload_point()),
         image, view, facts: Some(facts), lease: std::sync::Arc::new(lease),
     })
 }
@@ -719,6 +724,7 @@ fn uploaded_layer(image: usize, texture: &LutTexture) -> Result<ResolvedImage> {
         image: native.image,
         view: read.view(),
         facts: None,
+        txd_upload: None,
         lease: std::sync::Arc::new(read),
     })
 }
@@ -773,7 +779,7 @@ impl LutOwners for LiveOwners {
     fn sampled(&self, texture: &LutTexture, pass: u16) -> Result<ResolvedImage> {
         let reader = match crate::startup_reader_chokes::resolve_binding(self.image, texture.view) {
             Ok(Some(NativeBinding::Image { owner, image, view, lease, .. })) => {
-                return Ok(ResolvedImage { owner: owner.to_owned(), image, view, facts: None, lease });
+                return Ok(ResolvedImage { owner: owner.to_owned(), image, view, facts: None, txd_upload: None, lease });
             }
             Ok(Some(NativeBinding::Buffer { owner, .. })) => format!("reader owner {owner} resolves it as a buffer"),
             Ok(None) => match uploaded_layer(self.image, texture) {
@@ -798,7 +804,7 @@ impl LutOwners for LiveOwners {
                 let view = t.views.sampled.with_context(|| {
                     format!("{reader}; transient ID {:#x} ({}) has no sampled view", t.id, t.describe_owner())
                 })?;
-                Ok(ResolvedImage { owner: format!("transient ID {:#x}", t.id), image: t.image, view, facts: None, lease: t.lease })
+                Ok(ResolvedImage { owner: format!("transient ID {:#x}", t.id), image: t.image, view, facts: None, txd_upload: None, lease: t.lease })
             }
             Err(error) => bail!("view {:#x} (backing {:#x}): {reader}; transient planner: {error:#}", texture.view, texture.backing),
         }
@@ -817,7 +823,7 @@ impl LutOwners for LiveOwners {
             self.image, backing as usize, target as usize, &t,
         ).with_context(|| format!("T {target:#x} backing {backing:#x} transient ID {:#x}", t.id))?;
         let facts = storage_facts(t.image, view, extent, t.image_usage, t.allocation_generation)?;
-        Ok(ResolvedImage { owner: format!("postfx bank ID {:#x}", t.id), image: t.image, view, facts: Some(facts), lease: t.lease })
+        Ok(ResolvedImage { owner: format!("postfx bank ID {:#x}", t.id), image: t.image, view, facts: Some(facts), txd_upload: None, lease: t.lease })
     }
 }
 
@@ -876,6 +882,33 @@ pub(crate) struct RowReport {
     /// Aligned with bakes. Keep target and layer leases alive for dispatch assembly.
     pub resolved: Vec<Option<ResolvedBake>>,
     pub lines: Vec<String>,
+}
+
+impl RowReport {
+    /// Unique queue points in first-use order for successfully joined calls.
+    /// Unresolved calls still require their own diagnosis. This neither polls
+    /// the queue nor establishes a dependency for any recording.
+    pub(crate) fn txd_upload_points(&self) -> Result<Vec<UploadPoint>> {
+        self.layer_dependencies(|image| image.txd_upload)
+    }
+
+    fn layer_dependencies<P: Eq>(&self, point: impl Fn(&ResolvedImage) -> Option<P>) -> Result<Vec<P>> {
+        let mut points = Vec::new();
+        for images in self.resolved.iter().flatten() {
+            let Some(bindings) = &images.bindings else { continue };
+            for &(key, source) in bindings {
+                let lut_slots::Source::Layer(index) = source else { continue };
+                let (_, _, image) = images.layers.get(index)
+                    .with_context(|| format!("LUT descriptor {key:?} refers to missing layer {index}"))?;
+                if let Some(upload) = point(image) {
+                    if !points.contains(&upload) {
+                        points.push(upload);
+                    }
+                }
+            }
+        }
+        Ok(points)
+    }
 }
 
 /// Evaluates every call of a row in stock order and names, together, why each one has no native

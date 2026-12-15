@@ -318,7 +318,7 @@ mod tests {
         use ash::vk::{self, Handle};
         let buffer = vk::Buffer::from_raw(0xAA4_0001);
         let at = std::panic::Location::caller();
-        super::register_created(buffer, vk::BufferUsageFlags::UNIFORM_BUFFER, at);
+        super::register_created(buffer, vk::BufferUsageFlags::UNIFORM_BUFFER, at, 256);
         let why = super::check_descriptor_usage(buffer, vk::DescriptorType::STORAGE_BUFFER).unwrap_err();
         assert!(why.contains("vk_buffers.rs"), "{why}");
         assert!(why.contains("UNIFORM_BUFFER"), "{why}");

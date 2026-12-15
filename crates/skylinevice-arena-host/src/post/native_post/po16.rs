@@ -733,7 +733,21 @@ fn lut_blend_row(mem: &dyn TitleMemory, frame: &mut PostFrame, owners: &dyn LutO
             .iter()
             .map(|s| u64::from(s.selection.index) << 32 | u64::from(s.call.target != 0) << 8 | u64::from(s.selector))
             .collect::<Vec<_>>(),
-        || format!("PO-16 row 94: RecordPostFxLutBake 06492830 x9: {}", report.bakes.iter().map(|b| b.describe()).collect::<Vec<_>>().join(" | ")),
+        || {
+            // Sample once per selection. Later writes and consumer barriers still
+            // belong to the recorder, independent of upload completion.
+            let uploads = report.txd_upload_points().and_then(|points| {
+                if points.is_empty() {
+                    return Ok("no joined TXD receipts".to_owned());
+                }
+                Ok(match sv_vkcore::vk_device::try_upload_progress(&points)? {
+                    Some(p) => format!("TXD uploads completed {}/{} submitted", p.completed, p.submitted),
+                    None => format!("{} TXD receipts, renderer pool busy", points.len()),
+                })
+            }).unwrap_or_else(|e| format!("TXD upload query failed: {e:#}"));
+            format!("PO-16 row 94: RecordPostFxLutBake 06492830 x9: {} | {uploads}",
+                report.bakes.iter().map(|b| b.describe()).collect::<Vec<_>>().join(" | "))
+        },
     );
     // Stock records GPU work on every call (no early return in 06492830): the compute arm
     // dispatches 5x5x33 at 06493827, the raster arm draws 3 at 0649356A.

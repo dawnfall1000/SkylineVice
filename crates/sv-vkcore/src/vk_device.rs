@@ -36,6 +36,19 @@ pub fn lock_renderer_pool() -> Result<MutexGuard<'static, Option<RendererPool>>>
         .map_err(|_| anyhow::anyhow!("renderer pool lock poisoned"))
 }
 
+/// Inspect existing upload receipts without waiting on the pool or the GPU.
+/// A busy pool supplies no evidence. An old queue cannot certify this device.
+pub fn try_upload_progress(points: &[crate::vk_upload_ring::UploadPoint]) -> Result<Option<crate::vk_upload_ring::UploadProgress>> {
+    let guard = match RENDERER_POOL.try_lock() {
+        Ok(guard) => guard,
+        Err(std::sync::TryLockError::WouldBlock) => return Ok(None),
+        Err(_) => anyhow::bail!("renderer pool lock poisoned"),
+    };
+    let queue = guard.as_ref().context("missing renderer pool")?.services.upload_ring.as_ref()
+        .context("missing upload ring")?;
+    Ok(Some(queue.progress(points)?.context("foreign or unsubmitted upload receipt")?))
+}
+
 /// Composition-owned resources live in the same slot and are retired before
 /// their device. The device layer never dispatches into those subsystems by name.
 pub trait PoolResources: Any + Send {

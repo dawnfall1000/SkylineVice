@@ -507,7 +507,7 @@ struct Owners {
 }
 
 fn resolved(owner: &str) -> ResolvedImage {
-    ResolvedImage { owner: owner.into(), image: vk::Image::null(), view: vk::ImageView::null(), facts: None, lease: Arc::new(()) }
+    ResolvedImage { owner: owner.into(), image: vk::Image::null(), view: vk::ImageView::null(), facts: None, txd_upload: None, lease: Arc::new(()) }
 }
 
 impl LutOwners for Owners {
@@ -523,6 +523,42 @@ impl LutOwners for Owners {
 fn row(m: &Mem, calls: &[LutCall], owners: &dyn LutOwners) -> RowReport {
     let read = |at: usize, out: &mut [u8]| m.read(at, out);
     run_row(&Reader(&read), O, calls, owners).unwrap()
+}
+
+#[test]
+fn reflected_uploads_keep_descriptor_aliases_and_skip_unused_layers() -> Result<()> {
+    use crate::startup_reader_draws::{SlotKey, Table};
+    use lut_slots::Source;
+    let mut m = receiver();
+    m.put(L, &layer(0, 0));
+    let calls = [call(T, false), call(T, false)];
+    let mut report = row(&m, &calls, &Owners { sampled: vec![TEX + 0x1000], target: true });
+    let key = |slot, dword| SlotKey { stage: 1, table: Table::B, slot, dword };
+    let bindings = vec![
+        (key(846, 0), Source::Layer(1)),
+        (key(854, 4), Source::Layer(15)),
+        (key(847, 12), Source::Layer(0)),
+        (key(848, 28), Source::Layer(2)),
+    ];
+    for (i, call) in report.resolved.iter_mut().enumerate() {
+        let images = call.as_mut().unwrap();
+        images.bindings = Some(bindings.clone());
+        images.layers[1].2.owner = "shared".into();
+        images.layers[15].2.owner = format!("base{i}");
+        images.layers[0].2.owner = "shared".into();
+        images.layers[3].2.owner = "unused".into();
+    }
+    // UploadPoint is minted only by a real queue. Use synthetic point
+    // identities to exercise the same projection without inventing a fence.
+    let points = report.layer_dependencies(|image| (image.owner != "texfamily").then(|| image.owner.clone()))?;
+    assert_eq!(points, ["shared", "base0", "base1"]);
+    assert!(report.txd_upload_points()?.is_empty());
+    for call in &report.resolved {
+        assert_eq!(call.as_ref().unwrap().bindings.as_ref(), Some(&bindings));
+    }
+    report.resolved[0].as_mut().unwrap().bindings = Some(vec![(key(846, 0), Source::Layer(99))]);
+    assert!(report.txd_upload_points().unwrap_err().to_string().contains("missing layer 99"));
+    Ok(())
 }
 
 #[test]

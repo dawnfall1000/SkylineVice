@@ -324,6 +324,30 @@ impl UploadPoint {
     }
 }
 
+/// Read-only snapshot for a batch of producer receipts. This does not
+/// retire any staging storage or establish the consumer's last use.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UploadProgress {
+    pub submitted: usize,
+    pub completed: usize,
+}
+
+fn progress_at(points: &[UploadPoint], id: u64, submitted: u64, completed: u64) -> Option<UploadProgress> {
+    points.iter().all(|p| p.queue_id == id && p.value != 0 && p.value <= submitted).then(|| UploadProgress {
+        submitted: points.len(),
+        completed: points.iter().filter(|p| p.value <= completed).count(),
+    })
+}
+
+#[test]
+fn upload_progress_rejects_foreign_or_unsubmitted_receipts() {
+    let points = [3, 1, 2].map(|value| UploadPoint { queue_id: 7, value });
+    assert_eq!(progress_at(&points, 7, 3, 2), Some(UploadProgress { submitted: 3, completed: 2 }));
+    assert_eq!(progress_at(&points, 8, 3, 3), None);
+    assert_eq!(progress_at(&points, 7, 2, 2), None);
+    assert_eq!(progress_at(&[UploadPoint { queue_id: 7, value: 0 }], 7, 3, 3), None);
+}
+
 struct Flight {
     command: vk::CommandBuffer,
     value: u64,
@@ -597,6 +621,17 @@ impl UploadQueue {
     /// Compare a receipt against the last completion sampled by `collect`.
     pub fn is_complete(&self, point: UploadPoint) -> bool {
         point.queue_id == self.id && point.value <= self.completed
+    }
+
+    pub(crate) fn progress(&self, points: &[UploadPoint]) -> Result<Option<UploadProgress>> {
+        let completed = if self.completed == self.submitted {
+            self.completed
+        } else {
+            // SAFETY: this queue owns the live timeline for the entire query.
+            unsafe { self.arena.0.device.get_semaphore_counter_value(self.timeline) }
+                .inspect_err(|e| crate::vk_diag::note_result(*e))?
+        };
+        Ok(progress_at(points, self.id, self.submitted, completed))
     }
 
     /// A successful submit drains the batch. An error leaves its leases and
