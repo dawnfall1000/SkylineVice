@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [particleviews](tools/ida/batches/particleviews/README.md) pin 797879f3. Twelve sites verified after reopen, eight pool copies refreshed, five bodies regenerated, Zword revision 106.
-- **Latest boot** City22 recorded both particle viewports and retired both scenes through epoch 1657 with caster stages 1–6423 skipped for diagnosis. City18b remains the furthest two-scene checkpoint at 2186. Gameplay and the ocean fix remain unverified.
+- **Latest boot** City22 recorded both particle viewports and retired both scenes through epoch 1777, then stopped at epoch 1778 on 001AE14C with caster stages 1–6423 skipped for diagnosis. City18b remains the furthest two-scene checkpoint at 2186. Gameplay and the ocean fix remain unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,124/5,116 (61.06%) PE isolation on City21b. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,279 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -32,7 +32,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 ## Log
 
 ### 2026-12-15 - City22 passed the mixed particle job
-Job 82 recorded CS1125 ×17, CS1126 ×5, CS1127 view 1 ×5 and CS1128 view 0 ×5. At epoch 1657 all 169 RT submissions matched retirements including 25 two-scene frames. The second PNG showed a black loading screen with spinner.
+Job 82 recorded CS1125 ×17, CS1126 ×5, CS1127 view 1 ×5 and CS1128 view 0 ×5. All 409 RT submissions matched retirements including 145 two-scene frames. Both PNGs showed the same black screen with spinner after the artwork cleared. Epoch 1778 refused the primary mesh draw at 001AE14C with no proven mesh list selector (segment 1, shift 4, Shared(30a), word 9800030a).
 Local evidence in target/ps5-kyty-city22.log.err, target/city22-frame.2.png and target/svtrace/city22/cap-002-flip1630. RT receipts do not certify particle output.
 After staging, PO-16 row 94 gained per-slot LUT owner diagnostics for the next build. All 27 filtered lut_bake tests passed. The nine compute calls still require recording and image dependencies.
 
