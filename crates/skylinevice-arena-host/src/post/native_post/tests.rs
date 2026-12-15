@@ -437,12 +437,12 @@ fn a_frame_record_of_another_view_is_refused() {
 /// Records `(seq, scope producer)` of every row it is called for.
 struct RowLog(std::sync::Mutex<Vec<(u16, Option<sv_frame::recording_scope::Producer>)>>);
 impl super::chain::SiteRecorder for RowLog {
-    fn record_site(&self, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<()> {
+    fn record_site(&self, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<bool> {
         assert_eq!(frame.view, -1);
         assert!(ctx.current_range().is_some());
         let producer = sv_frame::recording_scope::current_native_recording().map(|s| s.producer);
         self.0.lock().unwrap().push((seq, producer));
-        Ok(())
+        Ok(true)
     }
 }
 

@@ -1128,12 +1128,13 @@ impl BlurOps {
     }
 
     /// The fixed per-row sequences of AB3 section 5.
-    pub fn record_site(&self, site: BlurSite, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<()> {
+    pub fn record_site(&self, site: BlurSite, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<bool> {
         match site {
-            BlurSite::Po18Seq101 => self.po18_seq101(ctx, frame),
+            BlurSite::Po18Seq101 => self.po18_seq101(ctx, frame).map(|()| true),
+            // Stock draws nothing for a zero bank.
             BlurSite::Po28Seq212 | BlurSite::Po28Seq214 => {
                 po28_zero_bank(site);
-                Ok(())
+                Ok(false)
             }
             BlurSite::Po24Seq160 | BlurSite::Po24Seq161 | BlurSite::Po24Seq162 => bail!(
                 "SelectedShaderUnavailable: PO-24 row {seq} ({}): the radial loop selects config 11 RadialWithVignette \
@@ -1329,7 +1330,7 @@ impl BlurSite {
 struct BlurSiteRecorder(BlurSite);
 
 impl SiteRecorder for BlurSiteRecorder {
-    fn record_site(&self, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<()> {
+    fn record_site(&self, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<bool> {
         blur_ops().record_site(self.0, ctx, frame, seq)
     }
 }

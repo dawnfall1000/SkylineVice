@@ -59,7 +59,9 @@ fn recorders() -> &'static RwLock<Vec<Option<Arc<dyn PostRecorder>>>> {
 /// One row-level native operation inside a PO span (AB3 section 9). `seq` is the tsv row the
 /// chain is at; one recorder may own several rows of one PO.
 pub(crate) trait SiteRecorder: Send + Sync {
-    fn record_site(&self, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<()>;
+    /// `Ok(true)` when the row recorded GPU work, `Ok(false)` when its stock behaviour records
+    /// nothing (e.g. a zero bank); a refusal records nothing.
+    fn record_site(&self, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<bool>;
 }
 
 /// Row owners of the post chain: tsv `seq` -> site recorder. A seq belongs to exactly one PO
@@ -226,8 +228,25 @@ fn record_segment(
             let mut recorded = false;
             for seq in first..=last {
                 if let Some(site) = sites.get(seq) {
-                    site.record_site(ctx, frame, seq)?;
-                    recorded = true;
+                    match (site.record_site(ctx, frame, seq), def.missing) {
+                        (Ok(wrote), _) => recorded |= wrote,
+                        // A site checks every input before it records (rec_blur `raw_pass`), so
+                        // a refusal leaves nothing half-recorded. In a `Skip` PO (no output
+                        // colour) the refused row and the rest of the PO are omitted by name and
+                        // the chain continues, as for a PO without a recorder; an output PO
+                        // propagates the refusal.
+                        (Err(error), Missing::Skip) => {
+                            if LOGGED_ROWS.lock().is_ok_and(|mut seen| seen.insert(seq)) {
+                                eprintln!(
+                                    "SkylineVice native post: {} ({}) row {seq} site refused, the rest of the pass \
+                                     is omitted (logged once): {error:#}",
+                                    def.id, def.title
+                                );
+                            }
+                            return Ok(recorded);
+                        }
+                        (Err(error), Missing::RefuseOutput) => return Err(error),
+                    }
                     continue;
                 }
                 match def.missing {
