@@ -203,20 +203,24 @@ impl Walker<'_> {
     // PS3302 33C..35C. Linearized arms run the broadcast in all four
     // invocations. pixel_quad broadcasts lane_active (EXEC and the arm
     // predicate) and applies the inactive-source and bound-control rules.
-    // Keep loops, partial row/bank masks and early exits outside this proof.
+    // A uniform loop executes the same dynamic instance in every lane.
+    // loop_attempt retries the walk without linear=true if any subsequent
+    // exit or back edge proves varying. Never admit a single-trip waterfall
+    // here, where a neighbour could be active on a different iteration.
     pub(super) fn predicated_quad32(&self, idx: usize, i: &Inst, arm: Arm) -> bool {
         // This also covers a partial EXEC after a merge (PS5197 6C84).
         // pixel_quad applies the source EXEC bit independently of arm_vars.
         self.wave32 && (arm.id.is_some() || (!arm.per_lane && self.plan.loops.range(..idx).next().is_some()))
             && self.wqm.is_some_and(|w| idx > w.expand)
             && crate::wave32_dpp::is_quad(i)
-            && self.loop_stack.is_empty()
+            && self.loop_stack.iter().all(|l| l.linear && !l.varying && l.once.is_none() && l.quad.is_none())
             // Quad broadcasts after a structured merge see all neighbours
             // again. No branch in a planned loop can bypass its merge.
             && self.loop_back.range(..idx).all(|(&h, backs)| {
-                backs.len() == 1 && backs[0] < idx && (self.plan.waterfall_once.get(&h) == Some(&backs[0])
+                backs.len() == 1 && ((backs[0] > idx && self.in_loop.contains(&h))
+                    || (backs[0] < idx && (self.plan.waterfall_once.get(&h) == Some(&backs[0])
                     || (self.plan.loops.get(&h).is_some_and(|l| l.back == backs[0])
-                        && self.plan.back_edges.get(&backs[0]) == Some(&h)))
+                        && self.plan.back_edges.get(&backs[0]) == Some(&h)))))
             })
             && !self.ins[..idx].iter().any(|op| matches!(op.name, "s_trap" | "s_endpgm"))
     }

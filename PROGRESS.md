@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - Five more tiled lighting pairs, offline
+
+City79 links 120/240 [mounted recipes](docs/design/ps5-upscaler-boundary.md#range-80-recording), admitting 120 or 72 of 180 draws before resource checks. PS6196 and four siblings now pass the Wave32 scalar join checks. The remaining 69 quad exchange failures still lack convergence.
+207 focused host and 363 shader tests passed with four shader tests ignored. Two offline scans agreed on every module hash and all 240 modules passed Vulkan validation. No title run.
+
 ### 2026-12-15 - MV-14 sibling lighting draws, offline
 
 City75 visits all 180 selected commands and checks the [sorted readers](docs/design/ps5-upscaler-boundary.md#range-80-recording) for 115 linked recipes. The two plans admit 115 or 70 draws before resource checks. Row uploads and renderer-owned pipeline reuse are wired. 207 focused checks passed. No live draw or performance claim.

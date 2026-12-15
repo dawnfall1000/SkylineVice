@@ -1,4 +1,4 @@
-//! Exact mounted PS5 programs with both a linked City73 pair and a
+//! Exact mounted PS5 programs with both a linked City79 pair and a
 //! verified sorted-light index projection. See tile_reader_audit.
 pub(super) fn verified(ordinal: u32) -> bool {
     fingerprint(ordinal).is_some()
@@ -25,6 +25,7 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
         6193 => 0x8bc8c875dc3b04d9,
         6194 => 0xd969dd6b71dd7f8e,
         6195 => 0x860f1d0f02daa731,
+        6196 => 0xaf493a38d351e457,
         6198 => 0x93dbf90218319813,
         6199 => 0x5f920a05b9f1a3cc,
         6203 => 0x9c72ddc9e69705fa,
@@ -47,6 +48,8 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
         6221 => 0x70342ef823d9d452,
         6223 => 0xa12dbf3adc815b83,
         6224 => 0xe77981b51b62ad8e,
+        6225 => 0xa794b629e99c7e8c,
+        6226 => 0x3d689b886bd554b3,
         6228 => 0xa51a0d9de0e16a8a,
         6229 => 0xa7e6590bb93fe899,
         6233 => 0x8d0827de16bf05fe,
@@ -89,6 +92,7 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
         6281 => 0xcaa3c2780578c86d,
         6283 => 0xaae9a78e4ef16ec4,
         6284 => 0x6a61fe973cbb2613,
+        6285 => 0x9022946d8dd2943b,
         6288 => 0x26aabbdc679d9846,
         6289 => 0x61c70117f37b9ba7,
         6293 => 0x5b8f3e0e36b452eb,
@@ -118,6 +122,7 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
         6339 => 0xb6ad1e16a7e699cd,
         6340 => 0x6418af4e102c8e31,
         6341 => 0x1355bf107918a0f4,
+        6346 => 0xf46019a80bec4fb3,
         6349 => 0x2459496045ba42aa,
         6353 => 0xc6ad8112911a0930,
         6354 => 0x8b67a6477adeafd6,

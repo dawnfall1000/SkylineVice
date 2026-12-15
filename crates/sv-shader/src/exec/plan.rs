@@ -2977,6 +2977,24 @@ mod tests {
     }
 
     #[test]
+    fn wave32_quad_inside_uniform_loop_requires_uniform_trip_count() {
+        // Save the whole-quad EXEC in s4. Within each scalar counter
+        // iteration predicate a quad exchange and restore the whole quad.
+        let mut words = [
+            0xbe86_037e, 0xbefe_097e, 0xbe84_037e, 0xbe80_0380,
+            0x8100_8100, 0x7da8_0285, 0xbf88_0002, 0x7e22_02fa, 0xff08_b117,
+            0xbefe_0304, 0xbf04_8800, 0xbf85_fff8, END,
+        ];
+        let plan = plan32(&words).unwrap();
+        assert!(plan.whole_quad_at.contains(&7));
+        assert!(!plan.loops[&4].lane_local);
+        // A lane-dependent exit discovered after the exchange must invalidate it.
+        words[10] = 0x7da8_0285;
+        words[11] = 0xbf89_fff8;
+        assert!(plan32(&words).is_err());
+    }
+
+    #[test]
     fn wave32_predicated_quad_keeps_exchange_in_linear_control_flow() {
         // PS3302 33C. Preserve the active mask even under a skipped EXEC arm.
         let mut words = TL_GRAD[..14].to_vec();

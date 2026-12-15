@@ -177,7 +177,7 @@ fn uniform_sel_wave(prog: &Program, epoch: Epoch, at: usize, reg: u32, depth: u3
         // either scalar path. Prove the missing operand at its use, leaving
         // the multiply's other operands subject to their own checks. Both
         // arms of each join proof disable select, so joins cannot nest.
-        if select && (uniform_forward_join(prog, start, at, reg) || restored_scc_join(prog, start, reg)) {
+        if select && (uniform_forward_join(prog, start, at, reg) || restored_scc_join(prog, start, reg, wave32)) {
             return Ok(());
         }
         if start > 0 {
@@ -325,19 +325,30 @@ fn uniform_forward_join(prog: &Program, join: usize, at: usize, reg: u32) -> boo
 /// halves may overwrite the VGPR, but a new definition *after* restoring
 /// EXEC must reach the join. The caller has already ruled out intervening
 /// writes between the join and the operand's use.
-fn restored_scc_join(prog: &Program, join: usize, reg: u32) -> bool {
+fn restored_scc_join(prog: &Program, join: usize, reg: u32, wave32: bool) -> bool {
     let ins = &prog.ins;
     let Some(branch) = (1..join).rev().find(|&j| {
         ins[j].name == "s_cbranch_scc1" && ins[j].branch_target() == ins[join].pc
     }) else { return false };
     let mut changes = (branch + 1..join).filter(|&j| exec_effect(&ins[j]) != ExecEffect::None);
-    let (Some(save), Some(flip), Some(restore), None) = (changes.next(), changes.next(), changes.next(), changes.next()) else {
+    let (Some(save), Some(flip), Some(restore)) = (changes.next(), changes.next(), changes.next()) else {
         return false;
     };
+    let tail = match (changes.next(), changes.next(), changes.next()) {
+        (None, None, None) => None,
+        (Some(second), Some(last), None) if wave32 && last + 1 == join => Some(second),
+        _ => return false,
+    };
     // VCC_LO = EXEC_LO, EXEC_LO &= s0. Then EXEC_LO = VCC_LO & ~EXEC_LO.
-    // Each empty half skips to the next mask operation, including the restore.
+    // PS6196 36C4 targets the scalar spill reload at 36F0 immediately
+    // before the restore. Both paths execute it and it cannot touch EXEC,
+    // the saved mask or a vector result. Spill legality is checked separately.
     let skip = |from: usize, to: usize| {
-        from + 1 < to && ins[from + 1].name == "s_cbranch_execz" && ins[from + 1].branch_target() == ins[to].pc
+        if from + 1 >= to || ins[from + 1].name != "s_cbranch_execz" { return false; }
+        let target = ins[from + 1].branch_target();
+        target == ins[to].pc || (wave32 && to == restore && from + 2 < to
+            && target == ins[to - 1].pc && ins[to - 1].name == "v_readlane_b32"
+            && regs::access(&ins[to - 1]).is_some_and(|a| a.swrite == 1))
     };
     if ins[save].name != "s_and_saveexec_b32" || ins[save].sdst7() != 106 || ins[save].w[0] & 255 != 0
         || !skip(save, flip)
@@ -348,20 +359,36 @@ fn restored_scc_join(prog: &Program, join: usize, reg: u32) -> bool {
     {
         return false;
     }
+    // PS6196 3740..3774 narrows once more, but only to recopy the
+    // very same numeric s107. Check this before allowing its extra edge.
+    if let Some(second) = tail {
+        if !skip(second, join - 1) || !repeated_scalar_copy(prog, branch, save, restore, second, join - 1, reg) {
+            return false;
+        }
+    }
+    // PS6225 1A1C and PS6196 35BC supply the skipped path's value
+    // earlier in the preceding block. Do not follow a predecessor edge.
+    let mut start = branch.saturating_sub(if wave32 { 48 } else { 1 });
     for (j, i) in ins.iter().enumerate() {
         if matches!(i.name, "s_swappc_b64" | "s_setpc_b64" | "s_rfe_b64" | "s_call_b64") {
             return false;
         }
+        if wave32 && (start..branch).contains(&j) && (exec_effect(i) != ExecEffect::None
+            || (i.enc == Enc::SOPP && !matches!(i.name, "s_waitcnt" | "s_nop"))
+            || i.name.starts_with("s_cmov"))
+        {
+            start = j + 1;
+        }
         // Access::swrite describes definite writes. Conditional scalar
         // destinations can destroy the saved mask without appearing there.
-        if (branch..join).contains(&j) && ![save, flip, restore].contains(&j) {
+        if (branch..join).contains(&j) && ![save, flip, restore].contains(&j) && tail != Some(j) {
             match i.enc {
                 Enc::SOP1 | Enc::SOP2 | Enc::SOPK if !matches!(i.name, "s_mov_b32" | "s_movk_i32") => return false,
                 Enc::SMEM if i.name != "s_load_dwordx8" => return false,
                 _ => {}
             }
         }
-        if j == branch || j == save + 1 || j == flip + 1 {
+        if j == branch || j == save + 1 || j == flip + 1 || tail.is_some_and(|s| j == s + 1) {
             continue;
         }
         if i.name == "s_branch" || i.name.starts_with("s_cbranch") {
@@ -369,13 +396,69 @@ fn restored_scc_join(prog: &Program, join: usize, reg: u32) -> bool {
             if (branch..=join).contains(&target) || (branch..join).contains(&j) {
                 return false;
             }
+            if wave32 && target < branch {
+                start = start.max(target);
+            }
         }
         if (branch..join).contains(&j) && i.enc == Enc::SOPP && !matches!(i.name, "s_waitcnt" | "s_nop") {
             return false;
         }
     }
     let prove = |start, end| uniform_sel(prog, Epoch { start, invariant: None }, end, reg, 0, &mut BTreeSet::new(), false).is_ok();
-    prove(branch - 1, branch) && prove(restore + 1, join)
+    if tail.is_some() || (start < branch - 1 && !prove(branch - 1, branch)) {
+        let Some(i) = ins[start..branch].iter().rev().find(|i| vgpr_writes(i).is_none_or(|w| covers(&w, reg))) else { return false };
+        // The extra reach is for a plain scalar or inline constant only,
+        // never a projected EXEC/VCC word or a per-lane VGPR.
+        if i.enc != Enc::VOP1 || i.name != "v_mov_b32" || i.nw != 1
+            || !matches!(i.w[0] & 511, 0..=105 | 128..=192)
+        {
+            return false;
+        }
+    }
+    prove(start, branch) && prove(restore + 1, tail.unwrap_or(join))
+}
+
+/// PS6196 365C reads the scalar arithmetic result into s107 before the
+/// first split. The planner checks that read independently. Require its
+/// straight-line slice too, so no projected mask can stand in for it.
+fn repeated_scalar_copy(prog: &Program, branch: usize, save: usize, restore: usize, second: usize, last: usize, reg: u32) -> bool {
+    let ins = &prog.ins;
+    if ins[second].name != "s_and_saveexec_b32" || ins[second].sdst7() != 106 || ins[second].w[0] & 255 != 0
+        || ins[last].name != "s_mov_b32" || ins[last].sdst7() != 126 || ins[last].w[0] & 255 != 106
+        || ins[second + 1..last].iter().any(|i| regs::access(i).is_none_or(|a| a.writes_s(106)))
+    {
+        return false;
+    }
+    let Some(read) = (branch + 1..save).rev().find(|&j| regs::access(&ins[j]).is_none_or(|a| a.writes_s(107))) else { return false };
+    let source = &ins[read];
+    let src = source.w[0] & 511;
+    if source.enc != Enc::VOP1 || source.name != "v_readfirstlane_b32" || source.nw != 1
+        || (source.w[0] >> 17) & 255 != 107 || src < 256
+        || ins[read + 1..last].iter().any(|i| regs::access(i).is_none_or(|a| a.writes_s(107)))
+        || uniform(prog, branch + 1, read, src - 256, 0, &mut BTreeSet::new()).is_err()
+    {
+        return false;
+    }
+    // 3630 and 364C convert the high byte of s11 and scale it by
+    // 1/255. Require those exact numeric operands, not an EXEC copy.
+    let mut defs = ins[branch + 1..read].iter().rev().filter(|i| vgpr_writes(i).is_none_or(|w| covers(&w, src - 256)));
+    let (Some(mul), Some(cvt)) = (defs.next(), defs.next()) else { return false };
+    if mul.enc != Enc::VOP2 || mul.name != "v_mul_f32" || mul.nw != 2
+        || mul.w[0] & 511 != 255 || (mul.w[0] >> 9) & 255 != src - 256 || mul.w[1] != 0x3b80_8081
+        || cvt.enc != Enc::VOP1 || cvt.name != "v_cvt_f32_ubyte3" || cvt.nw != 1 || cvt.w[0] & 511 != 11
+    {
+        return false;
+    }
+    let last_copy = |body: &[Inst], unique: bool| {
+        let mut writes = body.iter().rev().filter(|i| vgpr_writes(i).is_none_or(|w| covers(&w, reg)));
+        let Some(i) = writes.next() else { return false };
+        i.enc == Enc::VOP1 && i.name == "v_mov_b32" && i.nw == 1
+            && i.w[0] & 511 == 107 && (!unique || writes.next().is_none())
+    };
+    // PS6196 uses v0 as scratch at 370C before replacing it at 3724.
+    // Both stretches are straight-line with constant EXEC. Only the last
+    // definition on each active set reaches the read.
+    last_copy(&ins[restore + 1..second], false) && last_copy(&ins[second + 2..last], true)
 }
 
 /// PS6295 27D8..2840. The value in v0 is uniform before narrowing
@@ -512,6 +595,82 @@ mod tests {
             let mut extra = vec![0xbf85_0000 | target];
             extra.extend(words);
             assert!(prove_same_epoch_sel(&prog(&extra), 12, true).is_err(), "accepted incoming edge to {target}");
+        }
+    }
+
+    #[test]
+    fn wave32_restored_join_skip_stops_at_the_preceding_epoch() {
+        let words = [
+            0x7e0e_0200, 0xbf0b_806b, // v7 = s0, compare s107 with zero
+            0xbf85_0008, // SCC1 to join
+            0xbeea_3c00, 0xbf88_0001, 0x7e0e_0301,
+            0x8a7e_7e6a, 0xbf88_0001, 0x7e0e_0302,
+            0xbefe_036a, 0x7e0e_0206, // restore, v7 = s6
+            0x7e0e_0507, 0xbf81_0000,
+        ];
+        let check = |w: &[u32]| prove_same_epoch_for_wave(&prog(w), w.len() - 2, true, true);
+        assert_eq!(check(&words), Ok(()));
+        assert!(prove_same_epoch_sel(&prog(&words), 11, true).is_err());
+        for (k, bad) in [(0, 0x7e0e_027e), (0, 0x7e0e_0301), (1, 0xbefe_036a), (1, 0xbf85_0000)] {
+            let mut changed = words;
+            changed[k] = bad;
+            assert!(check(&changed).is_err());
+        }
+        let mut extra = vec![0xbf85_0001]; // bypass the v7 definition
+        extra.extend(words);
+        assert!(check(&extra).is_err());
+        let mut distant = words.to_vec();
+        distant.splice(1..1, [0xbf80_0000; 46]);
+        assert_eq!(check(&distant), Ok(()));
+        distant.insert(1, 0xbf80_0000);
+        assert!(check(&distant).is_err());
+    }
+
+    #[test]
+    fn wave32_restored_join_repeats_the_same_scalar_in_a_second_narrow() {
+        let words = [
+            0x7e00_0280, 0xbf0b_806b, // v0 = 0, compare
+            0xbf85_0012, // skip to word 21
+            0x7e02_280b, 0x1002_02ff, 0x3b80_8081, // v1 = ubyte3(s11) / 255
+            0x7ed6_0501, // s107 = readfirstlane(v1)
+            0xbeea_3c00, 0xbf88_0001, 0x7e00_0302,
+            0x8a7e_7e6a, 0xbf88_0001, 0x7e00_0303,
+            0xbefe_036a, 0x7e00_026b, // restore, v0 = s107
+            0xbeea_3c00, 0xbf88_0003, // second narrow, skip to word 20
+            0xbe80_0380, 0x7e00_026b, 0x7e02_0200,
+            0xbefe_036a, 0x7e00_0500, 0xbf81_0000,
+        ];
+        let check = |w: &[u32]| prove_same_epoch_for_wave(&prog(w), w.len() - 3, true, true);
+        assert_eq!(check(&words), Ok(()));
+        let mut scratch = words.to_vec();
+        scratch.insert(14, 0x1001_0381);
+        scratch[2] += 1;
+        assert_eq!(check(&scratch), Ok(()));
+        // The second EXECZ lands on a two-word reload into s0.
+        scratch.splice(13..13, [0xd760_0000, 0x0001_1932]);
+        scratch[2] += 2;
+        let reload = |w: &[u32]| prove_same_epoch_for_wave(&prog(w), w.len() - 4, true, true);
+        assert_eq!(reload(&scratch), Ok(()));
+        scratch[13] |= 106;
+        assert!(reload(&scratch).is_err());
+        assert!(prove_same_epoch_sel(&prog(&words), 20, true).is_err());
+        assert!(prove_same_epoch_for_wave(&prog(&words), 20, false, true).is_err());
+        for (k, bad) in [
+            (3, 0x7e02_287e), (6, 0x7ed6_0502), // projected mask or varying source
+            (9, 0xbeeb_0380), (14, 0x7e00_026a), // clobbered s107 or wrong full copy
+            (15, 0xbeea_3c01), (16, 0xbf88_0002), // wrong narrow or skip
+            (17, 0xbeea_0380), (17, 0xbeeb_0380), // saved EXEC or numeric scalar clobber
+            (17, 0xbefe_036a), (17, 0xbf85_0000), // alternate EXEC or branch
+            (18, 0x7e00_026a), (19, 0x7e00_026b), (20, 0xbefe_036b),
+        ] {
+            let mut changed = words;
+            changed[k] = bad;
+            assert!(check(&changed).is_err(), "accepted invalid word {k}: {bad:#x}");
+        }
+        for target in [1, 6, 14, 15, 18, 20, 21] {
+            let mut extra = vec![0xbf85_0000 | target];
+            extra.extend(words);
+            assert!(check(&extra).is_err(), "accepted incoming edge to word {target}");
         }
     }
 
