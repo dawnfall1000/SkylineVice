@@ -234,6 +234,57 @@ pub(crate) fn arm_key(arm: ColorArm) -> u64 {
     }
 }
 
+/// 02DA7968..02DA797B runs after the UI state pop. R15 still holds the record
+/// from step 4, while the output selection is made again inside 02F5F0C0.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum TailRoute {
+    NoSource,
+    Secondary(u8),
+    Composite(TailRequest),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct TailRequest {
+    pub source: ColorArm,
+    pub record: NonZeroUsize,
+    pub hdr: u8,
+    pub destination: ColorArm,
+    pub destination_cell: u64,
+}
+
+pub(super) fn tail_route(title: &dyn SelectorTitle, saved: &OutputSelection) -> TailRoute {
+    let (Some(source), Some(record)) = (saved.source, NonZeroUsize::new(saved.source_cell as usize)) else {
+        return TailRoute::NoSource;
+    };
+    // Unlike the step-4 comparison with one, *any* nonzero value skips this call.
+    let secondary = title.byte(SECONDARY_OUTPUT_ENABLE);
+    if secondary != 0 {
+        return TailRoute::Secondary(secondary);
+    }
+    let (destination, destination_cell) =
+        super::output_select::output_arm(title, title.dword(super::output_select::SELECTED_OUTPUT_INDEX));
+    TailRoute::Composite(TailRequest { source, record, hdr: title.byte(HDR_OUTPUT_ENABLE), destination, destination_cell })
+}
+
+/// Source lease for the ordinary composition arm. The title's destination cell
+/// may be null when the native frame owns the primary.
+pub(super) struct Pass92Source {
+    pub request: TailRequest,
+    pub recording: sv_frame::FrameGeneration,
+    pub colour: sv_frame::startup_regular_targets::RegularTarget,
+}
+
+impl TailRequest {
+    pub(super) fn pass92_source(self, closed: Option<sv_frame::FrameGeneration>) -> anyhow::Result<Pass92Source> {
+        anyhow::ensure!(self.hdr != 1, "HDR composite selected (0E7BBBB4 == 1)");
+        anyhow::ensure!(self.source == ColorArm::OrderedUiSource, "no sampled scene owner for {:?}", self.source);
+        anyhow::ensure!(matches!(self.destination, ColorArm::SelectedOutput { .. }), "unresolved destination {:?}", self.destination);
+        let recording = closed.ok_or_else(|| anyhow::anyhow!("ordered-UI scope did not close successfully"))?;
+        let colour = crate::startup_job30_ui_scope::sampled_scene_colour(self.record)?;
+        Ok(Pass92Source { request: self, recording, colour })
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // (b) sub_5251F00 fade gate, (c) QR gate.
 // ---------------------------------------------------------------------------------------------
@@ -479,6 +530,35 @@ mod tests {
         }
         fn tls_qword(&self, _offset: usize) -> Option<u64> {
             Some(0)
+        }
+    }
+
+    #[test]
+    fn tail_uses_saved_source_and_reselects_the_output_after_ui() {
+        use super::super::output_select::{OUTPUT_COLOR_ARRAY, SELECTED_OUTPUT_INDEX};
+        let mut cells = Cells::default();
+        let empty = select(&cells);
+        cells.bytes.insert(ORDERED_UI_SOURCE_ENABLE, 1);
+        cells.qwords.insert(ORDERED_UI_SOURCE, 0x10055d1530);
+        assert_eq!(tail_route(&cells, &empty), TailRoute::NoSource);
+        let saved = select(&cells);
+        cells.qwords.insert(ORDERED_UI_SOURCE, 0);
+        cells.dwords.insert(SELECTED_OUTPUT_INDEX, 2);
+        cells.qwords.insert(OUTPUT_COLOR_ARRAY, 0x4000);
+        cells.absolute.insert(0x4010, 0x7654);
+        let TailRoute::Composite(request) = tail_route(&cells, &saved) else { panic!("missing tail") };
+        assert_eq!(request.record.get(), 0x10055d1530);
+        assert_eq!(request.source, ColorArm::OrderedUiSource);
+        assert_eq!(request.destination, ColorArm::SelectedOutput { index: 2 });
+        assert_eq!(request.destination_cell, 0x7654);
+        assert_eq!(request.hdr, 0);
+        assert!(request.pass92_source(None).err().unwrap().to_string().contains("scope"));
+        cells.bytes.insert(HDR_OUTPUT_ENABLE, 1);
+        let TailRoute::Composite(hdr) = tail_route(&cells, &saved) else { panic!("missing HDR tail") };
+        assert!(hdr.pass92_source(None).err().unwrap().to_string().contains("HDR"));
+        for secondary in [1, 2, 255] {
+            cells.bytes.insert(SECONDARY_OUTPUT_ENABLE, secondary);
+            assert_eq!(tail_route(&cells, &saved), TailRoute::Secondary(secondary));
         }
     }
 

@@ -137,7 +137,7 @@ fn array_cell(title: &dyn SelectorTitle, array: u32, index: u32) -> u64 {
 }
 
 /// The output arm `02DA532A..02DA5356` (= the `02F5F0C0` null-destination fallback) and its cell.
-fn output_arm(title: &dyn SelectorTitle, index: u32) -> (ColorArm, u64) {
+pub(super) fn output_arm(title: &dyn SelectorTitle, index: u32) -> (ColorArm, u64) {
     // 02DA532A / 02DA812F / 02DA815B: the scene-mode colour arm.
     if title.byte(HDR_OUTPUT_ENABLE) == 1 && title.byte(TRANSIENT_RENDERER_MODE) == 1 {
         match title.tls_qword(TLS_SCENE_MODE_COLOR) {

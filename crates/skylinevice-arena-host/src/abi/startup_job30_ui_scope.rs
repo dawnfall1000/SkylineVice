@@ -126,6 +126,18 @@ fn scene_target(index: usize, record: NonZeroUsize, what: &str, usage: vk::Image
     Ok(owner.regular_target())
 }
 
+/// Lease the ordered UI colour saved for the tail composite at 02DA797B.
+/// The recorder still has to establish readable contents and transition the image.
+pub(crate) fn sampled_scene_colour(record: NonZeroUsize) -> Result<RegularTarget> {
+    let target = scene_target(COLOR_ATTACHMENT, record, "tail colour", vk::ImageUsageFlags::SAMPLED)?;
+    let sample = target.sampled_color_binding().context("job-30 tail colour sample binding")?;
+    ensure!(
+        *sample.image != vk::Image::null() && *sample.view != vk::ImageView::null(),
+        "job-30 tail colour {record:#x} lacks a native image or sampled view"
+    );
+    Ok(target)
+}
+
 impl Job30OrderedUiScope {
     /// Open the scope for the step-4 records `colour` (scene attachment 7) and `depth` (scene
     /// attachment `depth_index`, 3 or 5).

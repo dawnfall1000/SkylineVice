@@ -15,7 +15,7 @@
 //! | 6 | `02DA73FC`/`02DA744C`..`02DA766E` | range 183 when `v509` and `UiCompositePostBank` has work: LUT bake x2, composite compute, `sub_12DE6D0` x2 | range 183 selected when stock would; recorders omitted (W11) |
 //! | 7 | `02DA7683..02DA797B` | `MarkRetailOrderedUiRenderCallback`, `02F5F0C0(v509, 0)` arms | gate bytes logged once ([`super::job30_ui::observe_step7`]); composite omitted by name (wave 2) |
 //! | 8 | `02DA7836..02DA7876` | `sub_5251F00(0)`, `DrawRetailQrCode`, scheduler once-byte, `DrawOrderedUiRecordBanks(0)`, `sub_5251F00(1)` | [`super::job30_ui::step8`] on the job-30 ordered-UI scope opened after step 4 (AD5d, `startup_job30_ui_scope`: scene attachments 7 and 3/5, no primary, no clear): both fades through the regular fade owner when their gate holds, `DrawOrderedUiRecordBanks(0)` run stock; QR omitted by name; Scaleform target override with the resolved engine records ([`super::job30_ui::Job30UiScope`]) |
-//! | 9 | `02DA7907..02DA7A5E` | span submit, `PopRendererStateStack`, tail `02F5F0C0`, `ActivateCameraForRendererWorker(0, 1)`, context depth/stencil defaults, `fs:-0xA3C` restore, `EndRenderPhaseJob` | the ordered-UI scope closes (state-stack pop, attachment hand-off); the rest omitted except the TLS restore and the job-scope end |
+//! | 9 | `02DA7907..02DA7A5E` | span submit, `PopRendererStateStack`, tail `02F5F0C0`, `ActivateCameraForRendererWorker(0, 1)`, context depth/stencil defaults, `fs:-0xA3C` restore, `EndRenderPhaseJob` | close the ordered-UI scope, resolve the tail source and destination (pass 92 recording pending), restore TLS and end the job |
 //!
 //! The last native write onto the selected output (when any recorder made one) is handed to the
 //! world frame's `record_world_terminal_write` by `run_native_post_call`. With no PO recorder
@@ -28,7 +28,7 @@ use sv_frame::frame_graph::{JobCtx, NativeJob, RangeId};
 
 use super::entry::{self, CALLER_UI_COMPOSITE, PostCall};
 use super::job30_ui;
-use super::output_select::{self, ColorArm, OutputSelection, SelectorTitle};
+use super::output_select::{self, OutputSelection, SelectorTitle};
 use crate::native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory, guest_tls, tls};
 
 /// Job body VA (the record's thunk `02DA4F60` resolves here).
@@ -233,9 +233,6 @@ impl Job30 {
         sv_core::startup_guard_log::observe_once("job 30 output selection", selection_key(&selection), || {
             format!("SkylineVice job 30 (02DA4F70) view {}: step 4 selects {selection:?}", run.view)
         });
-        if !matches!(selection.ui_target().0, ColorArm::SelectedOutput { .. }) {
-            omit("step 4 non-primary output arm", "only the SelectedOutput arm (primary lease) has a native target; W11");
-        }
         omit(
             "02DA5302..02DA548B SelectRenderPhaseColorTargets / DepthTarget / PrepareSelectedRenderTargets",
             "console-context selection; natively the job-30 ordered-UI scope binds the resolved records (AD5d), no clear",
@@ -297,8 +294,8 @@ impl Job30 {
         job30_ui::observe_step7(run.view, job30_ui::Step7Gates::read(&live, &selection), &selection);
         if selection.ordered_ui_source() {
             omit(
-                "02DA7683..02DA797B MarkRetailOrderedUiRenderCallback, CompositeRetailSelectedColorIntoOutput 02F5F0C0(v509, 0)",
-                "the ordered-UI source composite has no native source lease (wave 2)",
+                "02DA7683 step 7 MarkRetailOrderedUiRenderCallback and conditional 02F5F0C0 arms",
+                "step 7 callback and composite recording pending",
             );
         }
 
@@ -333,17 +330,21 @@ impl Job30 {
         }
 
         // Step 9: the scope closes in stock order (PopRendererStateStack, attachment hand-off).
-        if let Some(scope) = ordered_ui {
+        let closed = ordered_ui.and_then(|scope| {
             let recording = scope.recording();
             if let Err(error) = scope.close() {
                 sv_core::startup_guard_log::observe_once("job 30 ordered ui scope close", 0, || {
                     format!("SkylineVice job 30 (02DA4F70) view {}: ordered-UI scope close on {recording:?}: {error:#}", run.view)
                 });
+                return None;
             }
-        }
+            Some(recording)
+        });
+        drop(_ui_scope);
+        run_tail(&live, &selection, closed);
         omit(
-            "02DA7907..02DA7A5E SubmitAndRolloverRendererCommandSpanAlt, tail 02F5F0C0, ActivateCameraForRendererWorker(0, 1), context depth/stencil defaults",
-            "submission belongs to the frame graph; the rest is console-context state or W11",
+            "02DA7907..02DA7A5E SubmitAndRolloverRendererCommandSpanAlt, ActivateCameraForRendererWorker(0, 1), context depth/stencil defaults",
+            "submission belongs to the frame graph; the rest is console-context state",
         );
         if let (Some(t), Some(old)) = (tls_base, main_view_marker) {
             mem.put_u32(t - tls::MAIN_VIEW, old)?;
@@ -351,6 +352,31 @@ impl Job30 {
         ctx.end_job();
         Ok(run)
     }
+}
+
+fn run_tail(live: &dyn SelectorTitle, selection: &OutputSelection, closed: Option<sv_frame::FrameGeneration>) {
+    let route = job30_ui::tail_route(live, selection);
+    let job30_ui::TailRoute::Composite(request) = route else {
+        sv_core::startup_guard_log::observe_once("job 30 tail gate", u64::from(selection.ordered_ui_source()), || {
+            format!("SkylineVice job 30 02DA797B gated off: {route:?}")
+        });
+        return;
+    };
+    // Acquire on every selected call, even when the observation has already been logged.
+    // This does not publish an output write until the pass has actually recorded.
+    let source = request.pass92_source(closed);
+    let key = job30_ui::arm_key(request.source) << 32
+        | job30_ui::arm_key(request.destination) << 16
+        | u64::from(request.hdr) << 8
+        | u64::from(closed.is_some()) << 1
+        | u64::from(source.is_ok());
+    sv_core::startup_guard_log::observe_once("job 30 tail composite", key, || match &source {
+        Ok(pass) => format!(
+            "SkylineVice job 30 02DA797B -> 02F5F0C0 {:?}: pass 92 scene 7 sampled source {:#x} resolved on {:?}, recording pending",
+            pass.request, pass.colour.title_identity(), pass.recording
+        ),
+        Err(error) => format!("SkylineVice job 30 02DA797B -> 02F5F0C0 {request:?} omitted: {error:#}"),
+    });
 }
 
 fn selection_key(selection: &OutputSelection) -> u64 {
