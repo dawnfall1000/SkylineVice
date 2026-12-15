@@ -195,7 +195,7 @@ pub(super) fn layout(link: &Linked, capacity: u32) -> Result<BindPlan> {
 // The layout and pipeline must use this exact plan (including capacity).
 pub(super) struct Prepared {
     mask_slots: [u32; 3],
-    masks: [NativeBinding; 2],
+    masks: [NativeBinding; 3],
     constants: super::tile_pixel::Snapshot,
     common: [u32; 2],
     state: crate::startup_deferred_cpu_recipes::PipelineState,
@@ -225,9 +225,12 @@ impl Selection {
         let m = crate::native_geometry::title_mem::ImageMemory::live()?;
         let slots = super::tile_vertex_slots::slots(&link, &m);
         let sampled = super::tile_vertex_masks::acquire(image, &m, &self.written);
-        let (mask_slots, masks) = match (slots, sampled) {
-            (Ok(s), Ok(v)) => (s, v),
-            (s, v) => bail!("VS6348 slots {:?}, CS2706 masks {:?}", s, v),
+        let aux = super::tile_mask_receipt::auxiliary(image, key, &self.constants, None)
+            .and_then(|v| v.context("no CS2708 producer this frame"))
+            .and_then(|writer| super::tile_aux_views::sampled(image, &m, &writer));
+        let (mask_slots, masks) = match (slots, sampled, aux) {
+            (Ok(s), Ok([a, b]), Ok(c)) => (s, [a, b, c]),
+            (s, v, c) => bail!("VS6348 slots {s:?}, CS2706 masks {v:?}, CS2708 mask {c:?}"),
         };
         let light_binding = light_slot(&link)?;
         let plan = layout(&link, u32::try_from(views[0].len())?)?;
@@ -272,17 +275,12 @@ impl Prepared {
             "MV-14 device or light slot changed"
         );
         let mem = crate::native_geometry::title_mem::ImageMemory::live()?;
-        let [first, second, third] = self.mask_slots;
-        for (binding, sampled) in [first, second].into_iter().zip(self.masks) {
+        for (binding, sampled) in self.mask_slots.into_iter().zip(self.masks) {
             ensure!(
                 binding != self.light_binding && native.insert(binding, sampled).is_none(),
                 "VS6348 mask slot {binding} already occupied"
             );
         }
-        ensure!(
-            native.contains_key(&third),
-            "VS6348 missing MV-13 B9AAC00 at binding {third}"
-        );
         let vertex = targets.vertex_constants(&mem)?;
         self.grid.check_vertex(&vertex)?;
         ensure!(

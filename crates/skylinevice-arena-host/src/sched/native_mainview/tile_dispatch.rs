@@ -269,7 +269,7 @@ fn prepare(
     }
 }
 
-fn dependency(rec: &Recording<'_>, after: bool) {
+pub(super) fn dependency(rec: &Recording<'_>, after: bool) {
     use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
     let barrier = if after {
         vk::MemoryBarrier2::default()

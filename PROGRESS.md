@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - MV-13 auxiliary mask pair, offline
+
+Row 212 now prepares and records [CS2707/2708](docs/design/ps5-upscaler-boundary.md#auxiliary-tile-mask) when its writer receipts and inputs are available. The range-80 reader requires the retained reduced output.
+City71 passed 201 checks including both mounted programs and the ragged R8_UNORM GPU reduction. No title run or live dispatch claim.
+
 ### 2026-12-15 - MV-14 rectangle expansion and mask inputs, offline
 
 Both source modes use [six native vertices](docs/design/ps5-upscaler-boundary.md#tiled-lighting-before-exposure) per tile. The indirect buffer and VS6348 projection agree. CS2706 retains its two mask writers for the range-80 sampled views.

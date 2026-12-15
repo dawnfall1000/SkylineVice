@@ -43,7 +43,7 @@ use sv_shader::{DescKind, Descriptor, ImageDim, ResourcePath};
 
 type Request = (u8, u32, Table);
 
-fn select(
+pub(super) fn select(
     link: &NativePassLink,
     keys: &[SlotKey],
     (user, at, expected): Request,

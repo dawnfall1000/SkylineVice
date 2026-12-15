@@ -30,6 +30,11 @@ mod tile_descriptors;
 mod tile_fixed;
 mod tile_vertex_masks;
 mod tile_vertex_slots;
+mod tile_aux;
+mod tile_aux_views;
+mod tile_aux_program;
+#[cfg(test)]
+mod tile_aux_gpu;
 mod tile_pixel;
 mod tile_pixel_curve;
 mod tile_pixel_tail;

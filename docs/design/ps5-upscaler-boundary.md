@@ -95,6 +95,27 @@ why the original refusals were too broad. Offsets below are shader PCs.
 | 6186 | The two-word load at 05DC writes v38 and v39. Slot 29 of v40 remains live at 2998. The same bank saves the low word of the USER2+A0h descriptor at 2EA8 and restores it at 5120 for the next iteration. | Shifting the load one register into the bank must invalidate the spill. |
 | 6192 | Three lane-local DS reads at 42B0 through 42C0 write v0, v3 and v1. The scalar conversion in v2 at 42AC still feeds the multiply at 42DC. | A destination of v2 invalidates that proof. A later quad exchange at 4604 still prevents linking this pair. |
 
+### Auxiliary tile mask
+
+[Row 212](../engine/boundary-coverage/live-anykyty/tileaux-names.tsv) in range 78
+records CS2707 and CS2708. The branch at 036B3F12 only skips packed scene
+bookkeeping. Both arms reach the same compute calls. The B9AAAF2 selector
+chooses variations 4 and 5. Their FNV-1a hashes are 1c082afa7d97659b
+and efe6e59a85838159 respectively.
+
+CS2707 reads projection bytes 4C..53, the captured F11 cascade bit and two
+gathers. The gathers use scene13 (0CDE1598) and the sampled cascade result
+(754943FC). Both require write receipts for the active frame. The first
+dispatch writes R8_UNORM through B9AABF8. CS2708 samples the same image
+through B9AABF0 and writes B9AAC08. Each 8×8 group clamps coordinates to
+F11+18/+1C, converts normalized red to uint and reduces by maximum. In the
+physical GPU test only texels equal to 255 set a cell, including ragged edges.
+
+The range-80 reader matches B9AAC00 to the retained reduced writer before
+binding the third VS6348 image. A failed input check leaves the row unowned
+and no receipt is published. Offscreen reduction does not prove that the
+full dispatch or vertex consumer ran during title startup.
+
 ### Sorted light inputs for PS6175
 
 The [City66 pair census](../../crates/sv-shader/evidence/tiled-lighting/city66.tsv)

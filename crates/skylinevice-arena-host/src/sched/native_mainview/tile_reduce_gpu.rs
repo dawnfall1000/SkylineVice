@@ -23,7 +23,6 @@ const HEIGHT: usize = 10;
 const X: usize = WIDTH.div_ceil(8);
 const Y: usize = HEIGHT.div_ceil(8);
 const PIXELS: usize = X * Y * 64;
-const GRID: [u32; 3] = [X as u32, Y as u32, 1];
 
 fn fixture() -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) {
     let mut masks = [0u32; PIXELS];
@@ -123,6 +122,25 @@ impl Drop for Fixture {
 #[test]
 #[ignore = "requires local retail FXDB and a physical Vulkan 1.3 GPU"]
 fn mounted_cs2706_reduces_ragged_masks_and_activates_draws() -> Result<()> {
+    let (inputs, reduced, initial, expected) = fixture();
+    run_reduction(
+        mounted,
+        [WIDTH as u32, HEIGHT as u32],
+        &inputs,
+        &reduced,
+        Some((&initial, &expected)),
+    )
+}
+
+/// Both mounted reductions use the same F11 extent pair and 8x8 grid.
+/// Only the material variant publishes indirect records.
+pub(super) fn run_reduction(
+    load: fn() -> Result<Lowered>,
+    extent: [u32; 2],
+    inputs: &[u8],
+    reduced: &[u8],
+    arguments: Option<(&[u8], &[u8])>,
+) -> Result<()> {
     let entry = unsafe { ash::Entry::load()? };
     let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
     let instance = unsafe {
@@ -131,12 +149,19 @@ fn mounted_cs2706_reduces_ragged_masks_and_activates_draws() -> Result<()> {
             None,
         )?
     };
-    let result = run(&instance);
+    let result = run(&instance, load, extent, inputs, reduced, arguments);
     unsafe { instance.destroy_instance(None) };
     result
 }
 
-fn run(instance: &Instance) -> Result<()> {
+fn run(
+    instance: &Instance,
+    load: fn() -> Result<Lowered>,
+    [width, height]: [u32; 2],
+    inputs: &[u8],
+    reduced: &[u8],
+    arguments: Option<(&[u8], &[u8])>,
+) -> Result<()> {
     let (physical, family) = unsafe { instance.enumerate_physical_devices()? }
         .into_iter()
         .find_map(|p| unsafe {
@@ -166,10 +191,14 @@ fn run(instance: &Instance) -> Result<()> {
             &mut vk::PhysicalDeviceProperties2::default().push_next(&mut fp),
         )
     };
+    // Both ignored tests can be selected in one run.
+    static LOWER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let guard = LOWER.lock().unwrap_or_else(|e| e.into_inner());
     let previous = sv_shader::builder::device_fp32_denorm_flush();
     sv_shader::builder::set_device_fp32_denorm_flush(fp.shader_denorm_flush_to_zero_float32 != 0);
-    let lowered = mounted();
+    let lowered = load();
     sv_shader::builder::set_device_fp32_denorm_flush(previous);
+    drop(guard);
     let shader = &lowered?;
     let queues = [vk::DeviceQueueCreateInfo::default()
         .queue_family_index(family)
@@ -214,10 +243,11 @@ fn run(instance: &Instance) -> Result<()> {
         std::slice::from_ref(shader),
         None,
     )?;
-    let (inputs, reduced, initial, expected) = fixture();
+    let grid = [width.div_ceil(8), height.div_ceil(8), 1];
+    let cells = grid[0] as usize * grid[1] as usize;
     let mut constants = [0u8; 0xe0];
     constants[0x10..0x20].copy_from_slice(
-        &[GRID[0], GRID[1], WIDTH as u32, HEIGHT as u32]
+        &[grid[0], grid[1], width, height]
             .map(u32::to_le_bytes)
             .concat(),
     );
@@ -235,13 +265,20 @@ fn run(instance: &Instance) -> Result<()> {
         Ok(b)
     };
     use vk::{BufferUsageFlags as B, ImageLayout as Layout, ImageUsageFlags as I};
-    let upload = host(&inputs, B::TRANSFER_SRC)?;
+    let upload = host(inputs, B::TRANSFER_SRC)?;
     let mut readback = host(&vec![0xcc; reduced.len()], B::TRANSFER_DST)?;
     let common = Arc::new(host(&constants, B::STORAGE_BUFFER)?);
-    let mut args = host(&initial, B::STORAGE_BUFFER | B::INDIRECT_BUFFER)?;
-    // Keep the mapping with the allocation. Read only once the fence signals.
-    let arg_bytes = unsafe { args.map_coherent()? };
-    let args = Arc::new(args);
+    let args = if let Some((initial, expected)) = arguments {
+        ensure!(
+            initial.len() == 1920 && expected.len() == initial.len(),
+            "invalid argument fixture"
+        );
+        let mut b = host(initial, B::STORAGE_BUFFER | B::INDIRECT_BUFFER)?;
+        let mapped = unsafe { b.map_coherent()? };
+        Some((Arc::new(b), mapped, expected))
+    } else {
+        None
+    };
     let range = vk::ImageSubresourceRange::default()
         .aspect_mask(vk::ImageAspectFlags::COLOR)
         .level_count(1)
@@ -249,28 +286,44 @@ fn run(instance: &Instance) -> Result<()> {
     let mut planes = Vec::new();
     // City32b identified USER2+20 as the sampled mask and USER2+0 as
     // the group texture. Storage ordering is mask first, then group.
-    let offsets = [0x20, 0, 0x50, 0x70];
-    for i in 0..4 {
-        let scale = if i < 2 { 8 } else { 1 };
+    let (offsets, formats, comp, clear): (&[u32], &[vk::Format], _, _) = match shader.key.ordinal {
+        2706 if args.is_some() => (
+            &[0x20, 0, 0x50, 0x70],
+            &[vk::Format::R32_UINT, vk::Format::R8_UINT],
+            Comp::Uint,
+            StartupClear::UintColor([0xff; 4]),
+        ),
+        2708 if args.is_none() => (
+            &[0, 0x20],
+            &[vk::Format::R8_UNORM],
+            Comp::Float,
+            StartupClear::Color([0.5; 4]),
+        ),
+        other => bail!("invalid reduction fixture for CS{other}"),
+    };
+    let pair_count = formats.len();
+    let bytes = if pair_count == 2 { 5 } else { 1 };
+    ensure!(
+        cells > 0 && inputs.len() == cells * 64 * bytes && reduced.len() == cells * bytes,
+        "wrong reduction data size for grid {grid:?}"
+    );
+    for i in 0..offsets.len() {
+        let scale = if i < pair_count { 8 } else { 1 };
         let spec = AttachmentSpec {
             extent: vk::Extent2D {
-                width: GRID[0] * scale,
-                height: GRID[1] * scale,
+                width: grid[0] * scale,
+                height: grid[1] * scale,
             },
-            format: if i % 2 == 0 {
-                vk::Format::R32_UINT
-            } else {
-                vk::Format::R8_UINT
-            },
+            format: formats[i % pair_count],
             usage: I::TRANSFER_DST
-                | if i < 2 {
+                | if i < pair_count {
                     I::SAMPLED
                 } else {
                     I::STORAGE | I::TRANSFER_SRC
                 },
             samples: vk::SampleCountFlags::TYPE_1,
             range,
-            clear: StartupClear::UintColor([0xff; 4]),
+            clear,
         };
         planes.push(Arc::new(unsafe {
             OwnedAttachment::create(instance, physical, device, spec)?
@@ -295,17 +348,17 @@ fn run(instance: &Instance) -> Result<()> {
                 Resource::Image {
                     info: vk::DescriptorImageInfo::default()
                         .image_view(p.view)
-                        .image_layout(if i < 2 {
+                        .image_layout(if i < pair_count {
                             Layout::SHADER_READ_ONLY_OPTIMAL
                         } else {
                             Layout::GENERAL
                         }),
                     format: p.spec.format,
-                    comp: Comp::Uint,
+                    comp,
                     dim: ImageDim::D2,
                     arrayed: false,
                     multisampled: false,
-                    storage: i >= 2,
+                    storage: i >= pair_count,
                     mip_count: 1,
                 },
                 p.clone(),
@@ -318,7 +371,7 @@ fn run(instance: &Instance) -> Result<()> {
             let b = if d.source == f11 && !d.writable {
                 &common
             } else if d.source == indirect && d.writable {
-                &args
+                &args.as_ref().context("missing argument fixture")?.0
             } else {
                 bail!("unexpected buffer {d:?}")
             };
@@ -339,12 +392,6 @@ fn run(instance: &Instance) -> Result<()> {
         });
     }
     let mut push = vec![0; shader.push.dwords as usize];
-    let args_id = shader
-        .descriptors
-        .iter()
-        .find(|d| d.source == indirect)
-        .context("missing arguments")?
-        .binding;
     ensure!(
         shader.descriptors.iter().any(|d| d.source == f11),
         "missing F11"
@@ -353,6 +400,12 @@ fn run(instance: &Instance) -> Result<()> {
         if field.name == "user" {
             continue;
         }
+        let args_id = shader
+            .descriptors
+            .iter()
+            .find(|d| d.source == indirect)
+            .context("missing arguments")?
+            .binding;
         ensure!(
             field.dwords == 1 && field.name == format!("buffer_stride_{args_id}"),
             "unexpected push field {field:?}"
@@ -418,13 +471,13 @@ fn run(instance: &Instance) -> Result<()> {
         for (i, p) in planes.iter().enumerate() {
             let dest = Layout::TRANSFER_DST_OPTIMAL;
             barrier(p, Layout::UNDEFINED, dest, A::NONE, A::TRANSFER_WRITE);
-            if i < 2 {
+            if i < pair_count {
                 device.cmd_copy_buffer_to_image(
                     command,
                     upload.handle(),
                     p.image,
                     dest,
-                    &[transfer(p, i * PIXELS * 4)],
+                    &[transfer(p, i * cells * 64 * 4)],
                 );
                 barrier(
                     p,
@@ -438,7 +491,7 @@ fn run(instance: &Instance) -> Result<()> {
                     command,
                     p.image,
                     dest,
-                    &vk::ClearColorValue { uint32: [0xff; 4] },
+                    &clear.as_vulkan().color,
                     &[range],
                 );
                 barrier(
@@ -450,9 +503,9 @@ fn run(instance: &Instance) -> Result<()> {
                 );
             }
         }
-        prepared.validate_dispatch(&rec, GRID)?;
-        prepared.dispatch(&mut rec, GRID)?;
-        for (i, p) in planes[2..].iter().enumerate() {
+        prepared.validate_dispatch(&rec, grid)?;
+        prepared.dispatch(&mut rec, grid)?;
+        for (i, p) in planes[pair_count..].iter().enumerate() {
             let source = Layout::TRANSFER_SRC_OPTIMAL;
             barrier(
                 p,
@@ -466,7 +519,7 @@ fn run(instance: &Instance) -> Result<()> {
                 p.image,
                 source,
                 readback.handle(),
-                &[transfer(p, i * X * Y * 4)],
+                &[transfer(p, i * cells * 4)],
             );
         }
         let host_read = [vk::MemoryBarrier2::default()
@@ -500,13 +553,22 @@ fn run(instance: &Instance) -> Result<()> {
     };
     // SAFETY: these coherent allocations have no outstanding device users.
     let pixels = unsafe { std::slice::from_raw_parts(readback.map_coherent()?, reduced.len()) };
-    check("mask", &pixels[..4 * X * Y], &reduced[..4 * X * Y]);
-    check("groups", &pixels[4 * X * Y..], &reduced[4 * X * Y..]);
-    let commands = unsafe { std::slice::from_raw_parts(arg_bytes, expected.len()) };
-    check("indirect", commands, &expected);
+    if let Some((_, arg_bytes, expected)) = &args {
+        check("mask", &pixels[..4 * cells], &reduced[..4 * cells]);
+        check("groups", &pixels[4 * cells..], &reduced[4 * cells..]);
+        let commands = unsafe { std::slice::from_raw_parts(*arg_bytes, expected.len()) };
+        check("indirect", commands, expected);
+    } else {
+        check("auxiliary", pixels, reduced);
+    }
     if !unsafe { common.readback_matches(&constants)? } {
         errors.push("F11 changed".into());
     }
-    ensure!(errors.is_empty(), "CS2706 readback {}", errors.join("; "));
+    ensure!(
+        errors.is_empty(),
+        "CS{} readback {}",
+        shader.key.ordinal,
+        errors.join("; ")
+    );
     Ok(())
 }

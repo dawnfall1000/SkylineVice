@@ -43,6 +43,7 @@ impl Grid {
 
 pub(super) type Masks = [crate::startup_reader_chokes::NativeBinding; 2];
 struct Receipt<T> {
+    auxiliary: Weak<crate::startup_reader_chokes::NativeBinding>,
     written: Weak<Masks>,
     constants: super::tile_pixel::Snapshot,
     image: usize,
@@ -116,6 +117,7 @@ pub(super) fn publish(
     receipts.insert(
         frame.slot(),
         Receipt {
+            auxiliary: Weak::new(),
             written: Arc::downgrade(written),
             constants,
             image,
@@ -144,6 +146,34 @@ pub(super) fn require(
         .upgrade()
         .context("MV-08 mask views retired")?;
     Ok((grid, receipt.constants.clone(), masks))
+}
+
+/// The range-78 result belongs to one particular MV-08 reset, even
+/// when two resets in a frame wrote to the same indirect allocation.
+pub(super) fn auxiliary(
+    image: usize,
+    frame: FrameGeneration,
+    constants: &super::tile_pixel::Snapshot,
+    edit: Option<Weak<crate::startup_reader_chokes::NativeBinding>>,
+) -> Result<Option<Arc<crate::startup_reader_chokes::NativeBinding>>> {
+    let mut receipts = RECORDED
+        .lock()
+        .ok()
+        .context("tiled mask receipt lock poisoned")?;
+    recording(frame)?;
+    let receipt = receipts
+        .get_mut(&frame.slot())
+        .context("no MV-08 reset for auxiliary mask")?;
+    ensure!(
+        receipt.frame == frame
+            && receipt.image == image
+            && Arc::ptr_eq(constants, &receipt.constants),
+        "MV-13 mask reset changed"
+    );
+    if let Some(writer) = edit {
+        receipt.auxiliary = writer;
+    }
+    Ok(receipt.auxiliary.upgrade())
 }
 
 #[cfg(test)]
@@ -199,6 +229,7 @@ mod tests {
         receipts.insert(
             frame.slot(),
             Receipt {
+                auxiliary: Weak::new(),
                 written: Weak::new(),
                 constants: Arc::new(Ok([0; 0x218])),
                 image: 10,

@@ -184,7 +184,6 @@ fn scene13(key: FrameGeneration, frame: FrameIdentity) -> Result<Arc<RevealSampl
 /// (`0092F9B0`, weathering `0633B210`, later `0C0369F4` readers).
 static REVEALED: Mutex<Option<(FrameGeneration, FrameIdentity, ShadowResult)>> = Mutex::new(None);
 
-#[allow(dead_code)]
 pub(super) fn with_result<R>(
     key: FrameGeneration,
     frame: FrameIdentity,
@@ -196,6 +195,60 @@ pub(super) fn with_result<R>(
     let (k, fr, result) = slot.as_ref().context("no shadow reveal recorded")?;
     ensure!(*k == key && *fr == frame, "shadow reveal result belongs to another frame");
     Ok(f(result))
+}
+
+/// CS2707 gathers USER0+CA0 then +900. 0654DC69/83 and 00931C94 link
+/// 0CDE1598 (C0369D2) to scene13. 0299A9D2/E5 and 00931D6B..7D link
+/// 754943FC (C0369F4) to the reveal's BE85BE8 sampled alias.
+pub(crate) fn tile_aux_samples(key: FrameGeneration, parity: u32) -> Result<[NativeBinding; 2]> {
+    let frame = frame_identity(parity, key)?;
+    let scene = scene13(key, frame);
+    let reveal = with_result(key, frame, |r| (r.sampled_primary.clone(), r.written.clone()));
+    let family = crate::vk_device::lock_renderer_pool()?
+        .as_ref()
+        .context("CS2707 renderer")?
+        .family;
+    let mut samples = None;
+    services::with_job_recording(&mut |rec| {
+        ensure!(rec.key == Some(key), "CS2707 recording changed frame");
+        let sample = |owner: &'static str, image: &ImageInput, written: &Arc<WrittenDependency>| -> Result<NativeBinding> {
+            image.validate()?;
+            ensure!(image.usage.contains(vk::ImageUsageFlags::SAMPLED), "no sampled usage");
+            written.require_image(rec, frame, image, family)?;
+            Ok(NativeBinding::Image {
+                owner,
+                role: crate::startup_reader_chokes::ImageRole::Sampled,
+                image: image.image,
+                view: image.view,
+                format: image.format,
+                extent: vk::Extent3D {
+                    width: image.backing_extent[0],
+                    height: image.backing_extent[1],
+                    depth: 1,
+                },
+                usage: image.usage,
+                range: image.range,
+                dimensions: (image.total_mips, image.total_layers),
+                clear: None,
+                lease: Arc::new((image.lease.clone(), written.clone())),
+            })
+        };
+        let mut missing = Vec::new();
+        let scene = scene.as_ref()
+            .map_err(|e| anyhow::anyhow!("{e:#}"))
+            .and_then(|s| sample("CS2707 scene13", s.sampled(), s.dependency()))
+            .map_err(|e| missing.push(format!("0CDE1598 scene13: {e:#}")));
+        let reveal = reveal.as_ref()
+            .map_err(|e| anyhow::anyhow!("{e:#}"))
+            .and_then(|(image, written)| sample("CS2707 reveal", image, written))
+            .map_err(|e| missing.push(format!("754943FC BE85BE8: {e:#}")));
+        let (Ok(scene), Ok(reveal)) = (scene, reveal) else {
+            bail!("CS2707 missing sampled inputs: {}", missing.join(", "));
+        };
+        samples = Some([scene, reveal]);
+        Ok(())
+    })?;
+    samples.context("CS2707 has no active recording")
 }
 
 // ------------------------------------------------------------------ pure plan
