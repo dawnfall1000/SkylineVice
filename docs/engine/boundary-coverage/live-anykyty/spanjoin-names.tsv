@@ -1,0 +1,2 @@
+va	name	kind	comment
+000B4853	ResumeCommandSpanAfterRewindRelease	code	SubmitRendererCommandSpan jumps to 000B4916 after sceAgcRewindPatchSetRewindState at 000B484E, bypassing the fresh DriverSubmitDcb call at 000B4911. City-import1 counted 15947 rewind setter calls and 2165 DCB submissions here. City-flo4 observed both sites with PSVI active. PSVI counts nonzero releases only. This branch joins CPU bookkeeping and does not prove GPU completion.
