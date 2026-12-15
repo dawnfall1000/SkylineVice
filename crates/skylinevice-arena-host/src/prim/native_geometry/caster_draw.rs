@@ -152,6 +152,23 @@ pub(super) fn record(
                 .collect::<Vec<_>>()
                 .join("; ");
             unsafe { readback_rows(rec, &instance, physical, commands, detail) }?;
+            // Diagnostic (live2r/live2s hang in the wind-tree casters): copy the buffers bound to
+            // tree packets (PS6423) so the device-lost report shows the loop counts they read.
+            for packet in packets.iter() {
+                if !packet.program.as_ref().is_some_and(|p| p.pass.stages.iter().any(|s| s.lowered.key.to_string() == "1-6423")) {
+                    continue;
+                }
+                let Some(storage) = packet.storage.as_ref() else { continue };
+                for w in &storage.writes {
+                    let crate::startup_reader_draws::DescriptorResource::Buffer(slice) = &w.resource else { continue };
+                    let source = storage.plan.bindings.iter().find(|b| b.binding == w.binding)
+                        .map(|b| format!("{:?}", b.source)).unwrap_or_default();
+                    let detail = format!("tree packet material={:#x} binding {} {:?} {source} range {:#x}",
+                        packet.item.material, w.binding, w.ty, slice.range);
+                    unsafe { readback_buffer(rec, &instance, physical, slice, detail) }?;
+                }
+                break;
+            }
         }
         let loader = ash::ext::mesh_shader::Device::new(&instance, rec.device);
         // SAFETY: the same targets supplied the pipeline formats and extent.
@@ -318,4 +335,60 @@ fn diag_skipped(packet: &Packet) -> bool {
         });
     }
     hit
+}
+
+/// Diagnostic only: copy the first 0x200 bytes of a bound buffer to host memory before the draws.
+unsafe fn readback_buffer(
+    rec: &mut crate::startup_reader_chokes::Recording<'_>,
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    slice: &crate::startup_reader_draws::BufferSlice,
+    detail: String,
+) -> Result<()> {
+    use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
+    let size = slice.range.min(0x200).max(4) & !3;
+    let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+    let mut buffer = unsafe {
+        sv_vkcore::vk_buffers::OwnedBuffer::allocate(
+            rec.device,
+            &memory,
+            size,
+            vk::BufferUsageFlags::TRANSFER_DST,
+            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+        )?
+    };
+    let mapped = unsafe { buffer.map_coherent()? } as *mut u32;
+    for i in 0..(size / 4) as usize {
+        unsafe { mapped.add(i).write(u32::MAX) };
+    }
+    let barrier = [vk::MemoryBarrier2::default()
+        .src_stage_mask(S::ALL_COMMANDS)
+        .src_access_mask(A::MEMORY_WRITE)
+        .dst_stage_mask(S::COPY)
+        .dst_access_mask(A::TRANSFER_READ)];
+    unsafe {
+        rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&barrier));
+        rec.device.cmd_copy_buffer(
+            rec.command,
+            slice.buffer,
+            buffer.handle(),
+            &[vk::BufferCopy { src_offset: slice.offset, dst_offset: 0, size }],
+        );
+        let after = [vk::MemoryBarrier2::default()
+            .src_stage_mask(S::COPY)
+            .src_access_mask(A::TRANSFER_WRITE)
+            .dst_stage_mask(S::ALL_COMMANDS)
+            .dst_access_mask(A::MEMORY_READ | A::HOST_READ)];
+        rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&after));
+        sv_vkcore::vk_diag::register_readback(
+            "tree packet buffer words [4/row]",
+            rec.frame,
+            mapped,
+            (size / 16).max(1) as usize,
+            4,
+            detail,
+            Box::new(buffer),
+        );
+    }
+    Ok(())
 }
