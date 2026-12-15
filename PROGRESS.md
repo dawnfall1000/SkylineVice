@@ -31,6 +31,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - City23 shifted shared mesh selection
+[Direct row read](docs/engine/boundary-coverage/live-anykyty/shifted-lod.md) for prop_batch_lod pass 24 keeps the packed USER10 word and checks the GPU selection range. Cached program failures retain the distinction between omitted draws and fatal errors.
+Staging gates passed. The community build validated 14,073 anchors and zero errors. All 5,116 site classifications match City22. Boot verification is pending with caster stages 1–6423 omitted.
+
 ### 2026-12-15 - City22 passed the mixed particle job
 Job 82 recorded CS1125 ×17, CS1126 ×5, CS1127 view 1 ×5 and CS1128 view 0 ×5. All 409 RT submissions matched retirements including 145 two-scene frames. Both PNGs showed the same black screen with spinner after the artwork cleared. Epoch 1778 refused the primary mesh draw at 001AE14C with no proven mesh list selector (segment 1, shift 4, Shared(30a), word 9800030a).
 Local evidence in target/ps5-kyty-city22.log.err, target/city22-frame.2.png and target/svtrace/city22/cap-002-flip1630. RT receipts do not certify particle output.

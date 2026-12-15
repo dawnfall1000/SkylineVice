@@ -304,6 +304,17 @@ pub(crate) fn lower_mesh_variant(
     lower_mesh_variant_with(readiness, pass, enabled, selection, &binder::CompSignature::default())
 }
 
+fn missing_proxy_selector(key: sv_shader::StageKey, material_word: Option<bool>) -> anyhow::Error {
+    // A cleared material load cannot supply the primary list for 001AE14C.
+    // Leave the selected draw unrecorded without substituting a zero word.
+    if material_word == Some(true) {
+        return super::mesh_route::DrawInputOmission(format!(
+            "{key} cleared material has no proven mesh list selector for the primary draw"
+        )).into();
+    }
+    anyhow::anyhow!("no proven mesh list selector")
+}
+
 /// [`lower_mesh_variant`] for one per-draw component signature (`binder::component_signature`):
 /// each stage declares the numeric class of the views the draw binds. Empty = the prewarmed default.
 pub(crate) fn lower_mesh_variant_with(
@@ -331,7 +342,7 @@ pub(crate) fn lower_mesh_variant_with(
         // A catalog ordinal identifies a complete shader, not its shared
         // engine list contract. Each variant keeps its own body and linkage.
         let selector = sv_shader::ngg::mesh_list_selector(&input)?
-            .context("no proven mesh list selector")?;
+            .ok_or_else(|| missing_proxy_selector(input.key, proxy_contract::material_word(&input)))?;
         ensure!(vertex.family == 0 && selector.user_dword == 10 && selector.mask == 1 << 28,
             "unsupported primary selector {selector:?} for {}", input.key);
         let program = sv_shader::decode(input.code)?;
@@ -529,6 +540,25 @@ mod tests {
     use super::super::title_mem::FakeMemory;
     use super::*;
     use sv_shader::PushField;
+
+    #[test]
+    fn missing_proxy_selector_omits_only_cleared_material() {
+        let key = sv_shader::StageKey { family: 0, ordinal: 2221 };
+        let error = missing_proxy_selector(key, Some(true)).context("mesh program");
+        assert!(super::super::mesh_route::is_input_omission(&error));
+        let reason = format!("{error:#}");
+        assert!(reason.contains("0-2221") && reason.contains("cleared material"));
+    }
+
+    #[test]
+    fn missing_proxy_selector_keeps_primary_and_unknown_failures() {
+        let key = sv_shader::StageKey { family: 0, ordinal: 2221 };
+        for material in [Some(false), None] {
+            let error = missing_proxy_selector(key, material);
+            assert!(!super::super::mesh_route::is_input_omission(&error));
+            assert_eq!(error.to_string(), "no proven mesh list selector");
+        }
+    }
 
     fn le(words: &[u32]) -> Vec<u8> {
         words.iter().flat_map(|w| w.to_le_bytes()).collect()

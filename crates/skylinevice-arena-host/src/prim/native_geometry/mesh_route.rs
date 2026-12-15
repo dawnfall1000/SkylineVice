@@ -10,7 +10,7 @@ use ash::{Device, vk};
 use sv_prim::startup_resource_access::{Sink, declare};
 
 use crate::native_mainview::services;
-use crate::sched::startup_instance_culling::ProxyCommand;
+use crate::sched::startup_instance_culling::{ProxyArguments, ProxyCommand};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_native_pass_slots::{engine_semantic_id, native_pass_link};
 use crate::startup_reader_chokes::{self as chokes, NativeBinding, Targets};
@@ -67,7 +67,7 @@ mod model_census;
 #[path = "direct_census.rs"]
 mod direct_census;
 
-/// A mesh draw input with no native owner (a read slot classified stock or unresolved), found
+/// A mesh draw input with no native owner (an unresolved read slot or selector), found
 /// before the draw records any command: the caller omits the draw by name and continues.
 #[derive(Debug)]
 pub(crate) struct DrawInputOmission(pub String);
@@ -438,12 +438,37 @@ impl Program {
     }
 }
 
+// Both the first lookup and cache hits return a reconstructed error. Preserve
+// the draw policy before flattening the diagnostic and its context.
+enum ProgramFailure {
+    Omitted(String),
+    Hard(String),
+}
+
+impl ProgramFailure {
+    fn capture(error: anyhow::Error) -> Self {
+        let message = format!("{error:#}");
+        if is_input_omission(&error) {
+            Self::Omitted(message)
+        } else {
+            Self::Hard(message)
+        }
+    }
+
+    fn replay(&self) -> anyhow::Error {
+        match self {
+            Self::Omitted(message) => DrawInputOmission(message.clone()).into(),
+            Self::Hard(message) => anyhow::anyhow!("{message}"),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Cache {
     billboard: HashMap<ProgramKey, Arc<billboard_cascade::Pair>>,
     prepared: HashMap<ProgramKey, (Arc<EffectReadiness>, MeshPass)>,
     // Negative results must pin the readiness identity just as successful programs do.
-    programs: HashMap<ProgramKey, Result<Arc<Program>, (Arc<EffectReadiness>, String)>>,
+    programs: HashMap<ProgramKey, Result<Arc<Program>, (Arc<EffectReadiness>, ProgramFailure)>>,
     pipelines: HashMap<PipelineKey, Arc<SvPipeline>>,
 }
 
@@ -482,9 +507,9 @@ fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, entry: &crate::startu
             } else { None };
             Ok(Arc::new(Program { key: key.clone(), _ready: ready.clone(), pass, bank_offsets, model_cull }))
         })()
-            .map_err(|why| (ready.clone(), format!("{why:#}")))
+            .map_err(|why| (ready.clone(), ProgramFailure::capture(why)))
     });
-    program.as_ref().map(Arc::clone).map_err(|(_, why)| anyhow::anyhow!("{why}"))
+    program.as_ref().map(Arc::clone).map_err(|(_, why)| why.replay())
 }
 
 #[path = "billboard_cascade.rs"]
@@ -772,6 +797,21 @@ fn meshlet_binding(image: usize, ctx: usize, mem: &ImageMemory) -> Result<Meshle
     Ok(MeshletBinding { slot: mesh_slot, record, root: snapshot.root, header, binding: snapshot.binding })
 }
 
+// VS2221 tests USER10 >> 29 and bit 27, then PC1F4..200 loads a single
+// dword from USER2+560 at ((USER10 << 2) & 0x1ffffffc). The shared indirect
+// row and this dword must agree. The shader never follows a nested queue.
+fn lod_selection_row(arguments: ProxyArguments, word: u32) -> Option<u32> {
+    let ProxyArguments::Shared(row) = arguments else { return None };
+    let shift = word >> 29;
+    (shift != 0 && row < (1 << 27) && word == (0x1800_0000 | (shift << 29) | row)).then_some(row)
+}
+
+fn check_lod_selection_range(row: u32, range: u64) -> Result<()> {
+    let end = (u64::from(row) + 1) * 4;
+    ensure!(end <= range, "LOD selection row {row:#x} requires {end:#x} bytes, got {range:#x}");
+    Ok(())
+}
+
 fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: Option<proxy_primary::Primary>,
     work: Option<&super::model_work::ModelWork>, payload: Option<&super::material_bind::ModelPayload>,
     bins: Option<super::model_pass::Bins>) -> Result<()> {
@@ -800,7 +840,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
     let variation = ordinal.checked_sub(technique.passes.start).context("bound pass precedes the selected technique")?;
     let pass = entry.pass(selector, variation).context("bound pass outside the selected technique")?;
     ensure!(pass.ordinal == ordinal, "selected variation differs from bound pass");
-    let PassStages::Graphics { vertex, .. } = &pass.stages else { bail!("bound pass is not graphics") };
+    let PassStages::Graphics { vertex, fragment, .. } = &pass.stages else { bail!("bound pass is not graphics") };
     let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex).context("mounted mesh input")?;
     if let Some(draw) = primary {
         label.stage = Some((vertex.family, vertex.ordinal, sv_shader::fnv1a64(input.code)));
@@ -843,9 +883,22 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let gradient = payload.map(|p| model_material::gradient_view(image, &mem, p)).transpose()?.flatten();
         let base_cube = gradient.as_ref().is_some_and(|v| v.cube);
         ensure!(!base_cube || work.is_some(), "interior cube gradient requires model list");
+        // Cleared selects the single-buffer binding layout. The push below
+        // retains the actual primary word even when it uses this layout.
+        let lod_row = if name == "prop_batch_lod" && selector == 24 && ordinal == 24
+            && label.stage == Some((0, 2221, 0x0ec6_fec9_6754_b40c))
+            && let (Some(draw), None, Some(pixel)) = (primary, work, *fragment)
+            && let Some(row) = lod_selection_row(draw.arguments, draw.word)
+            && proxy_contract::material_word(&input) == Some(true)
+            && proxy_contract::lod_pair(&input, &sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, pixel)?)
+        {
+            Some(row)
+        } else {
+            None
+        };
         let program_key = ProgramKey { image, device: rec.device.handle(), readiness: Arc::as_ptr(&ready) as usize,
             effect, technique: selector, variation, selection: match (primary, work) {
-                (Some(draw), None) if draw.word == 0 && proxy_contract::cleared(&input).is_some() => {
+                (Some(draw), None) if (draw.word == 0 || lod_row.is_some()) && proxy_contract::cleared(&input).is_some() => {
                     let offsets = proxy_contract::offsets(&ready, entry, pass)?;
                     ensure!(proxy_contract::cleared(&input) == Some(offsets.0), "cleared mesh selection field mismatch");
                     mesh_draw::Selection::Cleared
@@ -901,6 +954,9 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 .with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy frame and row lookup")?;
             let offsets = program.bank_offsets.context("missing proxy bank offsets")?;
             extra = if program_key.selection == mesh_draw::Selection::Cleared {
+                if let Some(row) = lod_row {
+                    check_lod_selection_range(row, rows.selection.range)?;
+                }
                 proxy_bank::bind_cleared(rec, &rows, &mut plan, &program.pass.mesh().lowered, offsets.0)
             } else {
                 proxy_bank::bind(image, rec, &rows, &mut plan, &programs, &program.pass.mesh().lowered, enabled, offsets)
@@ -1253,6 +1309,43 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn lod_selection_matches_the_shared_primary_word_only() {
+        let shared = ProxyArguments::Shared(0x30a);
+        assert_eq!(lod_selection_row(shared, 0x9800_030a), Some(0x30a));
+        assert_eq!(lod_selection_row(ProxyArguments::Shared(0), 0x3800_0000), Some(0));
+        assert_eq!(lod_selection_row(ProxyArguments::Shared(0x07ff_ffff), u32::MAX), Some(0x07ff_ffff));
+        for word in [0, 0x1800_030a, 0x9800_030b, 0x9000_030a, 0x8800_030a] {
+            assert_eq!(lod_selection_row(shared, word), None);
+        }
+        assert_eq!(lod_selection_row(ProxyArguments::Shared(0x0800_030a), 0x9800_030a), None);
+        let private = ProxyArguments::Private { owner: 1, record: 2, segment: 1 };
+        assert_eq!(lod_selection_row(private, 0x9800_030a), None);
+    }
+
+    #[test]
+    fn lod_selection_requires_the_entire_indexed_dword() {
+        for (row, end) in [(0, 4), (0x30a, 0xc2c), (0x07ff_ffff, 0x2000_0000)] {
+            assert!(check_lod_selection_range(row, end - 1).is_err());
+            assert!(check_lod_selection_range(row, end).is_ok());
+            assert!(check_lod_selection_range(row, end + 4).is_ok());
+        }
+    }
+
+    #[test]
+    fn mesh_program_cache_preserves_omission_type_independently_of_message() {
+        let omitted = anyhow::Error::new(DrawInputOmission("missing selector".into()));
+        let hard = anyhow::anyhow!("missing selector");
+        for (error, expected) in [(omitted, true), (hard, false)] {
+            let failure = ProgramFailure::capture(error.context("lower variant"));
+            for _ in 0..2 {
+                let replay = failure.replay().context("mesh program");
+                assert_eq!(format!("{replay:#}"), "mesh program: lower variant: missing selector");
+                assert_eq!(is_input_omission(&replay), expected);
+            }
+        }
+    }
+
     #[test]
     fn failed_mesh_temporal_uses_only_the_selected_read_only_record() -> Result<()> {
         let key = draws::SlotKey { stage: 0, table: Table::A, slot: 4, dword: 82 };
