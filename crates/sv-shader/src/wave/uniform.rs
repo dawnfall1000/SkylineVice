@@ -78,7 +78,7 @@ fn covers(runs: &[(u32, u32)], r: u32) -> bool {
 /// 0x4ec/0x4f4 compares, 0x51c `s_or_b32 vcc_lo, vcc_hi, vcc_lo`, 0x528 SDWA `v_cndmask_b32 v5, 0, 1`). Every lane
 /// active in the epoch sees the same mask bit when the compares' operands are uniform (checked by the caller on the
 /// returned compare indices), so it takes the same side.
-fn uniform_select(prog: &Program, start: usize, j: usize) -> Result<Vec<usize>, String> {
+fn uniform_select(prog: &Program, start: usize, j: usize, wave32: bool) -> Result<Vec<usize>, String> {
     let d = &prog.ins[j];
     let mask = match d.enc {
         Enc::VOP2 if d.dpp_sdwa().is_none_or(|(t, _)| t == 249) => crate::ctx::VCC,
@@ -86,19 +86,42 @@ fn uniform_select(prog: &Program, start: usize, j: usize) -> Result<Vec<usize>, 
         _ => return Err(format!("{} at {:#x}: unsupported select form", d.name, d.pc)),
     };
     let mut out = vec![];
-    uniform_mask(prog, start, j, mask, 0, &mut out).map_err(|e| format!("select of {} at {:#x}: {e}", d.name, d.pc))?;
+    uniform_mask(prog, start, j, mask, 0, &mut out, wave32).map_err(|e| format!("select of {} at {:#x}: {e}", d.name, d.pc))?;
     Ok(out)
 }
 
+/// PS6119 0560 writes VCC_LO only in Wave32. The stage-independent register
+/// model marks the pair, hiding the previous explicit s107 compare at 0550.
+/// Ignore only the high word of an identified compare destination pair.
+fn compare_high_word(i: &Inst, mask: u32, writes: u128) -> bool {
+    if !i.name.starts_with("v_cmp_") || crate::decode::mnemonic_general(i.enc, i.op) != Some(i.name) {
+        return false;
+    }
+    let dst = match i.enc {
+        Enc::VOPC => match i.dpp_sdwa() {
+            Some((249, control)) if i.nw == 2 && control & 0x8000 != 0 => (control >> 8) & 127,
+            Some((249, _)) if i.nw == 2 => crate::ctx::VCC,
+            None => crate::ctx::VCC,
+            _ => return false,
+        },
+        Enc::VOP3 if i.op < 0x100 => i.w[0] & 255,
+        _ => return false,
+    };
+    dst < 127 && mask == dst + 1 && writes == 3u128 << dst
+}
+
 /// Lane mask SGPR `mask` read at `at`: defined in `start..at` by compares and mask algebra (see `uniform_select`).
-fn uniform_mask(prog: &Program, start: usize, at: usize, mask: u32, depth: u32, out: &mut Vec<usize>) -> Result<(), String> {
+fn uniform_mask(prog: &Program, start: usize, at: usize, mask: u32, depth: u32, out: &mut Vec<usize>, wave32: bool) -> Result<(), String> {
     if mask == crate::ctx::EXEC {
         return Ok(()); // all-ones over the lanes active in the epoch
     }
     if mask > crate::ctx::VCC + 1 || depth > 16 {
         return Err(format!("mask s{mask} is not an SGPR mask of the epoch"));
     }
-    let Some(k) = (start..at).rev().find(|&k| regs::access(&prog.ins[k]).is_none_or(|a| a.writes_s(mask))) else {
+    let Some(k) = (start..at).rev().find(|&k| {
+        let i = &prog.ins[k];
+        regs::access(i).is_none_or(|a| a.writes_s(mask) && !(wave32 && compare_high_word(i, mask, a.swrite)))
+    }) else {
         return Err(format!("mask s{mask} is not defined in the read's EXEC epoch"));
     };
     let c = &prog.ins[k];
@@ -115,7 +138,7 @@ fn uniform_mask(prog: &Program, start: usize, at: usize, mask: u32, depth: u32, 
     let srcs: &[u32] = if c.enc == Enc::SOP2 { &[c.w[0] & 0xff, (c.w[0] >> 8) & 0xff] } else { &[c.w[0] & 0xff] };
     for &raw in srcs {
         match crate::decode::src9(raw, c.lit()) {
-            Ok(crate::decode::Src::S(r)) => uniform_mask(prog, start, k, r, depth + 1, out)?,
+            Ok(crate::decode::Src::S(r)) => uniform_mask(prog, start, k, r, depth + 1, out, wave32)?,
             Ok(crate::decode::Src::K(..)) => {}
             _ => return Err(format!("mask operand of {} at {:#x} is not a mask SGPR or constant", c.name, c.pc)),
         }
@@ -134,6 +157,10 @@ struct Epoch {
 }
 
 fn uniform_sel(prog: &Program, epoch: Epoch, at: usize, reg: u32, depth: u32, seen: &mut BTreeSet<(usize, u32)>, select: bool) -> Result<(), String> {
+    uniform_sel_wave(prog, epoch, at, reg, depth, seen, select, false)
+}
+
+fn uniform_sel_wave(prog: &Program, epoch: Epoch, at: usize, reg: u32, depth: u32, seen: &mut BTreeSet<(usize, u32)>, select: bool, wave32: bool) -> Result<(), String> {
     let start = epoch.start;
     if !seen.insert((at, reg)) {
         return Ok(());
@@ -165,21 +192,21 @@ fn uniform_sel(prog: &Program, epoch: Epoch, at: usize, reg: u32, depth: u32, se
     let d = &prog.ins[j];
     let mut compare = vec![];
     if select && d.name == "v_cndmask_b32" {
-        compare = uniform_select(prog, start, j)?;
+        compare = uniform_select(prog, start, j, wave32)?;
     } else if !lane_local(d) {
         return Err(format!("v{reg} is defined by {} at {:#x}, not a lane-local function of explicit operands", d.name, d.pc));
     }
     let a = regs::access(d).ok_or_else(|| format!("register model does not know {} at {:#x}", d.name, d.pc))?;
     for r in 0..256 {
         if a.reads_v(r) {
-            uniform_sel(prog, epoch, j, r, depth + 1, seen, select)?;
+            uniform_sel_wave(prog, epoch, j, r, depth + 1, seen, select, wave32)?;
         }
     }
     for k in compare {
         let c = regs::access(&prog.ins[k]).ok_or_else(|| "register model does not know the compare".to_string())?;
         for r in 0..256 {
             if c.reads_v(r) {
-                uniform_sel(prog, epoch, k, r, depth + 1, seen, select)?;
+                uniform_sel_wave(prog, epoch, k, r, depth + 1, seen, select, wave32)?;
             }
         }
     }
@@ -219,6 +246,10 @@ pub(crate) fn prove_same_epoch(prog: &Program, at: usize) -> Result<(), String> 
 /// mask is a compare of the same epoch over scalars/constants/uniform VGPRs (tl 0x438 / 0x454 / 0x458),
 /// and operands with a proven forward SCC join at the epoch boundary.
 pub(crate) fn prove_same_epoch_sel(prog: &Program, at: usize, select: bool) -> Result<(), String> {
+    prove_same_epoch_for_wave(prog, at, select, false)
+}
+
+pub(crate) fn prove_same_epoch_for_wave(prog: &Program, at: usize, select: bool, wave32: bool) -> Result<(), String> {
     let i = &prog.ins[at];
     if i.name != "v_readfirstlane_b32" || i.enc != Enc::VOP1 || i.nw != 1 {
         return Err("only the plain VOP1 v_readfirstlane_b32 form is proven".into());
@@ -244,7 +275,7 @@ pub(crate) fn prove_same_epoch_sel(prog: &Program, at: usize, select: bool) -> R
     }
     // The loop invariant and optional forward SCC join are checked at each missing definition.
     let epoch = Epoch { start: floor, invariant: invariant::divisor(prog, floor, at) };
-    let result = uniform_sel(prog, epoch, at, src - 256, 0, &mut BTreeSet::new(), select);
+    let result = uniform_sel_wave(prog, epoch, at, src - 256, 0, &mut BTreeSet::new(), select, wave32);
     result.map_err(|e| format!("{e} (same-epoch slice from {:#x})", prog.ins.get(floor).map_or(0, |x| x.pc)))
 }
 
@@ -591,6 +622,40 @@ mod tests {
         assert_eq!(p.ins[at].name, "v_readfirstlane_b32");
         assert!(prove_same_epoch(&p, at).is_err(), "cndmask is not lane-local without the select rule");
         assert_eq!(prove_same_epoch_sel(&p, at, true), Ok(()));
+    }
+
+    #[test]
+    fn wave32_mask_proof_keeps_the_adjacent_compare_result() {
+        // PS6119 0528 and 0550 compare scalar operands into s12 and s107.
+        // 0560 compares the per-lane input v4 into VCC_LO before the OR.
+        let check = |middle: &[u32], wave32| {
+            let mut words = vec![0x7c02_d4f9, 0x8686_8c06, 0x7c08_d4f9, 0x8686_eb07];
+            words.extend_from_slice(middle);
+            words.extend([
+                0x886b_6b0c, // s_or_b32 s107, s12, s107
+                0xd501_0004, 0x01ac_0cf2, // v_cndmask_b32 v4, 1, s6, s107
+                0x7e76_0504, 0xbf81_0000, // v_readfirstlane_b32 s59, v4
+            ]);
+            let p = prog(&words);
+            prove_same_epoch_for_wave(&p, p.ins.len() - 2, true, wave32)
+        };
+        for compare in [
+            &[0x7c02_0880][..], // VOPC, implicit VCC
+            &[0x7c02_d4f9, 0x8606_ea04], // SDWA, explicit s106
+            &[0x7c02_d4f9, 0x8606_0c04], // SDWA, SD clear selects VCC
+            &[0xd4e2_006a, 0x0002_0880], // VOP3 compare, s106
+        ] {
+            assert_eq!(check(compare, true), Ok(()));
+            assert!(check(compare, false).is_err());
+        }
+        // A varying compare naming either actual operand must still win.
+        for compare in [
+            [0x7c02_d4f9, 0x8606_eb04], [0x7c02_d4f9, 0x8606_8c04],
+            [0xd4e2_006b, 0x0002_0880], [0xd4e2_000c, 0x0002_0880],
+        ] {
+            assert!(check(&compare, true).is_err());
+        }
+        assert!(check(&[0xbeeb_0304], true).is_err()); // s_mov_b32 s107, s4 (unknown mask)
     }
 
     #[test]

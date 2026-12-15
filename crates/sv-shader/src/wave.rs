@@ -21,7 +21,7 @@ pub(crate) use uniform::proven_for_planner as uniform_read_proven;
 pub(crate) use uniform::lane_function;
 #[allow(unused_imports)]
 pub(crate) use uniform::prove_same_epoch as uniform_same_epoch;
-pub(crate) use uniform::prove_same_epoch_sel as uniform_same_epoch_sel;
+pub(crate) use uniform::prove_same_epoch_for_wave as uniform_same_epoch_sel;
 
 /// Dev-tool entry (`exec_probe`, r388): enable the per-invocation scalar model on this thread (the lowering's last
 /// retry; see `exec::plan::per_invocation_scalars`).

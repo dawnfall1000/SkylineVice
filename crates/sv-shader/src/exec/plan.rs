@@ -2455,7 +2455,7 @@ impl Walker<'_> {
         let loop_ok = self.loop_stack.is_empty()
             || (self.per_inv && self.loop_stack.iter().all(|l| l.quad.is_none() && l.once.is_none()));
         let epoch_proof = (i.name == "v_readfirstlane_b32" && !waterfall_head && all_reaching_active && loop_ok)
-            .then(|| crate::wave::uniform_same_epoch_sel(self.prog, idx, self.per_inv));
+            .then(|| crate::wave::uniform_same_epoch_sel(self.prog, idx, self.per_inv, self.wave32));
         let epoch_uniform = matches!(epoch_proof, Some(Ok(())));
         let uniform_head = i.name == "v_readfirstlane_b32" && (epoch_uniform || if self.wave32 {
             self.uniform_read32(idx, st, arm)
