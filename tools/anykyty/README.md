@@ -33,6 +33,8 @@ Only the second file is public. It stores the build hash and triples of call-sit
 
 Generate bounded stock Kyty probes for internal code using `py -3.12 -B tools/kyty/trace/map_probes.py target/map-probes`. Supply one generated file per stock capture using [svtrace](../../docs/howto/kyty-trace.md). The index distinguishes planned probes from non-executable data. Validate the install report and captured events before crediting a hit. Each probe samples at most one hit with a caller chain. At interior sites the registers are machine state, not necessarily arguments.
 
+After a fresh single-shard run, join its installer log and events with `py -3.12 -B tools/kyty/trace/map_probe_hits.py target/map-probes/index.tsv target/map-probes/map-0000.txt TRACE/probes.jsonl RUN.log.err > hits.tsv`. Substitute the actual shard and capture paths. The report separates installation status from observation. A zero means no event was captured. A one records the first hit only. Aliases share evidence. Keep the original trace local.
+
 | Step | Location | Notes |
 | --- | --- | --- |
 | Source | `G:/ak`, branch `AnyKyty` plus local branch `gta6-local` | [base-commits.txt](base-commits.txt): tip `37c9239f` with #1029 and its two follow-ups reverted (simnJS/AnyPS5#1033: device lost at the first gameplay frame on NVIDIA) and [0001-calltrace-per-site-counts.patch](0001-calltrace-per-site-counts.patch) |
