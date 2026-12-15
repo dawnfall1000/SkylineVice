@@ -5,13 +5,15 @@ The parent's loop once workers report. Always-on rules are in SKILL.md; this is 
 ## 1. Merge
 
 - Merge finished worker branches as soon as a batch lands. Unmerged branches are not progress and cannot be booted.
-- Merge order: critical-path owners first, then tooling and probe branches, then sv-shader, then off-menu work. Run `git merge --no-ff --no-edit -q restructure/X` in a loop, aborting on the first conflict and listing the files.
+- Merge order: critical-path owners first, then tooling and probe branches, then sv-shader, then off-menu work. Run `git merge --no-ff --no-edit -q restructure/X` in a loop, aborting on the first conflict and listing the files. The loop must `break` (not just `echo CONFLICT`) on failure: later merges refuse on the unresolved index and the test step then compiles conflict markers (`encountered diff marker`). Two branches that each add fields to one struct (e.g. `EnabledShaderFeatures`) conflict as adjacent hunks; keep both sides.
+- `D:/SkylineVice/.git/index.lock` is shared by every `worktree add` and the main tree. If a commit there fails on it, list git processes (`Get-CimInstance Win32_Process -Filter 'Name="git.exe"'` shows command lines; `worktree add` legitimately spawns `git reset --hard` in the NEW worktree). Remove the lock only when no git process runs and its mtime stays unchanged; worktree indexes are separate and unaffected.
 - Resolve conflicts by intent. Two workers fixing the same thunk keep the variant with the correct operand width; for example, reloading AX for a 16-bit store needs `66 8b 05`, not `0f b7 05`. A module-list conflict keeps both lines.
 - Apply each worker's `.patch` and integration lines from its handoff section. Before applying a patch, check whether its commit is already on a branch you merged: `git apply --check` then reports `already exists`, and `--3way` on an already-merged patch can apply hunks a second time.
 
 ## 2. Gate the build
 
 - Run `cargo test --locked` for arena-host lib, sv-shader (`--features fxdb --lib`), sv-frame, sv-effects and sv-vkcore. Keep each log under `target/wk-integ-r21/tests/rNN/`. A 600 s foreground cap can cut the sequence; run long batches in the background with notify.
+- Workers and integration share `CARGO_TARGET_DIR=G:/sv-target-workers`; cargo does not separate artifacts by worktree path, so a sibling worktree's build leaves stale rlibs (missing new modules, old signatures, E0308 in files the branch never touched). Before every integration test run: `find crates -name lib.rs -path '*/src/lib.rs' -exec touch {} +`.
 - Worker unit tests were never run by the worker, so when one fails at integration, check the test input before the code.
   - Decode hand-written instruction words with the crate's own disassembler: write the words to a `.bin`, then run `target/wk-r21/debug/disasm.exe file.bin`. A mis-encoded SOP2 opcode decodes as a different instruction and makes the analysis refuse. The real op numbers are in `crates/sv-shader/src/optab.inc`.
   - Float expectations built from non-dyadic constants are not exact in f32. Use 0.125, 0.25, 0.75 and similar values.
@@ -29,6 +31,7 @@ The parent's loop once workers report. Always-on rules are in SKILL.md; this is 
   - the watchdog: `py -3.12 -B tools/boot/boot_watchdog.py --batch NAME --stall 75 --kill`.
 - Check the first owner lines within minutes, for example the published-slot counts, rather than waiting for the end.
 - Use a fresh `-Batch` name per boot, because the runner refuses an existing stage directory.
+- Validated boot (after any batch that adds native world passes): `SKYLINEVICE_VK_VALIDATION=1 VK_ADD_LAYER_PATH='D:\VulkanSDK\1.4.363.1\Bin' BOOT_SECS=600 bash tools/boot/integrate-boot.sh <prefix> "" ""` from `G:/sv-wt/integ`, then histogram `grep -a -o 'VUID-[A-Za-z0-9_-]*' <log> | sort | uniq -c | sort -rn` and brief one worker per VUID class. `boot-only.sh` with an older plan produced no log at all; use `integrate-boot.sh`. When a class persists although the worker's owner check never fired, find the creating sites by usage (e.g. every `UNIFORM_BUFFER`-only `OwnedBuffer` creation) instead of the write site that was guarded.
 
 ## 4. Read a stop
 

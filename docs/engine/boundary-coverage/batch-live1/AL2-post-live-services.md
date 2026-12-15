@@ -1,0 +1,14 @@
+# Brief AL2: wire native_post to the live frame-graph services (director decisions on AL's stop)
+
+AL found that `native_post`'s recording environment (`TemporalMount`, `ComputeDevice`, `FrameRing`, semantic lookup, `ImageReadiness`/`BufferOrdered` attestations) is never constructed outside tests: the post recorders (temporal blit, rec_postfx, rec_postfx_ops, rec_blur, ordered_hdr) are an unwired library. The other native passes (MV-xx, job 65/69/82, cascade) already run on the live services. Decision: `native_post` uses those same live services, no parallel owners.
+
+1. **Readiness / mount**: the effect registry `OWNER` in `sched/startup_row180_passtables.rs` (per image, per effect name -> `EffectReadiness`, the one `native_pass_identity` / `native_compute_stage` read). Add an accessor `effect_readiness(image, name) -> Option<(Arc<EffectReadiness>, publication generation)>`; `TemporalMount::attest` is called from it (archive/member/mount generation = what that registry mounted).
+2. **Device**: the renderer pool (`vk_device::lock_renderer_pool` / `with_startup_device`); build `ComputeDevice` from it once per device generation.
+3. **Ring**: the running job's constant ring, `ContextServices.ring` (`sched/native_mainview/services.rs` `ArenaConstantRing.ring`), reached through `JobCtx` services (`ctx.constants::<…>()`), retired by frame generation as for the mainview passes.
+4. **Semantic lookup**: `prim::startup_native_pass_slots::engine_semantic_id(image, class, hash)`.
+5. **Image / buffer readiness proofs**: minted by the registries that own the images, through one helper `attest_target(record or lease)`: frame-contract primary lease (W0 `RendererOutput::primary_image_facts`), `SCENE_ATTACHMENTS`, keyedtarget and texfamily registries by record identity; `Contents` from the reader image tracker (the single tracker after AG2: written in this or an earlier accepted recording -> written; first use -> undefined); barriers through `startup_reader_chokes` as everywhere else. A target with no registry owner (e.g. `0BF0E1D0` NestedDisplayFullSizeSlot if none) is a named refusal reporting its cell, record and creator xrefs (`zword`).
+6. Live callers: job 30's post chain (`SKYLINEVICE_NATIVE_POST` gate stays) and `ordered_hdr` (018E4F80 body) build the env per job from these; install the `BlurRaster` backend on the `rec_postfx` raster core.
+
+Worktree `G:/sv-wt/AL-postenv` (`w/AL-postenv`, at `w/AI2-hdrcomposite` 060145e53; reset onto it if needed). Rules: `docs/engine/boundary-coverage/WORKER-COMMON.md`; Vulkan per `.Vulkan-Encyclopedia`; touch `crates/*/src/lib.rs` before checking. Stop and report if a service above cannot express what a recorder needs.
+
+Verify (director): `cargo test --release -p skylinevice-arena-host --lib -- native_post`; boot with `SKYLINEVICE_NATIVE_POST=1`: the 018E4F80 tail copy and a post-chain pass record (`note_output_write`), or each refusal names its missing owner.

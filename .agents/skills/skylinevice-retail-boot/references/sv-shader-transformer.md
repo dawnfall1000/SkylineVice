@@ -10,6 +10,13 @@
 2b. Before a boot, look up the stages of the effect the predicted next stop needs (by `effect` column) in the latest report; a refusing stage there is a certain stop and goes to a class package first.
 3. Bucket `lower-report.tsv` by refusal text with addresses/ordinals normalized, plus by `effect` (menu-critical effects first: scaleform_*, shadowSmartBlit). spirv-val is authoritative; when the internal `spv_check` disagrees, the checker is suspect (an op shape table that marks `OpImageWrite` as result-bearing produced false "id defined twice").
 
+## Diagnose one stage's bindings (orchestrator, GPU-free)
+When a native owner refuses a stage's descriptors (wrong type at a binding, "no producer", read vs write), answer it from the program itself before briefing:
+1. Find the key: `awk -F'\t' '$2==<family> && $3==<ordinal>' target/shader-cache/r380/in/manifest.tsv` (columns key, family, ordinal, program, effect, ..., blob). Family 5 = CS, 1 = PS, 0 = VS/MS. The program name (`CS_InitDepthPyramid3x3`, `CS_MinMaxDilate5x5`) also settles selector-to-ordinal questions.
+2. Reflection: `G:/sv-target-workers/release/reflect_probe.exe <manifest> <key>` lists every binding with its `origin=USER[n]+off`, kind, writable and `stride` flags (stride=true means a `buffer_stride_<local>` push field) and the PC sites that use it. Add an output path to also lower it: `reflect_probe <manifest> <key> <out.spv>`, then `D:/VulkanSDK/<ver>/Bin/spirv-dis.exe <out.spv> -o <out.spvasm>` and grep the binding's variable (`OpDecorate %N Binding k`, its `OpLoad`s, `OpImageRead`/`OpImageWrite`).
+3. ISA: `disasm.exe target/shader-cache/r380/in/<blob>.sga` and read the instructions at the reflection's PCs (dmask in the MIMG word: a partial-dmask `image_store` keeps the other channels, so the lowering reads the image first).
+Write paths under the Hermes scratch dir with a native path (`C:/Users/.../scratch`), not `$TMPDIR` inside MSYS strings, or the native tool writes nowhere.
+
 ## Proven-lowering decisions (apply, do not re-ask)
 - `v_readfirstlane` on a value statically proven uniform with all invocations active at its definitions: lower to the invocation's own value (exact for any 64->32 split). Not in pixel stages (helper lanes).
 - `v_writelane`/`v_readlane` used as compiler SGPR spill slots: prove by CFG dataflow that reloads see only spill writes, then lower to private scalars.

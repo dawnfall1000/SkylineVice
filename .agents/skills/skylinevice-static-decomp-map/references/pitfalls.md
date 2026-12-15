@@ -110,7 +110,14 @@
 - A test filter that reports `0 passed; N filtered out` matched nothing: the tests did not run.
   `integrate-boot.sh` splits filters on spaces and treats `crate:filter` as a crate prefix, so a
   filter containing `::` or a module path is misparsed; pass a bare substring of the test or module
-  name and rerun by hand when a filter came back empty.
+  name and rerun by hand when a filter came back empty. By hand, several bare filters run in one
+  invocation: `cargo test --release -p skylinevice-arena-host --lib -- caster depth_lists cascade`.
+- `#[ignore]` mounted-shader tests read the archive through `SKYLINEVICE_SHADERS_RPF` (point it at
+  a dump that has an extracted `shaders.rpf`; a dump holding only `.pkg` files fails with "open
+  ...shaders.rpf"). When such a test fails only on its final "<row> not found in the archive"
+  coverage check, every per-row assertion inside the loop already passed: the failing row names the
+  wrong owner (a pass shared by several effects, an alias pixel stage), so fix the row, not the
+  derivation.
 - When a merged worker's new unit test fails, decide fixture versus production from the stock code,
   not from the test: read the stock switch, mask or constructor the test encodes. Engine constant
   lists (format codes of a switch, depth-format bitmasks, flag words) must be copied from the

@@ -4,14 +4,14 @@
 
 Format: status header (at most 15 lines), open items, then a dated log, newest first, one entry of at most 6 lines. Long write-ups go to a handoff or a doc and are linked. Evidence that exists only under `target/` is named as such; nothing may live only there (see [AGENTS.md](AGENTS.md)). Older log: [docs/history/progress-until-2026-12-06.md](docs/history/progress-until-2026-12-06.md).
 
-## Status (2026-12-14)
+## Status (2026-12-15)
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
-- **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Renderer paused at 54.65%** on December 14. The [entry audit](docs/engine/boundary-coverage/README.md#december-14-checkpoint) covers 2,796 of 5,116 static sites. The remaining 2,320 sites reach 416 entries.
-- **Latest normal boot** [world72zmember](docs/engine/boundary-coverage/world62.md#alternate-transforms-and-renderer-entry-audit) recorded 1,052 shadow draws. Five skipped proxies left cascade slice 2 incomplete. MV-08 row 36 stopped before CS131. Loading artwork was visible. World submission and visible 3D remain unverified.
-- **Resume** with the alternate child callbacks, materials and depth writer receipt. Parent and inline child transforms have focused tests only. Trace the full producer paths statically before a combined verification boot.
-- **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
+- **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Live integration is branch `integ/live1` (worktree `G:/sv-wt/integ`, head `645b3c1c7`, 154+ commits ahead of `main`, not merged yet). Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
+- **Latest boots** (live3m..live3o, save game, unattended): 118 world frames, no device loss, flat GPU memory (~11.9 GB), but every presented world frame is still job 62's clear (black PNG): the native post chain (job 15) is omitted by name at PO-16 row 94 (LUT bakes), and MV-08 refuses at the portal draws (VS161 fetch, fixed in `847eb4503`, not yet booted).
+- **Boot:** `cd /g/sv-wt/integ && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
+- **Resume (in order):** (1) brief AS3: 3D image admission + live dispatch in `native_post/compute.rs` for the LUT bakes (`lut_bake.rs` stops at `DISPATCH_FRONTIER`); (2) re-dispatch brief [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) (96 B / 1392 B outer records + staging tuple S; its worker was stopped before any edit, worktree `G:/sv-wt/AU-postrecords` clean); (3) exposure owner for PO-27 row 196; (4) native RT selectors for queue kinds 9/12/19 ([AO4](docs/engine/boundary-coverage/batch-live1/AO4-rt-kinds-9-12-19.md)); (5) wind-tree caster hang (AJ).
+- **Kanban:** board `native-renderer` (idle during batch live1).
 
 ## Open items
 
@@ -24,6 +24,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - In-game frames stable, post chain wired up to the LUT bakes (boots live2z..live3o)
+- GPU memory: model-build BLAS evicted after 2 idle frames (cross-frame key reuse reverted: live3c lost the device). RT primary: culled/zero-selection scenes are empty, rejected models / raster errors / kinds 9,12,19 omitted by name. Weathering lowered by bound-view component signature (AM).
+- Post: job 15 `011F5B30` owns the in-game post chain (AN; job 30 runs it only while rendering is suspended). Live recording env (AL2), PO-16/20/25/27 row sites with stock gates (AP1-3), shared LUT-bake owner with the bit-exact 2704 B record (AS2), HUD composite body 018E4F80 (AI2; readback client 0647FD90 ported as its state machine).
+- MV-08 portal draws native (AQ/AR); VS161 audited fetch case (AS1). Maps AO1-AO4, AQ, AT in batch-live1. Names: `docs/engine/boundary-coverage/live1-names.tsv` (134 rows) applied as IDA batch `live1names`.
 
 ### 2026-12-14 - First in-game world frame presented (boot live1s)
 - integ/live1: U1 (job thunks -> body VA), U2 (world-frame finish/present owners on 06F705E0, primary lease at job 62), O3/V (60 MV-15 im draws recorded into native SCENE_COLOR), MV-08 refused steps omitted by name. Job 36 (03180380) moved from stock to unowned-skip (null-context C bind 031805C6, contract Y pending); post-primary camera activation takes the stock arm on world frames.

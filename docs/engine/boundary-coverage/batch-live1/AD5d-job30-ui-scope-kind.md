@@ -1,0 +1,20 @@
+# Brief AD5d: a job-30 ordered-UI scope (no primary, no clear, its own scope kind)
+
+Answers AD5c's stop (no code changed): job 30 runs before the regular callback opens its frame (`startup_output.rs:5320-5326`, the job queue drains first and the regular begin adopts `frame.early_job_recording`), so `frame.mode` is `None` and `frame.primary` must stay `None`; the shared regular attachment owner acquires/preclears the primary and always clears, which would break the later regular begin (5325/5791/5905 checks) and erase scene attachment 7. Thread: job 30 runs on the renderer worker that owns `WORKER_CONTEXT.first_frame` (verified by AD5c).
+
+## Director decision
+
+Job 30's UI is a scope of its own kind, not a regular-frame scope. Stock job 30 step 4 (`02DA4F70` pseudo-C 395-406; confirm with `zword site` on the ELF) selects colour `{v509}` and the depth arm, sets `ctx+74284=1`, `ctx+74674|=0x40`, `ctx+74020=1`, `PrepareSelectedRenderTargets(ctx, 0xFF, 0, 1)`: **no clear, no primary**.
+
+## Change (worktree `G:/sv-wt/AD5d-jobscope`, branch `w/AD5d-jobscope` from `integ/live1`)
+
+1. **Scope kind**: `RegularUiState` gets a kind `{ Regular, AlternateOutput, Job30 }` (existing constructors set the first two). New `RegularUiState::job30(frame_key, output)` where `frame_key` = the early job recording's key (`frame.early_job_recording`) and `output` = the attachment-7 colour view (semantic + view as `ui_default_output` produces for the regular scope).
+2. **Job-30 bind (new, in `ui/startup_ui_context.rs` next to `alternate_output_bind`)**: `job30_bind(image, colour_record, depth_record)`: resolves the records by identity to `SCENE_ATTACHMENTS[7]` and `[3]`/`[5]` (AD5b's resolution in `job30_ui.rs`), records **no clear**, does not touch `frame.primary`, `frame.mode`, `frame.regular_pass`; the scope's attachment pair is held on the job-30 scope state and is what `ordered_ui_target` / `submit_indexed` / the content gate return while a Job30 scope is open. If `PrepareSelectedRenderTargets` has a pending legacy clear for these targets (check the stock pending-clear list at that point), refuse by name instead of guessing.
+3. **Admission**: the scope-owner checks that require `frame.mode == Some(0xbb)` (`startup_ordered_ui_viewport.rs:118`, `startup_regular_ui.rs:154`, `:285`, and the content gate / `ordered_ui_target`) accept an open **Job30** scope whose `frame` equals the active early job recording key; their Regular/AlternateOutput behaviour is byte-identical.
+4. **Barriers / one tracker**: the job-30 draws use the reader image tracker (job convention, like job 65). At scope close, hand each attachment's final layout/stage/access into the RegularTarget access record of the same image if one exists (`startup_output.rs` regular attachment access records), so the later regular pass of the frame starts its barriers from the job-30 state; if the two cannot be reconciled for an image, refuse by name.
+5. **Open/close in job 30** (`post/native_post/job30.rs` / `job30_ui.rs`): open after step 4 when the selection has an ordered-UI source and the records resolve; close in stock order at `02DA7907..02DA7A5E` with a drop guard (restore `frame.regular_ui = None`, `regular_snapshot = None`; `mode`/`primary` untouched).
+6. With the scope open: `DrawOrderedUiRecordBanks(0)` (018E4600) runs stock (drop its omitted-by-name); fades go through the regular `record_fade` route; delete AD5b's `record_job30_fade` path.
+
+Rules: `docs/engine/boundary-coverage/WORKER-COMMON.md` (CARGO_TARGET_DIR=G:/sv-target-workers, cargo check only, commit named files only); Vulkan per `.Vulkan-Encyclopedia`; touch `crates/*/src/lib.rs` before checking. If any regular/alternate-output path would change behaviour, stop and report.
+
+Verify (director): `cargo test --release -p skylinevice-arena-host --lib -- native_post::job30 native_post::job30_ui sf_default_target startup_ui_composite startup_alternate_output startup_regular_ui startup_ordered_ui_viewport startup_ui_context`; boot: job-30 Scaleform draws recorded into attachment 7; regular begin of the same frame unaffected.

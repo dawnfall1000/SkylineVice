@@ -15,6 +15,20 @@ A survey that ends in `watchdog-breakpoint trigger=idle` only means no debug eve
 6. Private IDA: one generic query script (decompile / xrefs / disasm by address list) against a `retail-ro.i64` copy; reuse a finished worker's copy instead of copying 1.6 GB again. IDA shows vtables as zero: resolve slots from the ELF RELA table (`R_X86_64_RELATIVE` addend per slot).
 7. Type hashes and effect keys are joaat: hash names already printed in `.err` (`effect registry: served '<name>' (key ...)`) before guessing class names.
 
+## In-game world frames present but stay black
+
+If the log says `world frame presented without a terminal write (job 30 not native) ... presented the primary lease cleared at the job-62 begin`, nothing wrote the primary output. `RenderFrameWithTemporalReconstruction` 03837D00 (the post chain) has three callers; list them from the `// callers:` header of `target/pseudoc/03/03837D00.c` before reasoning about any one gate (Zword's decompile of a single caller hides the others):
+
+| caller | when it runs the chain |
+|---|---|
+| job type 15 `RunRetailSecondaryTemporalReconstruction` 011F5B30 (call 011F5D78, view `*(u32*)(a1+8)`) | every in-game world frame: the normal path |
+| job 30 `02DA4F70` (call 02DA50E4) | only when `[a1+0x15D4] & 3 == 3`; bit 0 is byte `[[AFAB5B0] + 0x10 + (thread != owner)]` from 0163C060, which `RenderPhaseSchedulerTask_221210` 06221210 sets only while a render suspend is active, so it is clear in normal play exactly as in stock |
+| regular callback 0113C130 (call 0113D6E1) | lifecycle mode 5 of the regular frame; not the world-frame path (job 62 ... job 64) |
+
+So grep the log for `unowned render job skipped ... type 15` first: the frame-graph dispatcher skips every job body without a native owner, and a skipped job 15 alone leaves every world frame black. Never force job 30's flag bits. General rule: when a shared producer never runs, enumerate all its callers and check each against the dispatcher's unowned-job lines before mapping one caller's gate.
+
+Once job 15 has an owner, the next line to read is `native post: RunRetailSecondaryTemporalReconstruction (011F5D7D) view N: ... omitted by name ... output passes [PO-..] have no native recorder`: the chain refuses as a whole while any output pass (one writing the colour the final composite samples) lacks a recorder, so frames stay black until those recorders exist. Map those passes call by call (seq, callee, gate globals, effect/technique/pass, sources and destination cells, constants source) with one data-gathering agent per pass before briefing recorders; the contracts' open items (which call writes the selected output, slot semantics, per-call technique choice) are what such briefs need. Brief the recorders as one `SiteRecorder` per tsv row (`chain.rs::register_site`): a `RefuseOutput` PO passes preflight only when every row has a site, and each site evaluates the stock gate from title memory (false: `Ok(false)`, gate inputs logged once), records through an existing recorder when the gate holds, or returns a named refusal when no native owner exists. Tuple swaps follow the stock sites, never call counts. In world frames the final copy into the selected primary is PO-27 seq 195a (`012DE6D0` relative 25 or 32, skipped when source equals the primary).
+
 ## Known chain: streaming requests behind a refused record
 
 Game state 3 with a 33 ms main-thread sleep loop is also the normal idle of the first input screen (stock shows it with the same values), so that loop alone proves nothing. Movie state 13 is the failure state; a movie child counts as loaded at state 11 plus a frame-texture bank condition, and the boot movie sits at 11 without decoding in stock too. The page's composite loader needs every child request in state 2. Children include UI video-layer movies (Bink): movie slot array, state byte at object+452, needs 9 -> 10 -> 11. State 9 needs its plane records (table of 48-byte records, state byte +20) at 2 or 3; those are streaming requests for type-3 (physical, class-6) blocks of the plain allocation module.

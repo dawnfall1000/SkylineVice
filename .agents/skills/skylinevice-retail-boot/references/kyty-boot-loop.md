@@ -121,6 +121,8 @@ When the next boot stops inside a worker's area, diagnose the stop yourself firs
 
 Confirm the merge landed before gating: print `git log --oneline -1` and compare it with the worker's commit. `git merge -q ... | tail` hides a failed merge (for example `.git/index.lock` held by another git process), and the gate, export and boot then silently test the previous build and repeat the old stop. Something on this machine runs git in the main tree periodically, so wait for the lock (`for i in $(seq 30); do [ -e .git/index.lock ] || break; sleep 2; done`) instead of aborting; remove a lock only when it is still there after the wait and no git process exists.
 
+Merge several branches with a loop that stops at the first conflict (`for b in ...; do git merge -q --no-edit $b || { git status --short | grep '^UU'; break; }; done`), never one that echoes and continues: every later merge then fails on the unmerged index and the chained test run compiles the conflict markers (`encountered diff marker`). Conflicts where two branches each added fields or items to the same struct/list (`EnabledShaderFeatures`, feature requests) are additive: keep both sides, commit, then resume the remaining branches and touch `crates/*/src/lib.rs` before testing.
+
 Chains longer than the 600 s foreground cap (merge + gate + export + stock probe run + our probe run + summary): write them as a script under `target/` and start it with `terminal(background=true, notify=true)`, redirecting to an `.out` file. A foreground command containing `&` is refused. A timed-out boot returns exit 127 from the launcher; that is the normal end of a clean run, so judge the run by its log, and check that no `kyty_emulator` process younger than the boot remains.
 
 Probe files handed over by workers:

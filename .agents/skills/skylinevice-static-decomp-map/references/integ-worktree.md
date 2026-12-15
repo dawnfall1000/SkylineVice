@@ -19,6 +19,13 @@ tree it runs in, and a merge refuses on their modified files).
    `bash tools/boot/integrate-boot.sh <prefix> "" "<crate:filter ...>"` from the worktree (ROOT is
    derived from the script path; plans, logs and the build cache land in the shared `target/`).
    `TRACE_DIR`/`TRACE_PROBES` pass through to the boot.
+   Unattended cadence after each merge: run the touched crates' test filters, then
+   `BOOT_SECS=300 SHOT_AT=280 timeout 590 bash tools/boot/integrate-boot.sh <prefix> "" ""` and
+   triage from `target/ps5-kyty-<prefix>.log.err`: the last `failed:` line names the stopping
+   pass, row and every collected refusal; compress it with
+   `grep -a 'failed:' $L | tail -1 | sed 's/links={[^}]*}/links={..}/g'` (descriptor link maps
+   are kilobytes per refusal). No `failed:` line and a short log means a process abort (Rust
+   panic/OOM text in the last lines), not a refusal.
 4. Re-boot the same build with other probes via `tools/boot/boot-only.sh <prefix> <plan>`; the probe
    file is read at each boot, so it can be extended between boots of a running series.
 5. `main` moves only after the boot is clean and the other session's work is committed; say so in

@@ -11,6 +11,15 @@ description: Use when running or triaging the title shader census.
 4. Triage the refusal before briefing: build `exec_probe` (same `fxdb` feature) and run `exec_probe ps|cs|vs <blob.sga>...` over the refused blobs of one stage; it prints the first `REFUSED pc: reason` from the EXEC/projection proof plus `SPILL` lines, which is more precise than the truncated `lower` text. Group by that reason and by effect, then read 2-3 representatives with `sga_code` + `disasm` and write the lowering rule yourself (see `references/wave64-idioms.md`).
 5. Classify failures by normalising hex/digits in the `lower` column and group per effect; then map the world-frame effects (standard_rdp_base, tiled_lighting_*, cascadeshadows_*, shadowmask, water_shading, postfx*) to their refusal class before briefing converter work. `lower` messages in the TSV are truncated; read representative programs with `sga_code` + `disasm` (in disasm output `dpp249:` is the SDWA encoding and lane-local, not a cross-lane DPP).
 
+## Diagnose one live binding refusal (procedure)
+
+When a boot names a binding (`ResourcePath { user_sgpr, byte }`, `binding N expected X got Y`):
+1. Find the program key: `awk -F'\t' '$2==<family> && $3==<ordinal>' target/shader-cache/r380/in/manifest.tsv` (or grep the effect/technique name in column 4; manifests are partial, so try every `target/**/manifest.tsv`).
+2. Reflection and lowering: `reflect_probe.exe <manifest> <key> [out.spv]` prints each descriptor's kind, writable flag, origin (`USER[n]+off`) and use sites; with `out.spv` it also prints the lowered `desc set:binding` table and push fields. Write `out.spv` under the scratch dir with a Windows-style path.
+3. ISA at the use sites: `disasm.exe <manifest-dir>/<blob>.sga` and read the PCs reflection listed (dmask, resinfo, gather). For MIMG the dmask is bits 8..11 of the first printed dword (`f0200108` -> dmask 1); a store whose dmask covers fewer channels than the format preserves the rest, so its lowering reads the image (read-modify-write), and a resinfo plus such stores is not "write-only".
+4. SPIR-V: `D:/VulkanSDK/<ver>/Bin/spirv-dis.exe out.spv -o out.spvasm`, then follow the variable for that `Binding` through `OpLoad` to its uses.
+5. State the layout table (per program: binding, kind, origin) in the brief; it settles layout mismatches between sibling programs of one effect (an init variant with no buffers vs one with CPU-occlusion buffers).
+
 ## Rules
 
 - Peel refusal layers in a tight loop: probe the representative (`exec_probe`, disasm window), write the rule with its hardware/compiler justification, hand it to the SAME worker as a numbered follow-up (it keeps the code context), merge each commit and rerun the census. Small obvious converter bugs (a constant, a missing width case) are faster to fix and census yourself than to brief.

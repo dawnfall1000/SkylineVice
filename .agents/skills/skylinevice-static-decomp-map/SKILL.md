@@ -188,9 +188,26 @@ When an in-game stock reference run exists (`skylinevice-retail-boot`, `referenc
   class: a wrapper (pre-checks + inner + publish) in one class and the inner body alone in another.
   Before briefing a native replica, list every target seen live for that slot and split the replica
   at the same boundary, so each installed target maps to the matching piece.
+- A native compute owner that refuses bindings as "no producer" needs each one classified before
+  the brief, because each class has a different correct native source: (a) storage image the
+  stage only writes (decide from final SPIR-V uses: loaded only into `OpImageWrite`/size queries)
+  -> admit with no producer, UNDEFINED -> GENERAL discard; any other use keeps the producer rule;
+  (b) buffer/row resident in title memory with no GPU writer this frame (CPU-filled count-stride
+  rows, buffers whose writer pass is not native yet) -> ring-upload the title bytes at record time,
+  which is what the stock GPU read; (c) stock default-texture branch (feature off) -> bind the
+  native default, never refuse; (d) stock gate false that leaves earlier slot values -> named
+  refusal, never a stale or default bind. A constant block a skipped stock helper writes into the
+  owner (`owner+0xB8..`) is ported into the native replacement of that helper, not read from the
+  never-written title bytes.
 - When a brief describes a composition from a per-instance array, name the array of each operand
   (current and previous matrix) separately and verify each load: the previous matrix can come
   from a sibling array with the same index and stride.
+- Giant pass-list bodies (e.g. `0369E590` MainViewRenderPhase_ExecuteJob) have only a stub in
+  `target/pseudoc`; a contract agent for one of their ranges must work from disassembly of the
+  range (ELF file offset = VA + 0x4000) and the callees' pseudo-C, and the brief should say so
+  up front so the agent does not report the range as unreadable. `objdump -d` over the ELF prints
+  VMAs, which equal ELF VAs: pass the VA itself to `--start-address` (adding 0x4000 lands in the
+  wrong function); the 0x4000 offset applies only to raw file reads, and `retail.py site` prints both.
 
 - When deriving candidate vtable address points by subtracting a slot offset from ELF relocation sites, validate those points against constructor stores and producer publication before interpreting their neighbors. Shared methods can occupy a different slot in the actual table, making every derived candidate an interior pointer or a neighboring table address.
 - Distinguish pseudo-C `sub_0` diagnostic holes from indirect callbacks using the original CALL encoding, target bytes, guard cell initial value/protection, both RELA tables, and executable writers/address publications. A zero RELRO marker guarding direct CALL-to-INT3-padding is not a missing semantic callback; retain its live numerical sibling branch, without patching runtime source gates.

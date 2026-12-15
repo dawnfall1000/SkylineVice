@@ -48,6 +48,8 @@ Fences whose stated reason is "the stock continuation reaches the thread render 
 
 A refusal about undefined native state (an image read before any producer wrote it) is fixed where the state is born, not where it is first read: register the object at creation and give it defined contents before any recording scope opens (first-init queue drained at frame begin). A fix at first read cannot act when the read happens inside an open render scope.
 
+A refusal keyed on a client or callback being 'armed' (its pointers non-null) is a state-shape guard when the stock function is a state machine: in game such clients are armed every frame, so the refusal stops the title on every frame. Decompile the function, port its CPU state transitions (phase resets, epoch waits) and refuse by name only the states whose arm writes the console context or calls a driver import (`0647FD90`: only client state 3 touches `ctx+0x12124`; states 8/9/10 just reset the phase). Review every hard refusal a worker adds to a new owner this way before booting it.
+
 Relax a check from the stock code, not from live values alone. A relaxation inferred from one logged shape can be right (a block released by a later request of the same stream) or wrong (a 'sub-range' release that was not inside any live block), and the wrong one turns a hang into a crash.
 
 Guards hide in data as well as in code: a table or pool that only the replaced console setup creates makes stock assert on first use even though nothing of ours refuses. Create the table natively with the stock layout and let the stock code run (`skylinevice-retail-boot`, `references/hangs-and-intermittent-crashes.md`).
