@@ -389,6 +389,21 @@ pub(crate) struct Program {
     model_cull: Option<Arc<sv_shader::Lowered>>,
 }
 
+impl Program {
+    /// Diagnostic identity (GPU breadcrumbs): effect/technique/variation/selection and the
+    /// lowered stage keys of this mesh pass.
+    pub(crate) fn describe(&self) -> String {
+        format!(
+            "effect={:#x} technique={:#x} variation={} selection={:?} stages=[{}]",
+            self.key.effect,
+            self.key.technique,
+            self.key.variation,
+            self.key.selection,
+            self.pass.stages.iter().map(|s| format!("{:?}:{}", s.flags, s.lowered.key)).collect::<Vec<_>>().join(", ")
+        )
+    }
+}
+
 #[derive(Default)]
 struct Cache {
     billboard: HashMap<ProgramKey, Arc<billboard_cascade::Pair>>,

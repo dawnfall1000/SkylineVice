@@ -144,9 +144,10 @@ pub(super) fn record(
             let detail = packets
                 .iter()
                 .map(|p| format!(
-                    "sel={} rel={} drawable={:#x} model={:#x} material={:#x} blocks={:?}",
+                    "sel={} rel={} drawable={:#x} model={:#x} material={:#x} blocks={:?} program={}",
                     p.selector, p.relative, p.item.drawable, p.item.model, p.item.material,
-                    p.mesh.as_ref().map(|m| m.blocks)
+                    p.mesh.as_ref().map(|m| m.blocks),
+                    p.program.as_ref().map(|program| program.describe()).unwrap_or_default()
                 ))
                 .collect::<Vec<_>>()
                 .join("; ");
