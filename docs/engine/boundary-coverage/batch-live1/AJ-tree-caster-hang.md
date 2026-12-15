@@ -12,3 +12,17 @@ Not an infinite loop: a timeout from the emulated wave64 state machine running t
 ## Next measurements
 1. Read back per-lane `v32` / `v80` for a tree packet (or the vertex attribute feeding `v32`: binding 2 inline vertex buffer, element format from the stage's fetch) and compare with stock semantics (bone/influence count expected small).
 2. GPU timestamps of one tree draw (`SKYLINEVICE_GPU_TIMESTAMPS`) on a frame where the draw completes, to confirm the duration class.
+
+## City8 and City9 update, December 15
+
+Both boots still lost the device with the existing diagnostic omission of 1-6423. The last registered caster group copy with non-sentinel data in both reports is trunk_wind pass 37 (main effect 822, mesh stage 0-6682, two groups). City8 frame 529 reported row #71 and City9 frame 425 row #67. Registration order alone cannot establish GPU execution order. Both reports have zero queue checkpoints. Use `py -3.12 -B tools/boot/caster_readbacks.py target/ps5-kyty-city9.log.err` to separate caster triplets from the opaque tree packet words. The largest observed indirect group count was 1514 in X and 1 in Y and Z. The old summary counted packet words as group counts.
+
+The mounted mesh stage SHA-256 is `c36964034cfaac847b41c5b9573e726f4a4b41e3f2d6deb44e601b830413de5c`. PC B2C loads the buffer descriptor at +110h. The loop at 1274h consumes the +11Ch count read at 1198h with 60-byte stride. The 1428h loop consumes the count at +0 read at 13B8h with 90h-byte stride. At 19BCh the lane bound is the low byte of v15, compared at 19D8h against s98. These bounds describe the shader code and need live values.
+
+With GPU breadcrumbs enabled the driver records packet inputs and writes a marker after rendering batches containing issued 0-6682 draws. The marker uses an all-commands dependency and a coherent host-visible destination. An unchanged sentinel only means the marker was not observed. It does not locate a fault by itself.
+
+### City10 result
+
+With the same diagnostic skip, generation 1344 reached the sampled presentation route. The device was lost at frame generation 447 with zero queue checkpoints. Of 6,445 readback batches, 71 indirect group rows and 488 packet rows showed GPU copies. The last registered group copy was #71, 0-6682 with [2,1,1]. Its packet inputs were copied before the pending marker #95. None of the 103 post-render markers was observed. This narrows the failure window without excluding other in-flight work.
+
+Binding 18 had range 550h. The words at offsets 0 and 11Ch were both 2. Binding 30 had 120h bytes for two 90h records. Binding 39 held 3. Large ripple counts cannot explain this packet. The remaining variable bound at PC 19BCh comes from a buffer load at 19B0h, not directly from the float multiply-add at 1998h. Follow USER[4]+0 through the descriptor loaded into s72 at B14h, the index in v73 and the low byte of the fetched v15. Binding 17 had range 550h. Capture its actual stride, per-lane indices and fetched words before attributing the timeout to this loop. The old diagnostic only captured the first 200h bytes.
