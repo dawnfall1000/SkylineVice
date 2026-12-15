@@ -298,3 +298,34 @@ at USER2+0x10. Row 88 still needs a completed writer. CS123 and CS124
 reported other missing inputs. Three stages prepared and the classifier
 did not dispatch. The separate MV-14 comparison against City106 retained
 30 missing inputs across the same 145 draws with binding diagnostics.
+
+### City108 feedback and constants
+
+The [lock sites](../live-anykyty/classifierlock-names.tsv) refine the
+earlier ray-arm restriction. 0643AAC9 stamps the selected writer before
+the stock CPU lock chooses a reader. At 0643AACE bit 3 selects the wait
+that dereferences the renderer context at 0643AC7D. The three-lane path
+skips it. In 0133D230, the ordinary mapped class reads root+18h directly.
+Packed values 0980h and 1600h under mask 1F80h select different paths
+and remain unsupported here.
+
+Row 88 checks the coherent mappings of all three lanes because the
+title reads the thread serial again during the lock. A lane requires
+either the actual 1.0 constructor seed before its first native write or
+a retired recording for that allocation. This conservative policy can
+delay the row when another lane is busy. Stock 0643AA30 performs the
+rotation, lock, owner+12Ch store and handle queries. A pending GPU
+result cannot select the stock failed-lock branch.
+
+For CS130 the packet requires one writable storage buffer at USER2+10h,
+class C, semantic 11654DA0. The leased raw view covers four bytes.
+Recording orders prior uses before compute and issues a compute-write
+to host-read barrier after dispatch. The receipt names the image, shell,
+lane, engine root, backing generation and recording key. Completion is
+polled through the frame owner. Losing a receipt after dispatch blocks
+further reads. Allocation histories remain until process exit.
+
+CS123 inherits the 3BA9CBF7 class-3 pointer at USER0[6C8h]+0. The
+classifier reads the current word at resource root+33Ch and snapshots
+the 240 bytes at +370h into the frame ring after row 89. This is the
+resource root at 0C167830, distinct from the state root at 0CC360C0.

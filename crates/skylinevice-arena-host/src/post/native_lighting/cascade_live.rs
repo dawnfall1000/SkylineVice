@@ -1288,6 +1288,17 @@ fn semantic_words(
         .collect()
 }
 
+/// The class-3 pointer at 0092F9B0 remains live after clear. CS123
+/// snapshots the same 15 rows again after the classifier CPU steps.
+pub(super) fn aux_constants(t: &dyn TitleRead, aux: u64, max_range: u64) -> Result<Vec<u8>> {
+    ensure!(aux != 0, "aux root null");
+    let mut b = vec![0; checked_row_bytes("aux+0x370", AUX_ROW_BYTES as u64, max_range)?];
+    let row = aux.checked_add(AUX_ROW).context("classifier aux row overflow")?;
+    row.checked_add(AUX_ROW_BYTES as u64).context("classifier aux end overflow")?;
+    t.bytes(Addr::Ptr(row), &mut b)?;
+    Ok(b)
+}
+
 /// The CPU rows of the clear in one ring pass: 482BFEAF, 3BA9CBF7, 668CBC76,
 /// 07487391, 314B8C17. A6D779F9 comes from the shared frame row.
 #[allow(clippy::too_many_arguments)]
@@ -1326,9 +1337,7 @@ fn cpu_sources(
     rows.push((
         0x3BA9_CBF7,
         (|| -> Result<Vec<u8>> {
-            ensure!(s.aux != 0, "aux root null");
-            let mut b = vec![0; checked_row_bytes("aux+0x370", AUX_ROW_BYTES as u64, max_range)?];
-            t.bytes(Addr::Ptr(s.aux + AUX_ROW), &mut b)?;
+            let b = aux_constants(t, s.aux, max_range)?;
             let head: [u8; 16] = b[..16].try_into().expect("fixed head");
             sv_core::startup_guard_log::observe_once("cascade-aux-row-370", s.aux, || {
                 format!("MV-08 CS121/122 3BA9CBF7 aux+0x370={:#x} first16={head:02x?}", s.aux + AUX_ROW)

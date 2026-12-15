@@ -1,4 +1,99 @@
 use super::*;
+
+fn feedback_packet() -> BindingPacket {
+    let path = ResourcePath::user(2, 0x10);
+    let buffer = crate::startup_reader_draws::BufferSlice {
+        buffer: vk::Buffer::from_raw(77),
+        offset: 256,
+        range: 4,
+        lease: Arc::new(1u8),
+    };
+    BindingPacket {
+        bindings: vec![Binding {
+            source: path.clone(),
+            binding: 0,
+            resource: Resource::Buffer(
+                vk::DescriptorBufferInfo::default()
+                    .buffer(buffer.buffer)
+                    .offset(buffer.offset)
+                    .range(buffer.range),
+            ),
+            lease: buffer.lease.clone(),
+        }],
+        uses: vec![InputUse::Feedback { path, buffer, target: FeedbackTarget { shell: 1, lane: 0, root: 2, generation: 1 } }],
+        push: vec![],
+    }
+}
+
+#[test]
+fn feedback_is_mandatory_and_exclusive_to_cs130() {
+    let program = ShadowProgram::Classifier(ClassifierKernel::SetDirectionalVisible);
+    let mut packet = feedback_packet();
+    validate_feedback(program, &packet).unwrap();
+    validate_packet(&packet, &StorageWrites::default()).unwrap();
+    for other in [
+        ShadowProgram::Classifier(ClassifierKernel::ClassifyTiles),
+        ShadowProgram::Classifier(ClassifierKernel::BalanceCost),
+        ShadowProgram::Reveal(RevealSlot::new(0).unwrap()),
+    ] {
+        assert!(!scene_input_admitted(other, &packet.uses[0]));
+        assert!(validate_feedback(other, &packet).is_err());
+    }
+    packet.uses.extend(feedback_packet().uses);
+    assert!(validate_feedback(program, &packet).is_err());
+    packet.uses.clear();
+    assert!(validate_feedback(program, &packet).is_err());
+    packet.uses = feedback_packet().uses;
+    packet.bindings.extend(feedback_packet().bindings);
+    assert!(validate_feedback(program, &packet).is_err());
+}
+
+#[test]
+fn feedback_requires_the_selected_four_byte_descriptor_and_lease() {
+    let program = ShadowProgram::Classifier(ClassifierKernel::SetDirectionalVisible);
+    let mut packet = feedback_packet();
+    let writes = StorageWrites::default();
+    let binding = &packet.bindings[0];
+    let InputUse::Feedback { path, buffer, .. } = &mut packet.uses[0] else { unreachable!() };
+    *path = ResourcePath::user(2, 0x20);
+    assert!(validate_feedback_slice(path, buffer).is_err());
+    *path = binding.source.clone();
+    buffer.range = 8;
+    assert!(validate_feedback_slice(path, buffer).is_err());
+    buffer.range = 4;
+    buffer.buffer = vk::Buffer::null();
+    assert!(validate_feedback_slice(path, buffer).is_err());
+    buffer.buffer = vk::Buffer::from_raw(77);
+    buffer.offset = u64::MAX - 2;
+    assert!(validate_feedback_slice(path, buffer).is_err());
+    buffer.offset = 256;
+    validate_feedback(program, &packet).unwrap();
+    for (handle, offset, range) in [(78, 256, 4), (77, 260, 4), (77, 256, 8)] {
+        packet.bindings[0].resource = Resource::Buffer(
+            vk::DescriptorBufferInfo::default()
+                .buffer(vk::Buffer::from_raw(handle)).offset(offset).range(range),
+        );
+        assert!(validate_packet(&packet, &writes).is_err());
+    }
+    packet.bindings = feedback_packet().bindings;
+    assert!(validate_packet(&packet, &writes).is_err());
+}
+
+#[test]
+fn feedback_host_visibility_covers_only_the_cs130_write() {
+    let packet = feedback_packet();
+    let InputUse::Feedback { buffer, .. } = &packet.uses[0] else { unreachable!() };
+    let barrier = feedback_host_barrier(buffer);
+    assert_eq!(barrier.src_stage_mask, vk::PipelineStageFlags2::COMPUTE_SHADER);
+    assert_eq!(barrier.src_access_mask, vk::AccessFlags2::SHADER_WRITE);
+    assert_eq!(barrier.dst_stage_mask, vk::PipelineStageFlags2::HOST);
+    assert_eq!(barrier.dst_access_mask, vk::AccessFlags2::HOST_READ);
+    assert_eq!(barrier.src_queue_family_index, vk::QUEUE_FAMILY_IGNORED);
+    assert_eq!(barrier.dst_queue_family_index, vk::QUEUE_FAMILY_IGNORED);
+    assert_eq!(barrier.buffer, buffer.buffer);
+    assert_eq!((barrier.offset, barrier.size), (256, 4));
+}
+
 #[test]
 fn shadow_output_publications_are_minted_monotonic_and_resources_are_not_interchangeable() {
     let a = next_output_publication(NonZeroU64::new(97).unwrap()).unwrap();

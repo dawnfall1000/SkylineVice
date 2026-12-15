@@ -75,6 +75,7 @@ pub(super) fn plan(
 
 /// Retaining these leases proves neither completion nor visibility to the CPU.
 pub(super) struct FeedbackBindings {
+    pub(super) plan: FeedbackPlan,
     pub(super) read: Option<RootBacking>,
     pub(super) write: RootBacking,
     pub(super) write_root: u64,
@@ -182,7 +183,70 @@ pub(super) fn acquire(t: &dyn TitleRead, image: usize, p: &FeedbackPlan) -> Resu
     }
     ensure!(missing.is_empty(), "classifier feedback: {}", missing.join(", "));
     let (write_root, write) = write.context("missing feedback writer")?;
-    Ok(FeedbackBindings { read, write, write_root, write_view: view.context("missing feedback view")? })
+    Ok(FeedbackBindings { plan: *p, read, write, write_root, write_view: view.context("missing feedback view")? })
+}
+
+// 0133D270..293: two packed root classes enter special lock paths.
+// Only the ordinary HOST_COHERENT record path returns root+18h directly.
+fn direct_mapping(flags: u16, published: usize, host: usize, coherent: bool) -> Result<()> {
+    ensure!(!matches!(flags & 0x1f80, 0x980 | 0x1600),
+        "classifier feedback requires a special lock {flags:#x}");
+    ensure!(host != 0 && published == host && coherent,
+        "classifier feedback is not the published coherent mapping {published:#x}/{host:#x}");
+    Ok(())
+}
+
+impl FeedbackBindings {
+    // The title samples the serial again in 0133CA50. Keep every possible
+    // CPU selection alive and visible until stock consumes the scalar.
+    pub(super) fn visible_ring(&self, t: &dyn TitleRead, image: usize) -> Result<Vec<RootBacking>> {
+        let p = self.plan;
+        let mut roots = Vec::with_capacity(3);
+        for lane in 0..3 {
+            let root = t.u64(field(p.shell, 8 * lane as u64, 8)?)?;
+            let b = backing(t, image, root)?;
+            let m = crate::startup_prim_grid_roots::g5_record_mapping(image, root as usize)
+                .with_context(|| format!("no classifier feedback mapping for {root:#x}"))?;
+            ensure!(m.buffer == b.buffer && m.generation == b.generation && m.base == b.base && m.size == 4,
+                "changed classifier feedback mapping at {root:#x}");
+            let mut flags = [0; 2];
+            t.bytes(field(root, 0x10, 2)?, &mut flags)?;
+            direct_mapping(u16::from_le_bytes(flags), t.u64(field(root, 0x18, 8)?)? as usize, m.host, m.coherent)?;
+            for other in &roots {
+                disjoint(other, &b)?;
+            }
+            if lane == p.write_lane {
+                ensure!(root == self.write_root && b.generation == self.write.generation && b.buffer == self.write.buffer
+                    && b.base == self.write.base, "classifier feedback writer changed");
+            }
+            let retired = super::classifier_receipts::require_visible(image, p.shell, lane, root, b.generation)?;
+            // Only untouched records can use the constructor publication.
+            // Inspect the actual mapped word, never provide a synthetic value.
+            if !retired {
+                let bits = t.u32(field(m.host as u64, 0, 4)?)?;
+                ensure!(bits == 1.0f32.to_bits(),
+                    "unverified classifier feedback lane {lane} without writer, word {bits:#x}");
+            }
+            roots.push(b);
+        }
+        Ok(roots)
+    }
+
+    pub(super) fn writer(&self, t: &dyn TitleRead, owner: u64) -> Result<crate::startup_reader_draws::BufferSlice> {
+        let p = self.plan;
+        let v = &self.write_view;
+        ensure!(t.u64(field(owner, 0xb0, 8)?)? == p.shell
+            && t.u32(field(p.shell, 0x50, 4)?)? == p.rotated
+            && t.u32(field(p.shell, 0x40 + p.write_lane as u64 * 4, 4)?)? == p.stamp
+            && t.u64(field(p.shell, p.write_lane as u64 * 8, 8)?)? == self.write_root
+            && t.u64(field(p.shell, 0x58 + p.write_lane as u64 * 8, 8)?)? == p.write_view,
+            "CS130 writer changed after row 88");
+        ensure!(v.shader_offset == 0 && v.offset == self.write.base && v.range == 4,
+            "CS130 needs an aligned scalar storage descriptor");
+        Ok(crate::startup_reader_draws::BufferSlice {
+            buffer: v.buffer, offset: v.offset, range: v.range, lease: v.clone(),
+        })
+    }
 }
 
 /// Optional stores leave the prior value untouched. The byte at aux+18C
@@ -229,6 +293,18 @@ mod tests {
 
     const OWNER: u64 = 0x10000;
     const SHELL: u64 = 0x20000;
+
+    #[test]
+    fn stock_lock_requires_a_direct_coherent_mapping() -> Result<()> {
+        direct_mapping(0, 0x1234, 0x1234, true)?;
+        for flags in [0x980, 0x1600, 0xe981, 0xf600] {
+            assert!(direct_mapping(flags, 1, 1, true).is_err());
+        }
+        assert!(direct_mapping(0, 0, 0, true).is_err());
+        assert!(direct_mapping(0, 8, 16, true).is_err());
+        assert!(direct_mapping(0, 8, 8, false).is_err());
+        Ok(())
+    }
 
     #[test]
     fn one_float_root_masks_only_the_stride_flags() -> Result<()> {

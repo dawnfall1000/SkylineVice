@@ -1178,6 +1178,14 @@ fn validate_mounted_access(access: &super::record::Access) -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+pub struct FeedbackTarget {
+    pub(super) shell: u64,
+    pub(super) lane: usize,
+    pub(super) root: u64,
+    pub(super) generation: u64,
+}
+
 /// Full source-selected bindings including constants/camera and helper sampler.
 /// Every reflected *resource* (including array elements) has a corresponding
 /// access here. The common backend retains samplers/descriptor pools too.
@@ -1252,6 +1260,13 @@ pub enum InputUse {
         buffer: crate::startup_reader_draws::BufferSlice,
         hash: u32,
     },
+    /// CS130 (0643BEE0) writes one float to the selected owner+B0 lane.
+    /// This is a dedicated output, separate from read-only scene buffers.
+    Feedback {
+        target: FeedbackTarget,
+        path: ResourcePath,
+        buffer: crate::startup_reader_draws::BufferSlice,
+    },
 }
 
 /// Scene-input admission policy (brief X decision 1): CS121/CS122 keep their
@@ -1270,6 +1285,10 @@ pub(super) fn scene_input_admitted(program: ShadowProgram, usage: &InputUse) -> 
         InputUse::SceneBuffer { .. } => {
             matches!(program, ShadowProgram::Classifier(_) | ShadowProgram::Reveal(_))
         }
+        InputUse::Feedback { path, buffer, .. } => {
+            program == ShadowProgram::Classifier(ClassifierKernel::SetDirectionalVisible)
+                && validate_feedback_slice(path, buffer).is_ok()
+        }
         _ => true,
     }
 }
@@ -1281,6 +1300,7 @@ impl InputUse {
             | Self::Tracked { path, .. }
             | Self::SceneImage { path, .. }
             | Self::SceneBuffer { path, .. }
+            | Self::Feedback { path, .. }
             | Self::MountedSample { path, .. }
             | Self::Ring { path, .. }
             | Self::RingTexel { path, .. }
@@ -1544,6 +1564,7 @@ impl PreparedCompute {
             refused.join("; ")
         );
         let storage_writes = StorageWrites::of(&lowered);
+        validate_feedback(program, &packet)?;
         validate_packet(&packet, &storage_writes)?;
         let writable_paths = lowered
             .descriptors
@@ -1623,6 +1644,7 @@ impl PreparedCompute {
             "CS124 selected source differs from its immutable transformed identity"
         );
         // The balance stage keeps its producer requirement for every image.
+        validate_feedback(ShadowProgram::Classifier(ClassifierKernel::BalanceCost), &packet)?;
         validate_packet(&packet, &StorageWrites::default())?;
         let list = selected
             .descriptors(0)
@@ -1986,6 +2008,37 @@ fn component_refusals(bindings: &[Binding]) -> Vec<String> {
     refused
 }
 
+fn validate_feedback_slice(
+    path: &ResourcePath,
+    buffer: &crate::startup_reader_draws::BufferSlice,
+) -> Result<()> {
+    ensure!(
+        *path == ResourcePath::user(2, 0x10)
+            && buffer.buffer != vk::Buffer::null()
+            && buffer.range == 4
+            && buffer.offset.checked_add(buffer.range).is_some(),
+        "CS130 feedback requires USER[2]+0x10 and one four-byte buffer range"
+    );
+    Ok(())
+}
+
+fn validate_feedback(program: ShadowProgram, packet: &BindingPacket) -> Result<()> {
+    let mut feedback = packet.uses.iter().filter(|u| matches!(u, InputUse::Feedback { .. }));
+    if program != ShadowProgram::Classifier(ClassifierKernel::SetDirectionalVisible) {
+        ensure!(feedback.next().is_none(), "{program:?} cannot write CS130 feedback");
+        return Ok(());
+    }
+    let usage = feedback.next().context("missing CS130 feedback output")?;
+    ensure!(
+        scene_input_admitted(program, usage)
+            && packet.uses.iter().filter(|u| u.path() == usage.path()).count() == 1
+            && packet.bindings.iter().filter(|b| &b.source == usage.path()).count() == 1
+            && feedback.next().is_none(),
+        "CS130 requires exactly one feedback output at USER[2]+0x10"
+    );
+    Ok(())
+}
+
 fn validate_packet(packet: &BindingPacket, writes: &StorageWrites) -> Result<()> {
     for binding in &packet.bindings {
         if matches!(binding.resource, Resource::Sampler(_)) {
@@ -2154,6 +2207,16 @@ fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> 
             ensure!(
                 image.usage.contains(expected),
                 "scene image {hash:08x} view lacks effective usage"
+            );
+        }
+        (InputUse::Feedback { path, buffer, .. }, Resource::Buffer(info)) => {
+            validate_feedback_slice(path, buffer)?;
+            ensure!(
+                buffer.buffer == info.buffer
+                    && buffer.offset == info.offset
+                    && buffer.range == info.range
+                    && Arc::ptr_eq(&buffer.lease, &binding.lease),
+                "CS130 feedback binding/range/lease mismatch"
             );
         }
         (InputUse::SceneBuffer { buffer, hash, .. }, Resource::Buffer(info)) => {
@@ -2675,7 +2738,31 @@ impl PreparedClassification {
         let mut commands = 0;
         for p in &self.passes {
             transition_inputs(rec, image_base, &p.uses, &p.storage_writes)?;
+            let mut gate = if p.program == ShadowProgram::Classifier(ClassifierKernel::SetDirectionalVisible) {
+                Some(super::classifier_receipts::exclusive()?)
+            } else {
+                None
+            };
             unsafe { p.bound.dispatch(rec, p.groups) }?;
+            if let Some(trusted) = gate.as_mut() {
+                **trusted = false;
+                for usage in &p.uses {
+                    if let InputUse::Feedback { buffer, target, .. } = usage {
+                        let barrier = feedback_host_barrier(buffer);
+                        // SAFETY: this recording retained the validated CS130 slice
+                        // and the preceding dispatch wrote it on this command buffer.
+                        unsafe {
+                            rec.device.cmd_pipeline_barrier2(
+                                rec.command,
+                                &vk::DependencyInfo::default().buffer_memory_barriers(&[barrier]),
+                            )
+                        };
+                        super::classifier_receipts::encoded(image_base, target.shell, target.lane,
+                            target.root, target.generation, rec.key.context("missing CS130 recording")?)?;
+                        **trusted = true;
+                    }
+                }
+            }
             commands += 1;
         }
         self.owner.recording.publish(4);
@@ -3430,6 +3517,7 @@ fn preflight_dependencies(
                 require_tracked_image_range(image.range, &runs)
                     .with_context(|| format!("{path:?} scene semantic {hash:08x}"))?;
             }
+            InputUse::Feedback { path, buffer, .. } => validate_feedback_slice(path, buffer)?,
             InputUse::SceneBuffer { buffer, hash, .. } => ensure!(
                 buffer.buffer != vk::Buffer::null() && buffer.range != 0,
                 "scene buffer {hash:08x} has no native allocation"
@@ -3772,7 +3860,7 @@ fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
             InputUse::Image { image, .. }
             | InputUse::Tracked { image, .. }
             | InputUse::SceneImage { image, .. } => &image.lease,
-            InputUse::SceneBuffer { buffer, .. } => &buffer.lease,
+            InputUse::SceneBuffer { buffer, .. } | InputUse::Feedback { buffer, .. } => &buffer.lease,
             InputUse::MountedSample { sample, .. } => sample.lease(),
             InputUse::Ring { slice, .. } => &slice.lease,
             InputUse::Planes { upload, .. } => {
@@ -3842,9 +3930,29 @@ fn transition_inputs(
             InputUse::SceneBuffer { buffer, .. } => {
                 buffer_barrier(rec, buffer.buffer, buffer.offset, buffer.range, false)
             }
+            InputUse::Feedback { buffer, .. } => {
+                buffer_barrier(rec, buffer.buffer, buffer.offset, buffer.range, true)
+            }
         }
     }
     Ok(())
+}
+
+/// Visibility for row 88's later read. The reader must still prove completion
+/// and invalidate non-coherent mapped memory before touching the sample.
+fn feedback_host_barrier(
+    buffer: &crate::startup_reader_draws::BufferSlice,
+) -> vk::BufferMemoryBarrier2<'static> {
+    vk::BufferMemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+        .src_access_mask(vk::AccessFlags2::SHADER_WRITE)
+        .dst_stage_mask(vk::PipelineStageFlags2::HOST)
+        .dst_access_mask(vk::AccessFlags2::HOST_READ)
+        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .buffer(buffer.buffer)
+        .offset(buffer.offset)
+        .size(buffer.range)
 }
 
 /// Conservative source includes every actual previous queue use and host

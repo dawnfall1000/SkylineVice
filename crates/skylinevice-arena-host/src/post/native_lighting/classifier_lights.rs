@@ -40,8 +40,8 @@
 //! second argument of `016675A0` at 0643AC50), so the stock function is called
 //! with `ctx = 0`. The ray arm (`owner+0x124 == 1`) locks a GPU-written dynamic
 //! ring slot of the `owner+0xB0` typed-buffer triple shell and may arm a
-//! renderer stamp wait on `ctx`. Resolve the selected grid roots and raw view
-//! without advancing the shell until GPU completion can authorize the read.
+//! renderer stamp wait on `ctx`. Only the triple-buffered direct lock runs here,
+//! after mapping and retirement checks on every possible CPU lane.
 
 use super::title::{self, Addr, TitleRead};
 use anyhow::{Context, Result, ensure};
@@ -338,17 +338,15 @@ impl AuxState {
 pub enum Row88Plan {
     /// `owner+0x124 != 1`: call stock 0643AA30 (CPU only, no context).
     Raster { aux: u64, before: AuxState },
-    /// `owner+0x124 == 1`: refused by name, aux unchanged.
-    RayRefused,
+    /// `owner+0x124 == 1`: requires coherent feedback visibility before stock.
+    Ray,
 }
 
 #[derive(Debug)]
 pub(super) enum Row88 {
     Raster { aux: u64, before: AuxState, after: AuxState },
-    RayPending(Result<super::classifier_feedback::FeedbackBindings, String>),
+    Ray(Result<super::classifier_feedback::FeedbackBindings, String>),
 }
-
-pub const RAY_ARM_REFUSAL: &str = "0643AA30 ray feedback needs a completed writer before CPU publication";
 
 /// Reads the arm selector and the aux state before the call.
 pub fn plan_row88(title: &dyn TitleRead, owner: u64) -> Result<Row88Plan> {
@@ -361,7 +359,7 @@ pub fn plan_row88(title: &dyn TitleRead, owner: u64) -> Result<Row88Plan> {
         || format!("owner[0x124]={arm} owner+0x108={async_byte}"),
     );
     if arm == 1 {
-        return Ok(Row88Plan::RayRefused);
+        return Ok(Row88Plan::Ray);
     }
     let aux = title.u64(Addr::Global(AUX_STATE_ROOT))?;
     // Stock dereferences [0CC360C0] unconditionally at 0643AB9E.
@@ -369,12 +367,11 @@ pub fn plan_row88(title: &dyn TitleRead, owner: u64) -> Result<Row88Plan> {
     Ok(Row88Plan::Raster { aux, before: AuxState::read(title, aux)? })
 }
 
-/// Row 88 (`036A51C6`) from the native path: the stock call on the raster arm,
-/// a named refusal on the ray arm. `image` is the mapped title image.
+/// Row 88 at 036A51C6. The mapped title owns the lock, handle queries and aux stores.
 pub(super) fn prepare_row88(image: usize, owner: u64) -> Result<Row88> {
     let live = title::LiveTitle { image };
     match plan_row88(&live, owner)? {
-        Row88Plan::RayRefused => {
+        Row88Plan::Ray => {
             let selected = (|| -> Result<_> {
                 // SAFETY: the live title job owns the mapped image and its thread TLS.
                 let (epoch, serial, secondary) = unsafe { crate::native_terrain_vt::feedback_clock(image)? };
@@ -383,9 +380,26 @@ pub(super) fn prepare_row88(image: usize, owner: u64) -> Result<Row88> {
                 super::log_once("0643AA30 ray arm", || {
                     format!("0643AA30 ray feedback selection {plan:x?} resources={bindings:x?}")
                 });
-                bindings
+                let bindings = bindings?;
+                let _exclusive = super::classifier_receipts::exclusive()?;
+                let _roots = bindings.visible_ring(&live, image)?;
+                // SAFETY: this job owns the shell. 0643AACE skips the only
+                // context access (0643AC7A) for a triple ring. Every possible
+                // lock returns a coherent, seeded or retired root at 0133D28C.
+                unsafe {
+                    let row88: unsafe extern "sysv64" fn(u64, u64) =
+                        std::mem::transmute(image + title::PE_BIAS + ROW88_FN as usize);
+                    row88(owner, 0);
+                }
+                let cursor = live.u32(Addr::Ptr(plan.shell + 0x4c))?;
+                let sample = live.u32(Addr::Ptr(owner + 0x12c))?;
+                super::log_once("classifier-stock-feedback", || {
+                    format!("0643AA30 stock feedback cursor={cursor} expected={} locked={} owner+12C={sample:08x}",
+                        plan.cursor, plan.locked)
+                });
+                Ok(bindings)
             })();
-            Ok(Row88::RayPending(selected.map_err(|e| format!("{e:#}"))))
+            Ok(Row88::Ray(selected.map_err(|e| format!("{e:#}"))))
         }
         Row88Plan::Raster { aux, before } => {
             ensure!(image != 0, "0643AA30: no title image bound");
@@ -558,7 +572,7 @@ mod tests {
         let mut t = FakeTitle::default();
         t.put_u8(Addr::Ptr(OWNER + title::CLASSIFIER_ASYNC), 1);
         t.put_u8(Addr::Ptr(OWNER + OWNER_RAY_ARM), 1);
-        assert_eq!(plan_row88(&t, OWNER).unwrap(), Row88Plan::RayRefused);
+        assert_eq!(plan_row88(&t, OWNER).unwrap(), Row88Plan::Ray);
         t.put_u8(Addr::Ptr(OWNER + OWNER_RAY_ARM), 0);
         assert!(plan_row88(&t, OWNER).is_err(), "null aux root must be named");
         t.put_u64(Addr::Global(AUX_STATE_ROOT), AUX);

@@ -86,6 +86,16 @@ pub(super) const H_A4C0: u32 = 0xCCDE_6F6C;
 pub(super) const H_A4D0_COMPANION: u32 = 0x7FE5_8838;
 pub(super) const H_BF0E628: u32 = 0xE34D_D70E;
 pub(super) const H_STORE_F937: u32 = 0xF937_ECB3;
+const H_AUX_CONSTANTS: u32 = 0x3BA9_CBF7;
+
+fn aux_binding(t: &dyn TitleRead, max_range: u64) -> Result<(u16, Vec<u8>)> {
+    let aux = t.u64(Addr::Global(title::AUX_ROOT_CELL))?;
+    let bytes = super::cascade_live::aux_constants(t, aux, max_range)?;
+    let mut id = [0; 2];
+    t.bytes(Addr::Ptr(aux + 0x33c), &mut id)?;
+    Ok((u16::from_le_bytes(id), bytes))
+}
+
 pub(super) const H_DIRECTIONAL: u32 = 0x1165_4DA0;
 pub(super) const H_LIGHT_RECORDS: u32 = 0x738C_9838;
 /// No engine semantic: the cs124_n1 remap binding (only for its `buffer_stride_N`).
@@ -314,6 +324,7 @@ enum Src {
         dependency: Option<Arc<WrittenDependency>>,
     },
     Buffer(crate::startup_reader_draws::BufferSlice),
+    Feedback(crate::startup_reader_draws::BufferSlice, super::cascade_record::FeedbackTarget),
     Mounted {
         sample: MountedSample,
         binding: NativeBinding,
@@ -496,6 +507,16 @@ impl<'a> Packer<'a> {
             ensure!(word >> 2 == slot, "{hash:08x} stock word {word:#x} is not linked slot {slot}");
         }
         self.joined.push(format!("{}={hash:08x}", d.source.key()));
+        if hash == H_AUX_CONSTANTS {
+            ensure!(self.ordinal == 123 && table == Table::F && d.source.user_sgpr == 0
+                && d.source.chain.as_slice() == [(0x6c8, false)] && d.source.byte == 0 && !d.source.dynamic,
+                "unexpected CS123 aux row path {:?}", d.source);
+        }
+        if hash == H_DIRECTIONAL {
+            ensure!(self.ordinal == 130 && table == Table::C && d.source == ResourcePath::user(2, 0x10)
+                && d.writable && d.kind == DescKind::StorageBuffer,
+                "CS130 feedback expected writable C storage at USER[2]+10h, got {:?} writable={}", d.kind, d.writable);
+        }
         if let Some(dim) = super::classifier_shared::classify(self.ordinal, table, hash, &d.source)? {
             ensure!(!d.writable, "{hash:08x} shared read reflected writable");
             let mem = crate::native_geometry::title_mem::ImageMemory::live()?;
@@ -693,9 +714,10 @@ impl<'a> Packer<'a> {
                 });
                 self.uses.push(usage);
             }
-            Src::Buffer(buffer) => {
+            Src::Buffer(buffer) | Src::Feedback(buffer, _) => {
+                let feedback = matches!(source, Src::Feedback(..));
                 ensure!(
-                    d.kind == DescKind::StorageBuffer && !d.writable,
+                    d.kind == DescKind::StorageBuffer && d.writable == feedback && feedback == (hash == H_DIRECTIONAL),
                     "{hash:08x} scene buffer bound as {:?} writable={}",
                     d.kind,
                     d.writable
@@ -711,10 +733,10 @@ impl<'a> Packer<'a> {
                     binding: d.binding,
                     source: d.source.clone(),
                 });
-                self.uses.push(InputUse::SceneBuffer {
-                    path: d.source.clone(),
-                    buffer: buffer.clone(),
-                    hash,
+                self.uses.push(if let Src::Feedback(_, target) = source {
+                    InputUse::Feedback { path: d.source.clone(), buffer: buffer.clone(), target: *target }
+                } else {
+                    InputUse::SceneBuffer { path: d.source.clone(), buffer: buffer.clone(), hash }
                 });
             }
             Src::Mounted { sample, binding } => {
@@ -867,10 +889,7 @@ fn row99(
     // Prerequisites, all collected (AGENTS: report missing slots together).
     let clear = active_parts(key, frame).map_err(|e| missing.push(format!("clear receipt: {e:#}"))).ok();
     match &captured.row88 {
-        Ok(Row88::RayPending(Ok(_))) => missing.push(format!(
-            "row 88 ({ROW88_SITE:08X}): {}", lights::RAY_ARM_REFUSAL
-        )),
-        Ok(Row88::RayPending(Err(reason))) => missing.push(format!(
+        Ok(Row88::Ray(Err(reason))) => missing.push(format!(
             "row 88 ({ROW88_SITE:08X}) feedback resources: {reason}"
         )),
         Ok(r) => log.push(format!("row88 {r:?}")),
@@ -914,7 +933,7 @@ fn row99(
         .map_err(|e| missing.push(format!("CS124: {e:#}")))
         .ok();
     // Scene and CPU sources: the reveal's shared resolver, then the classifier's own.
-    let words: BTreeMap<u32, Result<u16, String>> = OWNER_WORDS
+    let mut words: BTreeMap<u32, Result<u16, String>> = OWNER_WORDS
         .iter()
         .map(|&(hash, off)| {
             let mut b = [0; 2];
@@ -954,13 +973,21 @@ fn row99(
     sources.insert(H_STORE_F937, f937_store(ctx, image, publication));
     // Keep the selected owners alive through validation. The writable view
     // cannot be submitted until its write is tracked through CPU retirement.
-    let directional = matches!(&captured.row88, Ok(Row88::RayPending(_)));
-    if let Ok(Row88::RayPending(resources)) = &captured.row88 {
-        let why = match resources {
-            Ok(_) => "CS130 feedback write needs a generation-bound completion receipt",
-            Err(reason) => reason.as_str(),
+    let directional = matches!(&captured.row88, Ok(Row88::Ray(_)));
+    if let Ok(Row88::Ray(resources)) = &captured.row88 {
+        let source = match resources {
+            Ok(bindings) => match bindings.writer(t, owner_va) {
+                Ok(slice) => {
+                    Src::Feedback(slice, super::cascade_record::FeedbackTarget {
+                        shell: bindings.plan.shell, lane: bindings.plan.write_lane,
+                        root: bindings.write_root, generation: bindings.write.generation,
+                    })
+                }
+                Err(e) => Src::Refused(format!("{e:#}")),
+            },
+            Err(reason) => Src::Refused(reason.clone()),
         };
-        sources.insert(H_DIRECTIONAL, Src::Refused(why.into()));
+        sources.insert(H_DIRECTIONAL, source);
     }
     // CPU rings: reuse row 89's 560-byte block independently of the light arrays.
     if let Some((_, Ok(slice))) = &payloads {
@@ -975,6 +1002,12 @@ fn row99(
     if let (Some((p, _)), Some(l)) = (&payloads, &light) {
         let (_, ring) = crate::native_mainview::job::services(ctx).context("MV-08 classifier ring")?;
         ring.enter_frame(key);
+        let aux = (|| -> Result<_> {
+            let (id, bytes) = aux_binding(t, max_range)?;
+            words.insert(H_AUX_CONSTANTS, Ok(id));
+            Ok(Src::Ring(ring.ring.write(&bytes, bytes.len() as u64)?))
+        })();
+        sources.insert(H_AUX_CONSTANTS, aux.unwrap_or_else(|e| Src::Refused(format!("{e:#}"))));
         let constants = classifier_block(&p.classifier_constants, l.texel_count);
         sources.insert(H_CONSTANTS, Src::Ring(ring.ring.write(&constants, constants.len() as u64)?));
         for (hash, bytes, format, texel, comp, components) in [
@@ -1036,6 +1069,7 @@ fn row99(
     strides.insert(lights::MASK_ID, Ok(2));
     strides.insert(H_LIGHT_RECORDS, Ok(512));
     strides.insert(REMAP_KEY, Ok(12));
+    strides.insert(H_DIRECTIONAL, Ok(4));
     let db = crate::startup_post_services::effect_readiness(CLASSIFY_EFFECT)?;
     let mounted = NonZeroU64::new(Arc::as_ptr(&db) as u64).context("mounted publication")?;
     let selection_kind = ClassificationSelection {
@@ -1214,6 +1248,22 @@ mod tests {
     use super::*;
 
     const OWNER: u64 = 0x10000;
+
+    #[test]
+    fn classifier_reads_current_aux_constants_and_word() -> Result<()> {
+        let mut t = FakeTitle::default();
+        t.put_u64(Addr::Global(title::AUX_ROOT_CELL), OWNER);
+        t.put(Addr::Ptr(OWNER + 0x33c), &31u16.to_le_bytes());
+        t.put(Addr::Ptr(OWNER + 0x370), &[42; 240]);
+        let (word, row) = aux_binding(&t, 240)?;
+        assert_eq!((word >> 2, row), (7, vec![42; 240]));
+        t.put(Addr::Ptr(OWNER + 0x45f), &[99]);
+        assert_eq!(aux_binding(&t, 240)?.1[239], 99);
+        assert!(aux_binding(&t, 239).is_err());
+        t.put_u64(Addr::Global(title::AUX_ROOT_CELL), u64::MAX);
+        assert!(aux_binding(&t, 240).is_err());
+        Ok(())
+    }
 
     #[test]
     fn rows_capture_in_stock_order_before_recording() {
