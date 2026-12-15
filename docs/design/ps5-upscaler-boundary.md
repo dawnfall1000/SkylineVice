@@ -1,5 +1,11 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City30 scene diagnostic
+
+The [opt-in scene view](../howto/boot-howto.md) reads BF1A3A0 by native publication identity at presentation. Before a layout was tracked it left the primary unchanged. At epoch 1382 range 81 selected the same 2560×1440 RGBA16F image seen in native PO-13. MV-15 recorded horizon lights and 65 immediate draws. The debug path blitted the image to the primary before the overlay. At epochs 1397, 1401, 1410, 1423 and 1434 the saved PNGs were identical with RGB maximum zero. This is an 8-bit display conversion, not a floating-point readback. The run did not reach a second RT scene.
+
+The title fades into the world from black after loading. Two asynchronous reads near 1428 and 1433 found AF0AD7C = 0 (ordered UI fade at 05251F3D) and BF0D460 = 1 (PO-25 blur weight). The first gate would skip its quad at that value. Neither field is established as the world fade. Do not equate an early black capture with a renderer stall. Compare the normal primary and the scene source through the end of loading and the later camera transition. Account for the skipped MV-10 through MV-14 work and the diagnostic caster exclusions when evaluating the source.
+
 ## City29 scene colour
 
 The [scene pair batch](../../tools/ida/batches/scenepairs/README.md) follows the initial seven-field record from 038389B7. At range 137 the primary A and storage companion B are leased together from one native scene publication, with a unique allocation generation independent of output resize. The same step saves the identities of D and E. At range 143 the keyed owner supplies D and the placement owner resolves E as a storage view of that allocation. E retains both leases. A missing E leaves the sampled D available for independent inspection.
