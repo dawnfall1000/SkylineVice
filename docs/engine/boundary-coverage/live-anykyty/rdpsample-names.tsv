@@ -1,0 +1,4 @@
+va	name	kind	comment
+0164EA66	SelectRetailRdpOptionalSampleSlot	code	Loads semantic word 0C036B1E for 7C60DB1D. CS124 USER2+300h and CS130 USER0+300h link B182 in the mounted classifier. Tests wrapper 0BF0E718 and child +8 before selecting the shared texture.
+0164EA93	LoadRetailRdpOptionalSampleRecord	code	Reads selected texture +28h into R12 for the 7C60DB1D publication. A missing view on a non-null texture does not select the black fallback.
+0164FCF8	SelectRetailRdpOpaqueBlackSample	code	Loads default texture from 0E769EF0 when the 0BF0E718 wrapper or its +8 child is null. Rejoins 0164EA8B before the common view load. This is a texture selection, not evidence of GPU completion.

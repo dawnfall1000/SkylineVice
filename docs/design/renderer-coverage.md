@@ -58,6 +58,22 @@ visible output still need runtime evidence.
   their calls to 085425C0 and 08542770, the native thunks at those entries
   and the returns to 06F6D5ED and 06F6EBEB. Both entry cuts must be whole.
 
+## Regular resource access and startup curves
+
+City107 checks three calls inside longer replacements on the same staged PE.
+The [resource access verifier](../../tools/census/regular_access.py) follows
+0113CD86 and 0113DA3A in 0113C130. Both detours skip bookkeeping for a
+null context. For a live context they restore the dirty byte and range
+merge, push the original continuation and tail-call 0023F890. Both sites
+require the native resource access chain to be installed.
+
+The [curve verifier](../../tools/census/startup_curve.py) checks 0408F836
+inside 0408F720. The replacement hands each generated row, descriptor,
+clear value and previous image to `skylinevice_publish_startup_curve`.
+Failure traps. Success resumes the original 26-row loop at 0408F847.
+These checks establish isolation of the three calls. Frame-specific use
+and GPU completion require separate evidence.
+
 ## Terrain indirection block
 
 City95 adds `caller-block-cut` for exactly 18 direct edges in

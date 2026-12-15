@@ -538,14 +538,16 @@ def main():
     w = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
     w.writerow(["caller", "caller_name", "call_site", "kind", "callee", "callee_name", "callee_subsystem", "status"])
     if __package__:
-        from . import camera_transform, frame_publication, hair_pairs, terrain_indirection
+        from . import camera_transform, frame_publication, hair_pairs, regular_access, startup_curve, terrain_indirection
     else:
-        import camera_transform, frame_publication, hair_pairs, terrain_indirection
+        import camera_transform, frame_publication, hair_pairs, regular_access, startup_curve, terrain_indirection
     pair = base_hash, stage_hash, rb, rs, section_at
     k_installed = whole_entry_installed(camera_transform.K_ENTRY, cuts, rb, rs)
     for entry in camera_transform.reviewed_entries(*pair, k_installed):
         coverage[entry] = "callee-covered-inside"
     block_sites = {
+        0x0113C130: regular_access.reviewed_sites(*pair, whole_entry_installed(0x0023F890, cuts, rb, rs)),
+        0x0408F720: startup_curve.reviewed_sites(*pair),
         0x0354A0F0: terrain_indirection.reviewed_sites(*pair),
         0x0318C870: frame_publication.reviewed_sites(*pair),
         0x06F684C0: hair_pairs.reviewed_sites(*pair, cuts),
