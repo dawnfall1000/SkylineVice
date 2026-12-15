@@ -20,3 +20,15 @@ PE RVA = ELF VA + `0x10000` (the relinker manifest records `output_rva 0x848c54c
 - Cold first run: legal and privacy screens need menu navigation, then about 12 minutes of first-time shader compiles to the first world frame; 0.2-4 fps while compiling. The warm second run reaches the 3D scene about 2 minutes after launch. 30 fps in the front end.
 - [tools/census/live_agc_sites.py](../census/live_agc_sites.py) joins a `.sites` file with `target/rdecomp/agc-callsites.tsv`, the function map and the r54 coverage table. Run r2 (world): 944 live import call sites in 241 functions. 612 of them are in the static AGC call-site map of 2,445; 332 are not, because they call import wrappers that tail-jump to the PLT (for example `RetailComputeContextDispatch 002272E0` into `sceAgcCbDispatch`, 209 such sites). The static census must follow those wrappers.
 - Static reachability (10 call levels) from the 416 uncovered r54 entries reaches a live console call for 327 entries (1,720 of 2,320 uncovered sites). That bound is loose: shared leaf wrappers are reachable from nearly every entry. Site-exact liveness of the uncovered entries needs per-site counting, not reachability.
+
+### Compare the city trace to a staged renderer
+
+From the repository root in PowerShell 7.4 or newer, run the following against the default converted and staged images.
+
+```powershell
+py -3.12 -B tools/census/boundary_coverage.py > target/dispatch-uncovered.tsv 2> target/dispatch-census.log
+if ($LASTEXITCODE) { throw "boundary census failed" }
+py -3.12 -B tools/anykyty/join_boundary.py target/dispatch-uncovered.tsv > target/dispatch-join.tsv
+```
+
+Check both PE hashes in the log. The join keeps every run5final executing entry and compares exact caller, call site and callee triples. New sites are separate from surviving sites. A sampled instruction pointer establishes body execution. Stack samples can be stale. Producer links are backwalk leads and need review against current registrations.
