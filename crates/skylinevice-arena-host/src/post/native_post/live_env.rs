@@ -563,9 +563,6 @@ impl BlurRaster for PostfxBlurRaster {
             Ok(env) => env.image,
             Err(error) => bail!("MissingPublication: BlurFilters draw at {:08X} outside a native render job: {error:#}", request.site),
         };
-        if request.taps {
-            misses.push("MissingPublication: BlurFilters tap-weight bank (B211E8EB/E201C5A3) has no native buffer owner".to_owned());
-        }
         if request.depth_flag {
             misses.push(format!(
                 "SelectedShaderUnavailable: BlurFilters config {} depth-aware draw (entity/depth B91F838F) has no native source",
@@ -594,6 +591,7 @@ impl BlurRaster for PostfxBlurRaster {
                     rec_postfx::BlurDrawCall {
                         site: request.site,
                         technique: request.config.technique_hash,
+                        taps: request.taps.clone(),
                         source,
                         constants: request.constants,
                         destination: request.destination,

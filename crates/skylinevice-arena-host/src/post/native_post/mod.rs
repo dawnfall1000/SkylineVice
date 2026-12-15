@@ -92,3 +92,6 @@ pub fn native_passes() -> Vec<std::sync::Arc<dyn sv_frame::frame_graph::NativePa
     chain::passes()
 }
 
+
+mod blur_taps;
+mod exposure_pair;

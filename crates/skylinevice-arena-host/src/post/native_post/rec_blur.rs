@@ -926,7 +926,7 @@ pub(crate) struct BlurDrawRequest<'a> {
     pub destination: &'a TargetRef,
     /// The 160 B record of this call (`062A1E52` publishes it once, before all its draws).
     pub constants: &'a [u8; 160],
-    pub taps: bool,
+    pub taps: Option<super::frame_contract::BufferRef>,
 }
 
 /// Native GPU recording of `DrawBlurFiltersQuad`: one colour attachment (destination view range,
@@ -1079,13 +1079,22 @@ impl BlurOps {
                     .into(),
             );
         }
-        if plan.draws().any(|d| d.taps) {
-            missing.push(
-                "MissingPublication: BlurFilters tap-weight bank (owner+0x1D0 weights, +0x1D8 index table; B211E8EB/E201C5A3, \
-                 created by 039457DD) has no native buffer owner"
-                    .into(),
-            );
-        }
+        // Configs 30/31 read B211E8EB only. Preserve the actual structured
+        // allocation across the horizontal and vertical draw, even if the
+        // startup receiver is retired while a command is in flight.
+        let taps = if plan.draws().any(|d| d.taps) {
+            let resolve = || -> Result<_> {
+                ensure!(plan.draws().filter(|d| d.taps).all(|d| matches!(d.config, 30 | 31)),
+                    "unmapped tap-index program");
+                let image = crate::native_mainview::services::job_env()?.image;
+                super::blur_taps::acquire(image, frame.frame.device_epoch)
+            };
+            resolve().map_err(|e| missing.push(format!(
+                "MissingPublication: BlurFilters tap-weight bank B211E8EB: {e:#}"
+            ))).ok()
+        } else {
+            None
+        };
         let raster = self.raster();
         if raster.is_none() {
             missing.push(
@@ -1134,7 +1143,7 @@ impl BlurOps {
                         sampled_alias: if call.tuple.g.is_some() { None } else { alias.as_ref() },
                         destination: &destination,
                         constants: &constants,
-                        taps: planned.taps,
+                        taps: if planned.taps { taps.clone() } else { None },
                     };
                     raster.draw(ctx, frame, &request)?;
                     drawn += 1;
@@ -1167,11 +1176,26 @@ impl BlurOps {
     /// pair `(A=[B3CF8E8], 0,0, D=[B3CF8F0], 0,0,0)`, bank null, cfg `B3CF988`, accum null.
     /// Each: H config 30 -> D, P, V config 31 -> D, P (4 draws, net identity tuple).
     fn po18_seq101(&self, ctx: &mut JobCtx<'_>, frame: &mut PostFrame) -> Result<()> {
-        let a = BlurCell::LocalExposureA.resolve(frame);
-        let d = BlurCell::LocalExposureD.resolve(frame);
+        let mut errors = Vec::new();
+        // Reacquire both allocation generations together. Never pair a
+        // replacement destination with a previous frame's source.
+        let pair = crate::native_mainview::services::job_env().and_then(|env| {
+            let [a, d] = super::exposure_pair::acquire(frame, env.image)?;
+            let facts = a.facts.fact();
+            let runs = sv_prim::startup_reader_chokes::tracked_runs(env.image, facts.image)?;
+            ensure!(super::live_env::contents_of(&runs, &facts.view_range) == super::compute::Contents::Initialized,
+                "PO-17 luminance source has no recorded contents");
+            Ok((a, d))
+        });
+        let (a, d) = match pair {
+            Ok((a, d)) => (Some(a), Some(d)),
+            Err(e) => {
+                errors.push(format!("LocalExposure pair: {e:#}"));
+                (None, None)
+            }
+        };
         let mut tuple = PostTuple { a, d, ..PostTuple::default() };
         let params = BlurParams::default_d0(1);
-        let mut errors = Vec::new();
         let camera = super::blur_camera::live().map_err(|error| errors.push(format!("camera: {error:#}"))).ok();
         for (site, missing) in [(BlurCell::LocalExposureA, tuple.a.is_none()), (BlurCell::LocalExposureD, tuple.d.is_none())] {
             if missing {

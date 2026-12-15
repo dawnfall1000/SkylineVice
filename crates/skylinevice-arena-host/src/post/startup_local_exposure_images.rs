@@ -1,11 +1,13 @@
 //! Device-local grid and luminance images produced by LocalExposure.
 
-use sv_vkcore::vk_device::with_startup_device;
-use sv_vkcore::startup_default_textures::DefaultTexture;
-use sv_core::startup_guard_log::effect_bridge_result;
+use crate::native_post::compute::{Attested, ImageFacts};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_vkcore::startup_default_textures::DefaultTexture;
+use sv_vkcore::vk_device::with_startup_device;
 
 const GRID_READY: usize = 0x0b3d_f8a0;
 const GRID_REQUEST: usize = 0x0b3d_f8b8;
@@ -15,10 +17,23 @@ const GRID_DEPTH: u32 = 32;
 struct Images {
     image: usize,
     grid: Option<Arc<DefaultTexture>>,
-    luminance: [Option<Arc<DefaultTexture>>; 2],
+    luminance: [Option<Arc<ExposureImage>>; 2],
 }
 
 static IMAGES: Mutex<Option<Images>> = Mutex::new(None);
+
+/// One allocation and its actual creation parameters. A new request may
+/// replace either slot while older frames still hold the previous allocation.
+pub(crate) struct ExposureImage {
+    pub(crate) texture: Arc<DefaultTexture>,
+    pub(crate) facts: Attested<ImageFacts>,
+}
+
+fn next_allocation() -> Result<u64> {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+        .map_err(|_| anyhow::anyhow!("LocalExposure allocation generation exhausted"))
+}
 
 fn select_owner(state: &mut Option<Images>, image: usize) -> Result<&mut Images> {
     let owner = state.get_or_insert_with(|| Images {
@@ -33,7 +48,7 @@ fn select_owner(state: &mut Option<Images>, image: usize) -> Result<&mut Images>
     Ok(owner)
 }
 
-fn create_image(extent: vk::Extent3D, grid: bool) -> Result<Arc<DefaultTexture>> {
+fn create_image(extent: vk::Extent3D, grid: bool) -> Result<ExposureImage> {
     let (image_type, view_type, format, write_usage) = if grid {
         (
             vk::ImageType::TYPE_3D,
@@ -90,7 +105,31 @@ fn create_image(extent: vk::Extent3D, grid: bool) -> Result<Arc<DefaultTexture>>
                     .level_count(1)
                     .layer_count(1),
             );
-        unsafe { DefaultTexture::create_sampled(device, &memory, &info, view) }.map(Arc::new)
+        let texture =
+            Arc::new(unsafe { DefaultTexture::create_sampled(device, &memory, &info, view) }?);
+        let facts = ImageFacts {
+            image: texture.image(),
+            view: texture.sampled_view(),
+            image_type: info.image_type,
+            view_type: view.view_type,
+            view_format: view.format,
+            extent: info.extent,
+            mips: info.mip_levels,
+            layers: info.array_layers,
+            samples: info.samples,
+            tiling: info.tiling,
+            usage: info.usage,
+            view_usage: info.usage,
+            components: view.components,
+            view_range: view.subresource_range,
+            allocation_generation: next_allocation()?,
+        };
+        // SAFETY: Both create infos above were passed directly to create_sampled.
+        // No pNext restricts the view usage. The owning texture retains both handles.
+        Ok(ExposureImage {
+            texture,
+            facts: unsafe { facts.attest() },
+        })
     })
 }
 
@@ -164,7 +203,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_local_exposure_grid(
                 return Ok(0);
             }
         };
-        owner.grid = Some(grid);
+        owner.grid = Some(grid.texture);
         unsafe {
             image
                 .add(GRID_EXTENT)
@@ -214,7 +253,7 @@ pub extern "sysv64" fn skylinevice_prepare_startup_local_exposure_luminance(
         for target in &mut owner.luminance {
             match create_image(extent, false) {
                 Ok(texture) => {
-                    *target = Some(texture);
+                    *target = Some(Arc::new(texture));
                     count += 1;
                 }
                 Err(error) => {
@@ -281,8 +320,59 @@ pub(crate) fn startup_local_exposure_images(
     Some((
         Arc::clone(owner.grid.as_ref()?),
         [
-            Arc::clone(owner.luminance[0].as_ref()?),
-            Arc::clone(owner.luminance[1].as_ref()?),
+            Arc::clone(&owner.luminance[0].as_ref()?.texture),
+            Arc::clone(&owner.luminance[1].as_ref()?.texture),
         ],
     ))
+}
+
+/// PO-18 consumes A/D independently of the separately retired bilateral grid.
+/// Clone both under one lock so a replacement cannot mix allocation requests.
+pub(crate) fn luminance_pair(image: usize) -> Result<[Arc<ExposureImage>; 2]> {
+    let state = IMAGES
+        .lock()
+        .ok()
+        .context("LocalExposure image lock poisoned")?;
+    let owner = state
+        .as_ref()
+        .filter(|owner| image != 0 && owner.image == image)
+        .context("MissingPublication: LocalExposure title owner")?;
+    pair(&owner.luminance)
+}
+
+fn pair<T>(slots: &[Option<Arc<T>>; 2]) -> Result<[Arc<T>; 2]> {
+    match slots {
+        [Some(a), Some(d)] => Ok([a.clone(), d.clone()]),
+        [a, d] => anyhow::bail!(
+            "MissingPublication: LocalExposure 0B3CF8E8 A={} 0B3CF8F0 D={}",
+            a.is_some(),
+            d.is_some()
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_pair_and_replacement_preserve_earlier_leases() -> Result<()> {
+        let mut slots = [None, Some(Arc::new(next_allocation()?))];
+        assert!(pair(&slots).is_err());
+        slots[0] = Some(Arc::new(next_allocation()?));
+        let older = pair(&slots)?;
+        assert_ne!(older[0], older[1]);
+        assert!(Arc::ptr_eq(&older[0], &pair(&slots)?[0]));
+        let weak = Arc::downgrade(&older[0]);
+        slots = [Some(Arc::new(next_allocation()?)), None];
+        assert!(pair(&slots).is_err());
+        slots[1] = Some(Arc::new(next_allocation()?));
+        let newer = pair(&slots)?;
+        assert_ne!(older[0], newer[0]);
+        assert_ne!(older[1], newer[1]);
+        assert!(weak.upgrade().is_some());
+        drop(older);
+        assert!(weak.upgrade().is_none());
+        Ok(())
+    }
 }

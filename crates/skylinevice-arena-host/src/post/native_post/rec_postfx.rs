@@ -110,6 +110,7 @@ pub(crate) mod semantic {
     pub(crate) const IM_TEXTURE: u32 = 0x2124_69A4;
     pub(crate) const IM_CONSTANTS: u32 = 0x7E6F_E9B6;
     /// `BlurFilters` owner table (`03944BD0`, AB3 section 0): source `+0x1A6`, 160 B record `+0x1B2`.
+    pub(crate) const BLUR_TAPS: u32 = 0xB211_E8EB;
     pub(crate) const BLUR_SOURCE: u32 = 0xCA91_60AC;
     pub(crate) const BLUR_CONSTANTS: u32 = 0x0C22_B4DD;
 }
@@ -715,6 +716,7 @@ pub(crate) unsafe fn technique_rectangle(
 /// selected pass reflects (mask, entity/depth, taps) is a named refusal of `bind_sources`.
 pub(crate) struct BlurDrawCall<'a> {
     pub site: u32,
+    pub taps: Option<super::frame_contract::BufferRef>,
     /// Constructor technique hash of the configuration (`BlurConfig::technique_hash`).
     pub technique: u32,
     /// The sampled view (`sample(G) ?: C ?: sample(A)`).
@@ -731,7 +733,7 @@ pub(crate) unsafe fn blur_draw(call: BlurDrawCall<'_>, state: RasterStateFacts, 
         site: call.site,
         program: PostfxProgram::BlurFilters { technique: call.technique },
         images: vec![SemanticImage { hash: semantic::BLUR_SOURCE, target: call.source.clone() }],
-        buffers: Vec::new(),
+        buffers: call.taps.into_iter().map(|buffer| SemanticBuffer { hash: semantic::BLUR_TAPS, buffer }).collect(),
         records: vec![(semantic::BLUR_CONSTANTS, call.constants.to_vec())],
         vertex: Vertex::None,
         destination: call.destination.clone(),
