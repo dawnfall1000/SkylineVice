@@ -1,0 +1,132 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "e365d260b0028e50692bbad02f18a5c6c1166ca9",
+  "sources": {
+    "28479a2892ce": [
+      "docs/engine/boundary-coverage/live-anykyty/opticalrows-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "00932913",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9660691,
+      "stock": "488b0d7e14630b0fb705d36c630b4c8d",
+      "requests": [
+        {
+          "name": "SelectWaterRasterIndexTexture",
+          "comment": "Active shared water binding reads BF63D98 and follows +8 then +28 for the B semantic at BF695F4. R14B zero selects the opaque black backing instead.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28479a2892ce:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A16BC",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57300668,
+      "stock": "41d1ee41d1ef488b50084885d2743e0f",
+      "requests": [
+        {
+          "name": "HalveOpticalMaskDispatchExtent",
+          "comment": "Halve R14D and R15D after applying the selected depth mip. Add 7 at 036A1710 and shift by 3 at 036A1758. City90 source 2560 by 1440 corresponds to the 160 by 90 mask.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28479a2892ce:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03FD04A3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 66929827,
+      "stock": "e8d892bffdf68568ffffff0f488905f2",
+      "requests": [
+        {
+          "name": "ConstructBloomLevelTwoCompanion",
+          "comment": "When R14B is set the normal color path passes the backing at BF0F168 wrapper +8 and the previous BF0F1A8 record to 01BC9780. Publishes the companion at 03FD04AF.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28479a2892ce:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0629F32E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103428910,
+      "stock": "e8fd010000488b73684885f60f842201",
+      "requests": [
+        {
+          "name": "DispatchBloomLevelTwo",
+          "comment": "Third level of the deferred bloom chain after 03847848. Input request +18 and output companion +60. EDX zero, R8D two. Reached only if the first three companions are present.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28479a2892ce:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0629F45D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103429213,
+      "stock": "e8ce070000c5f81005d6edc605488b7b",
+      "requests": [
+        {
+          "name": "DrawBloomLevelTwo",
+          "comment": "Graphics alternative for bloom level two reads request +18 and writes +20. The next level consumes +20. PO-17 later samples the same BF0F168 wrapper.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28479a2892ce:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0650DE21",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105979425,
+      "stock": "bf3d8d481531f6668905c3b7a505e8ac",
+      "requests": [
+        {
+          "name": "ResolveWaterRasterIndexSemantic",
+          "comment": "Class zero lookup of 15488D3D at 0650DE2F. Word stored at BF695F4 for the water image reader at 0093291A. City90 CS289 requested B395 at USER0+FE0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28479a2892ce:7"
+          ]
+        }
+      ]
+    }
+  ]
+}

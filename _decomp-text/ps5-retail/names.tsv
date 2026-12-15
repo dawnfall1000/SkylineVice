@@ -15526,6 +15526,7 @@ va	name	kind
 0093217D	ChooseGatedFrameTextureSource	code
 0093218E	BindGatedFrameSampleView	code
 00932245	SelectSeededFrameConstantShell	code
+00932913	SelectWaterRasterIndexTexture	code
 00932BB0	PublishSceneConstantsAndLaneTextures	function
 0093317E	call_sceKernelWaitSema_93317e	code
 00933190	BindDepthPyramidInputsFromTls	function
@@ -90150,6 +90151,7 @@ va	name	kind
 036A1161	call_expf_36a1161	code
 036A1186	call_expf_36a1186	code
 036A13C5	TestWaterOpticalDepthMaskProducerGate	code
+036A16BC	HalveOpticalMaskDispatchExtent	code
 036A1709	BindSceneTailMaskCompanionSemantic	code
 036A18BF	DispatchWaterOpticalDepthMask	code
 036A1A80	call_sceAgcCbReleaseMem_36a1a80	code
@@ -111832,6 +111834,7 @@ va	name	kind
 03FCFEE4	reference___stack_chk_guard_3fcfee4	code
 03FCFF27	CreateRetailRow179IndependentDisplayBank	code
 03FCFFE3	CreateRetailRow179FirstPostFxBankTarget	code
+03FD04A3	ConstructBloomLevelTwoCompanion	code
 03FD0CF9	CreateRetailRow179HistoryImagePair	code
 03FD0CFE	PublishRetailRow179InitialDirectDisplayRoots	code
 03FD0D08	CreateRetailC62DisplayContextBank	code
@@ -167952,6 +167955,8 @@ va	name	kind
 0629EFB0	RecordBloomPass	function
 0629EFC1	reference___stack_chk_guard_629efc1	code
 0629F1B8	reference___stack_chk_guard_629f1b8	code
+0629F32E	DispatchBloomLevelTwo	code
+0629F45D	DrawBloomLevelTwo	code
 0629F51A	call___stack_chk_fail_629f51a	code
 0629F530	RecordBloomDownsampleChain	function
 0629F544	reference___stack_chk_guard_629f544	code
@@ -172171,6 +172176,7 @@ va	name	kind
 0650D3D0	RegisterWaterUpdateInputTicket	code
 0650D3EB	RegisterWaterViewEpochTicket	code
 0650DE02	PublishWaterGridSampleSemanticId	code
+0650DE21	ResolveWaterRasterIndexSemantic	code
 0650E095	call_strlen_650e095	code
 0650E0CF	call_memcpy_650e0cf	code
 0650E1BF	call_strlen_650e1bf	code

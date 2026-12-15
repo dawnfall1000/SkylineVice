@@ -36049,6 +36049,7 @@ va	kind	text
 00932245	line_rpt	tilebind [6b3c0cec846e:5] | Bind BDB0110 by BDB0450 in graphics F. The 48 by 16 byte seed comes from BDB0150.
 009326EC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 009326FA	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+00932913	line_rpt	opticalrows [28479a2892ce:2] | Active shared water binding reads BF63D98 and follows +8 then +28 for the B semantic at BF695F4. R14B zero selects the opaque black backing instead.
 0093317E	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 009331D1	line_rpt	ReadRetailModeTwoImFirstMipForShaderBind. Static stock shader binding reads the first shell. No native shader use was observed.
 0093322E	line_rpt	world63z [98d89302c144:4] | Remainder of frame selector divided by two or three picks R15. Width and height come from R15+38h.
@@ -140948,6 +140949,7 @@ va	kind	text
 036A1161	line_rpt	call libc/libc expf, NID 8zsu04XNsZ4, target ELF VA 0x8f68870
 036A1186	line_rpt	call libc/libc expf, NID 8zsu04XNsZ4, target ELF VA 0x8f68870
 036A13C5	line_rpt	scene26 [d28a6bd0fd5e:2] | Main-view row 53 setup requires byte BF5F4DC equal to 1 and BF5F4DE bit 0 set. Both off branches rejoin at 036A198E. Consumer shared-bit selection alone does not establish a write.
+036A16BC	line_rpt	opticalrows [28479a2892ce:3] | Halve R14D and R15D after applying the selected depth mip. Add 7 at 036A1710 and shift by 3 at 036A1758. City90 source 2560 by 1440 corresponds to the 160 by 90 mask.
 036A1709	line_rpt	scene26 [d28a6bd0fd5e:3] | BF1A4E8 companion from 036A16B5 or 036A1702. B3EFAC2 word selects the D slot at context +39C0. Zero semantic bypasses the update. The D binding is observed statically. CS289 USER[2]+50 is inferred from mounted reflection.
 036A18BF	line_rpt	scene26 [d28a6bd0fd5e:4] | Row 53 calls 00920B80 with rounded 8 by 8 groups and z=1. B3EFA88 root and B3EFA91 selector with +150 pass offset identify deferred_tiled variation 14 CS289. Static edge only. City89 reported uninitialized scene 26 at the CS2705 reader.
 036A1A80	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
@@ -164841,6 +164843,7 @@ va	kind	text
 03FCFEE4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 03FCFF27	line_rpt	CreateRetailRow179IndependentDisplayBank. Static adjacent display-bank producer.
 03FCFFE3	line_rpt	CreateRetailRow179FirstPostFxBankTarget. Static first post-processing target factory, separate from the display bank.
+03FD04A3	line_rpt	opticalrows [28479a2892ce:4] | When R14B is set the normal color path passes the backing at BF0F168 wrapper +8 and the previous BF0F1A8 record to 01BC9780. Publishes the companion at 03FD04AF.
 03FD0CF9	line_rpt	CreateRetailRow179HistoryImagePair. Actual two independent 1x1 RGBA32F history roots uploaded in display-views, at original BF0F080/BF0F088.
 03FD0CFE	line_rpt	PublishRetailRow179InitialDirectDisplayRoots. Live fifteen direct roots published for 1280x720, separately from indexed group and later two-root output group.
 03FD0D08	line_rpt	CreateRetailC62DisplayContextBank. Stock six-root auxiliary bank call. Original dimensions 1280x720 yielded all six native roots and three sampled aliases.
@@ -233150,6 +233153,8 @@ va	kind	text
 0629ED6C	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0629EFC1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0629F1B8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0629F32E	line_rpt	opticalrows [28479a2892ce:5] | Third level of the deferred bloom chain after 03847848. Input request +18 and output companion +60. EDX zero, R8D two. Reached only if the first three companions are present.
+0629F45D	line_rpt	opticalrows [28479a2892ce:6] | Graphics alternative for bloom level two reads request +18 and writes +20. The next level consumes +20. PO-17 later samples the same BF0F168 wrapper.
 0629F51A	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0629F544	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0629F6D2	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -237776,6 +237781,7 @@ va	kind	text
 0650D3D0	line_rpt	world71e [20d297c3e5e2:5] | Pass address BF68960 and hash 978CC0FF to 02F38DC0 with lanes 1 and 2. Graphics release to compute wait in job 82.
 0650D3EB	line_rpt	world71e [20d297c3e5e2:6] | Pass address BF68968 and hash 4D3C273F to 02F38DC0 with lanes 2 and 1. Job 82 release to main view.
 0650DE02	line_rpt	world72zj [497e4f9a7344:6] | Stores 0299ADE0 result for class zero hash 759CFE6F at 0BF68FE8. Mounted B447.
+0650DE21	line_rpt	opticalrows [28479a2892ce:7] | Class zero lookup of 15488D3D at 0650DE2F. Word stored at BF695F4 for the water image reader at 0093291A. City90 CS289 requested B395 at USER0+FE0.
 0650E095	line_rpt	call libc/libc strlen, NID j4ViWNHEgww, target ELF VA 0x8f66580
 0650E0CF	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0650E1BF	line_rpt	call libc/libc strlen, NID j4ViWNHEgww, target ELF VA 0x8f66580

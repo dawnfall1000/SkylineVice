@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00932913	SelectWaterRasterIndexTexture	00932913	ELF_BYTES_MATCH	PASS
+036A16BC	HalveOpticalMaskDispatchExtent	036A16BC	ELF_BYTES_MATCH	PASS
+03FD04A3	ConstructBloomLevelTwoCompanion	03FD04A3	ELF_BYTES_MATCH	PASS
+0629F32E	DispatchBloomLevelTwo	0629F32E	ELF_BYTES_MATCH	PASS
+0629F45D	DrawBloomLevelTwo	0629F45D	ELF_BYTES_MATCH	PASS
+0650DE21	ResolveWaterRasterIndexSemantic	0650DE21	ELF_BYTES_MATCH	PASS

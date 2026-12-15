@@ -1,0 +1,126 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/opticalrows-names.tsv
+- id: site.select-water-raster-index-texture
+  name: SelectWaterRasterIndexTexture
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.scene
+  parent:
+    va: "0x009327F0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00932913"
+  use:
+    role: Selects the sampled water index texture.
+    inputs: Water state, the caller disable flag and semantic BF695F4.
+    outputs: Selects the sampled record of BF63D98 on the active path or opaque black when disabled.
+  evidence:
+    level: static
+
+- id: site.halve-optical-mask-dispatch-extent
+  name: HalveOpticalMaskDispatchExtent
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.scene
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A16BC"
+  use:
+    role: Sets the source extent used for the optical mask dispatch.
+    inputs: Width and height after selecting the water depth mip.
+    outputs: Halves each axis before rounding up to groups of eight. A 2560 by 1440 source produces 160 by 90 groups.
+  evidence:
+    level: static
+
+- id: site.construct-bloom-level-two-companion
+  name: ConstructBloomLevelTwoCompanion
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03FCFED0"
+    id: fn.allocate-row179-post-fx-image-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03FD04A3"
+  use:
+    role: Constructs a companion view for bloom level two.
+    inputs: Backing of BF0F168 and the previous BF0F1A8 record.
+    outputs: Publishes BF0F1A8 for the compute path when companion creation is enabled.
+  evidence:
+    level: static
+
+- id: site.dispatch-bloom-level-two
+  name: DispatchBloomLevelTwo
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x0629EFB0"
+    id: fn.record-bloom-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0629F32E"
+  use:
+    role: Records the third bloom level through compute.
+    inputs: Previous level at request +18 and the writable companion at +60.
+    outputs: Dispatches variation zero with level index two. The next level reads the sampled view at +20.
+  evidence:
+    level: static
+
+- id: site.draw-bloom-level-two
+  name: DrawBloomLevelTwo
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x0629EFB0"
+    id: fn.record-bloom-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0629F45D"
+  use:
+    role: Records the graphics path for bloom level two.
+    inputs: Previous level at request +18 and render target at +20.
+    outputs: Writes the sampled level used by the next bloom pass and local exposure.
+  evidence:
+    level: static
+
+- id: site.resolve-water-raster-index-semantic
+  name: ResolveWaterRasterIndexSemantic
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.scene
+  parent:
+    va: "0x0650C910"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0650DE21"
+  use:
+    role: Looks up the water raster index semantic.
+    inputs: Class zero hash 15488D3D.
+    outputs: Stores the semantic ID at BF695F4. CS289 consumed slot B395 in City90.
+  evidence:
+    level: static
