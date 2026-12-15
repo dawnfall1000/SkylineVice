@@ -228,6 +228,35 @@ fn components(
     Ok(work)
 }
 
+// 063540A0 -> 063424C0 for job 1, kind 1. Capture the state before
+// the +80h callback. The callback and each part can change later decisions.
+fn compound_route(m: &dyn TitleMemory, obj: usize, vt: usize) -> Result<String> {
+    let callback = |offset: usize| -> Result<String> {
+        let slot = vt.checked_add(offset).context("compound callback slot overflow")?;
+        let target = m.u64_at(slot)? as usize;
+        let Some(va) = target.checked_sub(m.global(0)).and_then(|v| u32::try_from(v).ok()) else {
+            return Ok(format!("absolute {target:#x}"));
+        };
+        let rva = va as usize + crate::native_geometry::title_mem::PE_BIAS;
+        Ok(format!("{va:08X} (PE RVA {rva:08X})"))
+    };
+    let flags = m.u8_at(obj.checked_add(0x374).context("compound proxy overflow")?)?;
+    let route = match flags & 0x60 {
+        0x60 => "063433C0 +1A8/+1D0",
+        0x40 => "063433C0 +1A8",
+        _ => "06344070 default",
+    };
+    let records = m.u64_at(obj + 0x200)?;
+    let count = m.u32_at(obj + 0x208)?;
+    let optional = m.u64_at(obj + 0x318)?;
+    let before = callback(0x80)?;
+    let after = callback(0x88)?;
+    Ok(format!(
+        "063424C0 entry flags={flags:#04x} route={route} records={records:#x} \
+         count={count} (before/after) optional={optional:#x} +80={before} +88={after}"
+    ))
+}
+
 pub(super) fn prepare(
     ctx: &mut JobCtx<'_>,
     m: &dyn TitleMemory,
@@ -252,6 +281,15 @@ pub(super) fn prepare(
             format!("063487D0 proxy {obj:#x} array {selected:x?}")
         });
         return Ok(selected.map(Work::Instances).into_iter().collect());
+    }
+    if at == 0x063540a0 {
+        let details = compound_route(m, obj, vt)
+            .unwrap_or_else(|e| format!("compound state unavailable: {e:#}"));
+        anyhow::bail!(
+            "slot 6 {at:08X} vtable {:08X} job 1 kind 1 {details}, \
+             compound callbacks and inherited draw controls unresolved",
+            vt.wrapping_sub(base)
+        );
     }
     ensure!(
         at == 0x003e85d0 && params[0..4] == 1u32.to_le_bytes(),
@@ -310,6 +348,43 @@ pub(super) fn caster(
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn compound_second_block_requires_first_block() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let obj = 0x10000;
+        let vt = m.global(0xa38c768);
+        m.put_u64(vt + 0x80, m.global(0x123456) as u64)?;
+        m.put_u64(vt + 0x88, m.global(0x789abc) as u64)?;
+        m.put_u64(obj + 0x200, 0x1_0001_0000)?;
+        m.put_u32(obj + 0x208, 0x10001)?;
+        m.put_u64(obj + 0x318, 0x2_0002_0000)?;
+        for (flags, expected) in [
+            (0, "06344070 default"),
+            (0x20, "06344070 default"),
+            (0x40, "063433C0 +1A8"),
+            (0x61, "063433C0 +1A8/+1D0"),
+        ] {
+            m.put_u8(obj + 0x374, flags)?;
+            let details = compound_route(&m, obj, vt)?;
+            assert!(details.contains(&format!("route={expected} records=0x100010000")));
+            assert!(details.contains("count=65537 (before/after) optional=0x200020000"));
+            assert!(details.contains("+80=00123456 (PE RVA 00133456)"));
+            assert!(details.contains("+88=00789ABC (PE RVA 00799ABC)"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn compound_empty_parts_and_null_callbacks_do_not_invent_addresses() -> Result<()> {
+        let m = FakeMemory::default();
+        let details = compound_route(&m, 0x10000, m.global(0xa38c768))?;
+        assert!(details.contains("records=0x0 count=0 (before/after) optional=0x0"));
+        assert!(details.contains("+80=absolute 0x0 +88=absolute 0x0"));
+        assert!(compound_route(&m, 0x10000, usize::MAX).is_err());
+        assert!(compound_route(&m, usize::MAX, m.global(0xa38c768)).is_err());
+        Ok(())
+    }
 
     #[test]
     fn shadow_lod_and_matrix_switch_independently() -> Result<()> {
