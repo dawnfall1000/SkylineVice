@@ -11242,7 +11242,7 @@
   module: renderer-unsplit
   parent:
     va: "0x0198C9D0"
-    id: null
+    id: fn.refresh-active-camera-transforms-once
   locate:
     addresses:
       ps5-1.00:
@@ -11258,7 +11258,7 @@
   module: renderer-unsplit
   parent:
     va: "0x0198C9D0"
-    id: null
+    id: fn.refresh-active-camera-transforms-once
   locate:
     addresses:
       ps5-1.00:

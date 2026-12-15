@@ -11,6 +11,34 @@ The final ranking counts sites uncovered in both builds. A change to an
 existing native implementation may affect runtime results without changing
 any of these classifications.
 
+## Camera transform publication
+
+The City104 review of the unchanged City103 executable verifies 25 more
+incoming calls. The census now covers 3,268 of 5,116 sites (63.88%).
+The [camera verifier](../../tools/census/camera_transform.py) checks both
+image pins, each complete function body, the installed jump and its full
+native thunk. The three thunks match the installer at IAT RVA 0FF03B30.
+All require the whole 0196D630 camera constant owner and its tail jump
+through IAT RVA 0FF03A38.
+
+| Producer | Calls | Native branch and original continuation |
+|---|---:|---|
+| 002EB080 | 23 | After the CPU matrices and clip planes, 002EB37D sends inactive cameras to 002EB52F. The active branch at 002EB38C captures transform and projection for a native job and rejoins at 002EB510. |
+| 036640F0 | 1 | At 0366444C the thunk compares RDI to the worker camera. Active rejoins at 036645E1 and inactive at 03664600. Both clear camera +715h. |
+| 0198C9D0 | 1 | An already set +715h bypasses the rebuild. Otherwise 0198CBE8 rejoins at 0198CD6A after CPU writes and the common tail sets +715h. |
+
+The three dirty checks still call 0196D630 at 002EB928, 036647E3 and
+0198CD88 respectively. [The ELF walk](../../tools/census/test_camera_paths.py)
+follows both branch outcomes. It retains the conditional constant calls,
+weak calls and stack checks. The unmodified control reaches rollover
+011F7180 and slot replacement 009308D0. Neither remains reachable after
+the camera substitutions. No credit applies to the separate 00136AE0
+activation family.
+
+City103 logged 002EB38C. The entry log alone does not establish that the
+job consumed the constants. The other two paths have static evidence.
+Run the ABI check with `py -3.12 -B tools/title-startup/tests/frame/test_ps5_camera_cache_cuts.py --staged-pe target/stage/retail.exe`.
+
 ## Frame publication and hair compute
 
 The City97 review accounts for 13 previously unclassified calls on the

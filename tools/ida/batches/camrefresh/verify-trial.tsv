@@ -1,0 +1,3 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0198C9D0	RefreshActiveCameraTransformsOnce	0198C9D0	ELF_BYTES_MATCH	PASS
+036640F0	RefreshCameraTransformsAndClipPlanes	036640F0	ELF_BYTES_MATCH	PASS

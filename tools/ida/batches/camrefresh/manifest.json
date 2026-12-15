@@ -1,0 +1,52 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "9df651c0f82989e1cc13c7cc994e463fef9a9d1a",
+  "sources": {
+    "b82170dfd3a7": [
+      "docs/engine/boundary-coverage/live-anykyty/camrefresh-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0198C9D0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26806736,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "RefreshActiveCameraTransformsOnce",
+          "comment": "Reads the worker camera from TLS -20h. A set byte at +715h skips the matrix refresh. Otherwise rebuilds rows at +240h and +340h and clip planes at +510h. The staged 0198CBE8 cut preserves the conditional 0196D630 call at 0198CD88 and sets +715h to one.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "b82170dfd3a7:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036640F0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57049328,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "RefreshCameraTransformsAndClipPlanes",
+          "comment": "Updates camera RDI including +240h and +340h transform rows and +510h through +540h clip planes. At 0366444C only the TLS active camera takes the dirty mask check at 036645E1 and conditional 0196D630 call at 036647E3. Both paths clear +715h.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "b82170dfd3a7:3"
+          ]
+        }
+      ]
+    }
+  ]
+}

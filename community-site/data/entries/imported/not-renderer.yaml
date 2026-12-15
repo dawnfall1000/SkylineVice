@@ -7846,7 +7846,7 @@
   module: not-renderer
   parent:
     va: "0x036640F0"
-    id: null
+    id: fn.refresh-camera-transforms-and-clip-planes
   locate:
     addresses:
       ps5-1.00:
@@ -7862,7 +7862,7 @@
   module: not-renderer
   parent:
     va: "0x036640F0"
-    id: null
+    id: fn.refresh-camera-transforms-and-clip-planes
   locate:
     addresses:
       ps5-1.00:
@@ -7878,7 +7878,7 @@
   module: not-renderer
   parent:
     va: "0x036640F0"
-    id: null
+    id: fn.refresh-camera-transforms-and-clip-planes
   locate:
     addresses:
       ps5-1.00:

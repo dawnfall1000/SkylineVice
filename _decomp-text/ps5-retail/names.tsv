@@ -43387,6 +43387,7 @@ va	name	kind
 0198BE65	reference___stack_chk_guard_198be65	code
 0198C164	call_memset_198c164	code
 0198C9B4	call___stack_chk_fail_198c9b4	code
+0198C9D0	RefreshActiveCameraTransformsOnce	function
 0198C9E8	reference___stack_chk_guard_198c9e8	code
 0198CBE8	ActiveCameraNativeCacheCut	code
 0198CD6A	ActiveCameraConstantTail	code
@@ -89939,6 +89940,7 @@ va	name	kind
 03663FD8	call_sceKernelCreateSema_3663fd8	code
 0366403F	call_sceKernelCreateSema_366403f	code
 03664078	call___cxa_guard_release_3664078	code
+036640F0	RefreshCameraTransformsAndClipPlanes	function
 03664108	reference___stack_chk_guard_3664108	code
 0366444C	CameraRefreshNativeCacheCut	code
 036645E1	CameraRefreshConstantTail	code

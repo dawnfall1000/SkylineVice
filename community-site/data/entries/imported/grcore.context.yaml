@@ -5730,19 +5730,6 @@
         va: "0x002E88C0"
   evidence:
     level: unreviewed
-- id: fn.update-drawable-transforms-and-local-clip-planes
-  name: UpdateDrawableTransformsAndLocalClipPlanes
-  kind: function
-  library:
-    id: null
-    source: none
-  module: grcore.context
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x002EB080"
-  evidence:
-    level: unreviewed
 - id: site.store-second-drawable-linear-rows
   name: StoreSecondDrawableLinearRows
   kind: site
