@@ -325,6 +325,47 @@ fn mounted_lut_uses_selector_not_config_index_and_preserves_guest_pass() {
 }
 
 #[test]
+fn dictionary_fallback_captures_the_published_record_token() {
+    let mut m = receiver();
+    let record = TEX + 0x60;
+    m.u64(TEX + 0x28, record as u64);
+    m.u64(record + 8, TEX as u64);
+    m.u64(record + 0x18, 0x1234_5678_aaaa_bbbb);
+    let bake = evaluate_on(&m, call(T, false));
+    let first = bake.bound()[0];
+    assert!(first.fallback);
+    assert_eq!((first.texture, first.view, first.backing), (TEX, record, TEX));
+    assert_eq!(first.token, 0x1234_5678_aaaa_bbbb);
+}
+
+#[test]
+fn dictionary_lut_requires_a_float_colour_volume() {
+    let range = vk::ImageSubresourceRange {
+        aspect_mask: vk::ImageAspectFlags::COLOR,
+        base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1,
+    };
+    let desc = TxdViewDescription {
+        format: vk::Format::R16G16B16A16_SFLOAT,
+        components: Default::default(),
+        extent: vk::Extent3D { width: 33, height: 33, depth: 33 },
+        mip_levels: 1, array_layers: 1,
+        view_type: vk::ImageViewType::TYPE_3D,
+        range,
+    };
+    check_dictionary_volume(desc).unwrap();
+    for bad in [
+        TxdViewDescription { view_type: vk::ImageViewType::TYPE_2D, ..desc },
+        TxdViewDescription { format: vk::Format::R32_UINT, ..desc },
+        TxdViewDescription { array_layers: 2, ..desc },
+        TxdViewDescription { extent: vk::Extent3D { depth: 0, ..desc.extent }, ..desc },
+        TxdViewDescription { range: vk::ImageSubresourceRange { level_count: 2, ..range }, ..desc },
+        TxdViewDescription { range: vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, ..range }, ..desc },
+    ] {
+        assert!(check_dictionary_volume(bad).is_err(), "{bad:?}");
+    }
+}
+
+#[test]
 fn uploaded_layer_requires_a_published_colour_volume() {
     let extent = vk::Extent3D { width: 33, height: 33, depth: 33 };
     let range = vk::ImageSubresourceRange {
@@ -365,11 +406,11 @@ fn stock_descriptor_reports_both_registry_misses() {
     shell[(0x60 + 8) / size_of::<usize>()] = backing;
     shell[(0x60 + 0x18) / size_of::<usize>()] = 1;
     let layer = LutTexture {
-        j: 0, texture: backing, fallback: true, view: shell.as_ptr() as usize + 0x60, backing, width: 33, slot: 1,
+        j: 0, texture: backing, fallback: true, view: shell.as_ptr() as usize + 0x60, backing, token: 1, width: 33, slot: 1,
     };
     let error = LiveOwners { image: 0 }.sampled(&layer, 156).err().expect("stock descriptor has no upload receipt");
     let reason = format!("{error:#}");
-    for expected in ["stock descriptor", "texfamily sampled read", "native record unavailable", "transient mode is inactive"] {
+    for expected in ["stock descriptor", "texfamily sampled read", "native record unavailable", "mounted TXD token 0x1", "transient mode is inactive"] {
         assert!(reason.contains(expected), "{reason}");
     }
 }

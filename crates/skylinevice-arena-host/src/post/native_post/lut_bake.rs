@@ -42,6 +42,7 @@ use super::frame_contract::CpuRecord;
 use crate::startup_effect_readiness::{EffectReadiness, EffectReadinessEntry};
 use crate::startup_prim_texfamily as tex;
 use crate::startup_reader_chokes::{Lease, NativeBinding};
+use crate::startup_txd_views::{STARTUP_TXD_VIEWS, TxdViewDescription};
 
 /// The special-layer marker (`06492992..06492CA9`).
 pub(crate) const SPECIAL_LAYER: u32 = 0x97AB_D93F;
@@ -358,6 +359,8 @@ pub(crate) struct LutTexture {
     pub view: usize,
     /// `[view+8]`, the backing the read declaration (access 131) names.
     pub backing: usize,
+    /// `[view+18]` identifies a mounted dictionary generation only on an exact registry match.
+    pub token: usize,
     /// `u16[tex+3A]`.
     pub width: u16,
     /// The texture slot (`u16[O+98CE+2j]`, base `u16[O+98EC]`); 0 = not bound.
@@ -438,7 +441,8 @@ fn texture(mem: &Reader<'_>, receiver: usize, edge: i32, own: u64, j: usize, slo
     let view = mem.u64(texture + 0x28)? as usize;
     ensure!(view != 0, "layer texture {j} {texture:#x}: [tex+28] is null (stock dereferences [view+8])");
     let backing = mem.u64(view + 8)? as usize;
-    Ok(LutTexture { j, texture, fallback, view, backing, width: mem.u16(texture + 0x3A)?, slot })
+    let token = mem.u64(view.checked_add(0x18).context("LUT view token address")?)? as usize;
+    Ok(LutTexture { j, texture, fallback, view, backing, token, width: mem.u16(texture + 0x3A)?, slot })
 }
 
 /// Evaluates one call from title memory as `06492830` does (no title store happens in the body).
@@ -562,13 +566,12 @@ pub(crate) struct LiveOwners {
     pub image: usize,
 }
 
-fn check_sampled_volume(
+fn check_volume_shape(
     view_type: vk::ImageViewType,
     range: vk::ImageSubresourceRange,
     extent: vk::Extent3D,
     layers: u32,
     mips: u32,
-    layout: Option<vk::ImageLayout>,
 ) -> Result<()> {
     // D3 slices are part of the mip extent. A Vulkan 3D view has just one array layer.
     ensure!(
@@ -580,11 +583,50 @@ fn check_sampled_volume(
             && range.base_mip_level.checked_add(range.level_count).is_some_and(|end| end <= mips),
         "expected sampled D3 colour volume, got {view_type:?} {extent:?} layers={layers} mips={mips} {range:?}"
     );
+    Ok(())
+}
+
+fn check_sampled_volume(
+    view_type: vk::ImageViewType,
+    range: vk::ImageSubresourceRange,
+    extent: vk::Extent3D,
+    layers: u32,
+    mips: u32,
+    layout: Option<vk::ImageLayout>,
+) -> Result<()> {
+    check_volume_shape(view_type, range, extent, layers, mips)?;
     ensure!(
         layout == Some(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
         "missing tracked read-only upload layout, got {layout:?}"
     );
     Ok(())
+}
+
+fn check_dictionary_volume(desc: TxdViewDescription) -> Result<()> {
+    check_volume_shape(desc.view_type, desc.range, desc.extent, desc.array_layers, desc.mip_levels)?;
+    let bc = (vk::Format::BC1_RGB_UNORM_BLOCK.as_raw()..=vk::Format::BC7_SRGB_BLOCK.as_raw())
+        .contains(&desc.format.as_raw());
+    ensure!(
+        bc || super::compute::view_comp(desc.format, desc.range.aspect_mask) == Some(sv_shader::Comp::Float),
+        "mounted TXD LUT requires float sampling, got {:?}", desc.format
+    );
+    Ok(())
+}
+
+fn dictionary_layer(texture: &LutTexture) -> Result<ResolvedImage> {
+    // 0274E60E looks up dictionary hash 2AB4354C, then 0274E641 publishes O+20.
+    // Retain the original volume view and its generation, including the published swizzle.
+    let (_, lease) = STARTUP_TXD_VIEWS
+        .acquire_published(texture.texture, texture.view, texture.token)
+        .context("no matching texture, record and token publication")?;
+    check_dictionary_volume(lease.description())?;
+    let image = lease.resource().image();
+    let view = lease.view();
+    ensure!(image != vk::Image::null() && view != vk::ImageView::null(), "missing TXD image or view");
+    Ok(ResolvedImage {
+        owner: format!("mounted TXD texture {:#x} token {:#x}", texture.texture, texture.token),
+        image, view, lease: std::sync::Arc::new(lease),
+    })
 }
 
 fn uploaded_layer(image: usize, texture: &LutTexture) -> Result<ResolvedImage> {
@@ -629,7 +671,13 @@ impl LutOwners for LiveOwners {
             Ok(Some(NativeBinding::Buffer { owner, .. })) => format!("reader owner {owner} resolves it as a buffer"),
             Ok(None) => match uploaded_layer(self.image, texture) {
                 Ok(layer) => return Ok(layer),
-                Err(error) => format!("no reader-registry owner (stock descriptor); texfamily sampled read: {error:#}"),
+                Err(error) => match dictionary_layer(texture) {
+                    Ok(layer) => return Ok(layer),
+                    Err(txd) => format!(
+                        "no reader-registry owner (stock descriptor); texfamily sampled read: {error:#}; mounted TXD token {:#x}: {txd:#}",
+                        texture.token
+                    ),
+                },
             },
             Err(error) => format!("{error:#}"),
         };
