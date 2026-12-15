@@ -32,7 +32,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 ## Log
 
 ### 2026-12-15 - City24 crop verification and City25 LUT integration
-At epoch 2129 the job 65 crop selected 2560×1440. CS639 and CS621 recorded on the same frame and both scenes retired. Through epoch 2282 all 1,807 RT submissions retired, including 844 two-scene frames.
+At epoch 2129 the job 65 crop selected 2560×1440. CS639 and CS621 recorded on the same frame and both scenes retired. Through epoch 2724 all 2,689 RT submissions retired, including 1,285 two-scene frames. All four PNGs after loading artwork were black. City24 was manually stopped after capture for City25.
 City25 connects the [nine LUT calls](docs/engine/boundary-coverage/live-anykyty/lut-dispatch.md) to native compute. 240 post tests and 14 tracker and texture tests passed. Live dispatch and downstream output still require verification.
 
 ### 2026-12-15 - City24 depth scissor
