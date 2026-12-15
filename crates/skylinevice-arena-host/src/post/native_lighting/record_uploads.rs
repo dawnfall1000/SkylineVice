@@ -50,7 +50,7 @@ pub(crate) struct LightUploads {
     pub flags_b: RingSlice,
     pub proxies: [Option<RingSlice>; 4],
 }
-fn numeric_bytes(records: &[NumericLightN1]) -> Vec<u8> {
+pub(crate) fn numeric_bytes(records: &[NumericLightN1]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(records.len() * 512);
     for r in records {
         for word in r

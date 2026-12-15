@@ -19,9 +19,12 @@ use std::ptr::NonNull;
 use std::sync::Arc;
 
 // Keep unresolved acceleration selections out of the GPU payload type.
+#[path = "tile_bank.rs"]
+pub(crate) mod tile_bank;
+
 #[derive(Clone)]
 enum CpuSource {
-    Sampled(Access),
+    Sampled(Access, Option<vk::ImageViewType>),
     PendingAcceleration,
 }
 
@@ -118,7 +121,7 @@ impl SourceResources<CpuSource> for Sources<'_> {
             let record = m.u64_at(p + 0x28)? as usize;
             ensure!(record != 0, "missing light view");
             use sv_prim::startup_prim_texfamily as tex;
-            let binding = startup_reader_chokes::resolve_binding(self.image, record)?
+            let (binding, shape) = startup_reader_chokes::resolve_binding_with_view_type(self.image, record)?
                 .with_context(|| {
                     format!(
                         "missing sampled binding {record:#x} {:?}",
@@ -182,7 +185,7 @@ impl SourceResources<CpuSource> for Sources<'_> {
                     publication,
                     domain: ResourceDomain::SampledView,
                     resource2: None,
-                    native: CpuSource::Sampled(access),
+                    native: CpuSource::Sampled(access, shape),
                 },
                 source_dimensions: [m.u16_at(p + 0x38)?, m.u16_at(p + 0x3a)?],
                 source_mode_byte: m.u8_at(p + 0x42)?,
@@ -667,7 +670,7 @@ pub(super) fn record(
             .flatten()
         {
             match &resource.native {
-                CpuSource::Sampled(access) => access.validate(frame)?,
+                CpuSource::Sampled(access, _) => access.validate(frame)?,
                 CpuSource::PendingAcceleration => {
                     let provenance = resource
                         .resource2
@@ -1362,7 +1365,7 @@ fn classifier_n1(
         .iter()
         .map(|r| match r.texture0.as_ref().map(|t| &t.native) {
             None => Ok(None),
-            Some(CpuSource::Sampled(a)) => Ok(Some(a.clone())),
+            Some(CpuSource::Sampled(a, _)) => Ok(Some(a.clone())),
             // Only resource2 carries acceleration selections (Sources above).
             Some(CpuSource::PendingAcceleration) => {
                 anyhow::bail!("CS124 texture0 is an unresolved acceleration selection")

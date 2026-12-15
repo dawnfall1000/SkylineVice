@@ -64,6 +64,42 @@ why the original refusals were too broad. Offsets below are shader PCs.
 | 6186 | The two-word load at 05DC writes v38 and v39. Slot 29 of v40 remains live at 2998. The same bank saves the low word of the USER2+A0h descriptor at 2EA8 and restores it at 5120 for the next iteration. | Shifting the load one register into the bank must invalidate the spill. |
 | 6192 | Three lane-local DS reads at 42B0 through 42C0 write v0, v3 and v1. The scalar conversion in v2 at 42AC still feeds the multiply at 42DC. | A destination of v2 invalidates that proof. A later quad exchange at 4604 still prevents linking this pair. |
 
+### Sorted light inputs for PS6175
+
+The [City60 pair census](../../crates/sv-shader/evidence/tiled-lighting/city60.tsv)
+records all 240 mounted recipes. The hashes identify the two linked SPIR-V
+modules before descriptor relocation, obtained with default lowering options
+and unsigned vertex masks. All 113 pairs with hashes passed Vulkan 1.3
+spirv-val. The remaining rows identify the first refused shader PC. They
+split into 63 quad exchanges inside varying branches, 34 unproven uniform
+values, 18 possibly live reduction temporaries, eight unbounded code-table
+loads and four lane reads. Later failures can still be hidden by these.
+
+PS6295 reads a uniform value from v0 into s107 at 27D8. The active lanes
+copy those same bits back at 2820. The inactive lanes retain the original
+value until the restore at 2840. The compiler checks both assignments at the
+outer join and requires preservation of the saved mask and copied bits.
+PS6329 stores only v42 at 1818. Its ADDTID address uses M0 and the lane id.
+The store has no dependency on the v43 scalar spill bank.
+
+For standard technique 0, tile 0, the mounted pixel code has FNV-1a
+`db607c81f791ef74`. PS6175 loads the table through USER0+10h at 1FD0 and
+the light buffer through USER2+1B0h at 1FF0. The row stride at 21A8 is
+512 bytes. The two loads at 21B0 and 21F4 place fields +4C and +30 in
+s11 and s36. Both low-24-bit fields gate the texture reads at 2914 and
+291C. The high bytes retain their numeric meaning. Only the high byte
+of +60 reaches 2844 and 2880.
+
+The MV-08 pending batch holds the sorted numeric values and sampled leases
+until frame acceptance. The [private input builder](../../crates/skylinevice-arena-host/src/post/native_lighting/tile_bank.rs)
+uses the active recording key and each view's publication. It places one-based
+texture ordinals in a private copy and leaves absent fields at zero. View
+shape comes from the resolved texture. Both fields can lead to different
+sample dimensions. The first MV-14 audit checks this path when PS6175 is
+selected. Other variants still need a reader check. The empty case requires
+the previous numeric publication. Neither matching array descriptors nor GPU
+submission have been established.
+
 ### Exposure dependencies
 
 The local luminance pair is allocated in the order of the 0386923C and

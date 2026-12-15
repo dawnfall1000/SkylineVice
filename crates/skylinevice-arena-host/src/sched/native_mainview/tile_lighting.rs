@@ -57,6 +57,7 @@ fn inspect(image: usize, frame: Option<sv_frame::FrameGeneration>) -> Result<Str
         Err(e) => format!("arguments={e:#}"),
     };
     let mut indirect = 0;
+    let mut lights = String::from("PS6175 unselected");
     let x = mem.f32_at(mem.global(0x0d79_ae88))?;
     let y = mem.f32_at(mem.global(0x0d79_ae8c))?;
     let mut resolved = [0; 4];
@@ -67,6 +68,19 @@ fn inspect(image: usize, frame: Option<sv_frame::FrameGeneration>) -> Result<Str
         planned[g] += 1;
         let check = (|| -> Result<()> {
             let recipe = tile_graphics::recipe(image, &mem, d)?;
+            if d.recipe == 0 {
+                lights = match frame
+                    .context("no recording")
+                    .and_then(|f| tile_graphics::light_inputs(&recipe, f))
+                {
+                    Ok(inputs) => format!(
+                        "PS6175 rows={} textures={}",
+                        inputs.records.len() / 512,
+                        inputs.textures.len()
+                    ),
+                    Err(e) => format!("PS6175 inputs={e:#}"),
+                };
+            }
             if let Ok(args) = &arguments {
                 let selection = tile_graphics::Selection::new(args, d, recipe)?;
                 ensure!(
@@ -85,6 +99,6 @@ fn inspect(image: usize, frame: Option<sv_frame::FrameGeneration>) -> Result<Str
         }
     }
     Ok(format!(
-        "gate={x},{y} {targets} {args} planned={planned:?} recipes={resolved:?} indirect={indirect} first_errors={first:?}"
+        "gate={x},{y} {targets} {args} {lights} planned={planned:?} recipes={resolved:?} indirect={indirect} first_errors={first:?}"
     ))
 }

@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - MV-14 sorted light records, offline
+- [PS6175](docs/design/ps5-upscaler-boundary.md#sorted-light-inputs-for-ps6175) uses a private projection of the pending MV-08 batch. The diagnostic checks the active frame, numeric fields and typed sampled leases. Descriptor allocation and lighting commands remain open.
+- [City60 census](crates/sv-shader/evidence/tiled-lighting/city60.tsv) now links 113/240 pairs. Standard 44, wetness 28, underwater 41, glints 0. All 226 modules passed Vulkan 1.3 spirv-val.
+- City60 shader library tests passed 356 with four ignored. City62 passed 170 focused host tests including all mounted pair checks. No new game run or staged PE.
+
 ### 2026-12-15 - MV-14 register ranges and scalar joins, offline
 - [City58](docs/design/ps5-upscaler-boundary.md#tiled-lighting-before-exposure) linked 92/240 pairs, up from 67. Standard 43, wetness 10, underwater 39, glints 0. All 184 modules passed Vulkan 1.3 spirv-val.
 - 55 wave and 156 host tests passed. The mounted test now requires all 92 pairs and their four bank slots. No title launch, live bank acquisition or lighting submission.

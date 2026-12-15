@@ -57,7 +57,7 @@ mod legacy_link;
 mod legacy_raster;
 mod legacy_uniforms;
 mod light_live;
-pub(crate) use light_live::LiveLighting;
+pub(crate) use light_live::{LiveLighting, tile_bank};
 mod proxy_rows;
 mod derived_clusters;
 mod shadow_offsets;

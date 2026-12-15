@@ -91,6 +91,33 @@ impl Selection {
     }
 }
 
+pub(super) fn light_inputs(
+    recipe: &DeferredRecipe,
+    key: sv_frame::FrameGeneration,
+) -> Result<crate::native_lighting::tile_bank::Inputs> {
+    let (db, pass) = recipe.pass().context("missing mounted light reader")?;
+    check_light_reader(db, &pass.stages)?;
+    crate::native_lighting::tile_bank::acquire(key)
+}
+
+fn check_light_reader(db: &EffectReadiness, stages: &PassStages) -> Result<()> {
+    let PassStages::Graphics {
+        fragment: Some(pixel),
+        ..
+    } = *stages
+    else {
+        anyhow::bail!("missing tiled fragment program")
+    };
+    let input = sv_shader::fxdb::pass_stage_input(db, stages, pixel)?;
+    ensure!(
+        pixel.family == 1
+            && pixel.ordinal == 6175
+            && sv_shader::fnv1a64(input.code) == 0xdb607c81f791ef74,
+        "unverified tiled light reader {pixel:?}"
+    );
+    Ok(())
+}
+
 fn link(
     db: &EffectReadiness,
     name: &'static str,
@@ -230,12 +257,15 @@ fn mounted_lighting_pairs() -> Result<()> {
     let baseline: [&[usize]; 4] = [
         &[
             0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 23, 24, 28, 29, 30, 31,
-            32, 33, 34, 35, 36, 37, 39, 40, 42, 43, 44, 45, 46, 48, 49, 53, 54, 58, 59,
+            32, 33, 34, 35, 36, 37, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 53, 54, 58, 59,
         ],
-        &[1, 13, 14, 15, 16, 31, 43, 44, 45, 46],
         &[
-            0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 18, 23, 24, 28, 29, 31, 32, 33, 35,
-            36, 37, 39, 40, 41, 42, 43, 45, 46, 48, 49, 53, 54, 58, 59,
+            0, 1, 2, 3, 4, 5, 11, 12, 13, 14, 15, 16, 24, 28, 30, 31, 33, 34, 35, 41, 42, 43, 44,
+            45, 46, 54, 58, 59,
+        ],
+        &[
+            0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 18, 23, 24, 28, 29, 30, 31, 32, 33,
+            35, 36, 37, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 53, 54, 58, 59,
         ],
         &[],
     ];
@@ -243,6 +273,17 @@ fn mounted_lighting_pairs() -> Result<()> {
     let mut errors = vec![];
     for (g, (_, name)) in GROUPS.into_iter().enumerate() {
         let db = super::tile_formats::retail::mounted_named(name)?;
+        if g == 0 {
+            let effect = db.effect(name).context("standard lighting")?;
+            check_light_reader(
+                &db,
+                &effect.pass(0, 0).context("standard tile zero")?.stages,
+            )?;
+            assert!(
+                check_light_reader(&db, &effect.pass(0, 1).context("standard tile one")?.stages)
+                    .is_err()
+            );
+        }
         for variant in 0..2 {
             for tile in 0..30 {
                 let mut ids = std::collections::BTreeMap::new();
