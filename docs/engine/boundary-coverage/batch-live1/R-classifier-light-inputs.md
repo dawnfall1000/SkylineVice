@@ -250,3 +250,28 @@ and generation. The CPU read requires host visibility for that exact range.
 Until then the path leaves the ring counters, owner +12Ch and auxiliary
 state unchanged. A missing completion cannot be treated as a failed retail
 lock or as a sample of the initial value.
+
+### City106 live acquisition
+
+The first classifier selection in `target/ps5-kyty-city106.log.err`
+returned both leases. The shell at 10185B9180 had flags 2, proposed write
+word 80004C00h and stamp 8B9h. The following identifiers are hexadecimal
+and apply to this process only.
+
+| Selection | Root | Vulkan buffer | Base | Generation |
+|---|---|---|---:|---|
+| CPU cursor 2 | 101859B1C0 | FF30821450 | 0 | 95 |
+| GPU lane 0 | 101859B100 | FF30821150 | 0 | 93 |
+
+Raw view 10185A5C20 had generation F5h and zero descriptor and shader
+offsets. Its backing generation matched the writer. Each root covered
+one four-byte element. No CPU sample was read. The previously reported
+missing shell is now ruled out for this observation.
+
+Three classifier stages prepared. CS123, CS124 and CS130 reported missing
+inputs. For CS130, USER2+10h maps to C126 (11654DA0). It needs a writable
+binding with a host visibility barrier and a retirement check for this
+record generation. Reusing the generic read-only scene input would lose
+that dependency. CS130 also needs B182 (7C60DB1D), A153 (BD93BF83) and
+B154 (136D4AF8), all shared with CS124. A153 has a native grid owner in
+MV-14, but the CS130 descriptor path uses its own binding plan.
