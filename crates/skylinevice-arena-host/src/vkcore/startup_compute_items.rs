@@ -290,7 +290,7 @@ pub(crate) fn prepare_capture(
     let mut shared = slots.resolve(&plan);
     let mut status = Vec::new();
     let mut failed = false;
-    for (label, result) in [("sampler", sampler), ("material", texture), ("vertex", inline.map(|_| Vec::new())),
+    for (label, result) in [("sampler", sampler), ("material", texture), ("vertex", inline),
         ("slots", shared.as_mut().map(|b| std::mem::take(&mut b.writes)).map_err(|e| anyhow::anyhow!("{e:#}")))] {
         match result {
             Ok(items) => {
