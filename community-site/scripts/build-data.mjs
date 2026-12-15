@@ -51,7 +51,7 @@ const hooks = new Map(proof.hooks.map(h => [h.va, h]));
 if (hooks.size !== proof.hooks.length) throw Error('Duplicate installed hook address');
 const byAddress = new Map();
 for (const {va, ...anchor} of proof.anchors) {
-  if (!['constant', 'import-call'].includes(anchor.type)) throw Error('Unknown automatic anchor');
+  if (!['constant', 'import-call', 'stock-window'].includes(anchor.type)) throw Error('Unknown automatic anchor');
   if (!byAddress.has(va)) byAddress.set(va, []);
   byAddress.get(va).push(anchor);
 }

@@ -79,6 +79,8 @@ from the edge file modification time. Normal site builds need no local scan.
 
 ## Maintainer refresh
 
+For the pinned executable, a matching original instruction window in the installer manifest also anchors an entry. The stock-window recipe records a digest and length for independent verification. Only an observed staged branch earns the installed hook badge.
+
 The map accepts an installed hook as a verified anchor on the pinned build. Select **Hook verified on pinned build** to browse these entries. The check compares the exact named instruction in the baseline and staged PE and follows a changed direct call or jump into executable `.svtext`. A nearby patch or a hook-like name does not qualify. This verifies installation. Runtime execution and review of the engine role have separate evidence.
 
 `data/anchors.json` contains the PE hashes, branch destinations, scheduler registration recipes and unique AGC import signatures. The refresh promotes matching labels from the generated tables into searchable entries. It requires the pinned ELF, Python Capstone, the module dump and `target/rdecomp/agc-callsites.tsv`. The public build checks that every installed hook has a map entry and that the renderer snapshot matches the staged hash.

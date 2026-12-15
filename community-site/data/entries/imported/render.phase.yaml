@@ -3098,6 +3098,51 @@
         va: "0x01989525"
   evidence:
     level: unreviewed
+- id: fn.initialize-post-fx-lut-dictionary-and-banks
+  name: InitializePostFxLutDictionaryAndBanks
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0274E430"
+  evidence:
+    level: unreviewed
+- id: site.compare-post-fx-lut-fallback-dictionary-hash
+  name: ComparePostFxLutFallbackDictionaryHash
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0274E430"
+    id: fn.initialize-post-fx-lut-dictionary-and-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0274E5B5"
+  evidence:
+    level: unreviewed
+- id: site.publish-post-fx-lut-fallback33
+  name: PublishPostFxLutFallback33
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x0274E430"
+    id: fn.initialize-post-fx-lut-dictionary-and-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0274E641"
+  evidence:
+    level: unreviewed
 - id: site.build-postfx-scratch-bank
   name: BuildPostfxScratchBank
   aliases:
@@ -3109,7 +3154,7 @@
   module: render.phase
   parent:
     va: "0x0274E430"
-    id: null
+    id: fn.initialize-post-fx-lut-dictionary-and-banks
   locate:
     addresses:
       ps5-1.00:
@@ -3127,7 +3172,7 @@
   module: render.phase
   parent:
     va: "0x0274E430"
-    id: null
+    id: fn.initialize-post-fx-lut-dictionary-and-banks
   locate:
     addresses:
       ps5-1.00:
@@ -3145,7 +3190,7 @@
   module: render.phase
   parent:
     va: "0x0274E430"
-    id: null
+    id: fn.initialize-post-fx-lut-dictionary-and-banks
   locate:
     addresses:
       ps5-1.00:
