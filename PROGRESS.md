@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [particleviews](tools/ida/batches/particleviews/README.md) pin 797879f3. Twelve sites verified after reopen, eight pool copies refreshed, five bodies regenerated, Zword revision 106.
-- **Latest boot** City23 reached epoch 1808 with both RT scenes retiring. Captures two and three are black. The post chain still stops at PO-16 row 94. Shadow caster stages 1–6423 were skipped for diagnosis. City18b remains the furthest two-scene checkpoint at 2186.
+- **Latest boot** City23 retired both scenes through epoch 2202. Epoch 2203 stopped after job 65 lacked a depth scissor. Four black captures after the artwork. Post still stops at PO-16 row 94. Shadow caster stages 1–6423 were skipped for diagnosis.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,124/5,116 (61.06%) PE isolation on City21b. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,279 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City23 final receipts and City24 LUT record preparation
+All 1,499 RT submissions matched retirements with 690 two-scene frames. Epochs 1636, 1781, 2171 and 2202 had all-zero RGB. Epoch 1300 showed artwork. No shifted pass 24 record was observed.
+At epoch 2203 all 40 depth sets failed with unknown scissor. CS619 lacked a job 65 pyramid and 001AE14C refused unfinalized rows. See target/ps5-kyty-city23.log.err.
+The LUT F134 publication helper checks the active ring page and carries its lease and host write history. Two ring tests and 29 LUT tests passed. Integration with the nine dispatches is pending.
 
 ### 2026-12-15 - City23 black output after loading artwork
 At epoch 1808 all 711 RT submissions matched retirements including 296 two-scene frames. Both target/city23-frame.2.png and .3.png have maximum RGB byte zero. Job 15 at 011F5D7D omitted 03837D00 at PO-16 row 94.

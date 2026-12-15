@@ -162,6 +162,20 @@ impl FrameRing {
         self.limits.slice_align()
     }
 
+    /// Full buffer creation size for a slice of this recording. A retained lease
+    /// can outlive the recording, so require a match among the active pages.
+    pub fn active_buffer_size(&self, slice: &RingSlice) -> Result<u64> {
+        let active = self.active.iter().rev()
+            .find(|a| a.page.buffer == slice.buffer && Arc::ptr_eq(&a.page.lease, &slice.lease))
+            .context("ring slice does not belong to an active page")?;
+        let end = slice.offset.checked_add(slice.range).context("ring slice range overflow")?;
+        ensure!(slice.range != 0 && end <= active.cursor && end <= active.page.size,
+            "ring slice outside allocated page range");
+        ensure!((active.page.mapped.as_ptr() as usize).checked_add(usize::try_from(slice.offset)?) == Some(slice.ptr),
+            "ring slice offset does not match mapped address");
+        Ok(active.page.size)
+    }
+
     /// Reserve `bytes` (> 0) at an offset aligned to `max(align, slice_align)`.
     pub fn alloc(&mut self, bytes: u64, align: u64) -> Result<RingSlice> {
         ensure!(bytes != 0, "empty ring allocation");
@@ -415,5 +429,43 @@ pub(crate) mod fake {
         let allocated = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let mem = HeapMemory { allocated: allocated.clone(), coherent: true };
         (FrameRing::new(Box::new(mem), limits(align), page), allocated)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_buffer_size_follows_the_leased_page_until_frame_end() -> Result<()> {
+        let (mut ring, _) = fake::ring(64, 256);
+        let first = ring.alloc(17, 16)?;
+        let tail = ring.alloc(8, 16)?;
+        let second = ring.alloc(257, 16)?;
+        assert_eq!(ring.active_buffer_size(&first)?, 256);
+        assert_eq!(ring.active_buffer_size(&second)?, 320);
+        assert_eq!(ring.active_buffer_size(&tail)?, 256);
+        ring.end_frame(1);
+        assert!(ring.active_buffer_size(&first).is_err());
+        ring.retire(1);
+        assert!(ring.active_buffer_size(&second).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn active_buffer_size_rejects_mismatched_page_and_invalid_ranges() -> Result<()> {
+        let (mut ring, _) = fake::ring(64, 256);
+        let first = ring.alloc(64, 16)?;
+        let mut slice = ring.alloc(32, 16)?;
+        let other = ring.alloc(256, 16)?;
+        assert_eq!(ring.active_buffer_size(&slice)?, 256);
+        assert!(ring.active_buffer_size(&RingSlice { lease: other.lease.clone(), ..slice.clone() }).is_err());
+        assert!(ring.active_buffer_size(&RingSlice { buffer: other.buffer, ..slice.clone() }).is_err());
+        assert!(ring.active_buffer_size(&RingSlice { offset: first.offset, ..slice.clone() }).is_err());
+        for range in [0, 33, 256, u64::MAX] {
+            slice.range = range;
+            assert!(ring.active_buffer_size(&slice).is_err());
+        }
+        Ok(())
     }
 }

@@ -49,6 +49,9 @@ use crate::startup_txd_views::{STARTUP_TXD_VIEWS, TxdViewDescription};
 #[path = "lut_slots.rs"]
 pub(crate) mod lut_slots;
 
+#[path = "lut_record.rs"]
+mod lut_record;
+
 /// The special-layer marker (`06492992..06492CA9`).
 pub(crate) const SPECIAL_LAYER: u32 = 0x97AB_D93F;
 /// The record `06492830` publishes (`ecx = 0xA90` at `06493254`).
