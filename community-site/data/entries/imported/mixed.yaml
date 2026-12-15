@@ -7246,6 +7246,19 @@
         va: "0x082043C0"
   evidence:
     level: unreviewed
+- id: fn.restore-particle-viewport-camera
+  name: RestoreParticleViewportCamera
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x082103D0"
+  evidence:
+    level: unreviewed
 - id: fn.row-pass-bind-block-builder-08210420
   name: RowPassBindBlockBuilder_08210420
   kind: function
@@ -7257,6 +7270,38 @@
     addresses:
       ps5-1.00:
         va: "0x08210420"
+  evidence:
+    level: unreviewed
+- id: site.activate-particle-prerender-initial-camera
+  name: ActivateParticlePrerenderInitialCamera
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x08210420"
+    id: fn.row-pass-bind-block-builder-08210420
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x082104D3"
+  evidence:
+    level: unreviewed
+- id: site.transform-particle-secondary-view
+  name: TransformParticleSecondaryView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x08210420"
+    id: fn.row-pass-bind-block-builder-08210420
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x082105AF"
   evidence:
     level: unreviewed
 - id: site.begin-particle-light-mode-reset
@@ -7403,6 +7448,22 @@
         va: "0x082110A7"
   evidence:
     level: unreviewed
+- id: site.record-particle-primary-pair-in-list-order
+  name: RecordParticlePrimaryPairInListOrder
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x08210420"
+    id: fn.row-pass-bind-block-builder-08210420
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0821126D"
+  evidence:
+    level: unreviewed
 - id: site.resolve-particle-prerender-handle-pair
   name: ResolveParticlePrerenderHandlePair
   kind: site
@@ -7435,6 +7496,86 @@
         va: "0x08211559"
   evidence:
     level: unreviewed
+- id: site.bind-particle-viewport-shared-inputs
+  name: BindParticleViewportSharedInputs
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x08210420"
+    id: fn.row-pass-bind-block-builder-08210420
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0821160E"
+  evidence:
+    level: unreviewed
+- id: site.build-particle-viewport-light-row
+  name: BuildParticleViewportLightRow
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x08210420"
+    id: fn.row-pass-bind-block-builder-08210420
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08211626"
+  evidence:
+    level: unreviewed
+- id: site.write-particle-prerender-view-index
+  name: WriteParticlePrerenderViewIndex
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x08210420"
+    id: fn.row-pass-bind-block-builder-08210420
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08211933"
+  evidence:
+    level: unreviewed
+- id: site.select-particle-viewport-output
+  name: SelectParticleViewportOutput
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x08210420"
+    id: fn.row-pass-bind-block-builder-08210420
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08211A20"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-particle-viewport-indirect
+  name: DispatchParticleViewportIndirect
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x08210420"
+    id: fn.row-pass-bind-block-builder-08210420
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08211AB4"
+  evidence:
+    level: unreviewed
 - id: site.dispatch-particle-emitter-groups
   name: DispatchParticleEmitterGroups
   kind: site
@@ -7449,6 +7590,22 @@
     addresses:
       ps5-1.00:
         va: "0x08211AF3"
+  evidence:
+    level: unreviewed
+- id: site.restore-particle-emitter-camera
+  name: RestoreParticleEmitterCamera
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x08210420"
+    id: fn.row-pass-bind-block-builder-08210420
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08211CF3"
   evidence:
     level: unreviewed
 - id: site.dispatch-particle-counter-reduction

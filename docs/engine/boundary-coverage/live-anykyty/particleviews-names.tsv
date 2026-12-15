@@ -1,0 +1,13 @@
+va	name	kind	comment
+00B819EF	SelectParticleTrailWriteView	code	Definition kind 2 selects the 5F140B9B output. Other nonzero kinds jump past publication. CS1126 selection alone does not establish a bound output.
+01360326	BindParticleManagerTable	code	CDC6AB2 selects F4BEF167. Slot +118 copies count*128 CPU bytes from manager+29508h indexed by lane*16. Shared by primary and viewport passes, distinct from CD73A168.
+082103D0	RestoreParticleViewportCamera	function	Particle camera cleanup callback used at 08211CF3 after a selected pair. Reinstates the prior TLS camera.
+082104D3	ActivateParticlePrerenderInitialCamera	code	Activates the persistent camera at CDC6B40 before the emitter walks. The secondary view copies a separate scene camera.
+082105AF	TransformParticleSecondaryView	code	Secondary camera translation uses direction D51BA60 scaled by 20000 and the initial camera position. CS1127 through CS1129 read the resulting projection origin.
+0821126D	RecordParticlePrimaryPairInListOrder	code	Calls 00B7DE20 on the resolved pair. Keep list order across CS1125 and CS1126 before the separate viewport traversal.
+0821160E	BindParticleViewportSharedInputs	code	Second walk calls 00B85860 once per selected emitter before building the light row. Selection and workgroup count are separate.
+08211626	BuildParticleViewportLightRow	code	Calls 00820AE0 with the command wrapper, system, emitter, ranked component in RCX and CDC6AF0 value in R8D. The 180h-byte CPU row starts at rsp+140h in the callee.
+08211933	WriteParticlePrerenderViewIndex	code	The first two dwords of the viewport row hold the view number and lookup result. Do not copy the command wrapper scratch into the descriptor.
+08211A20	SelectParticleViewportOutput	code	Select CD73A168 at CDC6988 or CDC69B8 plus eight bytes per viewport before testing dispatch groups.
+08211AB4	DispatchParticleViewportIndirect	code	Use the CS1124 argument bank and the emitter lane slot. Preserve the write-to-indirect dependency. Direct force-one mode does not override an indirect launch.
+08211CF3	RestoreParticleEmitterCamera	code	Invoke the saved camera cleanup after the pair, before continuing to the next emitter.

@@ -13837,6 +13837,22 @@
         va: "0x00B81719"
   evidence:
     level: unreviewed
+- id: site.select-particle-trail-write-view
+  name: SelectParticleTrailWriteView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B7DE20"
+    id: fn.record-ptx-prerender-emitter-acb-bind-and-dispatch-inlined-b7-de20
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B819EF"
+  evidence:
+    level: unreviewed
 - id: site.call-sce-agc-acb-jump-b81e5f
   name: call_sceAgcAcbJump_b81e5f
   kind: site

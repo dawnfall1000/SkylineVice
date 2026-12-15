@@ -9970,6 +9970,7 @@
 - [fn.dispatch-vfx-triangle-clip, fn.record-scheduled-item-compute-dispatch, c, 1]
 - [fn.dispatch-vfx-triangle-clip, fn.wait-renderer-worker-semaphore-once, c, 1]
 - [fn.dispatch-vfx-triangle-clip, fn.rollover-renderer-command-context, j, 1]
+- [fn.restore-particle-viewport-camera, fn.activate-camera-for-renderer-worker, c, 1]
 - [fn.row-pass-bind-block-builder-08210420, fn.activate-camera-for-renderer-worker, c, 2]
 - [fn.row-pass-bind-block-builder-08210420, fn.activate-camera-constants, c, 1]
 - [fn.row-pass-bind-block-builder-08210420, fn.visit-rotating-row-pass-resources, c, 4]

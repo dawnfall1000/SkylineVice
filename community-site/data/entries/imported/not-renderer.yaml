@@ -7587,6 +7587,38 @@
         va: "0x0330C590"
   evidence:
     level: unreviewed
+- id: site.release-camera-constant-console-storage-branch
+  name: ReleaseCameraConstantConsoleStorageBranch
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x0330C590"
+    id: fn.release-camera-constant-resource-record-backing
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0330C5BA"
+  evidence:
+    level: unreviewed
+- id: site.release-camera-constant-storage-unwind
+  name: ReleaseCameraConstantStorageUnwind
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x0330C590"
+    id: fn.release-camera-constant-resource-record-backing
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0330C5EE"
+  evidence:
+    level: unreviewed
 - id: fn.create-c-renderer-key-structured-buffer
   name: CreateCRendererKeyStructuredBuffer
   kind: function

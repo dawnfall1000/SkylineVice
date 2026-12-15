@@ -19058,6 +19058,7 @@ va	name	kind
 00B80E25	call_sceAgcCbNopGetSize_b80e25	code
 00B80EFB	call_sceAgcAcbCondExec_b80efb	code
 00B81719	SelectParticleOrientationTransform	code
+00B819EF	SelectParticleTrailWriteView	code
 00B81E5F	call_sceAgcAcbJump_b81e5f	code
 00B8216E	call_sceAgcAcbJump_b8216e	code
 00B8271A	call_sceKernelWaitSema_b8271a	code
@@ -33829,6 +33830,7 @@ va	name	kind
 013601FB	call___stack_chk_fail_13601fb	code
 01360252	call_sceKernelWaitSema_1360252	code
 0136027D	reference___stack_chk_guard_136027d	code
+01360326	BindParticleManagerTable	code
 013603CF	call___stack_chk_fail_13603cf	code
 013603F0	PublishWorkerRenderDimensions	function
 01360868	reference___stack_chk_guard_1360868	code
@@ -225949,9 +225951,12 @@ va	name	kind
 0821027A	call_memmove_821027a	code
 082102BB	reference___stack_chk_guard_82102bb	code
 082102DA	call___stack_chk_fail_82102da	code
+082103D0	RestoreParticleViewportCamera	function
 08210420	RowPassBindBlockBuilder_08210420	function
 08210438	reference___stack_chk_guard_8210438	code
 0821049E	call_memcpy_821049e	code
+082104D3	ActivateParticlePrerenderInitialCamera	code
+082105AF	TransformParticleSecondaryView	code
 08210AAD	BeginParticleLightModeReset	code
 08210BA8	SelectParticleBeginEmitterLane	code
 08210D01	CheckParticleBeginEmitterSlot	code
@@ -225961,9 +225966,16 @@ va	name	kind
 08210F3A	BindParticleTintFrameRows	code
 08211032	SelectParticleWaterTintInputLane	code
 082110A7	DispatchParticleWaterTint	code
+0821126D	RecordParticlePrimaryPairInListOrder	code
 08211376	ResolveParticlePrerenderHandlePair	code
 08211559	SelectParticlePrerenderVariation	code
+0821160E	BindParticleViewportSharedInputs	code
+08211626	BuildParticleViewportLightRow	code
+08211933	WriteParticlePrerenderViewIndex	code
+08211A20	SelectParticleViewportOutput	code
+08211AB4	DispatchParticleViewportIndirect	code
 08211AF3	DispatchParticleEmitterGroups	code
+08211CF3	RestoreParticleEmitterCamera	code
 08211DD3	call_sceKernelWaitSema_8211dd3	code
 0821201C	DispatchParticleCounterReduction	code
 08212150	DispatchParticlePrerenderFinalize	code

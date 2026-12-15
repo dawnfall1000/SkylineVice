@@ -1,0 +1,252 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "cbfb4ef9c9db0327dc176ce7abe112d2789bfb6b",
+  "sources": {
+    "8d952b9d9254": [
+      "docs/engine/boundary-coverage/live-anykyty/particleviews-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "00B819EF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 12081647,
+      "stock": "83f8020f858fc6ffffbb64010000e943",
+      "requests": [
+        {
+          "name": "SelectParticleTrailWriteView",
+          "comment": "Definition kind 2 selects the 5F140B9B output. Other nonzero kinds jump past publication. CS1126 selection alone does not establish a bound output.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8d952b9d9254:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01360326",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 20333350,
+      "stock": "0fb7358567a60b41b8800000004889df",
+      "requests": [
+        {
+          "name": "BindParticleManagerTable",
+          "comment": "CDC6AB2 selects F4BEF167. Slot +118 copies count*128 CPU bytes from manager+29508h indexed by lane*16. Shared by primary and viewport passes, distinct from CD73A168.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8d952b9d9254:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "082103D0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 136397776,
+      "stock": "554889e55350488b074889fbbe010000",
+      "requests": [
+        {
+          "name": "RestoreParticleViewportCamera",
+          "comment": "Particle camera cleanup callback used at 08211CF3 after a selected pair. Reinstates the prior TLS camera.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "8d952b9d9254:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "082104D3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 136398035,
+      "stock": "e80866f2f7488db424f7000000488944",
+      "requests": [
+        {
+          "name": "ActivateParticlePrerenderInitialCamera",
+          "comment": "Activates the persistent camera at CDC6B40 before the emitter walks. The secondary view copies a separate scene camera.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8d952b9d9254:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "082105AF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 136398255,
+      "stock": "e80c9a75f9803d2574bb04014c897424",
+      "requests": [
+        {
+          "name": "TransformParticleSecondaryView",
+          "comment": "Secondary camera translation uses direction D51BA60 scaled by 20000 and the initial camera position. CS1127 through CS1129 read the resulting projection origin.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8d952b9d9254:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0821126D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 136401517,
+      "stock": "e8aecb96f84883c30849ffce75e8488b",
+      "requests": [
+        {
+          "name": "RecordParticlePrimaryPairInListOrder",
+          "comment": "Calls 00B7DE20 on the resolved pair. Keep list order across CS1125 and CS1126 before the separate viewport traversal.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8d952b9d9254:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0821160E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 136402446,
+      "stock": "e84d4297f8448b05d654bb044c89f74c",
+      "requests": [
+        {
+          "name": "BindParticleViewportSharedInputs",
+          "comment": "Second walk calls 00B85860 once per selected emitter before building the light row. Selection and workgroup count are separate.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8d952b9d9254:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08211626",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 136402470,
+      "stock": "e8b5f460f84183bd700300000041bf70",
+      "requests": [
+        {
+          "name": "BuildParticleViewportLightRow",
+          "comment": "Calls 00820AE0 with the command wrapper, system, emitter, ranked component in RCX and CDC6AF0 value in R8D. The 180h-byte CPU row starts at rsp+140h in the callee.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8d952b9d9254:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08211933",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 136403251,
+      "stock": "4489bc24c0030000410fb78e78030000",
+      "requests": [
+        {
+          "name": "WriteParticlePrerenderViewIndex",
+          "comment": "The first two dwords of the viewport row hold the view number and lookup result. Do not copy the command wrapper scratch into the descriptor.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8d952b9d9254:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08211A20",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 136403488,
+      "stock": "4a8b14fb488d0df55101f8488b809800",
+      "requests": [
+        {
+          "name": "SelectParticleViewportOutput",
+          "comment": "Select CD73A168 at CDC6988 or CDC69B8 plus eight bytes per viewport before testing dispatch groups.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8d952b9d9254:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08211AB4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 136403636,
+      "stock": "ff9070010000eb3d486305355d9b0241",
+      "requests": [
+        {
+          "name": "DispatchParticleViewportIndirect",
+          "comment": "Use the CS1124 argument bank and the emitter lane slot. Preserve the write-to-indirect dependency. Direct force-one mode does not override an indirect launch.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8d952b9d9254:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08211CF3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 136404211,
+      "stock": "ff9424a8030000488b8424b803000048",
+      "requests": [
+        {
+          "name": "RestoreParticleEmitterCamera",
+          "comment": "Invoke the saved camera cleanup after the pair, before continuing to the next emitter.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8d952b9d9254:13"
+          ]
+        }
+      ]
+    }
+  ]
+}

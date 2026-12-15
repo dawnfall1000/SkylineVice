@@ -5292,7 +5292,7 @@ va	kind	text
 0820F5C0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.device: grcore.device code (evidence: linker run: between 0820EBD0(render.phase) and 082103D0(grcore.device); [0820F5C0,0820FAF4) 353 insns)
 0820FB00	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.device: grcore.device code (evidence: linker run: between 0820EBD0(render.phase) and 082103D0(grcore.device); [0820FB00,082102E1) 551 insns)
 082102F0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.device: grcore.device code (evidence: linker run: between 0820EBD0(render.phase) and 082103D0(grcore.device); [082102F0,082103CA) 61 insns)
-082103D0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.device: grcore.device code (evidence: calls ActivateCameraForRendererWorker@00136AE0; [082103D0,08210417) 19 insns)
+082103D0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.device: grcore.device code (evidence: calls ActivateCameraForRendererWorker@00136AE0; [082103D0,08210417) 19 insns)\nparticleviews [8d952b9d9254:4] | Particle camera cleanup callback used at 08211CF3 after a selected pair. Reinstates the prior TLS camera.
 08210420	func_rpt	rmap r63: rmap[agc-device|verified] render.phase: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 000E70B0 AcbIf_PublishTransientConstantRecord, 00259DA0 FlushDeferredOpsAndSignalTicketLabel, 00820AE0 sub_820AE0; 3 callers)\nrmap[effects|inferred] render.particles: Consumer of effect pointer(s) ptx_prerender@0CDC69D0 (draw/dispatch/bind or technique-selector consumer) (evidence: code xref to effect global(s) 0CDC69D0)\nrmap[globals|inferred] grcore.context: Writes or atomically updates RendererCommandRingSlotRecords (evidence: 08211C60 RW/pointee_indexed 0E3BED98)\nrmap[sweep-70|verified] grcore.context: grcore.context code (evidence: calls RolloverRendererCommandContext@011F7180; calls EmitAgcCbReleaseMem_259DA0@00259DA0 (sweep-00 map); calls EmitAgcAcbCondExecAcbJump_E70B0@000E70B0 (sweep-00 map); calls EmitAgcAcbCondExecAcbJump_820AE0@00820AE0 (swe)
 082124F0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: all in-range callers (08210420) are grcore.context; [082124F0,082124FF) 5 insns)
 08212500	func_rpt	world72z [2b03d85f0e5e:2] | 0644F7A8 calls before cascade enable on scene bit 1. 0CDC79E0 == 1 permits async, TLS and BF6DD20/24 bit 2 select actual arm. Direct enumerates three input banks. Async calls 011F3230 with 08212660.
@@ -41993,6 +41993,7 @@ va	kind	text
 00B81719	line	switch jump
 00B81719	line_rpt	world72zav [81068f5abda1:4] | Bounded orientation switch via six signed relative entries at 09D42A84. The CPU adapter preserves all destinations.
 00B8171B	line_rpt	jumptable 0000000000B81719 cases 2,6
+00B819EF	line_rpt	particleviews [8d952b9d9254:2] | Definition kind 2 selects the 5F140B9B output. Other nonzero kinds jump past publication. CS1126 selection alone does not establish a bound output.
 00B81E5F	line_rpt	call libSceAgc/libSceAgc sceAgcAcbJump, NID e1DFTg+Sd8U, target ELF VA 0x8f68fe0
 00B8216E	line_rpt	call libSceAgc/libSceAgc sceAgcAcbJump, NID e1DFTg+Sd8U, target ELF VA 0x8f68fe0
 00B8271A	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -62348,6 +62349,7 @@ va	kind	text
 013601FB	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 01360252	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0136027D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01360326	line_rpt	particleviews [8d952b9d9254:3] | CDC6AB2 selects F4BEF167. Slot +118 copies count*128 CPU bytes from manager+29508h indexed by lane*16. Shared by primary and viewport passes, distinct from CD73A168.
 013603CF	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 01360868	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01360DAC	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -308608,6 +308610,8 @@ va	kind	text
 08210420	line_rpt	r35-r41: Inference (static r37-d3): loads the 029A26B0/03C55780 root and view cells and passes them to context vtable calls [rax+0x98/0x168/0x188/0x1a0]; no installer names it. First reader to lower before admitting those roots. [r37-d3; static, not witnessed] [ida-queue-r37-d3.json]
 08210438	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0821049E	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+082104D3	line_rpt	particleviews [8d952b9d9254:5] | Activates the persistent camera at CDC6B40 before the emitter walks. The secondary view copies a separate scene camera.
+082105AF	line_rpt	particleviews [8d952b9d9254:6] | Secondary camera translation uses direction D51BA60 scaled by 20000 and the initial camera position. CS1127 through CS1129 read the resulting projection origin.
 08210AAD	line_rpt	world72zb [b50425963003:6] | 08210420 binds the two mode buffers. Selector 0CDC6A8C chooses ptx_prerender dispatch_lightatlas_modedata_reset CS1136. One 8-lane group. Rejoin 08210BA8.
 08210BA8	line_rpt	world72zan [14062634e03f:4] | After CS1136 use E791228 byte one to select the CDC6930 list. Clear the 64-byte mask and visit handles at entry plus four.
 08210D01	line_rpt	world72zan [14062634e03f:5] | Require state one at +370h then skip the FFFF sentinel in the lane-specific dword at +2DCh. The bit index feeds the 512-bit CS1124 mask.
@@ -308617,9 +308621,16 @@ va	kind	text
 08210F3A	line_rpt	world72zaq [f2512cc4f297:4] | Pass selector 26 to 01209E40 after the particle begin dispatch and before the water tint inputs.
 08211032	line_rpt	world72zaq [f2512cc4f297:5] | Choose the lane of CDE5C88 via 0021EC00. Bind selected root through CDC6ABE. The output alias is CDC6A78.
 082110A7	line_rpt	world72zaq [f2512cc4f297:6] | Wrapper slot 360 dispatches eight groups of mounted ptx_prerender FetchWaterTintData CS1123 before the per-emitter loop. Original arguments 8 by 1 by 1.
+0821126D	line_rpt	particleviews [8d952b9d9254:7] | Calls 00B7DE20 on the resolved pair. Keep list order across CS1125 and CS1126 before the separate viewport traversal.
 08211376	line_rpt	world72zar [eb14de5afc1e:3] | First handle selects a 10A0h system at E77DFB8. Second selects an emitter without the mask pass state-one filter.
 08211559	line_rpt	world72zar [eb14de5afc1e:4] | Definition bytes 411h and 413h and emitter byte 374h select skip or selector 3. The other arm selects 4 or 5 using bit 28 and component field 54h.
+0821160E	line_rpt	particleviews [8d952b9d9254:8] | Second walk calls 00B85860 once per selected emitter before building the light row. Selection and workgroup count are separate.
+08211626	line_rpt	particleviews [8d952b9d9254:9] | Calls 00820AE0 with the command wrapper, system, emitter, ranked component in RCX and CDC6AF0 value in R8D. The 180h-byte CPU row starts at rsp+140h in the callee.
+08211933	line_rpt	particleviews [8d952b9d9254:10] | The first two dwords of the viewport row hold the view number and lookup result. Do not copy the command wrapper scratch into the descriptor.
+08211A20	line_rpt	particleviews [8d952b9d9254:11] | Select CD73A168 at CDC6988 or CDC69B8 plus eight bytes per viewport before testing dispatch groups.
+08211AB4	line_rpt	particleviews [8d952b9d9254:12] | Use the CS1124 argument bank and the emitter lane slot. Preserve the write-to-indirect dependency. Direct force-one mode does not override an indirect launch.
 08211AF3	line_rpt	world72zar [eb14de5afc1e:5] | Dispatch active variation with ceil(count / 64) groups or one for selector 5. Zero groups skip this dispatch.
+08211CF3	line_rpt	particleviews [8d952b9d9254:13] | Invoke the saved camera cleanup after the pair, before continuing to the next emitter.
 08211DD3	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0821201C	line_rpt	world72zar [eb14de5afc1e:6] | Selector 13 mounted CS1137 reads eight R32_UINT counters at CDC69F0 and writes CDC6A00 and CDC6A10. Dispatch one group.
 08212150	line_rpt	world72zar [eb14de5afc1e:7] | Selector 14 mounted CS1138 reads CDC6A10 and CDC6A20 then writes CDC6A30 and CDC6A50 in 24 groups before optional emitter cleanup.
