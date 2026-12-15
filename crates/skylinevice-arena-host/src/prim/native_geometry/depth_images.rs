@@ -220,7 +220,7 @@ pub(super) fn sample_material(image: usize, record: usize, expected: MaterialVie
 // Fixed inputs carry both sides of the dictionary identity. Acquire
 // the exact published view, without creating an alternate view or guessing
 // an owner from the distance between the texture and its record.
-pub(in crate::native_geometry) fn fixed_sampled_as(
+pub(crate) fn fixed_sampled_as(
     mem: &dyn TitleMemory, image: usize, backing: usize, record: usize, expected: vk::ImageViewType,
 ) -> Result<NativeBinding> {
     ensure!(backing != 0 && record != 0, "missing fixed texture or record");

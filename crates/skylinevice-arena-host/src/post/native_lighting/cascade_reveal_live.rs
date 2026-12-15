@@ -1079,6 +1079,10 @@ fn sampled_texture(
         expected,
     )
     .with_context(|| format!("[{cell:08X}] texture={texture:#x} record={record:#x}"))?;
+    mounted_source(frame, binding)
+}
+
+pub(super) fn mounted_source(frame: FrameIdentity, binding: NativeBinding) -> Result<Source> {
     let NativeBinding::Image { extent, .. } = &binding else {
         bail!("mounted texture resolved to a buffer")
     };

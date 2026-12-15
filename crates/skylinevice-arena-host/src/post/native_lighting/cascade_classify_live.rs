@@ -458,6 +458,8 @@ type Links = BTreeMap<String, (Table, u16, Option<u32>)>;
 /// Joins reflected descriptors to their sources by engine semantic hash (as
 /// `cascade_live::init_packet`), collecting every failure.
 struct Packer<'a> {
+    image: usize,
+    frame: FrameIdentity,
     ordinal: u32,
     links: &'a Links,
     words: &'a BTreeMap<u32, Result<u16, String>>,
@@ -485,7 +487,7 @@ impl<'a> Packer<'a> {
     }
 
     fn join(&mut self, d: &sv_shader::Descriptor, link: Option<(Table, u16, Option<u32>)>) -> Result<()> {
-        let (_, slot, hash) = link.context("unlinked descriptor")?;
+        let (table, slot, hash) = link.context("unlinked descriptor")?;
         let hash = hash.context("descriptor semantic has no engine id")?;
         self.bound.insert(d.binding, hash);
         if let Some(word) = self.words.get(&hash) {
@@ -494,6 +496,64 @@ impl<'a> Packer<'a> {
             ensure!(word >> 2 == slot, "{hash:08x} stock word {word:#x} is not linked slot {slot}");
         }
         self.joined.push(format!("{}={hash:08x}", d.source.key()));
+        if let Some(dim) = super::classifier_shared::classify(self.ordinal, table, hash, &d.source)? {
+            ensure!(!d.writable, "{hash:08x} shared read reflected writable");
+            let mem = crate::native_geometry::title_mem::ImageMemory::live()?;
+            let super::classifier_shared::Shared::Texture(dim) = dim else {
+                let binding = crate::native_geometry::mesh_route::resolve_classifier_grid(&mem, self.image, slot)?
+                    .with_context(|| format!("no shared particle grid A{slot}"))?;
+                let NativeBinding::Buffer { buffer, offset, range, lease, .. } = binding else {
+                    bail!("particle grid is an image")
+                };
+                return self.bind(d, hash, &Src::Buffer(crate::startup_reader_draws::BufferSlice {
+                    buffer, offset, range, lease,
+                }));
+            };
+            let DescKind::SampledImage { dim: actual, arrayed: false, ms: false, comp } = d.kind else {
+                bail!("shared sample reflected as {:?}", d.kind)
+            };
+            ensure!(actual == dim, "expected {dim:?} sample, got {actual:?}");
+            let (backing, record) = super::classifier_shared::texture_source(&mem, hash, slot)?;
+            let expected = if dim == sv_shader::ImageDim::D1 {
+                vk::ImageViewType::TYPE_1D
+            } else {
+                vk::ImageViewType::TYPE_2D
+            };
+            let binding = crate::native_geometry::depth_lists::fixed_sampled_as(
+                &mem, self.image, backing, record, expected,
+            )?;
+            let NativeBinding::Image {
+                owner, role: crate::startup_reader_chokes::ImageRole::Sampled, view, format, range, lease, ..
+            } = &binding else {
+                bail!("shared texture is not a sampled image")
+            };
+            let usage = if *owner == crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER {
+                let RevealSource::Mounted { sample, .. } = reveal::mounted_source(self.frame, binding.clone())? else {
+                    bail!("missing mounted classifier sample")
+                };
+                InputUse::MountedSample { path: d.source.clone(), sample }
+            } else {
+                let publication = NonZeroU64::new(self.frame.publication).context("zero frame publication")?;
+                InputUse::SceneImage {
+                    path: d.source.clone(),
+                    image: reveal::native_image(&binding, backing as u64, publication)?,
+                    hash, storage: false, write: false,
+                }
+            };
+            self.bindings.push(Binding {
+                resource: Resource::Image {
+                    info: vk::DescriptorImageInfo::default().image_view(*view)
+                        .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                    format: *format, comp, dim, arrayed: false, multisampled: false,
+                    storage: false, mip_count: range.level_count,
+                },
+                lease: lease.clone(),
+                binding: d.binding,
+                source: d.source.clone(),
+            });
+            self.uses.push(usage);
+            return Ok(());
+        }
         if let Some(field) = owned(hash) {
             let buffer = self.owner.field(field)?;
             self.bindings.push(buffer.binding(d.source.clone(), d.binding, &d.kind)?);
@@ -991,6 +1051,8 @@ fn row99(
         let result = (|| -> Result<PreparedCompute> {
             let links = super::cascade_live::linked_stage_paths(&db, image, CLASSIFY_EFFECT, u16::from(selector), variation)?;
             let packer = |write_only: Vec<ResourcePath>| Packer {
+                image,
+                frame,
                 ordinal: kernel.stage(),
                 links: &links,
                 words: &words,

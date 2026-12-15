@@ -1,5 +1,5 @@
-//! Resolve the shared table A publications used by PS5996, the MV-14 grid and
-//! the MV-15 exposure record. Row 189 can own the grid without a guest root.
+//! Shared table A owners for PS5996, the CS124/130 and MV-14 particle grid,
+//! and the MV-15 exposure record. Row 189 can own the grid without a guest root.
 use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
 use crate::startup_prim_rawview::{RootBacking, resolve_root};
 use crate::{startup_reader_chokes as chokes, startup_reader_draws as draws};
@@ -37,7 +37,7 @@ fn source(mem: &dyn TitleMemory, key: draws::SlotKey) -> Result<Option<Selection
 enum Consumer {
     Mesh,
     Exposure,
-    TiledGrid,
+    FullGrid,
 }
 
 fn exposure_pair(mem: &dyn TitleMemory) -> Result<[usize; 2]> {
@@ -48,12 +48,16 @@ fn exposure_pair(mem: &dyn TitleMemory) -> Result<[usize; 2]> {
 }
 
 fn select(mem: &dyn TitleMemory, key: draws::SlotKey, consumer: Consumer) -> Result<Option<Selection>> {
-    if key.table != draws::Table::A || (consumer == Consumer::TiledGrid && (key.stage != 0 || key.dword != 58)) {
+    if key.table != draws::Table::A || (consumer == Consumer::FullGrid && (key.stage != 0 || key.dword != 58)) {
         return Ok(None);
     }
+    select_slot(mem, key.slot, consumer)
+}
+
+fn select_slot(mem: &dyn TitleMemory, slot: u16, consumer: Consumer) -> Result<Option<Selection>> {
     let temporal = mem.u16_at(mem.global(TEMPORAL_ID))?;
-    let exposure = temporal != 0 && temporal >> 2 == key.slot;
-    let (semantic, id, ring, backing, required) = if exposure && consumer != Consumer::TiledGrid {
+    let exposure = temporal != 0 && temporal >> 2 == slot;
+    let (semantic, id, ring, backing, required) = if exposure && consumer != Consumer::FullGrid {
         // 0091E330(0) binds DAAF2AC8 from the current row. The rotating
         // constants caller requires both backing pointers before the call.
         let index = mem.u32_at(mem.global(RING_INDEX))?;
@@ -67,10 +71,10 @@ fn select(mem: &dyn TitleMemory, key: draws::SlotKey, consumer: Consumer) -> Res
     } else if consumer != Consumer::Exposure {
         // 0164DD13..64 binds BD93BF83 from RetailParticleSharedGridRoot.
         let grid = mem.u16_at(mem.global(GRID_ID))?;
-        if grid == 0 || grid >> 2 != key.slot {
+        if grid == 0 || grid >> 2 != slot {
             return Ok(None);
         }
-        ensure!(!exposure, "MV-14 A{} aliases BD93BF83 and DAAF2AC8", key.slot);
+        ensure!(!exposure, "A{slot} aliases BD93BF83 and DAAF2AC8");
         // 081D80BC and 081D80EE publish the row 189 buffer and its alias
         // in the native registry while the guest root remains empty.
         let root = mem.global_ptr(GRID_ROOT)?;
@@ -80,8 +84,8 @@ fn select(mem: &dyn TitleMemory, key: draws::SlotKey, consumer: Consumer) -> Res
                 cell: mem.global(GRID_ROOT),
             }));
         }
-        // PS5996 PC8F4 reads through EFh. MV-14 needs the entire grid.
-        let bytes = if consumer == Consumer::TiledGrid { GRID_BYTES } else { 0xF0 };
+        // PS5996 PC8F4 reads through EFh. MV-14 and CS124/130 need the entire grid.
+        let bytes = if consumer == Consumer::FullGrid { GRID_BYTES } else { 0xF0 };
         (GRID_ID, grid, None, root, bytes)
     } else {
         return Ok(None);
@@ -249,7 +253,7 @@ pub(super) fn resolve(
     image: usize,
     key: draws::SlotKey,
 ) -> Result<Option<(usize, draws::SlotView)>> {
-    Ok(resolve_selection(image, key, source(mem, key)?)?
+    Ok(resolve_selection(image, source(mem, key)?)?
         .map(|(record, binding)| (record, draws::SlotView::Native(binding))))
 }
 
@@ -260,13 +264,23 @@ pub(crate) fn resolve_tiled_grid(
     image: usize,
     key: draws::SlotKey,
 ) -> Result<Option<chokes::NativeBinding>> {
-    let selected = select(mem, key, Consumer::TiledGrid)?;
-    Ok(resolve_selection(image, key, selected)?.map(|(_, binding)| binding))
+    let selected = select(mem, key, Consumer::FullGrid)?;
+    Ok(resolve_selection(image, selected)?.map(|(_, binding)| binding))
+}
+
+/// CS124/130 check their own table and shader path before requesting the
+/// full BD93BF83 publication. Their offsets are independent of MV-14's.
+pub(crate) fn resolve_classifier_grid(
+    mem: &dyn TitleMemory,
+    image: usize,
+    slot: u16,
+) -> Result<Option<chokes::NativeBinding>> {
+    let selected = select_slot(mem, slot, Consumer::FullGrid)?;
+    Ok(resolve_selection(image, selected)?.map(|(_, binding)| binding))
 }
 
 fn resolve_selection(
     image: usize,
-    key: draws::SlotKey,
     selected: Option<Selection>,
 ) -> Result<Option<(usize, chokes::NativeBinding)>> {
     let input = match selected {
@@ -301,30 +315,31 @@ fn resolve_selection(
                 || {
                     format!(
                         "slot=A{} id={id:#x} cell={cell:#x} generation={generation} binding={binding:?}",
-                        key.slot
+                        id >> 2
                     )
                 },
             );
             return Ok(Some((cell, binding)));
         }
     };
+    let slot = input.id >> 2;
     let Some(binding) = lookup(
         &input,
         |backing| resolve_root(image, backing),
         |record| chokes::resolve_binding(image, record),
     )
-    .with_context(|| format!("shared A{} {input:#x?}", key.slot))?
+    .with_context(|| format!("shared A{slot} {input:#x?}"))?
     else {
         return Ok(None);
     };
     validate(&binding, input.required)
-        .with_context(|| format!("shared A{} {input:#x?}", key.slot))?;
+        .with_context(|| format!("shared A{slot} {input:#x?}"))?;
     sv_core::startup_guard_log::observe_once(
         "mesh shared buffer",
         (u64::from(input.semantic) << 17)
             | (u64::from(input.id) << 1)
             | u64::from(input.ring.unwrap_or(0)),
-        || format!("slot=A{} {input:x?} binding={binding:?}", key.slot),
+        || format!("slot=A{slot} {input:x?} binding={binding:?}"),
     );
     Ok(Some((input.record, binding)))
 }
@@ -361,10 +376,51 @@ mod tests {
     }
 
     #[test]
+    fn classifier_grid_selects_full_guest_view_then_row189_only_for_an_absent_root() -> Result<()> {
+        let mut mem = fixture()?;
+        assert_eq!(
+            select_slot(&mem, 153, Consumer::FullGrid)?,
+            Some(Selection::Guest(Source {
+                semantic: GRID_ID,
+                id: 613,
+                ring: None,
+                backing: 0x40000,
+                record: 0xC0000,
+                required: 384,
+            }))
+        );
+        mem.put_u64(0x40028, 0)?;
+        assert!(resolve_classifier_grid(&mem, 0, 153)?.is_none());
+        mem.put_u64(mem.g(GRID_ROOT), 0)?;
+        assert_eq!(
+            select_slot(&mem, 153, Consumer::FullGrid)?,
+            Some(Selection::NativeGrid { id: 613, cell: mem.g(GRID_ROOT) })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn classifier_grid_rejects_stale_or_ambiguous_ids_without_selecting_exposure() -> Result<()> {
+        let mut mem = fixture()?;
+        mem.put_u32(mem.g(RING_INDEX), u32::MAX)?;
+        assert!(resolve_classifier_grid(&mem, 0, CURRENT.slot)?.is_none());
+        assert!(resolve_classifier_grid(&mem, 0, 154)?.is_none());
+        mem.write(mem.g(TEMPORAL_ID), &((153u16 << 2) | 2).to_le_bytes())?;
+        for root in [0x40000, 0] {
+            mem.put_u64(mem.g(GRID_ROOT), root)?;
+            let err = resolve_classifier_grid(&mem, 0, 153).unwrap_err();
+            assert!(err.to_string().contains("aliases BD93BF83 and DAAF2AC8"));
+        }
+        mem.write(mem.g(GRID_ID), &0u16.to_le_bytes())?;
+        assert!(resolve_classifier_grid(&mem, 0, 0)?.is_none());
+        Ok(())
+    }
+
+    #[test]
     fn tiled_grid_requires_the_full_guest_view_or_the_published_row189_alias() -> Result<()> {
         let mut mem = fixture()?;
         mem.put_u64(0x40028, 0x40040)?;
-        let Some(Selection::Guest(input)) = select(&mem, TILED, Consumer::TiledGrid)? else {
+        let Some(Selection::Guest(input)) = select(&mem, TILED, Consumer::FullGrid)? else {
             panic!("expected a guest grid")
         };
         assert_eq!((input.semantic, input.required), (GRID_ID, GRID_BYTES));
@@ -388,7 +444,7 @@ mod tests {
         assert!(resolve_tiled_grid(&mem, 0, TILED)?.is_none());
         mem.put_u64(mem.g(GRID_ROOT), 0)?;
         assert_eq!(
-            select(&mem, TILED, Consumer::TiledGrid)?,
+            select(&mem, TILED, Consumer::FullGrid)?,
             Some(Selection::NativeGrid { id: 613, cell: mem.g(GRID_ROOT) })
         );
         Ok(())
@@ -404,7 +460,7 @@ mod tests {
             draws::SlotKey { table: draws::Table::B, ..TILED },
             draws::SlotKey { slot: CURRENT.slot, ..TILED },
         ] {
-            assert!(select(&mem, key, Consumer::TiledGrid)?.is_none());
+            assert!(select(&mem, key, Consumer::FullGrid)?.is_none());
         }
         for id in [0, (154u16 << 2) | 1] {
             mem.write(mem.g(GRID_ID), &id.to_le_bytes())?;

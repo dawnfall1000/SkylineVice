@@ -41,8 +41,8 @@ mod depth_bank;
 pub(in crate::native_geometry) use depth_bank::{material_image, material_gradient_image, TerrainTextures};
 #[path = "depth_images.rs"]
 mod depth_images;
-pub(crate) use depth_images::dictionary_image;
-pub(in crate::native_geometry) use depth_images::{fixed_sampled_as, shared_fixed_texture};
+pub(crate) use depth_images::{dictionary_image, fixed_sampled_as};
+pub(in crate::native_geometry) use depth_images::shared_fixed_texture;
 #[path = "depth_material_inputs.rs"]
 mod depth_material_inputs;
 #[path = "depth_push.rs"]
