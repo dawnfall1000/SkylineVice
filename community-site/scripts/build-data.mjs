@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { attachLocations } from './pinned-map.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const load = (p) => parse(readFileSync(join(root, p), 'utf8'));
@@ -78,6 +79,7 @@ for (const e of entries) {
 }
 if (hooks.size) throw Error(`${hooks.size} installed hooks missing from the Engine Map. Run npm run refresh.`);
 console.log(`${verified} entries with verified installed hooks`);
+attachLocations(root, entries, builds.find(b => b.id === renderer.build), process.argv.includes('--refresh-anchors'));
 const ids = new Set();
 const names = new Set();
 for (const e of entries) {

@@ -79,6 +79,10 @@ from the edge file modification time. Normal site builds need no local scan.
 
 ## Maintainer refresh
 
+Every imported entry needs an anchor on the pinned build. The refresh checks each location against the original ELF load segments and stores the result in `data/pinned-map.json`. File-backed locations include a SHA-256 digest of up to 16 bytes. Zero-filled locations use a segment and offset. A direct jump names its target. An indirect jump names only the pointer slot. Where available, the map includes a containing function, caller or data reference. These checks locate entries independently of role review.
+
+The public map contains no argument samples. See [AnyKyty diagnostics](../tools/anykyty/README.md) for local import tracing.
+
 For the pinned executable, a matching original instruction window in the installer manifest also anchors an entry. The stock-window recipe records a digest and length for independent verification. Only an observed staged branch earns the installed hook badge.
 
 The map accepts an installed hook as a verified anchor on the pinned build. Select **Hook verified on pinned build** to browse these entries. The check compares the exact named instruction in the baseline and staged PE and follows a changed direct call or jump into executable `.svtext`. A nearby patch or a hook-like name does not qualify. This verifies installation. Runtime execution and review of the engine role have separate evidence.

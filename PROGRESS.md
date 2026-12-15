@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [lutdict](tools/ida/batches/lutdict/README.md) pin 3b38a21d. Three labels and comments verified on reopen. Eight query copies refreshed, ten pseudo-C bodies, Zword revision 105.
-- **Latest boot** city3 recorded MV-15 horizon P10 at epoch 1274. PO-16 resolved all nine targets and their LUT inputs. Dispatch pending. The epoch 1290 screenshot is black.
+- **Latest boot** city3 recorded MV-15 horizon P10 at epoch 1274. PO-16 resolved all nine targets and their LUT inputs. Dispatch pending. The epoch 1290 screenshot is black. MV-07 stopped at cascade proxy 063540A0.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 2,796/5,116 (54.65%) PE isolation on city3. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - city3 cascade stop and pinned locations
+City3 stopped at MV-07 row 34, cascade 0 mode 3 list index 3 count 3, proxy 1035F6CE30 slot 6 063540A0 vtable 0A38C768 job [1,0,0,0]. Job 30 selected the ordered UI source 10055D1530 with secondary and HDR bytes zero.
+Engine Map verified 14,047 pinned locations including all 14,023 imports. The stock ELF has 114 direct jumps and 168 indirect jump slots among these entries. The AnyKyty argument tracer object compiled. Runtime verification pending.
 
 ### 2026-12-15 - city3 world checkpoint
 Staged b27536ec0 with diagnostic caster skip and fault reporting. PO-16 row 94 resolved banks 47–4E and 51 hex with 16 layer bindings each. CS952 and CS955 selection succeeded. No LUT dispatch. See target/ps5-kyty-city3.log.err.

@@ -30,5 +30,5 @@ evidence.anchors = [
   ...importAnchors(readFileSync('../target/rdecomp/agc-callsites.tsv', 'utf8'), funcs),
 ];
 writeFileSync('data/anchors.json', JSON.stringify(evidence, null, 2) + '\n');
-for (const [script, ...args] of [['import-renderer', dir], ['import-ida-names'], ['build-data', '--check']])
+for (const [script, ...args] of [['import-renderer', dir], ['import-ida-names'], ['build-data', '--check', '--refresh-anchors']])
   execFileSync(process.execPath, [`scripts/${script}.mjs`, ...args], { stdio: 'inherit' });

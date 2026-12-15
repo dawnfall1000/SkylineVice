@@ -71,6 +71,7 @@ for (const e of data.entries) if (e.parent?.id) childrenOf.set(e.parent.id, [...
 /** Browse filters, including open work and verified installations. */
 export const TODO: Record<string, { label: string; test: (e: Entry) => boolean }> = {
   'verified-hook': { label: 'Hook verified on pinned build', test: hasVerifiedHook },
+  redirects: { label: 'Direct jumps and indirect slots', test: (e) => e.anchors.some(a => a.type === 'redirect') },
   unreviewed: { label: 'Imported, not reviewed', test: (e) => e.evidence.level === 'unreviewed' },
   'no-anchor': { label: 'No anchor, address only', test: isDraft },
   'no-role': { label: 'No description', test: (e) => !e.use.role },
