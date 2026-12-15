@@ -1,5 +1,64 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City31 tiled scene inputs and reference comparison
+
+The longer City30late diagnostic used the same raw scene presentation as City30.
+The eight output PNGs at epochs 1531, 1562, 1651, 1801, 1952, 2101, 2253 and
+2401 all had maximum RGB zero after UNORM conversion. The ordered UI fade
+sampled zero. The game counters at E7C53BC and through E7C53C8 advanced
+2331 to 2340 and 2330 to 2339 over four seconds with stable camera matrices.
+All 2,380 RT submissions retired by epoch 2638, including 1,150 dual-scene
+frames. This rules out a process-wide stall during those samples. It does
+not prove simulation progress, a completed fade or nonzero HDR scene texels.
+
+[Canonical tiled sites](../../tools/ida/batches/tilelights/README.md) connect
+the MV-08 candidate argument writer to the MV-14 row 234 consumer. The new
+audit runs once with SKYLINEVICE_DIAG_RSF_INPUTS=1 on the selected unowned row.
+Both City31 and City31b resolved RGBA16F scene colour, R32_UINT scene 10,
+D32_SFLOAT_S8_UINT depth, 1920 bytes of indirect storage and 60 mounted
+graphics recipes each for standard, wetness and underwater. Gate (1, 0)
+excludes global glints. Tile 29 follows tile 12. Each selector pair reuses
+the same argument offset. Only mode 2 root 9 gained INDIRECT_BUFFER usage.
+
+The original 036A78E3 binding and 036A7AA6 dispatch select tiled_lighting
+variation 3, selector 1, mounted pass 4 CS2706. The writable storage buffer
+at USER[2]+40h is the candidate argument output. Recover the remaining
+bindings, verify the dispatch and its compute-write to indirect-read barrier,
+then execute the paired draws and inspect colour before PO-13. Row 234
+remains unowned. No new draw or RSF provider execution is claimed.
+
+City31 hit the verified 08BD3A40 frame watchdog during epoch 1319 with a
+compiler running. City31b without compiler load reached epoch 1353 and
+retired 70 of 70 RT submissions before timeout. Its normal primary at epoch
+1300 still showed loading art. Both used the diagnostic caster omission.
+Local evidence lives under target/ps5-kyty-city31*.log*, target/city31b-frame.png
+and target/city30late-fade.tsv.
+
+### AnyKyTy alternate save
+
+City-ref31 started at 16:32 Berlin time on December 15 with measure mode,
+default label polling, import logging and PSVI off. This conversion includes
+the existing watchdog patch. Automatic loading failed and the user selected
+a different save. A city with buildings, construction cranes and a visible
+tip was confirmed at present 5372. The sampled ordered UI fade was zero,
+while the PO-25 blur scalar reached one with the world visible. Neither
+scalar alone identifies the cause of the native black frame.
+
+At engine counter 6966 the reference selected (1, 0) and selector pairs
+(0, 1) four times. All eight groups of 30 recipe cells were populated.
+B9AABC8+8 (through the wrapper) pointed to the BF6DFB0 root with count 480
+and stride 4. Both scene pairs shared backing within each pair at wrapper
+offset 8. Native recipes and buffers instead live in host registries.
+These samples agree on input selection across different saves. They cannot
+establish identical camera, scene contents, frame timings or successful writes.
+
+The local frame profile 2026-12-15_16-32-15, inclusive presents 5310–5359,
+averaged 0.995 FPS with p90 1147.898 ms, 6518 draws, 2484.44 dispatches,
+211.4 forced guest flushes and eight compiles total. External label waits
+averaged 790.31 ms per frame, notification waits 24.29 ms and execute idle
+436.42 ms. Timelines overlap. See target/city-ref31-window.json and
+target/city-ref31-counters.tsv. Engine counters and presents are distinct.
+
 ## City30 scene diagnostic
 
 The [opt-in scene view](../howto/boot-howto.md) reads BF1A3A0 by native publication identity at presentation. Before a layout was tracked it left the primary unchanged. At epoch 1382 range 81 selected the same 2560×1440 RGBA16F image seen in native PO-13. MV-15 recorded horizon lights and 65 immediate draws. The debug path blitted the image to the primary before the overlay. At epochs 1397, 1401, 1410, 1423 and 1434 the saved PNGs were identical with RGB maximum zero. This is an 8-bit display conversion, not a floating-point readback. The run did not reach a second RT scene.

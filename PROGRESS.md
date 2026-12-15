@@ -8,10 +8,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [scenepairs](tools/ida/batches/scenepairs/README.md) pin f5ce96e9. Eight sites verified after reopen, eight pool copies refreshed, five bodies and one header-only fallback, Zword revision 107.
-- **Latest boot** City30 inspected the raw scene before normal presentation. Five early captures were black after display conversion. The title fades into the world from black after loading. This short run did not establish the end of that transition. Caster stages 1–6423 were skipped for diagnosis.
+- **Canonical IDA** [tilelights](tools/ida/batches/tilelights/README.md) pin 257764c1. Eleven comments and ten names verified on reopen, eight pool copies refreshed, six bodies and one header-only fallback, Zword revision 108.
+- **Latest boot** City31b reached 1353 with diagnostic caster omissions. Loading art at 1300. MV-14 resolved 180 recipes, three attachments and the argument buffer. The writer and draws remain unverified. AnyKyTy showed a city on a different save.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,124/5,116 (61.06%) PE isolation on City30. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,280 entries with verified installed hooks.
+- **Coverage** 3,124/5,116 (61.06%) PE isolation on City31b. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,617 documented installed hooks across 14,448 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Follow the PO-13 scene tuple through its by-reference calls and swaps. Verify projection, previous frame, motion conventions, exposure and output identity before RSF evaluation. Check the LUT reader, CS1447, rollover replay and keyed buffers.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -23,13 +23,18 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - World draws now record streamed bindings. Sampling and pixels remain unverified. Engine format `0x0B` is unmapped.
 - The frame runs at about 27 fps on the loading screen.
-- Stock Kyty itself dies on the title watchdog after the loading artwork, so there is no stock reference beyond it.
+- The pinned Kyty runner can hit the frame watchdog. The AnyKyTy conversion has a watchdog patch and reaches the city with a working save. Compare matching saves before attributing differences.
 - Streaming-thread RPF9 mount vptr corruption seen once, not reproduced in r77a-g (`target/wk-r77-stream/handoff.md`; [notes](docs/history/ps5-kyty-r77-stream-faults.md)).
 - Two Storage-role `0x76` depth-plane requests are lowered as read-only views (unproven).
 - Stock PE regeneration still needs AnyPS5 (`target/ps5-boot-current/retail.exe` is the attach input); a Kyty-native ELF-to-plan path does not exist yet.
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City31 tiled lighting and Engine Map
+[Input audit and fresh reference](docs/design/ps5-upscaler-boundary.md#city31-tiled-scene-inputs-and-reference-comparison). Eight tests passed. City31 hit the frame watchdog at epoch 1319. City31b retired 70/70 RT submissions through 1353. City30late showed eight black scene conversions through 2401.
+AnyKyTy city-ref31 reached visible 3D on an alternate save. Presents 5310–5359 averaged 0.995 FPS. Matched gate, selectors and argument alias. Native lighting draws remain skipped.
+Engine Map 88cfd3dab verified live. All 1,617 installed hooks have behavior, inputs, outputs and source paths. All 1,576 intercepted renderer edges link to their hooks. PE coverage remains 3,124/5,116.
 
 ### 2026-12-15 - City30 raw scene check
 [Scene diagnostic](docs/design/ps5-upscaler-boundary.md#city30-scene-diagnostic) blitted the PO-13 A image to the primary. Five PNGs from 1397 through 1434 were black. Ordered UI fade and PO-25 blur fade sampled separately. No proof of fade completion or normal composition.

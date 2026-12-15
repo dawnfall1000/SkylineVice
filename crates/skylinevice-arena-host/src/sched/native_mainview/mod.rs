@@ -23,6 +23,9 @@
 
 mod water;
 pub(crate) mod range81_targets;
+mod tile_lighting;
+mod tile_plan;
+mod tile_targets;
 mod water_dictionary;
 pub(crate) use water_dictionary::lighting_dictionary;
 pub(crate) use water_scene_targets::extent as view_extent;

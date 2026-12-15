@@ -47,6 +47,8 @@ const VIEWS: [(usize, usize, usize); 7] = [
 ];
 const INITIALIZED_ROOT: usize = 11;
 const INITIALIZED_BYTES: usize = 0x34;
+const TILED_ARGUMENT_ROOT: usize = 9;
+const TILED_ARGUMENT_BYTES: u64 = 120 * 16;
 
 // CPU-only indexed recreation, distinct from the initial row 180 factory calls.
 static RECREATION: std::sync::LazyLock<[(usize, u32, u32); 2]> = std::sync::LazyLock::new(|| {
@@ -63,6 +65,7 @@ struct Recipe {
     flags: usize,
     selectors: [usize; 2],
     format: Option<vk::Format>,
+    indirect: bool,
 }
 
 const fn structured(count: u32, stride: u32, flags: usize) -> Recipe {
@@ -72,6 +75,7 @@ const fn structured(count: u32, stride: u32, flags: usize) -> Recipe {
         flags,
         selectors: [0x2d, 0],
         format: None,
+        indirect: false,
     }
 }
 
@@ -88,6 +92,7 @@ const fn typed(
         flags,
         selectors: [0xff, selector],
         format: Some(format),
+        indirect: false,
     }
 }
 
@@ -113,6 +118,8 @@ const RECIPES: [Option<Recipe>; CELL_COUNT] = [
         flags: 0x90,
         selectors: [0x27, 0],
         format: Some(vk::Format::R8_UINT),
+        // BF6DFB0 at 063D4BA9 and its siblings supplies 120 non-indexed draws.
+        indirect: true,
     }),
     None,
     Some(typed(13, 4, 0x98, 0x2a, vk::Format::R32_UINT)),
@@ -203,6 +210,27 @@ pub(crate) fn acquire(image: usize, slot_elf: usize) -> Result<Option<Arc<Row180
     Ok(Some(resource))
 }
 
+/// Acquire the allocation only. The caller needs a producer write and an
+/// indirect-read dependency before it can record the tiled draws.
+pub(crate) fn acquire_tiled_arguments(image: usize) -> Result<Arc<Row180Mode2Buffer>> {
+    let args = acquire(image, CELLS[TILED_ARGUMENT_ROOT])?
+        .context("missing tiled indirect argument allocation BF6DFB0")?;
+    validate_tiled_arguments(args.binding(), args.geometry())?;
+    Ok(args)
+}
+
+fn validate_tiled_arguments(binding: vk::DescriptorBufferInfo, geometry: (u32, u32)) -> Result<()> {
+    ensure!(
+        geometry == (480, 4)
+            && binding.buffer != vk::Buffer::null()
+            && binding.offset % 4 == 0
+            && binding.range >= TILED_ARGUMENT_BYTES
+            && binding.offset.checked_add(TILED_ARGUMENT_BYTES).is_some(),
+        "invalid tiled indirect arguments BF6DFB0: {geometry:?} {binding:?}"
+    );
+    Ok(())
+}
+
 fn texel_view(device: &Device, root: &Backing, format: vk::Format) -> Result<TexelView> {
     let info = vk::BufferViewCreateInfo::default()
         .buffer(root.backing.handle())
@@ -214,6 +242,18 @@ fn texel_view(device: &Device, root: &Backing, format: vk::Format) -> Result<Tex
         device: device.clone(),
         handle,
     })
+}
+
+fn buffer_usage(recipe: Recipe) -> vk::BufferUsageFlags {
+    let mut usage = vk::BufferUsageFlags::STORAGE_BUFFER;
+    if recipe.indirect {
+        usage |= vk::BufferUsageFlags::INDIRECT_BUFFER;
+    }
+    if recipe.format.is_some() {
+        usage |= vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
+            | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER;
+    }
+    usage
 }
 
 fn allocate(
@@ -228,7 +268,7 @@ fn allocate(
             "mode-two range unsupported"
         );
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-        let mut usage = vk::BufferUsageFlags::STORAGE_BUFFER;
+        let usage = buffer_usage(recipe);
         if let Some(format) = recipe.format {
             let features =
                 unsafe { instance.get_physical_device_format_properties(physical, format) };
@@ -244,8 +284,6 @@ fn allocate(
                 ) && elements <= u64::from(limits.max_texel_buffer_elements),
                 "mode-two texel range unsupported"
             );
-            usage |= vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
-                | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER;
         }
         let flags = if source.is_some() {
             vk::MemoryPropertyFlags::HOST_VISIBLE
@@ -631,6 +669,39 @@ pub extern "sysv64" fn skylinevice_check_row180_mode2_buffer_read(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_tiled_argument_root_adds_indirect_usage() {
+        use vk::BufferUsageFlags as Usage;
+        assert_eq!(CELLS[TILED_ARGUMENT_ROOT], 0x0BF6_DFB0);
+        for (index, recipe) in RECIPES.iter().enumerate() {
+            let Some(recipe) = recipe else { continue };
+            let usage = buffer_usage(*recipe);
+            assert!(usage.contains(Usage::STORAGE_BUFFER));
+            assert_eq!(usage.contains(Usage::INDIRECT_BUFFER), index == TILED_ARGUMENT_ROOT);
+            assert_eq!(
+                usage.contains(Usage::STORAGE_TEXEL_BUFFER | Usage::UNIFORM_TEXEL_BUFFER),
+                recipe.format.is_some()
+            );
+        }
+    }
+
+    #[test]
+    fn tiled_arguments_cover_the_last_indirect_command() -> Result<()> {
+        use ash::vk::Handle;
+        let recipe = RECIPES[TILED_ARGUMENT_ROOT].unwrap();
+        let shape = (recipe.count, recipe.stride);
+        let binding = vk::DescriptorBufferInfo::default()
+            .buffer(vk::Buffer::from_raw(1))
+            .range(119 * 16 + std::mem::size_of::<vk::DrawIndirectCommand>() as u64);
+        validate_tiled_arguments(binding, shape)?;
+        assert!(validate_tiled_arguments(binding.buffer(vk::Buffer::null()), shape).is_err());
+        assert!(validate_tiled_arguments(binding.range(1919), shape).is_err());
+        assert!(validate_tiled_arguments(binding.offset(2), shape).is_err());
+        assert!(validate_tiled_arguments(binding.offset(u64::MAX - 3), shape).is_err());
+        assert!(validate_tiled_arguments(binding, (120, 16)).is_err());
+        Ok(())
+    }
 
     #[test]
     fn recreation_distinguishes_stock_hard_failure_and_null_root() -> Result<()> {

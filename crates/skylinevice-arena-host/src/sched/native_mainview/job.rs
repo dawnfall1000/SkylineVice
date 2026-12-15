@@ -716,6 +716,7 @@ impl MainViewJob {
                     }
                 }
                 Step::Unowned { seq } => {
+                    if select && seq == 234 { super::tile_lighting::observe(run.env.image); }
                     let row = mv_row(seq);
                     unowned.entry(row.pass).or_default().push(seq);
                 }
