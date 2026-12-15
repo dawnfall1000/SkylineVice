@@ -115,12 +115,22 @@ fn read_only(
         .stencil_test_enable(false))
 }
 
+#[derive(PartialEq, Eq)]
+pub(super) struct Key {
+    color: state::ColorBlendState,
+    raster: state::RasterState,
+    depth: state::DepthStencilState,
+    formats: Vec<vk::Format>,
+    depth_format: vk::Format,
+    topology: vk::PrimitiveTopology,
+}
+
 pub(super) fn with_fixed<T>(
     image: usize,
     state: &PipelineState,
     multiplier: u32,
     targets: &Targets,
-    callback: impl FnOnce(&binder::FixedGraphics<'_>) -> Result<T>,
+    callback: impl FnOnce(Key, &binder::FixedGraphics<'_>) -> Result<T>,
 ) -> Result<T> {
     let topology = topology(state.layout, multiplier)?;
     let mut formats = vec![format(&targets.colour)?];
@@ -165,6 +175,14 @@ pub(super) fn with_fixed<T>(
         "MV-14 unsupported raster state {} {raster:?}",
         state.rasterizer
     );
+    let key = Key {
+        color,
+        raster,
+        depth,
+        formats: formats.clone(),
+        depth_format,
+        topology,
+    };
     let depth = read_only(&depth)?;
     // VS6348 emits 0,1,2 then 1,2,3. One half has opposite winding.
     ensure!(
@@ -174,20 +192,23 @@ pub(super) fn with_fixed<T>(
     );
     let (_, enabled) = crate::vk_device::try_shader_device().context("MV-14 graphics device")?;
     let blend = attachments(&color, &formats, enabled.independent_blend())?;
-    callback(&binder::FixedGraphics {
-        vertex_bindings: &[],
-        vertex_attributes: &[],
-        topology,
-        raster: binder::FixedGraphics::fill(raster.cull_mode, raster.front_face),
-        blend: &blend,
-        blend_constants: [0.0; 4],
-        depth: &depth,
-        color_formats: &formats,
-        depth_format,
-        stencil_format,
-        samples: vk::SampleCountFlags::TYPE_1,
-        overestimate: false,
-    })
+    callback(
+        key,
+        &binder::FixedGraphics {
+            vertex_bindings: &[],
+            vertex_attributes: &[],
+            topology,
+            raster: binder::FixedGraphics::fill(raster.cull_mode, raster.front_face),
+            blend: &blend,
+            blend_constants: [0.0; 4],
+            depth: &depth,
+            color_formats: &formats,
+            depth_format,
+            stencil_format,
+            samples: vk::SampleCountFlags::TYPE_1,
+            overestimate: false,
+        },
+    )
 }
 
 #[cfg(test)]

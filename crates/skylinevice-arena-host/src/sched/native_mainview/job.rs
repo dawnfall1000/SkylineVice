@@ -737,8 +737,8 @@ impl MainViewJob {
                         ctx.sync_deferred();
                         super::tile_lighting::observe(run.env.image,run.recording,ctx);
                         super::tile_draw::record(run.env.image,run.recording.context("MV-14 frame")?,ctx)?;
-                        // Only the first standard recipe has a proven light reader.
-                        // Leave the pass incomplete without reporting that draw as skipped.
+                        // Row 234 records each ready pair in plan order and reports its own
+                        // omissions. Individual draws do not publish a complete pass receipt.
                         continue;
                     }
                     let row = mv_row(seq);

@@ -25,6 +25,10 @@ mod water;
 pub(crate) mod range81_targets;
 mod tile_lighting;
 mod tile_draw;
+mod tile_readers;
+pub(crate) mod tile_cache;
+#[cfg(test)]
+mod tile_reader_audit;
 mod tile_indirect;
 mod tile_graphics;
 mod tile_descriptors;

@@ -50,6 +50,7 @@ use super::record::{SelectedPipeline, n1::ClassifierN1};
 
 #[derive(Default)]
 pub(crate) struct LiveLighting {
+    pub(crate) tiled: crate::native_mainview::tile_cache::Cache,
     history: LightHistory,
     infinite_count: Option<u32>,
     pending: Option<PendingLights>,

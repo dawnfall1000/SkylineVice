@@ -24,62 +24,154 @@ fn initialized(runs: &[(u32, u32, u32, u32, Option<vk::ImageLayout>)]) -> bool {
     })
 }
 
+enum Outcome {
+    Recorded,
+    Omitted(String),
+}
+
+#[derive(Default)]
+struct Report {
+    recorded: usize,
+    omitted: std::collections::BTreeMap<String, Vec<(tile_plan::Draw, Option<u32>)>>,
+}
+
+impl Report {
+    fn log(&self, first_group: u32, key: FrameGeneration, cmd: vk::CommandBuffer) {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        for (cause, skipped) in &self.omitted {
+            // Keep the process-wide log key small even if most recipes share a failure.
+            let mut signature = DefaultHasher::new();
+            cause.hash(&mut signature);
+            for (d, ps) in skipped {
+                (d.recipe, ps).hash(&mut signature);
+            }
+            log_once(format!("mv14-omit-{:x}", signature.finish()), || {
+                let ids = skipped
+                    .iter()
+                    .map(|(d, ps)| {
+                        let ps = ps.map_or_else(|| "?".into(), |n| n.to_string());
+                        format!(
+                            "t{}g{}v{}@{:08X}/r{}/PS{ps}",
+                            d.tile, d.group, d.variant, d.site, d.recipe
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                format!(
+                    "MV-14 row 234 omitted {} draws [{ids}] because {cause}",
+                    skipped.len()
+                )
+            });
+        }
+        let count = self.recorded;
+        let omitted: usize = self.omitted.values().map(Vec::len).sum();
+        log_once(
+            format!("mv14-recorded-{first_group}-{count}-{omitted}"),
+            || {
+                format!(
+                    "MV-14 row 234 groups {first_group},1,2 recorded {count} indirect draws, omitted {omitted} on {key:?} {cmd:?}. No pass receipt"
+                )
+            },
+        );
+    }
+}
+
+// Prepare, retain and record each ready draw before selecting the next one.
+// Only the identities and reasons for omissions survive the iteration.
+fn visit<R>(
+    draws: impl Iterator<Item = tile_plan::Draw>,
+    mut select: impl FnMut(tile_plan::Draw) -> Result<(u32, R)>,
+    verified: impl Fn(u32) -> bool,
+    mut issue: impl FnMut(tile_plan::Draw, R) -> Result<Outcome>,
+    report: &mut Report,
+) -> Result<()> {
+    for d in draws {
+        let (ps, recipe) = match select(d) {
+            Ok(pair) => pair,
+            Err(e) => {
+                report
+                    .omitted
+                    .entry(format!("recipe: {e:#}"))
+                    .or_default()
+                    .push((d, None));
+                continue;
+            }
+        };
+        let outcome = if verified(ps) {
+            issue(d, recipe).with_context(|| format!("MV-14 {d:?} PS{ps}"))?
+        } else {
+            Outcome::Omitted("unverified light reader".into())
+        };
+        match outcome {
+            Outcome::Recorded => report.recorded += 1,
+            Outcome::Omitted(reason) => report
+                .omitted
+                .entry(reason)
+                .or_default()
+                .push((d, Some(ps))),
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn record(image: usize, key: FrameGeneration, ctx: &mut JobCtx<'_>) -> Result<()> {
+    use crate::startup_effect_readiness::PassStages;
     let m = ImageMemory::live()?;
     ensure!(m.global(0) == image + PE_BIAS, "MV-14 title changed");
-    let first = tile_plan::plan(
+    let mut draws = tile_plan::plan(
         m.f32_at(m.global(0x0d79_ae88))?,
         m.f32_at(m.global(0x0d79_ae8c))?,
     )
-    .next()
-    .context("missing MV-14 plan")?;
-    if first.recipe != 0 {
-        log_once("mv14-alternate", || {
-            "MV-14 row 234 skipped 180 draws in groups 3,1,2: light readers unverified".into()
-        });
-        return Ok(());
-    }
-    let mut prepare = || -> Result<_> {
-        let args = tile_indirect::acquire(image, key)?;
-        let recipe = tile_graphics::recipe(image, &m, first)?;
-        let selection = tile_graphics::Selection::new(&args, first, recipe)?;
-        let (binds, _) = services(ctx).context("missing MV-14 tables")?;
-        let prepared = selection.prepare_lights(image, key, &binds.tables)?;
-        Ok((args, selection.command, prepared))
-    };
-    let (args, indirect, prepared) = match (prepare)() {
-        Ok(v) => v,
-        Err(e) => {
-            log_once("mv14-standard-input", || {
-                format!(
-                    "MV-14 row 234 skipped PS6175 at 063D4BA9: {e:#}. Other 179 draws lack verified readers"
-                )
-            });
-            return Ok(());
-        }
-    };
-    let targets = tile_targets::acquire(image, &m)?;
-    // Building the packet calls back into the upload and device services.
+    .peekable();
+    let first_group = draws.peek().context("missing MV-14 plan")?.group;
+    let args = tile_indirect::acquire(image, key);
     let device = crate::vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
-    let packet = match prepared.write(&device, targets) {
-        Ok(p) => Arc::new(p),
-        Err(e) => {
-            log_once("mv14-standard-pipeline", || {
-                format!(
-                    "MV-14 skipped PS6175 packet at 063D4BA9: {e:#}. Other 179 draws lack verified readers"
-                )
-            });
-            return Ok(());
-        }
-    };
     let cmd = *ctx.segment().context("missing MV-14 segment")?;
-    draw(image, cmd, &args, indirect, packet)?;
-    log_once("mv14-standard-recorded", || {
-        format!(
-            "MV-14 recorded PS6175 at 063D4BA9 {key:?} {cmd:?}. Skipped 179 remaining draws in groups 0,1,2: unverified light readers"
-        )
-    });
-    Ok(())
+    let mut shared = super::tile_descriptors::Shared::default();
+    let mut report = Report::default();
+    let result = visit(
+        draws,
+        |d| {
+            let recipe = tile_graphics::recipe(image, &m, d)?;
+            let (_, pass) = recipe.pass().context("missing mounted MV-14 pass")?;
+            let PassStages::Graphics {
+                fragment: Some(pixel),
+                ..
+            } = &pass.stages
+            else {
+                bail!("missing MV-14 pixel stage");
+            };
+            ensure!(pixel.family == 1, "unexpected MV-14 pixel family {pixel:?}");
+            Ok((pixel.ordinal, recipe))
+        },
+        super::tile_readers::verified,
+        |d, recipe| {
+            let args = match &args {
+                Ok(args) => args,
+                Err(e) => return Ok(Outcome::Omitted(format!("arguments: {e:#}"))),
+            };
+            let selection = tile_graphics::Selection::new(args, d, recipe)?;
+            let inputs = services(ctx)
+                .context("missing MV-14 tables")
+                .and_then(|(binds, _)| {
+                    selection.prepare_shared(image, key, &binds.tables, &mut shared)
+                });
+            let prepared = match inputs {
+                Ok(value) => value,
+                Err(e) => return Ok(Outcome::Omitted(format!("inputs: {e:#}"))),
+            };
+            let targets = tile_targets::acquire(image, &m)?;
+            let packet = match prepared.write_shared(&device, targets, &mut shared) {
+                Ok(packet) => packet,
+                Err(e) => return Ok(Outcome::Omitted(format!("packet: {e:#}"))),
+            };
+            draw(image, cmd, args, selection.command, Arc::new(packet))?;
+            Ok(Outcome::Recorded)
+        },
+        &mut report,
+    );
+    report.log(first_group, key, cmd);
+    result
 }
 
 fn draw(
@@ -103,7 +195,7 @@ fn draw(
         bail!("MV-14 depth buffer")
     };
     // The F11 projection was checked against the matching full-resolution
-    // colour mip by Prepared::write. Range 80 has no separate scissor update.
+    // colour mip by Prepared::write_shared. Range 80 has no separate scissor update.
     let extent = vk::Extent2D {
         width: size.width,
         height: size.height,
@@ -246,6 +338,81 @@ fn draw(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn city73_both_gates_issue_verified_pairs_in_engine_order() -> Result<()> {
+        let rows = include_str!("../../../../sv-shader/evidence/tiled-lighting/city73.tsv");
+        let mut recipes = std::collections::BTreeMap::new();
+        for line in rows.lines().skip(1) {
+            let fields: Vec<_> = line.split('\t').collect();
+            let group = match fields[0] {
+                "tiled_lighting_standard" => 0u32,
+                "tiled_lighting_wetness" => 1,
+                "tiled_lighting_underwater" => 2,
+                "tiled_lighting_global_glints" => 3,
+                effect => bail!("unknown census effect {effect}"),
+            };
+            let recipe = 30 * (2 * group + fields[1].parse::<u32>()?) + fields[2].parse::<u32>()?;
+            let pair = (fields[4].parse::<u32>()?, fields[5] == "validated");
+            assert!(recipes.insert(recipe, pair).is_none());
+        }
+        assert_eq!(recipes.len(), 240);
+        for (x, count) in [(1., 115), (0., 70)] {
+            let mut report = Report::default();
+            let mut issued = Vec::new();
+            visit(
+                tile_plan::plan(x, 0.),
+                |d| Ok((recipes[&d.recipe].0, ())),
+                super::super::tile_readers::verified,
+                |d, ()| {
+                    issued.push(d);
+                    Ok(Outcome::Recorded)
+                },
+                &mut report,
+            )?;
+            let expected: Vec<_> = tile_plan::plan(x, 0.)
+                .filter(|d| recipes[&d.recipe].1)
+                .collect();
+            assert_eq!(issued, expected);
+            assert_eq!(report.recorded, count);
+            assert_eq!(report.omitted["unverified light reader"].len(), 180 - count);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn omissions_preserve_sibling_order_and_fatal_errors_stop_recording() {
+        let mut report = Report::default();
+        let mut attempted = Vec::new();
+        let result = visit(
+            tile_plan::plan(1., 0.),
+            |d| {
+                ensure!(d.recipe != 0, "missing");
+                Ok((1000 + d.recipe, ()))
+            },
+            |ps| ps != 1060,
+            |d, ()| {
+                attempted.push(d.recipe);
+                match d.recipe {
+                    30 | 120 => Ok(Outcome::Omitted("missing input".into())),
+                    150 => bail!("command failed"),
+                    _ => Ok(Outcome::Recorded),
+                }
+            },
+            &mut report,
+        );
+        assert!(format!("{:#}", result.unwrap_err()).contains("command failed"));
+        assert_eq!(attempted, [30, 90, 120, 150]);
+        assert_eq!(report.recorded, 1);
+        assert_eq!(report.omitted["recipe: missing"][0].1, None);
+        assert_eq!(report.omitted["unverified light reader"][0].1, Some(1060));
+        let omitted: Vec<_> = report.omitted["missing input"]
+            .iter()
+            .map(|(d, ps)| (d.recipe, *ps))
+            .collect();
+        assert_eq!(omitted, [(30, Some(1030)), (120, Some(1120))]);
+    }
+
     #[test]
     fn load_needs_the_base_mip_and_layer() {
         let state = Some(vk::ImageLayout::GENERAL);

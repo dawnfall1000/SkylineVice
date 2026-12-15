@@ -31,6 +31,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - MV-14 sibling lighting draws, offline
+
+City75 visits all 180 selected commands and checks the [sorted readers](docs/design/ps5-upscaler-boundary.md#range-80-recording) for 115 linked recipes. The two plans admit 115 or 70 draws before resource checks. Row uploads and renderer-owned pipeline reuse are wired. 207 focused checks passed. No live draw or performance claim.
+
 ### 2026-12-15 - MV-14 first indirect light draw, offline
 
 City73 wires the [standard tile-zero draw](docs/design/ps5-upscaler-boundary.md#range-80-recording) with a raw unsigned second output. The alternate path and 179 siblings still lack verified readers. No title run or complete lighting receipt.

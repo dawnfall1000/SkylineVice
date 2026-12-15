@@ -168,21 +168,39 @@ uses the active recording key and each view's publication. It places one-based
 texture ordinals in a private copy and leaves absent fields at zero. View
 shape comes from the resolved texture. Both fields can lead to different
 sample dimensions. The first MV-14 audit checks this path when PS6175 is
-selected. Other variants still need a reader check. The empty case requires
+selected. The empty case requires
 the previous numeric publication.
 
 ### Range 80 recording
 
 The [row 234 recorder](../../crates/skylinevice-arena-host/src/sched/native_mainview/tile_draw.rs)
-handles 063D4BA9 for tile zero when the standard group wins. It checks the
+visits all 180 selected commands in engine order for either gate. It checks the
 MV-08 allocation and reset again on the job command buffer, retains the
 packet through retirement and checks light image publications and attachment
 aliases. It loads the base mip of the scene colour, optional scene 10 and
 read-only depth. The full colour extent is used for viewport and scissor.
 Range 80 has no separate scissor update. An inherited narrower scissor
-remains unverified. Only a single indirect command is eligible. The other
-179 draws, or all 180 on the alternate path, are logged as omissions.
+remains unverified. City75 admits 45 standard, 28 wetness and 42 underwater
+recipes. The standard gate admits 115 of 180 draws and the alternate gate
+admits 70 of 180. No glint pair links. The recorder groups omissions by
+cause and lists the tile, group, variant, call, recipe and pixel shader.
 No completion for the whole pass is published.
+
+The [reader audit](../../crates/skylinevice-arena-host/src/sched/native_mainview/tile_reader_audit.rs)
+checks each pinned Wave32 program's two row loads, nine-bit shift, both
+presence masks and the eight alternating table offsets. It follows register
+definitions in instruction order. The SDWA compare to s35 writes only the
+low mask word in Wave32. The 115 mounted programs match the
+[reader hashes](../../crates/skylinevice-arena-host/src/sched/native_mainview/tile_readers.rs).
+The 58 technique-zero pairs require both USER2+40h and +900h. The other 57
+omit both. Every pair still reads scene 13, the projection and USER2+4C0h.
+
+The lighting owner keeps one link per recipe and the most recent pipeline
+for that link. A change of device, image, mounted pass or semantic lookup
+invalidates the link. Fixed state and layout signature including array
+capacity select the pipeline. Draw packets retain replaced pipelines until
+retirement. Sorted records, F11 and matching projection uploads are shared
+only within the current row. Per-draw descriptors and commands remain private.
 
 All 240 mounted pixel programs have SPI_SHADER_COL_FORMAT 0x14. PS6175
 exports compressed colour at 04A98 and one raw word at 04AA0. Scene 10 is

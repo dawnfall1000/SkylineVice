@@ -89,10 +89,19 @@ impl Selection {
             command: args.command(draw)?,
         })
     }
-    pub(super) fn program(&self, image: usize, enabled: EnabledShaderFeatures) -> Result<Linked> {
+    pub(super) fn program(
+        &self,
+        image: usize,
+        enabled: EnabledShaderFeatures,
+        probes: &mut Vec<(u8, u32, u16)>,
+    ) -> Result<Linked> {
         let (db, p) = self.recipe.pass().context("missing mounted pair")?;
         let name = GROUPS[self.draw.group as usize].1;
-        let mut semantic = |class, hash| engine_semantic_id(image, class, hash);
+        let mut semantic = |class, hash| {
+            let id = engine_semantic_id(image, class, hash);
+            probes.push((class, hash, id));
+            id
+        };
         link(db, name, p.ordinal, enabled, &mut semantic)
     }
 }
@@ -106,7 +115,7 @@ pub(super) fn light_inputs(
     crate::native_lighting::tile_bank::acquire(key)
 }
 
-fn check_light_reader(db: &EffectReadiness, stages: &PassStages) -> Result<()> {
+pub(super) fn check_light_reader(db: &EffectReadiness, stages: &PassStages) -> Result<()> {
     let PassStages::Graphics {
         vertex,
         fragment: Some(pixel),
@@ -125,8 +134,9 @@ fn check_light_reader(db: &EffectReadiness, stages: &PassStages) -> Result<()> {
     let input = sv_shader::fxdb::pass_stage_input(db, stages, pixel)?;
     ensure!(
         pixel.family == 1
-            && pixel.ordinal == 6175
-            && sv_shader::fnv1a64(input.code) == 0xdb607c81f791ef74,
+            && input.wave32
+            && super::tile_readers::fingerprint(pixel.ordinal as u32)
+                == Some(sv_shader::fnv1a64(input.code)),
         "unverified tiled light reader {pixel:?}"
     );
     Ok(())
@@ -288,17 +298,6 @@ fn mounted_lighting_pairs() -> Result<()> {
     let mut errors = vec![];
     for (g, (_, name)) in GROUPS.into_iter().enumerate() {
         let db = super::tile_formats::retail::mounted_named(name)?;
-        if g == 0 {
-            let effect = db.effect(name).context("standard lighting")?;
-            check_light_reader(
-                &db,
-                &effect.pass(0, 0).context("standard tile zero")?.stages,
-            )?;
-            assert!(
-                check_light_reader(&db, &effect.pass(0, 1).context("standard tile one")?.stages)
-                    .is_err()
-            );
-        }
         for variant in 0..2 {
             for tile in 0..30 {
                 let mut ids = std::collections::BTreeMap::new();
@@ -339,19 +338,38 @@ fn mounted_lighting_pairs() -> Result<()> {
                                 1
                             );
                         }
-                        if g == 0 && variant == 0 && tile == 0 {
+                        let stages = &db
+                            .effect(name)
+                            .context("tiled effect")?
+                            .pass(variant, tile)
+                            .context("tiled variation")?
+                            .stages;
+                        if let PassStages::Graphics {
+                            fragment: Some(pixel),
+                            ..
+                        } = stages
+                            && super::tile_readers::verified(pixel.ordinal as u32)
+                        {
+                            check_light_reader(&db, stages)?;
+                            let ps = sv_shader::fxdb::pass_stage_input(&db, stages, *pixel)?;
+                            super::tile_reader_audit::audit(ps.code)
+                                .with_context(|| format!("sorted light fields {pixel:?}"))?;
                             let binding = super::tile_descriptors::light_slot(&pair)?;
-                            let owned = super::tile_pixel_slots::slots(&pair, |c, h| {
-                                ids.get(&(c, h)).copied().unwrap_or(0)
-                            })?;
+                            let owned =
+                                super::tile_pixel_slots::slots(&pair, variant as u32, |c, h| {
+                                    ids.get(&(c, h)).copied().unwrap_or(0)
+                                })?;
                             assert_eq!(
                                 owned
                                     .into_iter()
                                     .collect::<std::collections::BTreeSet<_>>()
                                     .len(),
-                                3
+                                3 - variant
                             );
-                            assert!(super::tile_pixel_slots::slots(&pair, |_, _| 0).is_err());
+                            assert!(
+                                super::tile_pixel_slots::slots(&pair, variant as u32, |_, _| 0)
+                                    .is_err()
+                            );
                             let common = super::tile_descriptors::common_slots(&pair)?;
                             assert!(!common.contains(&binding));
                             assert_eq!(

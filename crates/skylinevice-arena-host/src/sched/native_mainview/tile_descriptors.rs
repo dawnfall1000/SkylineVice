@@ -1,4 +1,4 @@
-//! One shared index space for PS6175. Both arrays have slot zero and
+//! One shared index space for tiled light readers. Both arrays have slot zero and
 //! the same length. Only the matching dimension receives each sampled
 //! view. An unoccupied slot is legal only with nullDescriptor enabled.
 use super::{
@@ -14,7 +14,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 use sv_prim::startup_prim_texfamily::PLACEHOLDER_OWNER;
 
 type Arrays = [Vec<vk::DescriptorImageInfo>; 2];
@@ -23,7 +23,7 @@ fn arrays<'a>(
     samples: impl Iterator<Item = (&'a NativeBinding, vk::ImageViewType)>,
     null: bool,
 ) -> Result<Arrays> {
-    ensure!(null, "PS6175 sparse light banks require nullDescriptor");
+    ensure!(null, "sparse tiled light banks require nullDescriptor");
     let empty =
         vk::DescriptorImageInfo::default().image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
     let mut result = [vec![empty], vec![empty]];
@@ -61,7 +61,7 @@ fn arrays<'a>(
                 && (index == 0 || extent.width == extent.height)
                 && *format != vk::Format::UNDEFINED
                 && binder::format_component(*format) == sv_shader::Comp::Float,
-            "invalid PS6175 {shape:?} light texture at ordinal {}",
+            "invalid tiled {shape:?} light texture at ordinal {}",
             result[0].len()
         );
         result[index].push(empty.image_view(*view));
@@ -76,7 +76,7 @@ pub(super) fn light_views(inputs: &tile_bank::Inputs, null: bool) -> Result<Arra
         .iter()
         .map(|(access, shape)| {
             let Access::Image { binding, .. } = access else {
-                bail!("PS6175 non-image light input")
+                bail!("non-image tiled light input")
             };
             Ok((binding, *shape))
         })
@@ -93,21 +93,25 @@ pub(super) fn light_slot(link: &Linked) -> Result<u32> {
         .find(|s| s.flags == flags)
         .context("missing PS")?
         .lowered;
+    let ordinal = ps.key.ordinal;
     ensure!(
-        ps.key.family == 1 && ps.key.ordinal == 6175,
-        "unverified light reader"
+        ps.key.family == 1 && super::tile_readers::verified(ordinal),
+        "unverified light reader {}",
+        ps.key
     );
     let mut rows = ps
         .descriptors
         .iter()
         .filter(|d| d.source == sv_shader::ResourcePath::user(2, 0x1b0));
-    let row = rows.next().context("missing PS6175 light buffer")?;
+    let row = rows
+        .next()
+        .with_context(|| format!("missing PS{ordinal} light buffer"))?;
     ensure!(
         rows.next().is_none()
             && row.kind == sv_shader::DescKind::StorageBuffer
             && !row.writable
             && row.set == 0,
-        "unexpected PS6175 light descriptor"
+        "unexpected PS{ordinal} light descriptor"
     );
     let stage = link
         .program
@@ -192,23 +196,129 @@ pub(super) fn layout(link: &Linked, capacity: u32) -> Result<BindPlan> {
     )
 }
 
+// One MV-14 row consumes a single MV-08 receipt. Keep the CPU projection
+// and its light-view order together until all sibling packets are written.
+struct Row {
+    image: usize,
+    frame: sv_frame::FrameGeneration,
+    device: vk::Device,
+    grid: super::tile_mask_receipt::Grid,
+    constants: super::tile_pixel::Snapshot,
+    lights: Arc<tile_bank::Inputs>,
+    views: Arrays,
+}
+
+#[derive(Default)]
+pub(super) struct Shared {
+    row: Option<Arc<Row>>,
+    common: Option<NativeBinding>,
+    sorted: Option<NativeBinding>,
+    projection: Option<([u8; 0x120], NativeBinding)>,
+}
+
+impl Shared {
+    fn acquire(
+        &mut self,
+        selection: &Selection,
+        image: usize,
+        frame: sv_frame::FrameGeneration,
+        device: vk::Device,
+        null: bool,
+    ) -> Result<Arc<Row>> {
+        // The bank is common, but every mounted reader needs its own proof.
+        let (db, pass) = selection
+            .recipe
+            .pass()
+            .context("missing mounted light reader")?;
+        super::tile_graphics::check_light_reader(db, &pass.stages)?;
+        if let Some(row) = &self.row {
+            ensure!(
+                row.image == image
+                    && row.frame == frame
+                    && row.device == device
+                    && row.grid == selection.grid
+                    && Arc::ptr_eq(&row.constants, &selection.constants),
+                "MV-14 shared light row changed for {image:#x} {frame:?}"
+            );
+            return Ok(row.clone());
+        }
+        let lights = Arc::new(tile_bank::acquire(frame)?);
+        let views = light_views(&lights, null)?;
+        let row = Arc::new(Row {
+            image,
+            frame,
+            device,
+            grid: selection.grid,
+            constants: selection.constants.clone(),
+            lights,
+            views,
+        });
+        self.row = Some(row.clone());
+        Ok(row)
+    }
+
+    fn projection(&mut self, image: usize, bytes: [u8; 0x120]) -> Result<NativeBinding> {
+        if let Some((previous, binding)) = &self.projection {
+            if previous == &bytes {
+                return Ok(binding.clone());
+            }
+        }
+        let binding = super::tile_aux::upload(image, &bytes)?;
+        self.projection = Some((bytes, binding.clone()));
+        Ok(binding)
+    }
+}
+
+// Keep successful uploads independently. A later descriptor or pipeline
+// failure does not invalidate their leases. Failed uploads remain retryable.
+fn upload_once(
+    cached: &mut Option<NativeBinding>,
+    make: impl FnOnce() -> Result<NativeBinding>,
+) -> Result<NativeBinding> {
+    if let Some(binding) = cached {
+        return Ok(binding.clone());
+    }
+    let binding = make()?;
+    *cached = Some(binding.clone());
+    Ok(binding)
+}
+
+#[track_caller]
+fn upload(
+    image: usize,
+    owner: &'static str,
+    bytes: &[u8],
+    element_stride: Option<u32>,
+) -> Result<NativeBinding> {
+    let slice = draws::upload(image, bytes, vk::BufferUsageFlags::STORAGE_BUFFER)?;
+    ensure!(
+        slice.range == bytes.len() as u64,
+        "{owner} upload range changed"
+    );
+    Ok(NativeBinding::Buffer {
+        owner,
+        buffer: slice.buffer,
+        offset: slice.offset,
+        range: slice.range,
+        shader_offset: 0,
+        element_stride,
+        format: None,
+        lease: slice.lease,
+    })
+}
+
 // The layout and pipeline must use this exact plan (including capacity).
 pub(super) struct Prepared {
     incoming: BTreeMap<u32, NativeBinding>,
     mask_slots: [u32; 3],
     masks: [NativeBinding; 3],
-    constants: super::tile_pixel::Snapshot,
+    row: Arc<Row>,
     common: [u32; 2],
     state: crate::startup_deferred_cpu_recipes::PipelineState,
-    grid: super::tile_mask_receipt::Grid,
     plan: BindPlan,
-    stages: Vec<binder::LoweredStage>,
+    cached: Arc<super::tile_cache::Entry>,
     enabled: crate::vk_device::EnabledShaderFeatures,
     pub(super) light_binding: u32,
-    views: Arrays,
-    lights: tile_bank::Inputs,
-    device: vk::Device,
-    image: usize,
     scalar: [u32; 2],
 }
 
@@ -219,22 +329,32 @@ impl Selection {
         key: sv_frame::FrameGeneration,
         tables: &sv_prim::bind_tables::BindTables,
     ) -> Result<Prepared> {
+        self.prepare_shared(image, key, tables, &mut Shared::default())
+    }
+
+    pub(super) fn prepare_shared(
+        &self,
+        image: usize,
+        key: sv_frame::FrameGeneration,
+        tables: &sv_prim::bind_tables::BindTables,
+        shared: &mut Shared,
+    ) -> Result<Prepared> {
         let (device, enabled) =
             crate::vk_device::try_shader_device().context("MV-14 device unavailable")?;
         use crate::native_geometry::title_mem::TitleMemory;
-        let lights = super::tile_graphics::light_inputs(&self.recipe, key)
-            .and_then(|lights| Ok((light_views(&lights, enabled.null_descriptor())?, lights)));
-        let link = self.program(image, enabled)?;
+        let lights = shared.acquire(self, image, key, device, enabled.null_descriptor());
+        let cached = super::tile_cache::acquire(self, image, key, device, enabled)?;
+        let link = &cached.link;
         let m = crate::native_geometry::title_mem::ImageMemory::live()?;
         let common = common_slots(&link)?;
         let light_binding = light_slot(&link)?;
-        let pixel = super::tile_pixel_slots::slots(&link, |c, h| {
+        let pixel = super::tile_pixel_slots::slots(link, self.draw.variant, |c, h| {
             crate::startup_native_pass_slots::engine_semantic_id(image, c, h)
         })?;
         let slots = super::tile_vertex_slots::slots(&link, &m);
         let reserved = common
             .into_iter()
-            .chain(pixel)
+            .chain(pixel.iter().copied())
             .chain(slots.iter().flatten().copied())
             .chain([light_binding])
             .collect();
@@ -245,56 +365,59 @@ impl Selection {
             &link.program.stages,
             &reserved,
         );
-        let scene = m
-            .u32_at(m.global(0x0bed_0a50))
-            .and_then(|p| crate::native_lighting::cascade_reveal_live::tile_aux_samples(key, p));
+        let scene = m.u32_at(m.global(0x0bed_0a50)).and_then(|p| {
+            crate::native_lighting::cascade_reveal_live::tile_samples(
+                key,
+                p,
+                self.draw.variant == 0,
+            )
+        });
         let projection = crate::native_geometry::title_mem::guest_tls()
-            .context("missing PS6175 TLS")
+            .context("missing tiled projection TLS")
             .and_then(|tls| crate::native_geometry::depth_lists::projection_row(&m, tls));
         let sampled = super::tile_vertex_masks::acquire(image, &m, &self.written);
         let aux = super::tile_mask_receipt::auxiliary(image, key, &self.constants, None)
             .and_then(|v| v.context("no CS2708 producer this frame"))
             .and_then(|writer| super::tile_aux_views::sampled(image, &m, &writer));
-        let (mask_slots, masks, mut incoming, scene, row, views, lights) = match (
+        let (mask_slots, masks, mut incoming, scene, projection, row) = match (
             slots, sampled, aux, incoming, scene, projection, lights,
         ) {
-            (Ok(s), Ok([a, b]), Ok(c), Ok(n), Ok(scene), Ok(row), Ok((views, lights))) => {
-                (s, [a, b, c], n, scene, row, views, lights)
+            (Ok(s), Ok([a, b]), Ok(c), Ok(n), Ok(scene), Ok(p), Ok(row)) => {
+                (s, [a, b, c], n, scene, p, row)
             }
             (s, v, c, n, r, p, l) => bail!(
-                "VS6348 slots {s:?}, CS2706 masks {v:?}, CS2708 mask {c:?}, PS6175 tables {n:?}, scene {r:?}, projection {:?}, lights {:?}",
+                "VS6348 slots {s:?}, CS2706 masks {v:?}, CS2708 mask {c:?}, tiled pixel tables {n:?}, scene {r:?}, projection {:?}, lights {:?}",
                 p.err(),
                 l.err()
             ),
         };
+        ensure!(
+            pixel.len() == scene.len() + 1,
+            "tiled scene input count changed"
+        );
         for (binding, value) in pixel.into_iter().zip(
             scene
                 .into_iter()
-                .chain([super::tile_aux::upload(image, &row)?]),
+                .chain([shared.projection(image, projection)?]),
         ) {
             binder::check_native(&link.program.plan.bindings[binding as usize], &value)?;
             ensure!(
                 incoming.insert(binding, value).is_none(),
-                "PS6175 duplicate slot {binding}"
+                "duplicate tiled pixel slot {binding}"
             );
         }
-        let plan = layout(&link, u32::try_from(views[0].len())?)?;
+        let plan = layout(&link, u32::try_from(row.views[0].len())?)?;
         Ok(Prepared {
             incoming,
             mask_slots,
             masks,
-            constants: self.constants.clone(),
+            row,
             common,
             state: self.recipe.state,
-            grid: self.grid,
-            stages: link.program.stages,
+            cached,
             enabled,
             plan,
             light_binding,
-            views,
-            lights,
-            device,
-            image,
             scalar: self.draw.scalar,
         })
     }
@@ -304,32 +427,49 @@ pub(super) struct Packet {
     pub(super) plan: BindPlan,
     pub(super) targets: super::tile_targets::Targets,
     pub(super) sets: Sets,
-    pub(super) pipeline: binder::SvPipeline,
+    pub(super) pipeline: Arc<binder::SvPipeline>,
     pub(super) inputs: Inputs,
-    pub(super) lights: tile_bank::Inputs,
+    pub(super) lights: Arc<tile_bank::Inputs>,
     pub(super) push: Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>,
 }
 
 impl Prepared {
     pub(super) fn summary(&self) -> String {
+        let reader = self
+            .cached
+            .link
+            .program
+            .stages
+            .iter()
+            .find(|stage| stage.flags == vk::ShaderStageFlags::FRAGMENT)
+            .map_or_else(
+                || "missing pixel stage".to_owned(),
+                |stage| format!("PS{}", stage.lowered.key.ordinal),
+            );
         format!(
-            "PS6175 rows={} textures={} array_capacity={} resolved_inputs={} masks={:?}",
-            self.lights.records.len() / 512,
-            self.lights.textures.len(),
-            self.views[0].len(),
+            "{reader} rows={} textures={} array_capacity={} resolved_inputs={} masks={:?}",
+            self.row.lights.records.len() / 512,
+            self.row.lights.textures.len(),
+            self.row.views[0].len(),
             self.incoming.len(),
             self.mask_slots
         )
     }
 
-    pub(super) fn write(
+    pub(super) fn write_shared(
         self,
         device: &ash::Device,
         targets: super::tile_targets::Targets,
+        shared: &mut Shared,
     ) -> Result<Packet> {
+        let row = &self.row;
+        ensure!(
+            shared.row.as_ref().is_some_and(|r| Arc::ptr_eq(r, row)),
+            "MV-14 prepared packet belongs to another row"
+        );
         let mut native = self.incoming;
         ensure!(
-            device.handle() == self.device && !native.contains_key(&self.light_binding),
+            device.handle() == row.device && !native.contains_key(&self.light_binding),
             "MV-14 device or light slot changed"
         );
         let mem = crate::native_geometry::title_mem::ImageMemory::live()?;
@@ -340,14 +480,14 @@ impl Prepared {
             );
         }
         let vertex = targets.vertex_constants(&mem)?;
-        self.grid.check_vertex(&vertex)?;
+        row.grid.check_vertex(&vertex)?;
         ensure!(
             self.common
                 .iter()
                 .all(|slot| *slot != self.light_binding && !native.contains_key(slot)),
             "tiled F11 slot already occupied"
         );
-        let data = self
+        let data = row
             .constants
             .as_ref()
             .as_ref()
@@ -356,67 +496,50 @@ impl Prepared {
             data[..0x30] == vertex[..0x30] && data[0x3c..0x40] == vertex[0x3c..],
             "MV-14 vertex inputs changed since MV-08"
         );
-        let projected = self.grid.native_constants(data)?;
-        let common = draws::upload(self.image, &projected, vk::BufferUsageFlags::STORAGE_BUFFER)?;
-        ensure!(
-            common.range == data.len() as u64,
-            "tiled F11 upload range changed"
-        );
-        let input = NativeBinding::Buffer {
-            owner: "MV-14 VS6348 PS6175 F11",
-            buffer: common.buffer,
-            offset: common.offset,
-            range: common.range,
-            shader_offset: 0,
-            element_stride: None,
-            format: None,
-            lease: common.lease,
-        };
+        let input = upload_once(&mut shared.common, || {
+            let projected = row.grid.native_constants(data)?;
+            upload(row.image, "MV-14 VS6348 tiled pixel F11", &projected, None)
+        })?;
         for slot in self.common {
             native.entry(slot).or_insert_with(|| input.clone());
         }
-        let upload = draws::upload(
-            self.image,
-            &self.lights.records,
-            vk::BufferUsageFlags::STORAGE_BUFFER,
-        )?;
-        ensure!(
-            upload.range == self.lights.records.len() as u64,
-            "PS6175 light upload range changed"
-        );
-        native.insert(
-            self.light_binding,
-            NativeBinding::Buffer {
-                owner: "MV-14 sorted lights",
-                buffer: upload.buffer,
-                offset: upload.offset,
-                range: upload.range,
-                shader_offset: 0,
-                element_stride: Some(512),
-                format: None,
-                lease: upload.lease,
-            },
-        );
+        let sorted = upload_once(&mut shared.sorted, || {
+            upload(
+                row.image,
+                "MV-14 sorted lights",
+                &row.lights.records,
+                Some(512),
+            )
+        })?;
+        native.insert(self.light_binding, sorted);
         let push = binder::tiled_lighting_push(&self.plan, &native, self.scalar)?;
         // SAFETY: this is the same enabled renderer device that supplied
         // the program. Build and populate a single capacity-specific layout.
         let pipeline = super::tile_fixed::with_fixed(
-            self.image,
+            row.image,
             &self.state,
-            self.grid.native_multiplier()?,
+            row.grid.native_multiplier()?,
             &targets,
-            |fixed| unsafe {
-                binder::build_graphics(device, &self.plan, &self.stages, fixed, self.enabled)
+            |key, fixed| {
+                self.cached.pipeline(key, &self.plan, || unsafe {
+                    binder::build_graphics(
+                        device,
+                        &self.plan,
+                        &self.cached.link.program.stages,
+                        fixed,
+                        self.enabled,
+                    )
+                })
             },
         )?;
         let inputs = Inputs::direct(native);
         let sets = water_raster_sets::write_tiled(
             device,
-            self.image,
+            row.image,
             pipeline.layouts.set_layout,
             &self.plan,
             &inputs,
-            &self.views,
+            &row.views,
         )?;
         Ok(Packet {
             plan: self.plan,
@@ -424,7 +547,7 @@ impl Prepared {
             sets,
             pipeline,
             inputs,
-            lights: self.lights,
+            lights: row.lights.clone(),
             push,
         })
     }
@@ -434,6 +557,31 @@ impl Prepared {
 mod tests {
     use super::*;
     use ash::vk::Handle;
+
+    #[test]
+    fn failed_upload_retries_and_each_packet_retains_a_lease() -> Result<()> {
+        let mut cached = None;
+        assert!(upload_once(&mut cached, || bail!("upload failed")).is_err());
+        let lease = Arc::new(());
+        let first = upload_once(&mut cached, || {
+            Ok(NativeBinding::Buffer {
+                owner: "light test",
+                buffer: vk::Buffer::from_raw(1),
+                offset: 0,
+                range: 512,
+                shader_offset: 0,
+                element_stride: Some(512),
+                format: None,
+                lease: lease.clone(),
+            })
+        })?;
+        let second = upload_once(&mut cached, || bail!("duplicate upload"))?;
+        drop(cached);
+        assert_eq!(Arc::strong_count(&lease), 3);
+        drop((first, second));
+        assert_eq!(Arc::strong_count(&lease), 1);
+        Ok(())
+    }
 
     fn sample(view: u64, layers: u32) -> NativeBinding {
         NativeBinding::Image {

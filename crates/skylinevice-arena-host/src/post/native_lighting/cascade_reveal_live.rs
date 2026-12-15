@@ -201,9 +201,14 @@ pub(super) fn with_result<R>(
 /// 0CDE1598 (C0369D2) to scene13. 0299A9D2/E5 and 00931D6B..7D link
 /// 754943FC (C0369F4) to the reveal's BE85BE8 sampled alias.
 pub(crate) fn tile_aux_samples(key: FrameGeneration, parity: u32) -> Result<[NativeBinding; 2]> {
+    tile_samples(key, parity, true)?.try_into().map_err(|_| anyhow::anyhow!("CS2707 requires both samples"))
+}
+
+/// Technique one consumes scene 13 without the reveal texture.
+pub(crate) fn tile_samples(key: FrameGeneration, parity: u32, needs_reveal: bool) -> Result<Vec<NativeBinding>> {
     let frame = frame_identity(parity, key)?;
     let scene = scene13(key, frame);
-    let reveal = with_result(key, frame, |r| (r.sampled_primary.clone(), r.written.clone()));
+    let reveal = needs_reveal.then(|| with_result(key, frame, |r| (r.sampled_primary.clone(), r.written.clone())));
     let family = crate::vk_device::lock_renderer_pool()?
         .as_ref()
         .context("CS2707 renderer")?
@@ -238,14 +243,14 @@ pub(crate) fn tile_aux_samples(key: FrameGeneration, parity: u32) -> Result<[Nat
             .map_err(|e| anyhow::anyhow!("{e:#}"))
             .and_then(|s| sample("CS2707 scene13", s.sampled(), s.dependency()))
             .map_err(|e| missing.push(format!("0CDE1598 scene13: {e:#}")));
-        let reveal = reveal.as_ref()
+        let reveal = reveal.as_ref().map(|result| result.as_ref()
             .map_err(|e| anyhow::anyhow!("{e:#}"))
             .and_then(|(image, written)| sample("CS2707 reveal", image, written))
-            .map_err(|e| missing.push(format!("754943FC BE85BE8: {e:#}")));
+            .map_err(|e| missing.push(format!("754943FC BE85BE8: {e:#}")))).transpose();
         let (Ok(scene), Ok(reveal)) = (scene, reveal) else {
             bail!("CS2707 missing sampled inputs: {}", missing.join(", "));
         };
-        samples = Some([scene, reveal]);
+        samples = Some(std::iter::once(scene).chain(reveal).collect());
         Ok(())
     })?;
     samples.context("CS2707 has no active recording")
