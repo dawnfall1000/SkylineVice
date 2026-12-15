@@ -76,7 +76,9 @@ pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
     });
     startup_prim_texfamily::register_upload_observers(
         startup_reader_chokes::tracked_upload_layout,
-        |image, handle, layout| match layout {
+        // AG2: an upload is its own queued submission; an abort of a frame recording open on
+        // this thread does not undo it, so its state stays out of that recording's journal.
+        |image, handle, layout| startup_reader_chokes::outside_recording_journal(|| match layout {
             Some(layout) => startup_reader_chokes::adopt_layout(
                 image,
                 handle,
@@ -85,7 +87,7 @@ pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
                 ash::vk::AccessFlags2::TRANSFER_WRITE,
             ),
             None => startup_reader_chokes::adopt_partial_upload(image, handle),
-        },
+        }),
     );
     startup_prim_texfamily::register_initial_upload(texfamily_initial_upload::upload);
     startup_prim_texfamily::register_cpu_lock_upload(texfamily_initial_upload::upload_cpu_locked);

@@ -235,7 +235,7 @@ pub(crate) fn compute_plan(views: &[ViewUse]) -> Result<ComputePlan> {
 
 /// Layouts remain coupled for depth/stencil (separateDepthStencilLayouts is not
 /// enabled), while content initialization is tracked for each exact aspect.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct ImageTracker {
     layout: SubresourceTracker,
     defined: HashMap<u32, SubresourceTracker>,

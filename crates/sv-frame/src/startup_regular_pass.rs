@@ -3,7 +3,6 @@
 use crate::frame_primary::RecordedPrimary;
 use crate::startup_clear::{ClearAttachment, ClearCoverage, ClearRecording, ClearValue, record_full_attachment_clear};
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration, RecordingFrame};
-use crate::startup_frame_commands::SubmittedFrame;
 use crate::startup_regular_targets::RegularTarget;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
@@ -82,8 +81,8 @@ impl RecordedRegularPass {
     /// AD5d: the attachment pair of a native job scope (job 30 ordered UI): an offscreen colour
     /// and optional depth over published targets, no primary and no clear. The caller recorded
     /// the transitions into `color.1` / `depth.1` on recording `frame` and keeps the pass
-    /// (and its leases) through that recording's fence; it is never committed by the regular
-    /// submission (the scope hands its final accesses over itself).
+    /// (and its leases) through that recording's fence. AG: every access change of the pair is
+    /// recorded in the reader image tracker at record time, like the regular pass's.
     pub fn job_scope(
         frame: FrameGeneration,
         color: (RegularTarget, AttachmentAccess),
@@ -93,15 +92,11 @@ impl RecordedRegularPass {
         Self { frame, color_is_primary: false, color: Some(color), depth, title_views }
     }
 
-    /// Publish this recording's final accesses after the graphics queue has
-    /// accepted it. Presentation success is independent of the attachment state.
-    pub fn commit_submission(&self, receipt: SubmittedFrame) -> Result<()> {
-        ensure!(
-            receipt.key() == self.frame,
-            "regular attachments belong to another submission"
-        );
-        for (target, access) in self.color.iter().chain(&self.depth) {
-            target.commit_access(receipt, *access);
+    /// AG: refresh the local accesses of both attachments from the reader image tracker
+    /// before a site plans barriers from them (the tracker's recording-order state wins).
+    pub fn sync_tracked_accesses(&mut self) -> Result<()> {
+        for (target, access) in self.color.iter_mut().chain(self.depth.iter_mut()) {
+            target.sync_access(access)?;
         }
         Ok(())
     }
@@ -210,8 +205,8 @@ impl RegularTargetView<'_> {
     /// # Safety
     /// Call on the same live device and recording, outside rendering after
     /// all color writers, immediately before the registered composition use.
-    /// Keep the pass lease through fence completion. Its updated access is
-    /// tentative until commit_submission. An abort leaves the owner unchanged.
+    /// Keep the pass lease through fence completion. AG: the updated access is
+    /// recorded in the reader image tracker now; an abort of the recording restores it.
     pub unsafe fn prepare_regular_color_sampling(
         &self,
         commands: &FrameCommands,
@@ -228,6 +223,7 @@ impl RegularTargetView<'_> {
             "regular composition source changed"
         );
         let (target, previous) = pass.color.as_mut().context("missing regular color lease")?;
+        target.sync_access(previous)?;
         let binding = target.sampled_color_binding()?;
         ensure!(
             binding.title == title_view
@@ -251,7 +247,7 @@ impl RegularTargetView<'_> {
                 access,
             );
         }
-        *previous = access;
+        target.record_access(previous, access)?;
         Ok(RegularColorSample {
             frame: frame.key(),
             title_view,
@@ -271,7 +267,8 @@ impl RegularTargetView<'_> {
     /// recording owner exclusively, and calls outside a rendering scope. Prior
     /// image uses belong to the same graphics queue or have been synchronized
     /// and ownership transferred. Keep the returned leases across submit and
-    /// retirement. Publish resulting image state only after successful submit.
+    /// retirement. AG: the resulting attachment states are recorded in the reader
+    /// image tracker at record time (restored if the recording aborts).
     pub unsafe fn record_regular_pass(
         &self,
         commands: &FrameCommands,
@@ -481,6 +478,10 @@ impl RegularTargetView<'_> {
             }
             None
         };
+        // AG: the tracker follows the barriers just recorded (recording order on one queue).
+        for (selected, state) in selection.color.iter().zip(color_state.iter()).chain(selection.depth.iter().zip(depth_state.iter())) {
+            selected.target.commit_access(*state)?;
+        }
         Ok(RecordedRegularPass {
             frame: frame.key(),
             color_is_primary,

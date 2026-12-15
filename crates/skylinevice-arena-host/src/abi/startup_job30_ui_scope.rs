@@ -12,27 +12,26 @@
 //! regular begin adopts `frame.early_job_recording`), so this owner never touches
 //! `frame.primary`, `frame.mode` or `frame.regular_pass`:
 //! * [`Job30OrderedUiScope::open`] resolves the step-4 records by identity to the published
-//!   scene attachments (`SCENE_ATTACHMENTS[7]` and `[3]`/`[5]`, the same shared `RegularTarget`
-//!   access records the regular mode-1 tail leases), transitions both into their attachment
-//!   states with the reader image tracker (job convention, like job 65) after reconciling it
-//!   with the regular access record, and opens `RegularUiState::job30` with the pair held in
-//!   `frame.job30_ui_pass` (served to the UI owners in place of the regular pass while open).
-//! * [`Job30OrderedUiScope::close`] (and its drop guard on early returns) hands each final
-//!   attachment access to the reader tracker and to the `RegularTarget` record of the same
-//!   image, so the later regular pass of the frame starts its barriers from the job-30 state,
-//!   retains the scope's GPU state to the recording's fence and restores what the scope
-//!   replaced (`regular_ui`, `regular_snapshot`, `pending_scissor`, thread render state,
-//!   admission marker).
+//!   scene attachments (`SCENE_ATTACHMENTS[7]` and `[3]`/`[5]`, the same shared `RegularTarget`s
+//!   the regular mode-1 tail leases), transitions both into their attachment states with the
+//!   reader image tracker (job convention, like job 65) and opens `RegularUiState::job30` with
+//!   the pair held in `frame.job30_ui_pass` (served to the UI owners in place of the regular
+//!   pass while open). AG: the reader image tracker is the one access record of these images
+//!   (the regular pass reads and writes it at record time too), so there is nothing to reconcile.
+//! * [`Job30OrderedUiScope::close`] (and its drop guard on early returns) retains the scope's GPU
+//!   state to the recording's fence and restores what the scope replaced (`regular_ui`,
+//!   `regular_snapshot`, `pending_scissor`, thread render state, admission marker). The UI
+//!   owners recorded every attachment access in the tracker as they drew; close writes nothing.
 
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use ash::vk;
 use sv_frame::FrameGeneration;
 use sv_frame::renderer_context::ThreadRenderState;
 use sv_frame::startup_regular_pass::{AttachmentAccess, RecordedRegularPass};
-use sv_frame::startup_regular_targets::{RegularTarget, hand_off_is_newer};
+use sv_frame::startup_regular_targets::RegularTarget;
 
 use crate::renderer_context::Viewport;
 use crate::startup_frame_admission::{self, FrameAdmissionMarker};
@@ -76,19 +75,16 @@ unsafe impl Sync for RetiredScope {}
 
 /// The open job-30 ordered-UI scope; closes on drop (early `?` returns of the job body).
 pub(crate) struct Job30OrderedUiScope {
-    image: usize,
     key: FrameGeneration,
     saved: Option<Saved>,
 }
 
 /// How an attachment's tracked state enters the scope.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Entry {
-    /// The reader tracker holds the current state.
+    /// The reader tracker holds the current whole-image state.
     Tracked,
-    /// The regular access record is newer: adopt it into the tracker first.
-    Adopt(AttachmentAccess),
-    /// Never used by either tracker: first use, contents undefined.
+    /// Never used: first use, contents undefined.
     First,
 }
 
@@ -96,54 +92,19 @@ fn access_of(state: sv_frame::resource_access::AccessState) -> AttachmentAccess 
     AttachmentAccess { layout: state.layout, stage: state.stage, access: state.access }
 }
 
-/// Reconcile the reader image tracker with the `RegularTarget` record of the same image.
-/// `regular` is `previous_access` (the newer of the last regular commit and the last job-30
-/// hand-off), `hand_off` / `submission` the two records it chose from. Refuses by name when the
-/// two trackers disagree and the order of their last writers cannot be established.
-fn reconcile(
-    what: &str,
-    identity: usize,
-    regular: AttachmentAccess,
-    hand_off: Option<(FrameGeneration, AttachmentAccess)>,
-    submission: Option<(FrameGeneration, AttachmentAccess)>,
-    reader_state: Option<sv_frame::resource_access::AccessState>,
-    reader_tracked: bool,
-) -> Result<Entry> {
-    let Some(reader_state) = reader_state else {
-        ensure!(
-            !reader_tracked,
-            "job-30 {what} {identity:#x}: the reader tracker holds per-subresource states (no whole-image access): \
-             cannot be reconciled with the regular record"
-        );
-        return Ok(if regular.layout == vk::ImageLayout::UNDEFINED { Entry::First } else { Entry::Adopt(regular) });
-    };
-    if regular.layout == vk::ImageLayout::UNDEFINED || regular.layout == reader_state.layout {
-        return Ok(Entry::Tracked);
-    }
-    match (hand_off, submission) {
-        // The regular pass used the image after the last job-30 hand-off, and no reader-tracker
-        // user changed it since (it still holds the handed-off state): the regular record is newer.
-        (Some((handed, at)), Some((submitted, _)))
-            if !hand_off_is_newer(handed, submitted) && at.layout == reader_state.layout =>
-        {
-            Ok(Entry::Adopt(regular))
+/// AG: the reader image tracker is the one access record of the step-4 images. A tracked image
+/// without one whole-image state (per-subresource runs) is refused by name: the attachment
+/// transition covers the whole image.
+fn tracked_entry(what: &str, identity: usize, whole: Option<sv_frame::resource_access::AccessState>, tracked: bool) -> Result<Entry> {
+    match whole {
+        Some(_) => Ok(Entry::Tracked),
+        None => {
+            ensure!(
+                !tracked,
+                "job-30 {what} {identity:#x}: the reader tracker holds per-subresource states (no whole-image access)"
+            );
+            Ok(Entry::First)
         }
-        // The hand-off is newer than every regular commit and another reader-tracker user moved
-        // the image on after it: the reader tracker is newer.
-        (Some((handed, at)), submitted)
-            if at.layout != reader_state.layout
-                && submitted.is_none_or(|(submitted, _)| hand_off_is_newer(handed, submitted)) =>
-        {
-            Ok(Entry::Tracked)
-        }
-        _ => bail!(
-            "job-30 {what} {identity:#x}: reader tracker {:?} and regular record {:?} disagree and the order of their last \
-             writers is unknown (last job-30 hand-off {:?}, last regular commit {:?}): cannot be reconciled",
-            reader_state.layout,
-            regular.layout,
-            hand_off.map(|(frame, access)| (frame, access.layout)),
-            submission.map(|(frame, access)| (frame, access.layout)),
-        ),
     }
 }
 
@@ -207,21 +168,13 @@ impl Job30OrderedUiScope {
                     frame.job30_ui_pass.is_none() && !frame.regular_ui.as_ref().is_some_and(RegularUiState::is_job30),
                     "nested job-30 UI scope"
                 );
-                // Reconcile both attachments before recording any barrier (independent failures together).
+                // Check both attachments before recording any barrier (independent failures together).
                 let mut plans = Vec::with_capacity(2);
                 let mut refusals = Vec::new();
                 for (what, target) in [("colour", &color_target), ("depth", &depth_target)] {
                     let vk_image = *target.binding().image;
-                    let entry = target.previous_access(&mut frame.commands).and_then(|regular| {
-                        reconcile(
-                            what,
-                            target.title_identity(),
-                            regular,
-                            target.handed_off(),
-                            target.last_submission(),
-                            reader::tracked_whole_access(image, vk_image)?,
-                            reader::image_tracked(image, vk_image)?,
-                        )
+                    let entry = reader::tracked_whole_access(image, vk_image).and_then(|whole| {
+                        tracked_entry(what, target.title_identity(), whole, reader::image_tracked(image, vk_image)?)
                     });
                     match entry {
                         Ok(entry) => plans.push(entry),
@@ -246,9 +199,6 @@ impl Job30OrderedUiScope {
                     let mut accesses = Vec::with_capacity(2);
                     for ((target, role), entry) in [(&color_target, ImageRole::Color), (&depth_target, ImageRole::Depth)].into_iter().zip(plans) {
                         let binding = target.binding();
-                        if let Entry::Adopt(access) = entry {
-                            reader::adopt_layout(image, *binding.image, access.layout, access.stage, access.access)?;
-                        }
                         let lease: Lease = Arc::new(target.clone());
                         let state = reader::begin_tracked_attachment(
                             &mut rec,
@@ -284,7 +234,7 @@ impl Job30OrderedUiScope {
             })
         });
         let (key, saved) = key?;
-        let mut scope = Self { image, key, saved: Some(saved) };
+        let mut scope = Self { key, saved: Some(saved) };
         // From here the drop guard restores everything above.
         let saved = scope.saved.as_mut().expect("just set");
         saved.admission = Some(startup_frame_admission::enter_job_scope());
@@ -316,7 +266,7 @@ impl Job30OrderedUiScope {
         if let Some(marker) = saved.admission {
             startup_frame_admission::restore(marker);
         }
-        let (image, key) = (self.image, self.key);
+        let key = self.key;
         WORKER_CONTEXT.with_borrow_mut(|context| -> Result<()> {
             let frame = context.first_frame.as_mut().context("job-30 UI scope close without a native frame owner")?;
             let ui = frame.regular_ui.take();
@@ -339,21 +289,9 @@ impl Job30OrderedUiScope {
                     other.map(|ui| (ui.kind(), ui.recording()))
                 )),
             }
-            // One tracker per image across the hand-off: the reader tracker and the regular
-            // access record both continue from the scope's final accesses.
-            if let Some(pass) = pass.as_ref() {
-                for (target, access) in pass.color.iter().chain(&pass.depth) {
-                    let binding = target.binding();
-                    match reader::adopt_layout(image, *binding.image, access.layout, access.stage, access.access) {
-                        Ok(()) => target.hand_off_access(key, *access),
-                        Err(error) => errors.push(format!(
-                            "{:#x}: the reader tracker refused the final access {:?}: {error:#}",
-                            target.title_identity(),
-                            access.layout
-                        )),
-                    }
-                }
-            } else {
+            // AG: every attachment access of the scope is already in the reader image tracker
+            // (recorded by the UI owners at record time); nothing is handed over.
+            if pass.is_none() {
                 errors.push("the job-30 attachment pair vanished".to_string());
             }
             if let Err(error) = frame.commands.retain(key, Arc::new(RetiredScope((ui, pass)))) {
@@ -380,68 +318,18 @@ mod tests {
     use super::*;
     use sv_frame::resource_access::AccessState;
 
-    const COLOR: vk::ImageLayout = vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL;
-    const READ: vk::ImageLayout = vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL;
-
-    fn access(layout: vk::ImageLayout) -> AttachmentAccess {
-        AttachmentAccess { layout, stage: vk::PipelineStageFlags2::NONE, access: vk::AccessFlags2::NONE }
-    }
-
     fn state(layout: vk::ImageLayout) -> Option<AccessState> {
         Some(AccessState { layout, stage: vk::PipelineStageFlags2::NONE, access: vk::AccessFlags2::NONE })
     }
 
-    fn entry(
-        regular: vk::ImageLayout,
-        hand_off: Option<(FrameGeneration, vk::ImageLayout)>,
-        submission: Option<(FrameGeneration, vk::ImageLayout)>,
-        reader: Option<AccessState>,
-    ) -> Result<Entry> {
-        reconcile(
-            "colour",
-            0x5c0,
-            access(regular),
-            hand_off.map(|(f, l)| (f, access(l))),
-            submission.map(|(f, l)| (f, access(l))),
-            reader,
-            reader.is_some(),
-        )
-    }
-
     #[test]
-    fn hand_off_order_follows_the_recording() {
-        let a = FrameGeneration::synthetic(1, 1);
-        assert!(!hand_off_is_newer(a, a), "a commit of the same recording follows the hand-off");
-        // Synthetic keys share epoch 0: neither is later.
-        assert!(!hand_off_is_newer(a, FrameGeneration::synthetic(1, 2)));
-    }
-
-    #[test]
-    fn agreeing_or_single_trackers_need_no_order() {
-        let undefined = vk::ImageLayout::UNDEFINED;
-        assert!(matches!(entry(undefined, None, None, None).unwrap(), Entry::First));
-        assert!(matches!(entry(COLOR, None, None, None).unwrap(), Entry::Adopt(a) if a.layout == COLOR));
-        assert!(matches!(entry(undefined, None, None, state(READ)).unwrap(), Entry::Tracked));
-        assert!(matches!(entry(COLOR, None, None, state(COLOR)).unwrap(), Entry::Tracked));
-        // Per-subresource tracker state without a whole-image access is refused.
-        assert!(reconcile("depth", 1, access(COLOR), None, None, None, true).is_err());
-    }
-
-    #[test]
-    fn disagreement_is_resolved_only_by_a_known_writer_order() {
-        let job = FrameGeneration::synthetic(1, 1);
-        // Regular composite sampled the colour after job 30 handed it over in the same recording:
-        // the tracker still holds the hand-off, the regular record is newer.
-        assert!(matches!(
-            entry(READ, Some((job, COLOR)), Some((job, READ)), state(COLOR)).unwrap(),
-            Entry::Adopt(a) if a.layout == READ
-        ));
-        // No hand-off yet: the two trackers' order is unknown.
-        assert!(entry(READ, None, Some((job, READ)), state(COLOR)).is_err());
-        // Both moved on since the hand-off: unknown.
-        assert!(entry(READ, Some((job, vk::ImageLayout::GENERAL)), Some((job, READ)), state(COLOR)).is_err());
-        // The hand-off is the newest record (previous_access returned it) and another tracker user
-        // moved the image on afterwards: the tracker wins.
-        assert!(matches!(entry(COLOR, Some((job, COLOR)), None, state(READ)).unwrap(), Entry::Tracked));
+    fn the_reader_tracker_alone_decides_the_entry() {
+        // AG: no second record to reconcile: any whole-image state (here the first-init clear's
+        // TRANSFER_DST that live2o refused against the regular record's SHADER_READ) is the entry.
+        assert_eq!(tracked_entry("colour", 0x5c0, state(vk::ImageLayout::TRANSFER_DST_OPTIMAL), true).unwrap(), Entry::Tracked);
+        assert_eq!(tracked_entry("colour", 0x5c0, state(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL), true).unwrap(), Entry::Tracked);
+        assert_eq!(tracked_entry("colour", 0x5c0, None, false).unwrap(), Entry::First);
+        // Per-subresource tracker state without a whole-image access is refused by name.
+        assert!(tracked_entry("depth", 1, None, true).is_err());
     }
 }
