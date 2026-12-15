@@ -14,16 +14,35 @@ use sv_vkcore::vk_formats::engine_format_to_vk;
 const FRAME: u32 = 0x0D6F_ABC0;
 const GRID: u32 = 0x0D6F_F300;
 const GRID_SEMANTIC: u32 = 0x0C03_6AA6;
-const GBUFFER2: u32 = 0x0D6F_ABD0;
-const GBUFFER2_SEMANTIC: u32 = 0x0C03_69C6;
+const FRAME_SEMANTICS: u32 = 0x0C03_69C2;
 const TRANSPARENT_BLACK: u32 = 0x0E77_D1F8;
 
 /// USER0+8E0, semantic 8FDE7540. Only called for an empty inherited B11.
 pub(super) fn gbuffer2(m: &dyn TitleMemory, image: usize, slot: u32) -> Result<NativeBinding> {
-    let (wrapper, backing, record) = gbuffer2_source(m, slot)?;
+    indexed(m, image, slot, 2, None)
+}
+
+pub(super) fn indexed(
+    m: &dyn TitleMemory,
+    image: usize,
+    slot: u32,
+    index: u32,
+    inherited: Option<usize>,
+) -> Result<NativeBinding> {
+    let (wrapper, backing, record) = indexed_source(m, slot, index, inherited)?;
     let binding = if wrapper != 0 {
-        sampled_wrapper(image, backing, wrapper, record)?
-            .with_context(|| format!("unowned GBuffer2 wrapper {wrapper:#x} view {record:#x}"))?
+        let native = if index == 3 {
+            sampled_frame_color(image, backing, wrapper, record, index)?
+        } else {
+            sampled_wrapper(image, backing, wrapper, record)?
+        };
+        match native {
+            Some(binding) => binding,
+            None if index != 2 => water_placement::placed_binding(
+                image, backing, record, ViewRole::Sampled, 80,
+            )?,
+            None => bail!("unowned GBuffer2 wrapper {wrapper:#x} view {record:#x}"),
+        }
     } else if let Some(binding) = crate::startup_reader_chokes::resolve_binding(image, record)? {
         binding
     } else {
@@ -41,25 +60,34 @@ pub(super) fn gbuffer2(m: &dyn TitleMemory, image: usize, slot: u32) -> Result<N
         } if usage.contains(vk::ImageUsageFlags::SAMPLED)
             && range.aspect_mask == vk::ImageAspectFlags::COLOR
             && range.layer_count == 1 && range.level_count > 0),
-        "invalid GBuffer2 sampled image {binding:?}"
+        "invalid frame index {index} sampled image {binding:?}"
     );
     Ok(binding)
 }
 
-fn gbuffer2_source(m: &dyn TitleMemory, slot: u32) -> Result<(usize, usize, usize)> {
-    let id = m.u16_at(m.global(GBUFFER2_SEMANTIC))?;
+// 0092A480 binds indices 0,1,2,3,5. The jump table at 09D2FC94
+// sends index 5 back to 0092A559. ADC EBX,-1 at 0092A574 maps it
+// to semantic word 4 while its wrapper remains at index 5.
+fn indexed_source(m: &dyn TitleMemory, slot: u32, index: u32, inherited: Option<usize>) -> Result<(usize, usize, usize)> {
+    let word = match index {
+        1..=3 => index,
+        5 => 4,
+        _ => bail!("unsupported tiled frame index {index}"),
+    };
+    let cell = FRAME + 8 * index;
+    let id = m.u16_at(m.global(FRAME_SEMANTICS + 2 * word))?;
     ensure!(
         id != 0 && u32::from(id >> 2) == slot,
-        "GBuffer2 semantic {id:#x} does not select B{slot}"
+        "frame index {index} semantic {id:#x} does not select B{slot}"
     );
-    // BindIndexedFrameTexture (0092A540), index 2. Only a null wrapper
+    // BindIndexedFrameTexture (0092A540). Only a null wrapper
     // selects transparent black. A live wrapper with no backing is an error.
-    let (wrapper, backing) = if m.global_ptr(GBUFFER2)? == 0 {
+    let (wrapper, backing) = if m.global_ptr(cell)? == 0 {
         (0, m.global_ptr(TRANSPARENT_BLACK)?)
     } else {
-        tile_planes::wrapper(m, GBUFFER2)?
+        tile_planes::wrapper(m, cell)?
     };
-    ensure!(backing != 0, "missing GBuffer2 default texture");
+    ensure!(backing != 0, "missing frame index {index} default texture");
     let record = m.u64_at(
         backing
             .checked_add(0x28)
@@ -67,8 +95,9 @@ fn gbuffer2_source(m: &dyn TitleMemory, slot: u32) -> Result<(usize, usize, usiz
     )? as usize;
     ensure!(
         record != 0,
-        "missing GBuffer2 sampled record on {backing:#x}"
+        "missing frame index {index} sampled record on {backing:#x}"
     );
+    ensure!(inherited.is_none_or(|p| p == record), "stale frame index {index} view {inherited:?}, expected {record:#x}");
     Ok((wrapper, backing, record))
 }
 
@@ -191,13 +220,35 @@ mod tests {
     }
 
     #[test]
-    fn gbuffer2_checks_semantic_and_only_defaults_for_absent_wrapper() -> Result<()> {
+    fn city93_frame_five_uses_word_four_and_keeps_the_fifth_wrapper() -> Result<()> {
         let mut m = FakeMemory::default();
-        m.write(m.g(GBUFFER2_SEMANTIC), &(11u16 * 4 + 1).to_le_bytes())?;
+        for (index, word, id) in [(1, 1, 0x38u16), (3, 3, 0x77c), (5, 4, 0x79c)] {
+            m.write(m.g(FRAME_SEMANTICS + 2 * word), &id.to_le_bytes())?;
+            let wrapper = 0x1000 * index as usize;
+            let backing = wrapper + 0x100;
+            let record = backing + 0x60;
+            m.put_u64(m.g(FRAME + 8 * index), wrapper as u64)?;
+            m.put_u64(wrapper + 8, backing as u64)?;
+            m.put_u64(backing + 0x28, record as u64)?;
+            let slot = u32::from(id >> 2);
+            assert_eq!(indexed_source(&m, slot, index, Some(record))?, (wrapper, backing, record));
+            assert!(indexed_source(&m, slot, index, Some(record + 8)).is_err());
+        }
+        assert!(indexed_source(&m, 487, 3, None).is_err());
+        assert!(indexed_source(&m, 479, 5, None).is_err());
+        assert!(indexed_source(&m, 487, 4, None).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn gbuffer2_checks_semantic_and_only_defaults_for_absent_wrapper() -> Result<()> {
+        let gbuffer2_source = |m: &FakeMemory, slot| indexed_source(m, slot, 2, None);
+        let mut m = FakeMemory::default();
+        m.write(m.g(FRAME_SEMANTICS + 4), &(11u16 * 4 + 1).to_le_bytes())?;
         m.put_u64(m.g(TRANSPARENT_BLACK), 0x8000)?;
         m.put_u64(0x8028, 0x8060)?;
         assert_eq!(gbuffer2_source(&m, 11)?, (0, 0x8000, 0x8060));
-        m.put_u64(m.g(GBUFFER2), 0x5000)?;
+        m.put_u64(m.g(FRAME + 16), 0x5000)?;
         assert!(gbuffer2_source(&m, 11).is_err());
         m.put_u64(0x5008, 0x6000)?;
         assert!(gbuffer2_source(&m, 11).is_err());

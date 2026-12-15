@@ -1,0 +1,72 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "ed48fcb4b27a2b3e631f2d14f2c5bbf2b73829cf",
+  "sources": {
+    "a00a2997cdda": [
+      "docs/engine/boundary-coverage/live-anykyty/frameindex-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0092A4CD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9626829,
+      "stock": "488b351407dd0cbf0500000031d2e860",
+      "requests": [
+        {
+          "name": "SelectFifthFrameTextureWrapper",
+          "comment": "Load D6FABE8 and pass index 5 to 0092A540. City93 semantic 26AC6217 word 0x79c maps to B487, distinct from index 3 B479.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a00a2997cdda:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092A574",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9626996,
+      "stock": "83d3ff4863c3440fb724414885f60f84",
+      "requests": [
+        {
+          "name": "CompactFrameTextureSemanticIndex",
+          "comment": "After CMP EBX,5 add carry minus one. Indices 0 through 3 are unchanged. Index 5 reaches this arm through 09D2FC94 entry 1 and selects semantic word 4 at C0369CA. The wrapper was selected separately.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a00a2997cdda:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092A77F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9627519,
+      "stock": "488d35722ae50de901feffff4801c148",
+      "requests": [
+        {
+          "name": "SelectFrameTextureDefaultBacking",
+          "comment": "When the indexed wrapper is null, use the backing at E77D1F8 and rejoin 0092A58C. A present wrapper supplies its own backing through +8.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a00a2997cdda:4"
+          ]
+        }
+      ]
+    }
+  ]
+}

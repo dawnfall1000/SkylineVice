@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0092A4CD	SelectFifthFrameTextureWrapper	0092A4CD	ELF_BYTES_MATCH	PASS
+0092A574	CompactFrameTextureSemanticIndex	0092A574	ELF_BYTES_MATCH	PASS
+0092A77F	SelectFrameTextureDefaultBacking	0092A77F	ELF_BYTES_MATCH	PASS

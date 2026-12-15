@@ -90,13 +90,34 @@ and rechecks placement for consumers in ranges 78 and 80. The async
 route requires a current reveal write. CS121 initialized D21DC24E in
 City91, but that alone does not satisfy this dependency.
 
-The pixel binder reuses B10, B11 and B487 through the indexed frame
+The pixel binder reuses B10, B14, B11, B479 and B487 through the indexed frame
 owners, F12 through the CPU block at BE3CE20 and F14 through the
 current worker's BF69608 rotation. It checks the linked offsets,
 semantic classes and pending publications. For structured inline
 geometry it compares the live owner address, size and stride against
 the published window before sharing the draw snapshot. A matching
 slot number alone cannot select a stale allocation.
+
+The [indexed frame texture branch](../../tools/ida/batches/frameindex/README.md)
+uses wrapper indices 0, 1, 2, 3 and 5 in that order. City93 incorrectly
+associated B487 with the index 3 hash. The semantic check rejected it.
+City94 selects B487 through word 4 and wrapper 5.
+
+For comparison, stop at the first MV-14 row 234 group summary in each
+stderr log. Match the 143 distinct draw-group labels reporting incoming
+binding errors (145 draws), then compare the slots before and after the
+resolved marker. All three captures had the same labels.
+
+| Boot | Distinct missing slots | Previously missing slots now listed as resolved |
+|---|---:|---|
+| City91 | 64 | Baseline |
+| City93 | 53 | A30, A142, A144, A145, A146, A285, B10, B11, F12, F14, F75 |
+| City94 | 50 | B14 and B479 in 143 groups each, B487 in 114 |
+
+Each of these 14 slots appears in the resolved list of every matching
+group that previously lacked it. All three first summaries still report
+zero recorded draws out of 180. City94's range 71 reveal lacked a
+classifier result, so CS2707 and CS2708 did not run.
 
 ## City89 producer dependencies
 

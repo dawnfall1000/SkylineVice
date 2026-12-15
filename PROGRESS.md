@@ -8,7 +8,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [shadowjoin](tools/ida/batches/shadowjoin/README.md) pin 3002adcc. Four sites verified on reopen. Eight query copies refreshed, Zword revision 115.
+- **Canonical IDA** [frameindex](tools/ida/batches/frameindex/README.md) pin 55a3e3fb. Three sites verified on reopen. Eight query copies refreshed, Zword revision 115.
 - **Latest boot** City91 reached frame 450 with caster stage 1-6423 skipped. No device loss observed in 235 seconds. Loading art remained visible at 212 seconds. MV-14 omitted all 180 draws.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,149/5,116 (61.55%) PE isolation on City88 through City90, 1,967 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,618 documented installed hooks across 14,570 anchored entries.
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 — [City93 and City94 tiled lighting](docs/design/ps5-upscaler-boundary.md#shadow-input-before-tiled-lighting)
+- City93 reached frame 441 with loading art at 212s. City94 frame 446 resolved three more frame textures after correcting the indexed semantic lookup. The first 145 draws reporting input errors went from 64 distinct missing slots in City91 to 53 and then 50. Both runs still omitted all 180 draws.
+- City94 passed 322 focused tests. Staged PE isolation remains 3,212/5,116. The Engine Map now has 14,577 anchors and 1,619 documented installed hooks, including the deferred-target guard at 0092A4CD. Local logs target/ps5-kyty-city{91,93,94}.log.err.
 
 ### 2026-12-15 — [Shadow resolve control flow](docs/design/ps5-upscaler-boundary.md#shadow-input-before-tiled-lighting)
 - 036BAFA0 and 036BAFAD return the out-of-line shadow reveal to 036ABC5F. Moved row 275 to the range 71 branch with row 147. Retained the reveal requirement for the tiled reads. Added sampled-view, geometry and frame input joins. All 321 focused tests passed.

@@ -36005,12 +36005,15 @@ va	kind	text
 00929BFC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0092A310	line_rpt	BindRetailTextureSampledSemanticFromAuxiliary. Static semantic bind boundary. The installed guard detects native tokens before legacy interpretation. No sampled binding of the live token is established.\nBindRetailTextureSampledSemanticFromAuxiliary. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.
 0092A337	line_rpt	shadowjoin [056ae47b1ea5:3] | Non-null auxiliary backing supplies its sampled record at +28. Null selects zero at 0092A33D. Called at 00931D7D for the cascade shadow sample.
+0092A4CD	line_rpt	frameindex [a00a2997cdda:2] | Load D6FABE8 and pass index 5 to 0092A540. City93 semantic 26AC6217 word 0x79c maps to B487, distinct from index 3 B479.
 0092A509	line_rpt	world72zj [497e4f9a7344:3] | Wrapper 0D6FFDE0 selects +8 texture, absent wrapper selects 0E77D1F8. Tail to 0092A310 with id 0C0369CC. Mounted class zero slot 488.
 0092A559	line_rpt	jumptable 000000000092A74E case 1
+0092A574	line_rpt	frameindex [a00a2997cdda:3] | After CMP EBX,5 add carry minus one. Indices 0 through 3 are unchanged. Index 5 reaches this arm through 09D2FC94 entry 1 and selects semantic word 4 at C0369CA. The wrapper was selected separately.
 0092A705	line_rpt	jumptable 000000000092A74E case 2
 0092A747	line	switch 4 cases
 0092A74E	line	switch jump
 0092A750	line_rpt	jumptable 000000000092A74E case 0
+0092A77F	line_rpt	frameindex [a00a2997cdda:4] | When the indexed wrapper is null, use the backing at E77D1F8 and rejoin 0092A58C. A present wrapper supplies its own backing through +8.
 0092A934	line_rpt	jumptable 000000000092A74E case 3
 0092B6AB	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0092B6CA	line_rpt	ReadRetailStartupSlotTableForSemanticBind. Static reader selects one child and binds its view after metadata lookup. No native refresh or bind observed.\nr340 [wk-r199-slottable/ida-queue.tsv] | r199: stock. lane = shell[(...)%3], aux = [lane+28h] stored into the TLS bind table [ctx+r14*8+40h], then 0092E0D0 (bind-table slot release). Native aux has +18h null.

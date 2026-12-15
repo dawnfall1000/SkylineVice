@@ -1,0 +1,63 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/frameindex-names.tsv
+- id: site.select-fifth-frame-texture-wrapper
+  name: SelectFifthFrameTextureWrapper
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092A480"
+    id: fn.bind-scene-frame-textures-and-auxiliary
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092A4CD"
+  use:
+    role: Selects the scene texture at array index 5.
+    inputs: The wrapper stored at D6FABE8 and the scene publication path at 0092A480.
+    outputs: Passes index 5 and the wrapper to 0092A540 with the secondary flag cleared.
+  evidence:
+    level: static
+
+- id: site.compact-frame-texture-semantic-index
+  name: CompactFrameTextureSemanticIndex
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092A540"
+    id: fn.bind-indexed-frame-texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092A574"
+  use:
+    role: Converts the frame array index to a semantic index.
+    inputs: The original index and carry from the comparison with 5.
+    outputs: Preserves indices 0 through 3. Index 5 selects word 4 at C0369CA while keeping its own wrapper.
+  evidence:
+    level: static
+
+- id: site.select-frame-texture-default-backing
+  name: SelectFrameTextureDefaultBacking
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092A540"
+    id: fn.bind-indexed-frame-texture
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092A77F"
+  use:
+    role: Supplies a default texture when the frame wrapper is absent.
+    inputs: The null-wrapper branch of 0092A540 and the backing cell at E77D1F8.
+    outputs: Rejoins 0092A58C to load the default backing. A non-null wrapper uses its own backing at +8.
+  evidence:
+    level: static

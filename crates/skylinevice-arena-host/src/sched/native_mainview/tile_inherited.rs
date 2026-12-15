@@ -225,7 +225,9 @@ fn pixel_request(
     let hash = match (key.table, at, value) {
         (Table::B, 0x640, Bound::Record(_)) => 0xFE00_AECB,
         (Table::B, 0x8e0, Bound::Null) => 0x8FDE_7540,
-        (Table::B, 0x10e0, Bound::Null) => 0x819F_BAEC,
+        (Table::B, 0xf60, Bound::Record(_)) => 0x25CD_C3C1,
+        (Table::B, 0xcc0, Bound::Record(_)) => 0x819F_BAEC,
+        (Table::B, 0x10e0, Bound::Null) => 0x26AC_6217,
         (Table::F, 0x1280, Bound::Record(_)) => 0xB78C_557C,
         (Table::F, 0x1298, Bound::Record(_)) => 0xADED_FF3F,
         _ => return None,
@@ -250,6 +252,13 @@ pub(super) fn pixel_resource(
         // resolves the same record against pass 70.
         ((0, 0x640, Table::B), Bound::Record(p)) => {
             super::tile_frame_views::acquire_at(m, image, 0x640, p.get(), 80).map(Some)
+        }
+        ((0, at @ (0xf60 | 0xcc0), Table::B), Bound::Record(p)) => {
+            let index = if at == 0xf60 { 1 } else { 3 };
+            super::tile_frame_views::indexed(m, image, key.slot.into(), index, Some(p.get())).map(Some)
+        }
+        ((0, 0x10e0, Table::B), Bound::Null) => {
+            super::tile_frame_views::indexed(m, image, key.slot.into(), 5, None).map(Some)
         }
         ((0, 0x1298, Table::F), Bound::Record(p)) => super::optical_constants::snapshot(
             m, hash, key.slot, p.get(), native_geometry::title_mem::guest_tls(),
@@ -362,7 +371,9 @@ mod tests {
         for (table, slot, dword, hash, value) in [
             (Table::B, 10, 200, 0xFE00_AECB, Bound::record(1)),
             (Table::B, 11, 284, 0x8FDE_7540, Bound::Null),
-            (Table::B, 487, 540, 0x819F_BAEC, Bound::Null),
+            (Table::B, 14, 492, 0x25CD_C3C1, Bound::record(4)),
+            (Table::B, 479, 408, 0x819F_BAEC, Bound::record(5)),
+            (Table::B, 487, 540, 0x26AC_6217, Bound::Null),
             (Table::F, 12, 592, 0xB78C_557C, Bound::record(2)),
             (Table::F, 14, 595, 0xADED_FF3F, Bound::record(3)),
         ] {

@@ -1,0 +1,4 @@
+va	name	kind	comment
+0092A4CD	SelectFifthFrameTextureWrapper	code	Load D6FABE8 and pass index 5 to 0092A540. City93 semantic 26AC6217 word 0x79c maps to B487, distinct from index 3 B479.
+0092A574	CompactFrameTextureSemanticIndex	code	After CMP EBX,5 add carry minus one. Indices 0 through 3 are unchanged. Index 5 reaches this arm through 09D2FC94 entry 1 and selects semantic word 4 at C0369CA. The wrapper was selected separately.
+0092A77F	SelectFrameTextureDefaultBacking	code	When the indexed wrapper is null, use the backing at E77D1F8 and rejoin 0092A58C. A present wrapper supplies its own backing through +8.

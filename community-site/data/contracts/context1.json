@@ -238,6 +238,13 @@
     "source": "tools/title-startup/installers/prim/attach_ps5_txd_views.py"
   },
   {
+    "va": "0x0092A4CD",
+    "role": "Checks the fifth indexed scene texture before the stock sampled-view bind.",
+    "inputs": "The scene image base, wrapper cell 0x0D6FABE8 and the native deferred-target registry for its backing.",
+    "outputs": "A native backing stops at the guard for handling by the native pass. Otherwise the thunk restores the registers, loads the wrapper into RSI and continues to 0x0092A540 with index 5. The binder selects semantic word 4 at 0x0C0369CA.",
+    "source": "tools/title-startup/installers/post/attach_ps5_deferred_frame_targets.py"
+  },
+  {
     "va": "0x0092A509",
     "role": "Checks the deferred frame target before selecting the scene auxiliary sample for C5967399.",
     "inputs": "Deferred target registry, wrapper at 0x0D6FFDE0 and fallback texture at 0x0E77D1F8.",
