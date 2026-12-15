@@ -2002,6 +2002,33 @@ pub fn apply_image_discard(
     Ok(1 + planned.len())
 }
 
+/// AD5d: a registered fresh target of `vk_image` still waits for its first-use clear (the
+/// native counterpart of a pending target clear; the frame begin drains the queue).
+pub fn first_init_pending(image_base: usize, vk_image: vk::Image) -> bool {
+    pending_contains((image_base, vk::Handle::as_raw(vk_image)))
+}
+
+/// AD5d: transition an already tracked (or, when `discard`, newly used) whole image into the
+/// attachment state of `role` on `rec`, retaining `lease`; returns that state. Separate
+/// rendering scopes get their STORE -> LOAD/write dependency even without a layout change.
+pub fn begin_tracked_attachment(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    vk_image: vk::Image,
+    format: vk::Format,
+    role: ImageRole,
+    discard: bool,
+    lease: &Lease,
+) -> Result<AccessState> {
+    ensure!(role != ImageRole::Sampled && vk_image != vk::Image::null(), "not an attachment image");
+    let key = (image_base, vk::Handle::as_raw(vk_image));
+    ensure!(discard || with_state(|s| s.images.contains_key(&key))?, "attachment image is not tracked");
+    (rec.retain)(lease.clone())?;
+    let state = attachment_state(role);
+    transition(rec, key, vk_image, aspect_of(format), discard, state)?;
+    Ok(state)
+}
+
 /// First-use initialisation of a registered fresh target (frame-begin queue entry), if any.
 pub fn drain_first_init_of(rec: &mut Recording<'_>, image_base: usize, vk_image: vk::Image) -> Result<bool> {
     drain_one(rec, (image_base, vk::Handle::as_raw(vk_image)))

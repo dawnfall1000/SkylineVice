@@ -38,14 +38,13 @@
 //! * (d) [`Step7Gates`] / [`observe_bank_block`]: log-once observations of the step-6/7 gate
 //!   bytes at `02DA7683` and the step-5a count `dword_CD27E70`.
 //!
-//! Native draw owners: the job-30 fade ([`Step8Draws::fade`], live
-//! `ui/startup_ui_composite.rs::record_job30_fade`) records into the resolved colour record
-//! (scene attachment 7) on the job's frame recording. The Scaleform record banks
-//! (`DrawOrderedUiRecordBanks(0)`) stay omitted by name: their ordered-content scope owners
-//! (`ui/startup_ui_context.rs`: `skylinevice_begin_ordered_ui_context`, the content gate, the
-//! child begin and `ordered_ui_target`) exist only inside the regular callback's UI pass
-//! (`first_frame.regular_ui` / `regular_pass`), so a stock run of `018E4600` from the job would
-//! reach a refusal (trap) at `00512C2A` before any HAL draw (AD5b report).
+//! Native draw owners (AD5d): after step 4 the job opens its own ordered-UI scope
+//! (`startup_job30_ui_scope`, `UiScopeKind::Job30`: scene attachments 7 and 3/5, no primary, no
+//! clear), so step 8 runs on the existing owners: both fades replay the `05251F70` block and
+//! draw through the regular `record_fade` route, and `DrawOrderedUiRecordBanks(0)` (`018E4600`)
+//! runs stock, its Scaleform draws reaching the ordered-content scope owners (`00512C2A` begin,
+//! content gate, `ordered_ui_target`, `submit_indexed`) through that scope. Without an open
+//! scope (records unresolved, or the scope refused by name) both are omitted by name.
 
 use std::cell::RefCell;
 use std::num::NonZeroUsize;
@@ -334,11 +333,13 @@ pub(crate) fn observe_bank_block(title: &dyn SelectorTitle) -> u32 {
 // Step 8 in stock order.
 // ---------------------------------------------------------------------------------------------
 
-/// Native draws of step 8.
+/// Native draws of step 8, on the open job-30 ordered-UI scope.
 pub(crate) trait Step8Draws {
-    /// `RetailFadeDraw 08C10070` into the colour record `colour` (scene attachment 7). `Ok(false)`
-    /// when stock draws nothing (fade alpha <= 0).
+    /// `sub_5251F00` draw block `05251F70`: `RetailFadeDraw 08C10070` into the colour record
+    /// `colour` (`v509`, scene attachment 7, no depth). `Ok(false)` when stock draws nothing.
     fn fade(&self, colour: NonZeroUsize) -> anyhow::Result<bool>;
+    /// `DrawOrderedUiRecordBanks(0)` (`018E4600`), run stock.
+    fn ordered_banks(&self) -> anyhow::Result<()>;
 }
 
 /// What step 8 found requested and recorded.
@@ -348,24 +349,24 @@ pub(crate) struct Step8 {
     pub fade_before_qr_recorded: bool,
     pub qr_selector: u32,
     pub qr_requested: bool,
+    pub ordered_banks_ran: bool,
     pub fade_after_banks: bool,
     pub fade_after_banks_recorded: bool,
 }
 
-/// One `sub_5251F00` fade whose gate holds: drawn into the resolved colour record, else
-/// omitted by name (no record, or the native fade refused: logged with its error).
+/// Why step 8 has no ordered-UI scope (named omission of its draws).
+const NO_SCOPE: &str = "the job-30 ordered-UI scope is not open (records unresolved or the scope refused by name, logged once)";
+
+/// One `sub_5251F00` fade whose gate holds: drawn on the open scope, else omitted by name.
 fn fade_site(
     site: &'static str,
     target: &Job30UiTarget,
+    scope_open: bool,
     omit: &dyn Fn(&'static str, &'static str),
     draws: &dyn Step8Draws,
 ) -> bool {
-    let Some(colour) = target.color else {
-        omit(
-            site,
-            "the draw block 05251F70 selects v509 (null or without an adopted record: stock keeps the current \
-             target, which has no engine view record natively)",
-        );
+    let Some(colour) = target.color.filter(|_| scope_open) else {
+        omit(site, NO_SCOPE);
         return false;
     };
     match draws.fade(colour) {
@@ -374,7 +375,7 @@ fn fade_site(
             sv_core::startup_guard_log::observe_once("job 30 fade refused", site.as_ptr() as u64, || {
                 format!("SkylineVice job 30 (02DA4F70): {site} into colour record {colour:#x} refused: {error:#}")
             });
-            omit(site, "the native job-30 fade refused (logged with its error)");
+            omit(site, "the native fade refused (logged with its error)");
             false
         }
     }
@@ -382,17 +383,23 @@ fn fade_site(
 
 /// Step 8 (`02DA7836..02DA7876`, pseudoc 2412-2430): `sub_5251F00(0)`, `DrawRetailQrCode`, the
 /// scheduler once-byte, `DrawOrderedUiRecordBanks(0)`, `sub_5251F00(1)`. Both fades draw when
-/// their decoded gate holds ([`fade_draws`]).
+/// their decoded gate holds ([`fade_draws`]); `scope_open` is the job-30 ordered-UI scope.
 pub(crate) fn step8(
     title: &dyn SelectorTitle,
     target: &Job30UiTarget,
+    scope_open: bool,
     omit: &dyn Fn(&'static str, &'static str),
     draws: &dyn Step8Draws,
 ) -> Step8 {
     let mut step = Step8 { fade_before_qr: fade_draws(title, false), ..Default::default() };
     if step.fade_before_qr {
-        step.fade_before_qr_recorded =
-            fade_site("02DA7836 sub_5251F00(0) -> RetailFadeDraw 08C10070 (fade gate holds)", target, omit, draws);
+        step.fade_before_qr_recorded = fade_site(
+            "02DA7836 sub_5251F00(0) -> RetailFadeDraw 08C10070 (fade gate holds)",
+            target,
+            scope_open,
+            omit,
+            draws,
+        );
     }
     let (selector, byte) = qr_gate(title);
     step.qr_selector = selector;
@@ -414,19 +421,29 @@ pub(crate) fn step8(
         "02DA784x RetailFrameSchedulerOwnerOnceByte guard (sub_3E53970), RetailFrameSchedulerEnableByte = 1",
         "stock CPU of the job body; not replayed by the native job (outside brief AD5)",
     );
-    omit(
-        "02DA7860 DrawOrderedUiRecordBanks(0) 018E4600 (Scaleform HUD record banks < 10000)",
-        if target.records.is_none() {
-            "the job-30 UI target has no engine view records for the 0050E700 default target"
-        } else {
-            "the ordered-content scope owners (00512C2A begin, content gate, child begin, ordered_ui_target) exist \
-             only in the regular callback's UI pass; a stock 018E4600 run from the job would trap before any HAL draw"
-        },
-    );
+    const BANKS: &str = "02DA7860 DrawOrderedUiRecordBanks(0) 018E4600 (Scaleform HUD record banks < 10000)";
+    if scope_open {
+        match draws.ordered_banks() {
+            Ok(()) => step.ordered_banks_ran = true,
+            Err(error) => {
+                sv_core::startup_guard_log::observe_once("job 30 ordered banks refused", 0, || {
+                    format!("SkylineVice job 30 (02DA4F70): {BANKS} refused: {error:#}")
+                });
+                omit(BANKS, "the stock call was refused (logged with its error)");
+            }
+        }
+    } else {
+        omit(BANKS, NO_SCOPE);
+    }
     step.fade_after_banks = fade_draws(title, true);
     if step.fade_after_banks {
-        step.fade_after_banks_recorded =
-            fade_site("02DA7876 sub_5251F00(1) -> RetailFadeDraw 08C10070 (fade gate holds)", target, omit, draws);
+        step.fade_after_banks_recorded = fade_site(
+            "02DA7876 sub_5251F00(1) -> RetailFadeDraw 08C10070 (fade gate holds)",
+            target,
+            scope_open,
+            omit,
+            draws,
+        );
     }
     step
 }
@@ -528,6 +545,10 @@ mod tests {
             self.0.borrow_mut().push(colour.get());
             Ok(true)
         }
+        fn ordered_banks(&self) -> anyhow::Result<()> {
+            self.0.borrow_mut().push(0x018E_4600);
+            Ok(())
+        }
     }
 
     /// Ordered-UI source `[0BF1A5C0] = 0x5C0`, depth cells `[0BF1A5C8] = 0x5C8`, `[0BF1A428] = 0x428`.
@@ -586,7 +607,7 @@ mod tests {
     }
 
     #[test]
-    fn step8_draws_both_fades_into_the_colour_record_in_stock_order() {
+    fn step8_draws_both_fades_and_runs_the_banks_on_the_open_scope_in_stock_order() {
         let mut cells = ordered_ui_source_cells();
         let mut owners = Owners::default();
         owners.0.insert(SCENE_COLOR_ATTACHMENT, 0x5C0);
@@ -594,26 +615,28 @@ mod tests {
         let target = target_for(30, &select(&cells), &cells, &owners);
         let seen = RefCell::new(Vec::new());
         let omit = |step: &'static str, _why: &'static str| seen.borrow_mut().push(step);
-        let fades = Fades(RefCell::new(Vec::new()), true);
-        let quiet = step8(&cells, &target, &omit, &fades);
+        let draws = Fades(RefCell::new(Vec::new()), true);
+        let quiet = step8(&cells, &target, true, &omit, &draws);
         assert_eq!((quiet.fade_before_qr, quiet.qr_requested, quiet.fade_after_banks), (false, false, false));
-        assert!(fades.0.borrow().is_empty());
-        assert_eq!(seen.borrow().len(), 2, "only the CPU once-byte and the record banks are named");
+        assert!(quiet.ordered_banks_ran);
+        assert_eq!(*draws.0.borrow(), [0x018E_4600], "the record banks run stock");
+        assert_eq!(seen.borrow().len(), 1, "only the CPU once-byte is named");
         seen.borrow_mut().clear();
+        draws.0.borrow_mut().clear();
         cells.qwords.insert(FADE_ENABLE_OWNER, 1);
         cells.dwords.insert(FADE_VALUE, 1.0f32.to_bits());
         cells.bytes.insert(FADE_BLEND_GATE_BYTE, 1);
         cells.bytes.insert(QR_REQUESTS + 3932, 1);
-        let all = step8(&cells, &target, &omit, &fades);
+        let all = step8(&cells, &target, true, &omit, &draws);
         assert!(all.fade_before_qr && all.qr_requested && all.fade_after_banks);
         assert!(all.fade_before_qr_recorded && all.fade_after_banks_recorded, "sub_5251F00(0) draws too");
-        assert_eq!(*fades.0.borrow(), [0x5C0, 0x5C0]);
+        assert_eq!(*draws.0.borrow(), [0x5C0, 0x018E_4600, 0x5C0], "fade, banks, fade");
         let order: Vec<&str> = seen.borrow().iter().map(|s| &s[..8]).collect();
-        assert_eq!(order, ["02DA783B", "02DA784x", "02DA7860"]);
+        assert_eq!(order, ["02DA783B", "02DA784x"]);
     }
 
     #[test]
-    fn step8_names_fades_without_a_colour_record_or_on_refusal() {
+    fn step8_names_its_draws_without_an_open_scope_or_on_refusal() {
         let mut cells = Cells::default();
         cells.qwords.insert(FADE_ENABLE_OWNER, 1);
         cells.dwords.insert(FADE_VALUE, 1.0f32.to_bits());
@@ -621,10 +644,10 @@ mod tests {
         let target = target_for(0, &select(&cells), &cells, &Owners::default());
         let seen = RefCell::new(Vec::new());
         let omit = |step: &'static str, _why: &'static str| seen.borrow_mut().push(step);
-        let fades = Fades(RefCell::new(Vec::new()), true);
-        let step = step8(&cells, &target, &omit, &fades);
-        assert!(!step.fade_before_qr_recorded && !step.fade_after_banks_recorded);
-        assert!(fades.0.borrow().is_empty(), "primary output: no colour record");
+        let draws = Fades(RefCell::new(Vec::new()), true);
+        let step = step8(&cells, &target, false, &omit, &draws);
+        assert!(!step.fade_before_qr_recorded && !step.fade_after_banks_recorded && !step.ordered_banks_ran);
+        assert!(draws.0.borrow().is_empty(), "primary output: no scope, nothing drawn");
         let order: Vec<&str> = seen.borrow().iter().map(|s| &s[..8]).collect();
         assert_eq!(order, ["02DA7836", "02DA784x", "02DA7860", "02DA7876"]);
         // A refused native fade is named; stock order continues.
@@ -639,7 +662,7 @@ mod tests {
         let target = target_for(30, &select(&cells), &cells, &owners);
         seen.borrow_mut().clear();
         let refused = Fades(RefCell::new(Vec::new()), false);
-        let step = step8(&cells, &target, &omit, &refused);
+        let step = step8(&cells, &target, true, &omit, &refused);
         assert!(step.fade_before_qr && !step.fade_before_qr_recorded && !step.fade_after_banks);
         assert_eq!(seen.borrow()[0], "02DA7836 sub_5251F00(0) -> RetailFadeDraw 08C10070 (fade gate holds)");
     }

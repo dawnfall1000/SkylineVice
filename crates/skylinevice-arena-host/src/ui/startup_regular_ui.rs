@@ -26,7 +26,20 @@ pub(crate) mod startup_ordered_ui_viewport;
 #[path = "startup_ui_context.rs"]
 pub(crate) mod startup_ui_context;
 
+/// AD5d: which owner opened the ordered-UI scope. `Regular` and `AlternateOutput` are scopes of
+/// a regular-frame callback (`frame.mode == 0xbb`); `Job30` is the scope of the native job 30
+/// (`02DA4F70` steps 4..9) inside the early job recording, with no primary and no clear: its
+/// attachment pair is the job's own (scene attachments 7 and 3/5), served to the UI owners in
+/// place of the regular pass while it is open (`startup_ui_host_provider`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum UiScopeKind {
+    Regular,
+    AlternateOutput,
+    Job30,
+}
+
 pub(crate) struct RegularUiState {
+    kind: UiScopeKind,
     pub(super) frame: FrameGeneration,
     stack: usize,
     _blit: Option<RecordedRegularBlit>,
@@ -47,12 +60,49 @@ impl RegularUiState {
         self.primary_write.take()
     }
 
+    pub(crate) fn kind(&self) -> UiScopeKind {
+        self.kind
+    }
+
+    pub(crate) fn is_job30(&self) -> bool {
+        self.kind == UiScopeKind::Job30
+    }
+
+    /// The recording this scope belongs to.
+    pub(crate) fn recording(&self) -> FrameGeneration {
+        self.frame
+    }
+
+    /// AD5d admission of the scope owners: a regular-frame scope needs the regular mode
+    /// (`0xbb`, unchanged); a job-30 scope needs its recording to be the active early job
+    /// recording (the regular begin has not adopted it yet, so `mode` is not this frame's).
+    pub(crate) fn admits(&self, mode: Option<u32>, early_job_recording: Option<FrameGeneration>) -> bool {
+        match self.kind {
+            UiScopeKind::Regular | UiScopeKind::AlternateOutput => mode == Some(0xbb),
+            UiScopeKind::Job30 => early_job_recording == Some(self.frame),
+        }
+    }
+
+    /// `(record scope still open, failed)` of the ordered content (job-30 close diagnostics).
+    pub(crate) fn ordered_content_state(&self) -> (bool, bool) {
+        self.ordered_content.open_or_failed()
+    }
+
+    /// AD5d: the UI scope of the native job 30 (`02DA4F70` step 4: colour `v509`, depth arm,
+    /// `ctx+74284 = 1`, `PrepareSelectedRenderTargets(ctx, 0xFF, 0, 1)`: no clear, no primary).
+    /// Like the alternate output it opens directly in the output state (default image binding
+    /// published, not restored); `frame` is the early job recording.
+    pub(crate) fn job30(frame: FrameGeneration, output: (SemanticId, vk::ImageView)) -> Self {
+        Self { kind: UiScopeKind::Job30, ..Self::alternate_output(frame, output) }
+    }
+
     /// r436: the UI scope of the alternate-output callback 05308C40 (cut K2 at 05308F72). Stock
     /// draws no mode-15 rectangle there (no 0113CF44 prepass): the scope opens directly in the
     /// output state the regular route reaches after `skylinevice_prepare_regular_ui_output`
     /// (default image binding published, not restored, no terminal write yet).
     pub(crate) fn alternate_output(frame: FrameGeneration, output: (SemanticId, vk::ImageView)) -> Self {
         Self {
+            kind: UiScopeKind::AlternateOutput,
             frame,
             stack: 0,
             _blit: None,
@@ -234,6 +284,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
             unsafe { stack.write(constants) };
             inherited.depth = depth_disabled;
             *frame.regular_ui = Some(RegularUiState {
+                kind: UiScopeKind::Regular,
                 frame: pass.frame,
                 stack: stack.addr(),
                 _blit: blit,

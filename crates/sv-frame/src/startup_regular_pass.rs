@@ -79,6 +79,20 @@ impl RegularColorSample {
 }
 
 impl RecordedRegularPass {
+    /// AD5d: the attachment pair of a native job scope (job 30 ordered UI): an offscreen colour
+    /// and optional depth over published targets, no primary and no clear. The caller recorded
+    /// the transitions into `color.1` / `depth.1` on recording `frame` and keeps the pass
+    /// (and its leases) through that recording's fence; it is never committed by the regular
+    /// submission (the scope hands its final accesses over itself).
+    pub fn job_scope(
+        frame: FrameGeneration,
+        color: (RegularTarget, AttachmentAccess),
+        depth: Option<(RegularTarget, AttachmentAccess)>,
+    ) -> Self {
+        let title_views = [color.0.title_identity(), depth.as_ref().map_or(0, |(target, _)| target.title_identity())];
+        Self { frame, color_is_primary: false, color: Some(color), depth, title_views }
+    }
+
     /// Publish this recording's final accesses after the graphics queue has
     /// accepted it. Presentation success is independent of the attachment state.
     pub fn commit_submission(&self, receipt: SubmittedFrame) -> Result<()> {

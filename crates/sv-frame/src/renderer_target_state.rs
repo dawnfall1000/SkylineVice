@@ -58,7 +58,7 @@ struct Targets {
     depth_flag: u8,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct ThreadRenderState {
     pub thread: Option<ThreadId>,
     pub frame: Option<FrameGeneration>,
