@@ -63,6 +63,10 @@ py -3.12 -B tools/anykyty/join_boundary.py target/dispatch-uncovered.tsv > targe
 ```
 
 Check both PE hashes in the log. The join keeps every run5final executing entry and compares exact caller, call site and callee triples. New sites are separate from surviving sites. A sampled instruction pointer establishes body execution. Stack samples can be stale. Producer links are backwalk leads and need review against current registrations.
+### Thread timing in city-ab2
+
+The `mean_thread_stage_ms` fields in frame_window.py and ab_windows.py use only frames with a thread profile. Workers overlap, so adding their times overstates frame duration. Across the four settled city-ab2 phases (166 frames), the guest spent 467-495 ms per frame in label waits. Execute was idle for 277-287 ms, resolve spent 187-196 ms resolving work and execute spent 74-80 ms in the image heap. There were 210-219 guest flush submissions per frame. The shorter retry interval did not reduce label wait time in either pair. Separate forced flushes from idle submissions before changing coalescing or synchronization.
+
 ### Reference performance and capture modes
 
 Apply 0001 then [0002](0002-bounded-stack.patch) to the pinned G:/ak tree. Build the patched libc target `core/libs/libs/libc.prx` with the PATH from build-win.cmd. The local run directory uses a junction to that build. Pass the desired mode as the third argument in Git Bash, for example `bash tools/anykyty/run2.sh city-play 1800 play`. The time argument only bounds the launcher observation loop. It leaves the game running.
