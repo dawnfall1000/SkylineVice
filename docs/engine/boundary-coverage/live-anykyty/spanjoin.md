@@ -19,3 +19,14 @@ The first samples agree with a two-dword rewind followed by the four-dword indir
 The observer drained 36,748 events with zero drops, 3,009 frames, 8,805 releases, 3,051 segments, 47,503 draws and 3,201 dispatches. It reported zero unmatched releases, segment errors, unsupported operations, unknown opcodes and resyncs. Some five-second windows had command-tail mismatches. The shutdown counters include later work than the periodic import file. There is no event-level producer join. This capture mainly covered startup. The separate city-flo2 heavy interval at 75 s recorded 56 compute submissions over seven frames.
 
 The PSVI field `absent` counts packet kinds marked expected_absent by the scan tables. It does not measure missing shader registrations. Scan counts alone cannot prove GPU completion, visible output or a performance gain.
+
+## Per-event verification
+
+City-span1 used [patch 0011](../../../../tools/anykyty/README.md#per-event-command-spans) with the observer enabled and import logging off. The decoded caller was 000B44E0 for every event. The final file contained exactly the 16,967 rows reported by the writer. PSVI drained 44,535 total events with zero drops, 12,640 releases and no unmatched releases. No row relied on an inferred caller.
+
+| Forwarded event | Return RVA | ELF call | Count | Dwords |
+|---|---|---|---:|---:|
+| Fresh graphics submission | 0xC4916 | 000B4911 | 4,327 | 20 |
+| Rewind release | 0xC4853 | 000B484E | 12,640 | 6 exposed |
+
+Of 4,326 intervals between consecutive submissions, 4,156 contained three releases, 169 contained one and one contained none. The six words are the observer's exposed rewind and jump window, not the size of the linked work. These are front-end observations. No compute submission was captured. A return address proves the immediate submitter, leaving the renderer pass that populated each linked buffer to be traced upstream.

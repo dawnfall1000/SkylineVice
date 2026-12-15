@@ -117,3 +117,19 @@ Start from AnyKyty `f1f55135c36dc2cc46abc8d270e799f05924e16d` with patches 0001 
 Add `--log-imports` before the run name for a matching call-site census. Without `--psvi` the launcher clears inherited PSVI settings. Confirm `[anypsvi] ABI 8 observer active` in the run log. The observer receives the original span before EOP splitting, graphics and compute queue IDs, six exposed dwords per released rewind, full shader registrations, CP flips and suspend points. It reads through the same backing alias as replay, then tries a no-fault private mapping copy. Read the five-second PSVI summaries for faults and command-tail mismatches. The shutdown line reports cumulative totals after queue drain. Import snapshots refresh independently and may end earlier.
 
 City-flo1 used direct virtual reads only and ended with eight segment errors. City-flo2 used backing reads and drained 38,690 events with no segment errors. City-flo3 added full shader records and drained 26,537 events with zero dropped events, unmatched releases, segment errors, unsupported operations or unknown opcodes. These windows differed. Some sampled tails changed before verification. Do not equate scanned draws with GPU completion or joins by count with event identity.
+
+### Per-event command spans
+
+Install patch 0011 with `install-flo.ps1`, rebuild the driver and launch with both switches. The trace works independently of import sampling.
+
+```bash
+bash tools/anykyty/run2.sh --psvi G:/sv-flo-kyty/target/release/psvi_ffi.dll --trace-spans city-span1 300
+```
+
+After closing the title, decode the local file from the SkylineVice root. The writer buffers rows. The last line can be partial during capture.
+
+```powershell
+py -3.12 -B tools/anykyty/psvi_spans.py G:/gta6-run/city-span1.psvi-spans.tsv --log G:/gta6-run/city-span1.log > target/city-span1-decoded.tsv
+```
+
+The sequence orders only submissions and releases forwarded to the observer. The original guest return PC enters at the public DCB, ACB and rewind APIs. Nested submit scopes restore the outer caller. Releases expose six words and have no explicit queue argument. Their zero queue column does not establish a graphics queue. Unknown origins stay unresolved. The decoder verifies the pinned ELF and finds the call ending at the observed return PC. The resulting producer is the immediate function containing that call. Draw ownership inside a span, indirect children and GPU completion require separate evidence. Keep addresses, threads and raw records local.

@@ -8,6 +8,7 @@ export APS5_TRACE_CALLS=stale APS5_TRACE_CALLS_FILE=stale APS5_STACK_SAMPLE_MS=0
 unset APS5_TRACE_ARGS APS5_STACK_SAMPLE_KIB APS5_STACK_THREADS_PER_TICK
 export ANYPS5_OVERLAY=0 KYTY_FRAME_PROFILE=custom KYTY_FRAME_PROFILE_GPU_EVERY=9
 export KYTY_PSVI='C:/stale.dll' KYTY_PSVI_MODE=drive KYTY_PSVI_CONFIG='{}'
+export KYTY_PSVI_SPANS='C:/stale.tsv'
 imports='libSceAgc,libSceAgcDriver,libSceVideoOut,libSceAmpr'
 trace_file='G:/gta6-run/run-1.test.calls'
 absent='<unset>'
@@ -26,7 +27,8 @@ APS5_STACK_SAMPLE_KIB=${7-$absent}
 APS5_STACK_THREADS_PER_TICK=${8-$absent}
 KYTY_PSVI=$absent
 KYTY_PSVI_MODE=$absent
-KYTY_PSVI_CONFIG=$absent"
+KYTY_PSVI_CONFIG=$absent
+KYTY_PSVI_SPANS=$absent"
   set -- "${6-}"
   if [[ -z $1 ]]; then set --; fi
   actual=$(dry_run run-1.test 30 "$@")
@@ -55,14 +57,22 @@ for dll in 'G:/PSVI observer/psvi_ffi.dll' 'd:\Program Files\PSVI\observer.DlL';
   settings=$(dry_run --psvi "$dll" run-1.test 30)
   [[ $settings == *"KYTY_PSVI=$dll
 KYTY_PSVI_MODE=observe
-KYTY_PSVI_CONFIG={}" ]]
+KYTY_PSVI_CONFIG={}
+KYTY_PSVI_SPANS=$absent" ]]
   [[ $settings == *"APS5_TRACE_CALLS=$absent"* ]]
   combined=$(dry_run --psvi "$dll" --log-imports run-1.test 30)
   [[ $combined == *"APS5_TRACE_CALLS=all"* && $combined == *"KYTY_PSVI=$dll"* ]]
   [[ $combined == "$(bash "$launcher" --log-imports --dry-run --psvi "$dll" run-1.test 30)" ]]
+  spans=$(dry_run --psvi "$dll" --trace-spans run-1.test 30)
+  [[ $spans == *"KYTY_PSVI_SPANS=G:/gta6-run/run-1.test.psvi-spans.tsv" ]]
+  [[ $spans == *"APS5_TRACE_CALLS=$absent"* ]]
+  both=$(dry_run --trace-spans --log-imports --psvi "$dll" run-1.test 30)
+  [[ $both == *"KYTY_PSVI_SPANS=G:/gta6-run/run-1.test.psvi-spans.tsv" ]]
+  [[ $both == *"APS5_TRACE_CALLS=all"* && $both == *"APS5_TRACE_CALLS_FILE=$trace_file"* ]]
 done
 unset KYTY_PSVI_CONFIG
-[[ $(dry_run --psvi C:/observer.DLL run 30 measure) == *"KYTY_PSVI_CONFIG=$absent" ]]
+[[ $(dry_run --psvi C:/observer.DLL run 30 measure) == *"KYTY_PSVI_CONFIG=$absent
+KYTY_PSVI_SPANS=$absent" ]]
 unset APS5_TRACE_ARGS APS5_STACK_SAMPLE_KIB APS5_STACK_THREADS_PER_TICK
 unset APS5_STACK_SAMPLE_MS KYTY_FRAME_PROFILE KYTY_FRAME_PROFILE_GPU_EVERY
 check_mode "$absent" "$absent" "$absent" off "$absent"
@@ -82,6 +92,11 @@ reject run '1+1' play
 reject run 30 unknown
 reject run 30 play extra
 reject --psvi
+reject --trace-spans
+reject --trace-spans --log-imports run 30
+reject --psvi C:/observer.dll --trace-spans --trace-spans
+reject --trace-spans --psvi C:/observer.dll ../other 30
+reject --psvi C:/observer.dll run 30 --trace-spans
 reject --psvi C:/first.dll --psvi C:/second.dll
 reject --psvi --log-imports
 reject run --psvi C:/observer.dll

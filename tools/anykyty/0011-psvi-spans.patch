@@ -1,0 +1,301 @@
+--- a/core/libs/prx/libSceAgc/Patch/src/Rewind.cpp
++++ b/core/libs/prx/libSceAgc/Patch/src/Rewind.cpp
+@@ -1,4 +1,5 @@
+ #include "prx/libSceAgc/Patch/include/Rewind.hpp"
++#include "prx/libSceAgcDriver/KytyShim/src/PsviOrigin.hpp"
+ 
+ #include "prx/libSceAgc/Command/include/Memory.hpp"
+ #include "prx/libSceAgc/Command/include/Packet.hpp"
+@@ -8,15 +9,15 @@
+ #include "SceTypes.hpp"
+ #include "prx/libc/include/General.hpp"
+ 
+-extern "C" void AgcDriverPsviRelease_nid_postfix(std::uint32_t* cmd);
++extern "C" void AgcDriverPsviRelease_nid_postfix(std::uint32_t* cmd, std::uint64_t origin);
+ 
+ namespace {
+ 
+-int SetRewindState(std::uint32_t* cmd, std::uint8_t state, const char* function) {
++int SetRewindState(std::uint32_t* cmd, std::uint8_t state, const char* function, std::uint64_t origin) {
+     Agc::Command::ValidatePacket(cmd, 0x59u, 2, function);
+     Agc::Command::CheckBits(state, 1, function);
+     std::atomic_ref<std::uint32_t>(cmd[1]).store(static_cast<std::uint32_t>(state) << 31u, std::memory_order_release);
+-    if (state) AgcDriverPsviRelease_nid_postfix(cmd);
++    if (state) AgcDriverPsviRelease_nid_postfix(cmd, origin);
+     return 0;
+ }
+ 
+@@ -25,11 +26,11 @@
+ extern "C" {
+ 
+ int APS5_VABI sceAgcRewindPatchSetRewindState(uint32_t* cmd, uint8_t state) {
+-    return SetRewindState(cmd, state, __func__);
++    return SetRewindState(cmd, state, __func__, ANYPSVI_CALLER_PC());
+ }
+ 
+ int APS5_VABI sceAgcAsyncRewindPatchSetRewindState(std::uint32_t* cmd, std::uint8_t state) {
+-    return SetRewindState(cmd, state, __func__);
++    return SetRewindState(cmd, state, __func__, ANYPSVI_CALLER_PC());
+ }
+ 
+ }
+--- a/core/libs/prx/libSceAgcDriver/KytyShim/src/EntryGpu.cpp
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/src/EntryGpu.cpp
+@@ -1,5 +1,6 @@
+ #include "prx/libSceAgcDriver/KytyShim/src/EntryApi.hpp"
+ #include "PsviObserver.hpp"
++#include "PsviOrigin.hpp"
+ #include "prx/libSceAgcDriver/KytyShim/src/EntryPure.hpp"
+ #include "prx/libSceAgcDriver/KytyShim/src/Replay.hpp"
+ #include "prx/libSceAgcDriver/KytyShim/src/Settings.hpp"
+@@ -455,7 +456,7 @@
+         }
+     }
+     auto& gpu = Gpu();
+-    AnyPsvi::Submit(queue, reinterpret_cast<std::uint64_t>(commands.data()), static_cast<std::uint32_t>(commands.size()));
++    AnyPsvi::Submit(queue, reinterpret_cast<std::uint64_t>(commands.data()), static_cast<std::uint32_t>(commands.size()), AnyPsvi::submit_origin);
+     std::size_t begin = 0;
+     for (std::size_t i = 0; i < points.size(); ++i) {
+         SubmitWords(gpu, commands.subspan(begin, points[i].end - begin), queue);
+@@ -714,8 +715,8 @@
+     LibcAwaitExit_nid_postfix();
+ }
+ 
+-extern "C" void AgcDriverPsviRelease_nid_postfix(std::uint32_t* cmd) {
+-    AnyPsvi::Release(reinterpret_cast<std::uint64_t>(cmd));
++extern "C" void AgcDriverPsviRelease_nid_postfix(std::uint32_t* cmd, std::uint64_t origin) {
++    AnyPsvi::Release(reinterpret_cast<std::uint64_t>(cmd), origin);
+ }
+ 
+ extern "C" void AgcDriverShutdown_nid_postfix() {
+--- a/core/libs/prx/libSceAgcDriver/KytyShim/src/PsviObserver.hpp
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/src/PsviObserver.hpp
+@@ -40,6 +40,80 @@
+ }
+ 
+ inline const PsviHostVTable host{sizeof(PsviHostVTable), PSVI_HOST_TABLE_VERSION, nullptr, Read, nullptr, nullptr};
++
++// The observer lifetime gate protects Open/Close. During a capture only submits
++// and rewind releases share this lock. The ordinal describes forwarding order,
++// including any events PSVI subsequently drops from its bounded queue.
++struct SpanTrace {
++    SRWLOCK lock = SRWLOCK_INIT;
++    std::FILE* file{};
++    uint64_t base{}, imageSize{}, sequence{};
++    bool failed{};
++    char buffer[65536]{};
++
++    void Open() noexcept {
++        const wchar_t* path = _wgetenv(L"KYTY_PSVI_SPANS");
++        if (!path || !*path) return;
++        file = _wfopen(path, L"wb");
++        if (!file) {
++            std::perror("[anypsvi] cannot open KYTY_PSVI_SPANS");
++            return;
++        }
++        if (std::setvbuf(file, buffer, _IOFBF, sizeof(buffer)) != 0)
++            std::fprintf(stderr, "[anypsvi] using default span file buffering\n");
++        if (std::fputs("seq\tkind\tthread\tqueue\taddress\tdwords\treturn_rva\n", file) < 0) {
++            std::perror("[anypsvi] span header write failed");
++            std::fclose(file);
++            file = nullptr;
++            return;
++        }
++        // Only inspect the loaded host executable's headers. An unscoped
++        // caller, another module or invalid headers produce an unknown RVA.
++        base = reinterpret_cast<uint64_t>(GetModuleHandleW(nullptr));
++        IMAGE_DOS_HEADER dos{};
++        IMAGE_NT_HEADERS nt{};
++        if (base && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(base), &dos, sizeof(dos), nullptr)
++            && dos.e_magic == IMAGE_DOS_SIGNATURE && dos.e_lfanew >= static_cast<LONG>(sizeof(dos))
++            && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(base + dos.e_lfanew), &nt, sizeof(nt), nullptr)
++            && nt.Signature == IMAGE_NT_SIGNATURE && nt.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR_MAGIC
++            && nt.FileHeader.SizeOfOptionalHeader >= sizeof(nt.OptionalHeader)
++            && nt.OptionalHeader.SizeOfImage >= static_cast<uint64_t>(dos.e_lfanew) + sizeof(nt)) {
++            imageSize = nt.OptionalHeader.SizeOfImage;
++        } else {
++            std::fprintf(stderr, "[anypsvi] cannot determine executable bounds, recording zero RVAs\n");
++        }
++    }
++
++    template<class F> void Forward(const char* kind, uint32_t queue, uint64_t addr, uint32_t dwords,
++                                   uint64_t origin, F send) noexcept {
++        if (!file) {
++            send();
++            return;
++        }
++        const uint64_t rva = origin >= base && origin - base < imageSize ? origin - base : 0;
++        AcquireSRWLockExclusive(&lock);
++        send();
++        ++sequence;
++        if (!failed && std::fprintf(file, "%llu\t%s\t%lu\t%u\t0x%llx\t%u\t0x%llx\n",
++                                    sequence, kind, GetCurrentThreadId(), queue, addr, dwords, rva) < 0) {
++            failed = true;
++            std::perror("[anypsvi] span trace incomplete, write failed");
++        }
++        ReleaseSRWLockExclusive(&lock);
++    }
++
++    void Close() noexcept {
++        if (!file) return;
++        if (std::fclose(file) != 0) {
++            failed = true;
++            std::perror("[anypsvi] span trace incomplete, close failed");
++        }
++        file = nullptr;
++        std::fprintf(stderr, "[anypsvi] spans forwarded=%llu incomplete=%u\n", sequence, unsigned(failed));
++    }
++};
++inline SpanTrace spans;
++
+ struct Api {
+     HMODULE library{};
+     PsviFfi* ctx{};
+@@ -94,6 +168,7 @@
+         const char* config = std::getenv("KYTY_PSVI_CONFIG");
+         // A null drive table also makes the library reject drive mode in the JSON.
+         ctx = create(&host, nullptr, reinterpret_cast<const uint8_t*>(config), config ? std::strlen(config) : 0);
++        if (ctx) spans.Open();
+         std::fprintf(stderr, "[anypsvi] ABI 8 observer %s\n", ctx ? "active" : "creation failed");
+         return ctx != nullptr;
+     }
+@@ -140,11 +215,15 @@
+ }
+ } // namespace detail
+ 
+-inline void Submit(uint32_t queue, uint64_t addr, uint32_t dwords) noexcept {
+-    detail::Emit([=](const auto& api) { api.submit(api.ctx, queue, addr, dwords); });
+-}
+-inline void Release(uint64_t addr) noexcept {
+-    detail::Emit([=](const auto& api) { api.release(api.ctx, addr, 6); });
++inline void Submit(uint32_t queue, uint64_t addr, uint32_t dwords, uint64_t origin) noexcept {
++    detail::Emit([=](const auto& api) {
++        detail::spans.Forward("submit", queue, addr, dwords, origin, [&] { api.submit(api.ctx, queue, addr, dwords); });
++    });
++}
++inline void Release(uint64_t addr, uint64_t origin) noexcept {
++    detail::Emit([=](const auto& api) {
++        detail::spans.Forward("release", 0, addr, 6, origin, [&] { api.release(api.ctx, addr, 6); });
++    });
+ }
+ inline void Shader(uint64_t addr, uint32_t type, uint32_t bytes, uint64_t user, uint64_t inputs,
+                    uint32_t count, uint32_t scratch) noexcept {
+@@ -167,6 +246,7 @@
+     using namespace detail;
+     AcquireSRWLockExclusive(&gate);
+     if (phase.exchange(Phase::Off) == Phase::Active) {
++        spans.Close();
+         api.shutdown(api.ctx);
+         api.Report("shutdown");
+         api.destroy(api.ctx);
+@@ -178,8 +258,8 @@
+ } // namespace AnyPsvi
+ #else
+ namespace AnyPsvi {
+-inline void Submit(uint32_t, uint64_t, uint32_t) noexcept {}
+-inline void Release(uint64_t) noexcept {}
++inline void Submit(uint32_t, uint64_t, uint32_t, uint64_t) noexcept {}
++inline void Release(uint64_t, uint64_t) noexcept {}
+ inline void Shader(uint64_t, uint32_t, uint32_t, uint64_t, uint64_t, uint32_t, uint32_t) noexcept {}
+ inline void Flip() noexcept {}
+ inline void Suspend() noexcept {}
+--- a/core/libs/prx/libSceAgcDriver/KytyShim/src/Settings.cpp
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/src/Settings.cpp
+@@ -101,6 +101,7 @@
+     "KYTY_PSVI",
+     "KYTY_PSVI_CONFIG",
+     "KYTY_PSVI_MODE",
++    "KYTY_PSVI_SPANS",
+     "KYTY_READBACK_TRACE",
+     "KYTY_RECORD_PIPELINE_MANIFEST",
+     "KYTY_RELAXED_SHADER_FLOAT",
+--- a/core/libs/prx/libSceAgcDriver/Submit/src/Acb.cpp
++++ b/core/libs/prx/libSceAgcDriver/Submit/src/Acb.cpp
+@@ -1,4 +1,5 @@
+ #include "prx/libSceAgcDriver/Submit/include/Acb.hpp"
++#include "prx/libSceAgcDriver/KytyShim/src/PsviOrigin.hpp"
+ #include "prx/libSceAgcDriver/Submit/include/Dcb.hpp"
+ #include "prx/libSceAgcDriver/Execution/include/Driver.hpp"
+ #include "prx/libSceAgcDriver/Execution/include/Driver/Queues/SubmissionRing.hpp"
+@@ -14,6 +15,7 @@
+     if (queue < 0x20 || queue >= AgcDriver::DriverDetail::SubmissionQueueEnd) {
+         throw std::runtime_error(std::string(__func__) + ": unsupported compute queue");
+     }
++    const AnyPsvi::SubmitOriginScope origin{ANYPSVI_CALLER_PC()};
+     AgcDriver::Submit(packet, queue);
+     return 0;
+ }
+@@ -23,6 +25,7 @@
+     if (queue < 0x20 || queue >= AgcDriver::DriverDetail::UnmeasuredSubmissionQueueEnd) {
+         throw std::runtime_error(std::string(__func__) + ": unsupported compute queue");
+     }
++    const AnyPsvi::SubmitOriginScope origin{ANYPSVI_CALLER_PC()};
+     return AgcDriver::SubmitMany(acbs, sizes_in_dwords, count, queue);
+ }
+ 
+--- a/core/libs/prx/libSceAgcDriver/Submit/src/Dcb.cpp
++++ b/core/libs/prx/libSceAgcDriver/Submit/src/Dcb.cpp
+@@ -1,4 +1,5 @@
+ #include "prx/libSceAgcDriver/Submit/include/Dcb.hpp"
++#include "prx/libSceAgcDriver/KytyShim/src/PsviOrigin.hpp"
+ #include "prx/libSceAgcDriver/Execution/include/Driver.hpp"
+ #include "prx/libSceAgcDriver/Execution/include/VideoOutput.hpp"
+ #include "prx/libSceAgcDriver/Execution/include/GuestMemory.hpp"
+@@ -158,20 +159,24 @@
+ }
+ 
+ int APS5_VABI sceAgcDriverSubmitDcb(const Packet* packet) {
++    const AnyPsvi::SubmitOriginScope origin{ANYPSVI_CALLER_PC()};
+     AgcDriver::Submit(packet, 0);
+     return 0;
+ }
+ 
+ int APS5_VABI sceAgcDriverSubmitMultiDcbs(std::uint32_t* const* dcbGpuAddrs, const std::uint32_t* dcbSizesInDwords, std::uint32_t count) {
++    const AnyPsvi::SubmitOriginScope origin{ANYPSVI_CALLER_PC()};
+     return AgcDriver::SubmitMany(dcbGpuAddrs, dcbSizesInDwords, count, 0);
+ }
+ 
+ int APS5_VABI sceAgcDriverAgrSubmitDcb(const Packet* packet) {
++    const AnyPsvi::SubmitOriginScope origin{ANYPSVI_CALLER_PC()};
+     AgcDriver::Submit(packet, 0);
+     return 0;
+ }
+ 
+ int APS5_VABI sceAgcDriverAgrSubmitMultiDcbs(std::uint32_t* const* dcbGpuAddrs, const std::uint32_t* dcbSizesInDwords, std::uint32_t count) {
++    const AnyPsvi::SubmitOriginScope origin{ANYPSVI_CALLER_PC()};
+     return AgcDriver::SubmitMany(dcbGpuAddrs, dcbSizesInDwords, count, 0);
+ }
+ 
+--- /dev/null
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/src/PsviOrigin.hpp
+@@ -0,0 +1,30 @@
++#pragma once
++
++#include <cstdint>
++
++// Evaluate inside the exported API itself, even when helpers are not inlined.
++#if defined(_MSC_VER)
++#include <intrin.h>
++#define ANYPSVI_CALLER_PC() reinterpret_cast<std::uintptr_t>(_ReturnAddress())
++#else
++#define ANYPSVI_CALLER_PC() reinterpret_cast<std::uintptr_t>(__builtin_return_address(0))
++#endif
++
++namespace AnyPsvi {
++
++// SubmitMany calls Submit synchronously for each span. Keep one caller for the
++// entire batch and restore an outer submission if an inner call unwinds.
++inline thread_local std::uint64_t submit_origin = 0;
++
++class SubmitOriginScope final {
++    std::uint64_t previous_;
++public:
++    explicit SubmitOriginScope(std::uint64_t caller) noexcept : previous_(submit_origin) {
++        submit_origin = caller;
++    }
++    ~SubmitOriginScope() noexcept { submit_origin = previous_; }
++    SubmitOriginScope(const SubmitOriginScope&) = delete;
++    SubmitOriginScope& operator=(const SubmitOriginScope&) = delete;
++};
++
++} // namespace AnyPsvi

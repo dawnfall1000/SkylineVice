@@ -9,9 +9,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [spanjoin](tools/ida/batches/spanjoin/README.md) pin baa5371e. Verified 000B4853 on reopen. Eight query copies refreshed, one Hex-Rays body, Zword revision 105.
-- **Latest boot** City8 presented a sampled frame at generation 1588 before device loss. City6 showed loading artwork at epoch 1222. Gameplay, native 3D output and uninterrupted audio remain unverified. LUT binding and TXD upload completion verified, dispatch pending.
+- **Latest boot** City9 recorded the horizon draw and presented generation 1280 before device loss. City6 showed loading artwork at epoch 1222. Gameplay, native 3D output and uninterrupted audio remain unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 2,796/5,116 (54.65%) PE isolation on city8. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
+- **Coverage** 2,796/5,116 (54.65%) PE isolation on city9. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Verify the two-layer fabric path, alternate UI camera and the next non-loading frame. Complete the LUT dispatch and verify its next reader.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City9 and per-event PSVI caller verification
+
+- City9 recorded MV-15 CS340 for 857 lights and 14 groups, reached P10 at 2560x1440 after the FIFO receipt, and presented the sampled route at generation 1280. No horizon batch discard. Device loss followed with zero queue checkpoints. Completion of the cull and draw remains unproven.
+- The diagnostic now separates tree packet words from indirect dispatch maxima and bounds partial reads. Four focused tests passed. The old generation 425 maxima mix packet words with groups and cannot identify the failed draw.
+- [City-span1](docs/engine/boundary-coverage/live-anykyty/spanjoin.md#per-event-verification) matched 16,967 forwarded events to their callers. 34 AnyKyty Python tests and launcher checks passed. Compute submissions remain unverified in this capture.
 
 ### 2026-12-15 - PSVI observer and City8
 

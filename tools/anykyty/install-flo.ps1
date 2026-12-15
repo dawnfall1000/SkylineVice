@@ -24,8 +24,11 @@ if ((Test-Path -LiteralPath $dest) -and (Get-FileHash $dest).Hash -ne (Get-FileH
     throw "Existing $dest differs from the pinned header"
 }
 $patch = Join-Path $PSScriptRoot '0010-flo-psvi.patch'
+$spans = Join-Path $PSScriptRoot '0011-psvi-spans.patch'
 $installed = Test-Path -LiteralPath "$shim/PsviObserver.hpp"
-if ($installed) { git -C $AnyKyty apply --reverse --check $patch }
+$hasSpans = Test-Path -LiteralPath "$shim/PsviOrigin.hpp"
+if ($hasSpans -and $installed) { git -C $AnyKyty apply --reverse --check $spans }
+elseif ($installed) { git -C $AnyKyty apply --reverse --check $patch }
 else { git -C $AnyKyty apply --check $patch }
 if ($LASTEXITCODE) { throw 'Check AnyKyty revision and patches through 0009' }
 Push-Location $Fork
@@ -37,6 +40,10 @@ try {
 if (!$installed) {
     git -C $AnyKyty apply $patch
     if ($LASTEXITCODE) { throw 'Observer patch failed' }
+}
+if (!$hasSpans) {
+    git -C $AnyKyty apply $spans
+    if ($LASTEXITCODE) { throw 'Span trace patch failed' }
 }
 Copy-Item -LiteralPath $header -Destination $dest
 Write-Output "Rebuild AnyKyty, then launch run2.sh --psvi '$dll' reference 300"
