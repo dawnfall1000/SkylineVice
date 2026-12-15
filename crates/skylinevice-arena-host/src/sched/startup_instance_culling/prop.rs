@@ -7,7 +7,10 @@ mod billboard_views;
 pub(crate) use billboard_views::grass_lod_frame;
 #[path = "geometry_views.rs"]
 mod geometry_views;
-pub(crate) use geometry_views::{caster_row, model_extra, model_geometry_row, proxy_geometry_row, tile_geometry_row};
+pub(crate) use geometry_views::{
+    caster_row, model_extra, model_geometry_row, proxy_geometry_row, reveal_geometry_row,
+    tile_geometry_row,
+};
 #[path = "meshlet_finalize.rs"]
 mod meshlet_finalize;
 #[path = "meshlet_inputs.rs"]

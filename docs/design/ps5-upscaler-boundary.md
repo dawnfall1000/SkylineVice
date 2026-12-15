@@ -69,6 +69,37 @@ records for B14, B479 and B10, and unresolved B11. The later MV-16
 shadow reveal was omitted. Its clear alone cannot establish the required
 shadow result. PO-17 still reported no full post write at row 100.
 
+## Classifier and reveal inputs after City95
+
+The [empty-upload branch](../../tools/ida/batches/planezero/README.md)
+clears the selected slot. CS123 and the PPPC reveal variants share a
+single plane publication. On an empty upload the descriptor writer requires
+enabled Vulkan null descriptors, a single read-only storage buffer or
+float uniform texel buffer, and USER2+10 or USER4+30. It allocates no
+plane bytes. A zero semantic word skips the original helper and cannot
+establish that clear.
+
+The City95 selector was 11. The native preflight now verifies the mounted
+technique, variation, stage, header and code identities and lowers the
+scene 13 adapter for each CS137 through CS154 variation. Only consumed
+paths enter the link check. Static samplers and the adapter's direct input
+have separate owners. Missing links remain errors. The mounted test
+`mounted_reveal_paths_for_all_variations` reported 32 to 46 paths per
+variation including the direct input. Cache entries retain a weak reference
+to the mounted database. A new publication forces reflection again.
+
+The reveal reads geometry semantic 598EAD6B from row 9 with a 32-byte
+stride and the current frame lease. Water semantics 11C755B3, 1C190CD1,
+47EC835D and 9E8579C5 use the worker parity and enabled byte of 016523F0.
+The inactive branch selects the opaque black texture. Mounted views keep
+their issued token and native views still need tracked contents.
+
+The row 88 feedback plan simulates the write stamp before the read cursor
+selection of 0133CA50. Its proposed root and view are diagnostic. Only a
+completed CS130 write can supply a GPU sample. The preflight can check
+sibling shader inputs once while this dependency is missing. It cannot
+publish a classification or record a partial sequence.
+
 ## City95 tiled lighting inputs
 
 The first row 234 report contains 143 incoming-binding lines for 145 draws.

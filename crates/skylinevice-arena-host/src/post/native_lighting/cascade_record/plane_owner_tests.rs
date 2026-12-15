@@ -58,6 +58,42 @@ fn texel() -> DescKind {
 }
 
 #[test]
+fn shadow_plane_cleared_slot_has_no_bytes_and_only_readable_plane_descriptors() {
+    // 0643BA40 / 0643D44B publish count << 6 bytes. At zero,
+    // 00090C43 -> 0009114B clears the slot without retaining a view.
+    let upload = QuadUpload::cleared();
+    assert_eq!(upload.count(), 0);
+    assert_eq!(upload.published_bytes(), 0);
+    assert_eq!(upload.initialized_prefix(), 0);
+    assert_eq!(upload.binding_bytes(), 0);
+    assert!(matches!(upload.resource(&DescKind::StorageBuffer).unwrap(), Resource::NullPlaneBuffer));
+    assert!(matches!(upload.resource(&texel()).unwrap(), Resource::NullPlaneTexel));
+    assert!(upload.resource(&DescKind::TexelBuffer { storage: false, comp: Comp::Uint }).is_err());
+    assert!(upload.resource(&DescKind::TexelBuffer { storage: true, comp: Comp::Float }).is_err());
+}
+
+#[test]
+fn shadow_plane_cleared_bindings_retain_the_owner_only_at_plane_paths() {
+    for (path, kind) in [
+        (ResourcePath::user(2, 0x10), texel()),
+        (ResourcePath::user(4, 0x30), DescKind::StorageBuffer),
+    ] {
+        let upload = QuadUpload::cleared();
+        let weak = Arc::downgrade(&upload);
+        for other in [ResourcePath::user(2, 0x30), ResourcePath::user(4, 0x10), ResourcePath::user(0, 0)] {
+            assert!(upload.binding(other, 7, &kind).is_err());
+        }
+        let binding = upload.binding(path.clone(), 7, &kind).unwrap();
+        assert_eq!(binding.source, path);
+        assert_eq!(binding.binding, 7);
+        drop(upload);
+        assert!(weak.upgrade().is_some());
+        drop(binding);
+        assert!(weak.upgrade().is_none());
+    }
+}
+
+#[test]
 fn shadow_plane_existing_zero_count_preserves_real_contents_and_binding_range() {
     let (mut ring, allocations) = ring();
     let slice = ring.alloc(350 * 64, 16).unwrap();

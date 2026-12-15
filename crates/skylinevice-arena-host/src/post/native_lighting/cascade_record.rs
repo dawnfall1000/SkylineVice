@@ -46,6 +46,8 @@ pub use receipt_joins::{
 use receipt_joins::{ReservedProcessingWrite, validate_directional_path};
 #[path = "cascade_record/reveal_adapter.rs"]
 pub mod reveal_adapter;
+#[path = "cascade_record/reveal_paths.rs"]
+pub(super) mod reveal_paths;
 
 #[derive(Clone, Copy, Debug)]
 struct ProgramSpec {
@@ -394,7 +396,9 @@ pub struct QuadUpload {
     // Only freshly created views are destroyed here. Adopted views belong to
     // their retained owner, never to this wrapper.
     device: Option<Device>,
-    slice: RingSlice,
+    // None is the explicit clear performed by 00090C43 -> 0009114B.
+    // A real retained allocation with zero active quads remains distinct.
+    slice: Option<RingSlice>,
     view: vk::BufferView,
     view_lease: Option<Lease>,
     buffer_usage: vk::BufferUsageFlags,
@@ -433,7 +437,7 @@ fn validate_plane_owner(
 /// Copy only the producer-authored prefix. No fill, including unused capacity.
 fn upload_plane_prefix(ring: &mut FrameRing, quads: &[ShadowQuad]) -> Result<RingSlice> {
     ensure!(quads.len() <= shadow_quads::MAX_SHADOW_QUADS, "shadow plane clamp not applied");
-    ensure!(!quads.is_empty(), "zero-quad source requires its real existing plane owner");
+    ensure!(!quads.is_empty(), "cleared plane slot has no upload prefix");
     let data = shadow_quads::bytes(quads);
     let slice = ring.alloc(data.len() as u64, 16)?;
     // SAFETY: fresh exclusively written allocation, exactly the source length.
@@ -442,6 +446,21 @@ fn upload_plane_prefix(ring: &mut FrameRing, quads: &[ShadowQuad]) -> Result<Rin
 }
 
 impl QuadUpload {
+    /// Both 0643BA40 and 0643D44B pass quad_count << 6 as the byte count.
+    /// Zero bytes clear the slot. Keep one shared publication for both passes.
+    fn cleared() -> Arc<Self> {
+        Arc::new(Self {
+            device: None,
+            slice: None,
+            view: vk::BufferView::null(),
+            view_lease: None,
+            buffer_usage: vk::BufferUsageFlags::empty(),
+            bound_bytes: 0,
+            initialized_prefix: 0,
+            count: 0,
+        })
+    }
+
     /// Acquire a real existing plane allocation without allocating, copying,
     /// clearing, or creating a view. Zero source count is valid; zero initialized
     /// bytes are not a valid nonempty descriptor. The original shader is unchanged.
@@ -464,7 +483,7 @@ impl QuadUpload {
         validate_plane_owner(&slice, source_count, initialized_prefix, &facts)?;
         Ok(Arc::new(Self {
             device: None,
-            slice,
+            slice: Some(slice),
             view: facts.view,
             view_lease: Some(facts.lease),
             buffer_usage: facts.buffer_usage,
@@ -474,14 +493,15 @@ impl QuadUpload {
         }))
     }
 
-    /// Upload only nonempty source-authored planes. For an empty source acquire
-    /// the actual existing owner instead; never fabricate a capacity-sized tail.
-    /// The Option is retained for existing callers; success remains Some.
+    /// The descriptor writer checks device support for the cleared case.
     pub fn prepare(
         device: &Device,
         ring: &mut FrameRing,
         quads: &[ShadowQuad],
-    ) -> Result<Option<Arc<Self>>> {
+    ) -> Result<Arc<Self>> {
+        if quads.is_empty() {
+            return Ok(Self::cleared());
+        }
         let slice = upload_plane_prefix(ring, quads)?;
         let bound_bytes = slice.range;
         // The plane is read through a uniform texel descriptor only: restrict the view's usage to it.
@@ -496,27 +516,34 @@ impl QuadUpload {
                 vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER,
             )
         }?;
-        Ok(Some(Arc::new(Self {
+        Ok(Arc::new(Self {
             device: Some(device.clone()),
-            slice,
+            slice: Some(slice),
             view,
             view_lease: None,
             buffer_usage: sv_prim::bind_tables::ring::VkRingMemory::USAGE,
             bound_bytes,
             initialized_prefix: bound_bytes,
             count: quads.len() as u32,
-        })))
+        }))
     }
     pub fn resource(&self, kind: &DescKind) -> Result<Resource> {
         ensure!(self.bound_bytes <= self.initialized_prefix, "plane binding exposes uninitialized bytes");
+        let Some(slice) = &self.slice else {
+            return Ok(match kind {
+                DescKind::StorageBuffer => Resource::NullPlaneBuffer,
+                DescKind::TexelBuffer { storage: false, comp: Comp::Float } => Resource::NullPlaneTexel,
+                _ => bail!("incompatible cleared shadow-plane descriptor {kind:?}"),
+            });
+        };
         Ok(match kind {
             DescKind::StorageBuffer => {
                 ensure!(self.buffer_usage.contains(vk::BufferUsageFlags::STORAGE_BUFFER),
                     "existing plane allocation lacks storage-buffer usage");
                 Resource::Buffer(
                     vk::DescriptorBufferInfo::default()
-                        .buffer(self.slice.buffer)
-                        .offset(self.slice.offset)
+                        .buffer(slice.buffer)
+                        .offset(slice.offset)
                         .range(self.bound_bytes),
                 )
             },
@@ -552,6 +579,12 @@ impl QuadUpload {
         binding: u32,
         kind: &DescKind,
     ) -> Result<Binding> {
+        if self.slice.is_none() {
+            ensure!(
+                path == ResourcePath::user(2, 0x10) || path == ResourcePath::user(4, 0x30),
+                "cleared planes outside classifier/reveal plane path"
+            );
+        }
         Ok(Binding {
             source: path,
             binding,
@@ -2196,18 +2229,17 @@ fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> 
         }
         (InputUse::Planes { upload, .. }, resource) => {
             let matches = match resource {
-                Resource::Buffer(info) => {
-                    info.buffer == upload.slice.buffer
-                        && info.offset == upload.slice.offset
-                        && info.range == upload.slice.range
-                }
+                Resource::NullPlaneBuffer | Resource::NullPlaneTexel => upload.slice.is_none(),
+                Resource::Buffer(info) => upload.slice.as_ref().is_some_and(|slice|
+                    info.buffer == slice.buffer && info.offset == slice.offset && info.range == slice.range
+                ),
                 Resource::Texel {
                     view,
                     comp: Comp::Float,
                     components: 4,
                     storage: false,
                     ..
-                } => view == upload.view,
+                } => upload.slice.is_some() && view == upload.view,
                 _ => false,
             };
             ensure!(

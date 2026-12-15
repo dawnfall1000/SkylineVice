@@ -375,7 +375,14 @@ pub fn prepare_row88(image: usize, owner: u64) -> Result<Row88> {
     let live = title::LiveTitle { image };
     match plan_row88(&live, owner)? {
         Row88Plan::RayRefused => {
-            super::log_once("0643AA30 ray arm", || RAY_ARM_REFUSAL.to_owned());
+            super::log_once("0643AA30 ray arm", || {
+                let planned = (|| -> Result<_> {
+                    // SAFETY: the live title job owns the mapped image and its thread TLS.
+                    let (epoch, serial, secondary) = unsafe { crate::native_terrain_vt::feedback_clock(image)? };
+                    super::classifier_feedback::plan(&live, owner, epoch, serial, secondary)
+                })();
+                format!("{RAY_ARM_REFUSAL}. Proposed read/write lanes before publication: {planned:x?}")
+            });
             Ok(Row88::RayRefused)
         }
         Row88Plan::Raster { aux, before } => {

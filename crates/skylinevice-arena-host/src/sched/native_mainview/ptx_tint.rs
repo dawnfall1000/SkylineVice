@@ -27,6 +27,26 @@ const IMAGES: [(u32, u32, u32); 4] = [
     (0xf80, 0x47ec835d, 0x0BF6_95FC),
 ];
 
+/// Class-zero semantic word published by 016523F0 for the shared water scene.
+pub(crate) fn water_scene_word(hash: u32) -> Option<u32> {
+    IMAGES
+        .iter()
+        .find_map(|&(_, key, word)| (key == hash).then_some(word))
+}
+
+/// Return the selected texture. The consumer resolves its own sampled view.
+pub(crate) fn water_scene_texture(m: &dyn TitleMemory, tls: usize, hash: u32) -> Result<usize> {
+    let word = water_scene_word(hash)
+        .with_context(|| format!("unknown water scene semantic {hash:08X}"))?;
+    let active = scene::active(m, tls)?;
+    let texture = scene::texture(m, active, word)?;
+    ensure!(
+        texture != 0,
+        "missing water scene texture {hash:08X} at {word:08X} active={active}"
+    );
+    Ok(texture)
+}
+
 pub(super) fn constant(offset: u32) -> ResourcePath {
     ResourcePath {
         user_sgpr: 0,
@@ -247,4 +267,49 @@ pub(crate) fn record(m: &dyn TitleMemory, image: usize, tls: usize) -> Result<()
         resources.keys()
     );
     super::ptx_tint_dispatch::record(image, code?, resources, &endpoints)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_geometry::title_mem::FakeMemory;
+
+    const TLS: usize = 0x10000;
+
+    #[test]
+    fn active_water_hashes_select_both_fields_of_each_scene_root() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.put_u8(m.g(0x0BF6_9648), 2)?;
+        m.put_u64(m.g(0x0BF6_9620), 0x20000)?;
+        m.put_u64(m.g(0x0BF6_9638), 0x30000)?;
+        for (hash, word, field, texture) in [
+            (0x11c755b3, 0x0BF6_95F8, 0x20248, 0x40000),
+            (0x47ec835d, 0x0BF6_95FC, 0x20018, 0x50000),
+            (0x1c190cd1, 0x0BF6_95FA, 0x30248, 0x60000),
+            (0x9e8579c5, 0x0BF6_95FE, 0x30018, 0x70000),
+        ] {
+            assert_eq!(water_scene_word(hash), Some(word));
+            m.put_u64(field, texture)?;
+            assert_eq!(water_scene_texture(&m, TLS, hash)?, texture as usize);
+        }
+        m.put_u64(0x30018, 0)?;
+        assert!(water_scene_texture(&m, TLS, 0x9e8579c5).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn inactive_bank_uses_default_only_for_known_semantics() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.put_u8(m.g(0x0BF6_9648), 1)?;
+        m.put_u32(m.g(0x0BF5_F4F4), 1)?;
+        m.put_u64(m.g(0x0E76_9EF0), 0x20000)?;
+        for (_, hash, _) in IMAGES {
+            assert_eq!(water_scene_texture(&m, TLS, hash)?, 0x20000);
+        }
+        assert_eq!(water_scene_word(0), None);
+        assert!(water_scene_texture(&m, TLS, 0).is_err());
+        m.put_u64(m.g(0x0E76_9EF0), 0)?;
+        assert!(water_scene_texture(&m, TLS, 0x11c755b3).is_err());
+        Ok(())
+    }
 }

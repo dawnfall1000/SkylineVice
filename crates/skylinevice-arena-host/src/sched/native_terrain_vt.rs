@@ -574,7 +574,7 @@ struct ThreadSerial {
 
 unsafe fn thread_serial(image: usize) -> Result<ThreadSerial> {
     let (tls, _) = unsafe { guest_thread_context(image) };
-    ensure!(tls != 0, "terrain feedback block without guest TLS");
+    ensure!(tls != 0, "renderer feedback without guest TLS");
     let secondary = unsafe { rd::<u32>(tls - TLS_THREAD_FLAGS) } & 6 != 0;
     let serial = if secondary {
         let pointer = unsafe { rd::<usize>(title(image, SERIAL_POINTER)) };
@@ -584,6 +584,14 @@ unsafe fn thread_serial(image: usize) -> Result<ThreadSerial> {
         unsafe { rd::<u32>(title(image, SERIAL)) }
     };
     Ok(ThreadSerial { serial, secondary })
+}
+
+/// 0643AA30 and 0354AF44 share the epoch and thread-selected stamp clock.
+/// The caller must be on the guest renderer thread with its live mapped image.
+pub(crate) unsafe fn feedback_clock(image: usize) -> Result<(u32, u32, bool)> {
+    let epoch = unsafe { rd::<u32>(title(image, EPOCH)) };
+    let thread = unsafe { thread_serial(image)? };
+    Ok((epoch, thread.serial, thread.secondary))
 }
 
 unsafe fn feedback(image: usize) -> Result<u32> {

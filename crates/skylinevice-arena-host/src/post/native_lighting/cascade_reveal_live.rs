@@ -33,7 +33,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk::{self, Handle};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;
 use std::sync::{Arc, Mutex};
 use sv_frame::FrameGeneration;
@@ -354,8 +354,10 @@ pub enum Role {
     FrameBuffer { word: u32 },
     /// 668CBC76: native SCENE_STORAGE (`cascade_live::tail_slice`).
     Tail,
-    /// E9DA8713: mode-two geometry extra span snapshot (`geometry_views::model_extra`).
-    GeometryExtra { word: u32 },
+    /// Mode-two snapshots. Keep the ordinal 9 free list separate from the extra span.
+    Geometry { word: u32 },
+    /// 016523F0 selects a scene texture or opaque black by worker parity.
+    Water { semantic: u32 },
     /// Class-3 CPU block ring-written from title memory (B78C557C, BE3CE20).
     CpuBlock { cell: u32, bytes: usize, word: u32 },
     /// Id word read live: 0 = stock binds nothing (logged once); nonzero = no native owner,
@@ -365,8 +367,6 @@ pub enum Role {
     Refused(&'static str),
 }
 
-const WATER_BANK: &str = "water scene bank BF695F8 word (016523F0:105-135): which of the four \
-     water images it selects is not recovered (Q open 5)";
 const CASCADE_BANK: &str = "cascade scene-state bank view (00930E30:195-300): bank member not \
      recovered (Q open 5)";
 const RT_DIRECTIONAL: &str = "rtdirectionalshadows owner input (0299DE70:151-155): binder not \
@@ -401,8 +401,8 @@ pub const ROLES: [(u32, Role); 45] = [
     // Q 2.2 buffers.
     (0x6E87_25E4, Role::FrameBuffer { word: 0x0C03_6A94 }),
     (0x0048_742C, Role::FrameBuffer { word: 0x0C03_6A96 }),
-    (0xE9DA_8713, Role::GeometryExtra { word: 0x0E63_9EB8 }),
-    (0x598E_AD6B, Role::NoOwner { word: 0x0BF8_F622, what: "geometry free-list ordinal 9 span" }),
+    (0xE9DA_8713, Role::Geometry { word: 0x0E63_9EB8 }),
+    (0x598E_AD6B, Role::Geometry { word: 0x0BF8_F622 }),
     (
         0x7216_1051,
         Role::Refused(
@@ -421,10 +421,10 @@ pub const ROLES: [(u32, Role); 45] = [
     (0x36D8_D85F, Role::CascadeDepth { word: 0x0BE8_5DE4 }),
     (0x7826_2FB4, Role::Refused(CASCADE_BANK)),
     (0x8144_66D0, Role::Refused(CASCADE_BANK)),
-    (0x11C7_55B3, Role::Refused(WATER_BANK)),
-    (0x1C19_0CD1, Role::Refused(WATER_BANK)),
-    (0x47EC_835D, Role::Refused(WATER_BANK)),
-    (0x9E85_79C5, Role::Refused(WATER_BANK)),
+    (0x11C7_55B3, Role::Water { semantic: 0x11C7_55B3 }),
+    (0x1C19_0CD1, Role::Water { semantic: 0x1C19_0CD1 }),
+    (0x47EC_835D, Role::Water { semantic: 0x47EC_835D }),
+    (0x9E85_79C5, Role::Water { semantic: 0x9E85_79C5 }),
     (0xBB02_FEF2, Role::Wrapper { cell: 0x0C04_2D10, word: 0x0C03_6AAE }),
     (0x0165_AF8A, Role::Refused(RT_DIRECTIONAL)),
     (0x42B2_34AF, Role::Refused(RT_DIRECTIONAL)),
@@ -445,12 +445,13 @@ pub fn role(hash: u32) -> Option<Role> {
 /// The engine semantic id cell a role's binder reads (u16, `slot = id >> 2`).
 fn word_cell(role: Role) -> Option<u32> {
     match role {
+        Role::Water { semantic } => crate::native_mainview::ptx_tint::water_scene_word(semantic),
         Role::Wrapper { word, .. }
         | Role::CascadeColor { word, .. }
         | Role::CascadeDepth { word }
         | Role::Mounted { word, .. }
         | Role::FrameBuffer { word }
-        | Role::GeometryExtra { word }
+        | Role::Geometry { word }
         | Role::CpuBlock { word, .. }
         | Role::NoOwner { word, .. } => Some(word),
         _ => None,
@@ -933,8 +934,20 @@ fn mounted(
     publication: NonZeroU64,
 ) -> Result<Source> {
     let texture = t.u64(Addr::Global(cell))?;
+    sampled_texture(t, image, frame, cell, texture, array, publication)
+}
+
+fn sampled_texture(
+    t: &dyn TitleRead,
+    image: usize,
+    frame: FrameIdentity,
+    cell: u32,
+    texture: u64,
+    array: bool,
+    publication: NonZeroU64,
+) -> Result<Source> {
     ensure!(texture != 0, "[{cell:08X}] texture null");
-    let record = t.u64(Addr::Ptr(texture + 0x28))?;
+    let record = t.u64(Addr::Ptr(texture.checked_add(0x28).context("sampled texture overflow")?))?;
     ensure!(record != 0, "[{cell:08X}] texture {texture:#x} has no view record");
     let expected = if array {
         vk::ImageViewType::TYPE_2D_ARRAY
@@ -950,7 +963,7 @@ fn mounted(
         );
         return native_image(&binding, texture, publication).map(Source::Scene);
     }
-    let token = t.u64(Addr::Ptr(record + 0x18))?;
+    let token = t.u64(Addr::Ptr(record.checked_add(0x18).context("sampled record overflow")?))?;
     let binding = crate::native_geometry::dictionary_image(
         Some(texture as usize),
         record as usize,
@@ -1065,6 +1078,13 @@ pub(super) fn sources(
                 cascade_bank(t, image, parity, role, publication)
             }
             Role::Stencil => stencil(t, image),
+            Role::Water { semantic } => match word(hash) {
+                Ok(0) => Source::Refused(format!("{hash:08x} water word is zero")),
+                Ok(_) => crate::native_mainview::ptx_tint::water_scene_texture(&m, tls, semantic)
+                    .and_then(|texture| sampled_texture(t, image, frame, semantic, texture as u64, false, publication))
+                    .unwrap_or_else(|e| Source::Refused(format!("{hash:08x} water scene: {e:#}"))),
+                Err(e) => Source::Refused(format!("{e:#}")),
+            },
             Role::Mounted { cell, array, .. } => match word(hash) {
                 Ok(0) => Source::Refused(format!("{hash:08x} word is 0: stock binds no texture")),
                 Ok(_) => mounted(t, image, frame, cell, array, publication)
@@ -1094,7 +1114,7 @@ pub(super) fn sources(
                 Ok(b) => Source::Buffer(b),
                 Err(e) => Source::Refused(format!("{e:#}")),
             },
-            Role::GeometryExtra { .. } => match word(hash) {
+            Role::Geometry { .. } => match word(hash) {
                 Ok(id) if id != 0 => {
                     extras.push((hash, id >> 2));
                     continue;
@@ -1140,12 +1160,19 @@ pub(super) fn sources(
     if !extras.is_empty() {
         let mut resolved = Vec::new();
         services::with_job_recording(&mut |rec| {
+            ensure!(rec.key == Some(key), "reveal geometry recording changed frame");
             for &(hash, slot) in &extras {
+                use crate::sched::startup_instance_culling::{model_extra, reveal_geometry_row};
+                let result = match hash {
+                    0x598E_AD6B => reveal_geometry_row(image, rec, slot),
+                    0xE9DA_8713 => model_extra(image, rec, slot),
+                    _ => bail!("unknown reveal geometry semantic {hash:08x}"),
+                };
                 resolved.push((
                     hash,
-                    match crate::sched::startup_instance_culling::model_extra(image, rec, slot) {
+                    match result {
                         Ok(Some(b)) => Source::Buffer(b),
-                        Ok(None) => Source::Refused(format!("{hash:08x} slot {slot} is not the E9DA8713 span")),
+                        Ok(None) => Source::Refused(format!("{hash:08x} slot {slot} has no matching geometry span")),
                         Err(e) => Source::Refused(format!("{e:#}")),
                     },
                 ));
@@ -1210,6 +1237,27 @@ pub(super) fn sources(
 
 /// Every reflected semantic of the 18 selected stages that has no source, by stage. Read
 /// from the stock slot links (no lowering), so a missing scene13 source does not hide them.
+type StageLinks = BTreeMap<String, (Table, u16, Option<u32>)>;
+
+/// The link tables include the entire technique's slots. Only the descriptors
+/// actually consumed by this transformed variation are prerequisites. The
+/// direct sampled path belongs to the scene 13 adapter, outside the table.
+fn consumed_links(mut links: Vec<StageLinks>, paths: &[BTreeSet<String>]) -> Result<Vec<StageLinks>> {
+    ensure!(links.len() == paths.len(), "reveal stage/reflection count mismatch");
+    let sampled = shadow::reveal_adapter::sampled_path().key();
+    let mut missing = Vec::new();
+    for (i, (stage, selected)) in links.iter_mut().zip(paths).enumerate() {
+        for path in selected {
+            if path != &sampled && !stage.contains_key(path) {
+                missing.push(format!("CS{} {path}", 137 + i));
+            }
+        }
+        stage.retain(|path, _| path != &sampled && selected.contains(path));
+    }
+    ensure!(missing.is_empty(), "reveal reflected descriptors without links: {missing:?}");
+    Ok(links)
+}
+
 /// A role with an engine id cell must name the linked slot (`word >> 2`), as cascade_live
 /// cross-checks `Word::Global`.
 fn unresolved(
@@ -1229,6 +1277,10 @@ fn unresolved(
                 Some(h) => match role(*h) {
                     None => Some(format!("{h:08x} has no native binder")),
                     Some(r) => match words.get(h) {
+                        Some(Ok(0)) if r == Role::Planes => Some(format!(
+                            "{h:08x}: owner+A4 is zero, previous plane slot required"
+                        )),
+                        Some(Err(e)) if r == Role::Planes => Some(format!("{h:08x}: owner+A4 unavailable: {e}")),
                         Some(Ok(w)) if *w != 0 && w >> 2 != *slot => Some(format!(
                             "{h:08x} {r:?}: engine word {w:#x} is not linked slot {slot}"
                         )),
@@ -1491,6 +1543,7 @@ pub(super) fn strides(t: &dyn TitleRead, image: usize, owner: u64) -> BTreeMap<u
     // E9DA8713: the mode-two geometry extra span stride (geometry_views `extra`).
     out.insert(0x668C_BC76, Ok(4));
     out.insert(0xE9DA_8713, Ok(48));
+    out.insert(0x598E_AD6B, Ok(32));
     for (hash, role) in ROLES {
         let Role::Owned(field @ (0x28 | 0x48)) = role else { continue };
         let stride = (|| -> Result<u32> {
@@ -1537,20 +1590,25 @@ pub(super) fn record(
     let frame = frame_identity(parity, key)?;
     let base = title::scene_flags_va(parity) - title::SCENE_FLAGS as u32;
     let selector = t.u8(Addr::Ptr(owner + RENDERING_SELECTOR))?;
-    let max_range = {
+    let (max_range, shader_features) = {
         let guard = crate::vk_device::lock_renderer_pool()?;
         let pool = guard.as_ref().context("reveal renderer")?;
-        u64::from(
+        (u64::from(
             unsafe { pool.owner.instance.get_physical_device_properties(pool.physical) }
                 .limits
                 .max_storage_buffer_range,
-        )
+        ), pool.enabled_shader_features)
     };
     // Collect every prerequisite before refusing (AGENTS: report missing slots together).
     let mut missing = Vec::new();
     let classified = take_classified(key, frame).map_err(|e| missing.push(format!("classifier: {e:#}"))).ok();
     let source13 = scene13(key, frame).map_err(|e| missing.push(format!("{e:#}"))).ok();
-    let words = semantic_words(t);
+    let mut words = semantic_words(t);
+    // 0643D41A..0643D44B. A zero semantic word skips the entire upload,
+    // whereas a nonzero word and zero byte count actively clear that slot.
+    let mut plane_word = [0; 2];
+    words.insert(0x277A_0A74, t.bytes(Addr::Ptr(owner + 0xA4), &mut plane_word)
+        .map(|()| u16::from_le_bytes(plane_word)).map_err(|e| format!("{e:#}")));
     let (sources, scalars) = sources(
         ctx,
         t,
@@ -1569,6 +1627,8 @@ pub(super) fn record(
     let links = (0..REVEAL_SLOTS as usize)
         .map(|i| super::cascade_live::linked_stage_paths(&db, image, RENDERING_EFFECT, u16::from(selector), i))
         .collect::<Result<Vec<_>>>()?;
+    let reflected = shadow::reveal_paths::selected(&db, u16::from(selector), shader_features)?;
+    let links = consumed_links(links, &reflected)?;
     missing.extend(unresolved(&links, &sources, &words));
     let quad_count = classified.as_ref().map(|c| c.quads.count());
     let owner_async = t.u8(Addr::Ptr(owner + title::CLASSIFIER_ASYNC)).map_err(|e| format!("{e:#}"));
@@ -1742,11 +1802,42 @@ mod tests {
         assert_eq!(role(0x26AC_6217), Some(Role::Wrapper { cell: 0x0D6F_ABE8, word: 0x0C03_69CA }));
         assert_eq!(role(0x4CE9_4B63), Some(Role::Wrapper { cell: 0x0BF1_A428, word: 0x0C03_69D0 }));
         assert_eq!(role(0x0CDE_1598), Some(Role::Scene13Direct));
-        // The three ped-skin / free-list ids read their word live.
-        for h in [0x598E_AD6B, 0xB2D1_C3BC, 0x124C_2194] {
+        assert_eq!(role(0x598E_AD6B), Some(Role::Geometry { word: 0x0BF8_F622 }));
+        // The two ped-skin ids read their word live.
+        for h in [0xB2D1_C3BC, 0x124C_2194] {
             assert!(matches!(role(h), Some(Role::NoOwner { .. })), "{h:08x}");
         }
         assert_eq!(CS280_SITE, 0x0315_EA73);
+    }
+
+    #[test]
+    fn reveal_prerequisites_are_variation_local_and_cannot_drop_unlinked_reads() {
+        let all = BTreeMap::from([
+            ("used".to_owned(), (Table::A, 4, Some(0x277A_0A74))),
+            ("sibling".to_owned(), (Table::B, 8, None)),
+        ]);
+        let scene = shadow::reveal_adapter::sampled_path().key();
+        let paths = [BTreeSet::from(["used".to_owned(), scene]), BTreeSet::from(["sibling".to_owned()])];
+        let stages = consumed_links(vec![all.clone(), all.clone()], &paths).unwrap();
+        assert_eq!(stages[0].len(), 1);
+        assert!(stages[0].contains_key("used"));
+        assert_eq!(stages[1].len(), 1);
+        assert!(stages[1].contains_key("sibling"));
+        assert!(consumed_links(vec![all.clone()], &paths).is_err());
+        assert!(consumed_links(vec![all, BTreeMap::new()], &paths).is_err());
+    }
+
+    #[test]
+    fn cleared_planes_still_require_the_selected_semantic_word() {
+        let planes = 0x277A_0A74;
+        let links = [BTreeMap::from([("plane".to_owned(), (Table::A, 5, Some(planes)))])];
+        for word in [Ok(0), Ok(24), Err("no read".to_owned())] {
+            let words = BTreeMap::from([(planes, word)]);
+            assert_eq!(unresolved(&links, &BTreeMap::new(), &words).len(), 1);
+            assert!(unresolved(&[BTreeMap::new()], &BTreeMap::new(), &words).is_empty());
+        }
+        let words = BTreeMap::from([(planes, Ok(20))]);
+        assert!(unresolved(&links, &BTreeMap::new(), &words).is_empty());
     }
 
     #[test]

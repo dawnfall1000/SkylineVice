@@ -10,7 +10,10 @@ pub(crate) mod meshlet_queue;
 mod phase_images;
 mod phase_inputs;
 mod prop;
-pub(crate) use prop::{caster_row, grass_lod_frame, model_extra, model_geometry_row, proxy_geometry_row, tile_geometry_row};
+pub(crate) use prop::{
+    caster_row, grass_lod_frame, model_extra, model_geometry_row, proxy_geometry_row,
+    reveal_geometry_row, tile_geometry_row,
+};
 mod prop_pipeline;
 mod proxy_rows;
 pub(crate) use proxy_rows::{billboard_lanes, billboard_row, ProxyArguments, ProxyCommand, ProxyRows, proxy_rows};

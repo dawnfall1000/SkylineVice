@@ -943,6 +943,10 @@ impl Drop for Modules<'_> {
 pub(crate) enum Resource {
     /// An engine-defined absent texture at sampled array index zero.
     NullSampledSlot,
+    /// Zero planes at 0643BA40 / 0643D44B clear the read slot via 0009114B.
+    NullPlaneBuffer,
+    /// Uniform texel interpretation of the same absent plane publication.
+    NullPlaneTexel,
     Buffer(vk::DescriptorBufferInfo),
     Texel {
         view: vk::BufferView,
@@ -1024,6 +1028,40 @@ fn check_null_sampled_slot(
         "null slot requires a read-only runtime sampled image array"
     );
     Ok(())
+}
+
+fn check_null_plane(
+    d: &Descriptor,
+    resource: Resource,
+    element: u32,
+    count: u32,
+    enabled: bool,
+) -> Result<()> {
+    ensure!(enabled, "null shadow plane requires enabled nullDescriptor");
+    ensure!(
+        count == 1 && element == 0 && !d.writable && d.detail == BindingDetail::Single,
+        "null shadow plane requires a single read-only descriptor"
+    );
+    ensure!(
+        d.source == ResourcePath::user(2, 0x10) || d.source == ResourcePath::user(4, 0x30),
+        "null shadow plane outside the two classifier plane slots"
+    );
+    ensure!(
+        matches!(
+            (resource, &d.kind),
+            (Resource::NullPlaneBuffer, DescKind::StorageBuffer)
+                | (Resource::NullPlaneTexel, DescKind::TexelBuffer { storage: false, comp: Comp::Float })
+        ),
+        "null shadow plane differs from reflected descriptor kind"
+    );
+    Ok(())
+}
+
+fn null_plane_buffer_info() -> vk::DescriptorBufferInfo {
+    vk::DescriptorBufferInfo::default()
+        .buffer(vk::Buffer::null())
+        .offset(0)
+        .range(vk::WHOLE_SIZE)
 }
 
 fn check_resource(
@@ -1165,6 +1203,12 @@ fn write(
                     .image_view(vk::ImageView::null())
                     .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
                 device.update_descriptor_sets(&[write.image_info(&[info])], &[])
+            }
+            Resource::NullPlaneBuffer => {
+                device.update_descriptor_sets(&[write.buffer_info(&[null_plane_buffer_info()])], &[])
+            }
+            Resource::NullPlaneTexel => {
+                device.update_descriptor_sets(&[write.texel_buffer_view(&[vk::BufferView::null()])], &[])
             }
             Resource::Buffer(b) => device.update_descriptor_sets(&[write.buffer_info(&[b])], &[]),
             Resource::Texel { view, .. } => {
@@ -1336,6 +1380,8 @@ impl TiledPipeline {
                             .find(|p| p.stage == i && p.binding == d.binding)
                             .and_then(|p| p.ordered_views.first().copied());
                         check_null_sampled_slot(d, element, self.null_descriptor, first_view)
+                    } else if matches!(resource, Resource::NullPlaneBuffer | Resource::NullPlaneTexel) {
+                        check_null_plane(d, resource, element, count, self.null_descriptor)
                     } else {
                         check_resource(d, resource, &self.limits)
                     };
@@ -1909,6 +1955,58 @@ mod tests {
             writable: false,
             detail: BindingDetail::RuntimeSampledImageCount { array_binding },
         }
+    }
+
+    #[test]
+    fn null_plane_requires_feature_and_single_read_only_classifier_slot() {
+        for source in [ResourcePath::user(2, 0x10), ResourcePath::user(4, 0x30)] {
+            for (resource, kind) in [
+                (Resource::NullPlaneBuffer, DescKind::StorageBuffer),
+                (Resource::NullPlaneTexel, DescKind::TexelBuffer { storage: false, comp: Comp::Float }),
+            ] {
+                let d = Descriptor { source: source.clone(), kind, ..scalar(1) };
+                assert!(check_null_plane(&d, resource, 0, 1, true).is_ok());
+                assert!(check_resource(&d, resource, &vk::PhysicalDeviceLimits::default()).is_err());
+                assert!(check_null_plane(&d, resource, 0, 1, false).is_err());
+                assert!(check_null_plane(&d, resource, 1, 1, true).is_err());
+                assert!(check_null_plane(&d, resource, 0, 2, true).is_err());
+                let mut dynamic = source.clone();
+                dynamic.dynamic = true;
+                let mut indirect = source.clone();
+                indirect.chain.push((0x40, false));
+                for invalid in [
+                    Descriptor { source: dynamic, ..d.clone() },
+                    Descriptor { source: indirect, ..d.clone() },
+                    Descriptor { source: ResourcePath::user(2, 0x30), ..d.clone() },
+                    Descriptor { source: ResourcePath::user(4, 0x10), ..d.clone() },
+                    Descriptor { writable: true, ..d.clone() },
+                    Descriptor { detail: array(1).detail, ..d.clone() },
+                    Descriptor { detail: count(2, 1).detail, ..d.clone() },
+                ] {
+                    assert!(check_null_plane(&invalid, resource, 0, 1, true).is_err());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn null_plane_requires_the_exact_descriptor_kind_and_null_buffer_range() {
+        let d = Descriptor { source: ResourcePath::user(2, 0x10), ..scalar(1) };
+        assert!(check_null_plane(&d, Resource::NullPlaneTexel, 0, 1, true).is_err());
+        for kind in [
+            DescKind::UniformBuffer,
+            DescKind::TexelBuffer { storage: false, comp: Comp::Uint },
+            DescKind::TexelBuffer { storage: true, comp: Comp::Float },
+        ] {
+            let invalid = Descriptor { kind, ..d.clone() };
+            for r in [Resource::NullPlaneBuffer, Resource::NullPlaneTexel] {
+                assert!(check_null_plane(&invalid, r, 0, 1, true).is_err());
+            }
+        }
+        let texel = Descriptor { kind: DescKind::TexelBuffer { storage: false, comp: Comp::Float }, ..d };
+        assert!(check_null_plane(&texel, Resource::NullPlaneBuffer, 0, 1, true).is_err());
+        let info = null_plane_buffer_info();
+        assert_eq!((info.buffer, info.offset, info.range), (vk::Buffer::null(), 0, vk::WHOLE_SIZE));
     }
 
     #[test]

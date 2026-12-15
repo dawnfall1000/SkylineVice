@@ -296,6 +296,29 @@ pub(crate) fn proxy_geometry_row(
     draw_row(image, rec, slot, &mem, &source, &memory, &limits).map(Some)
 }
 
+// MV-09 CS137..154 USER2+0x30 reads row 9 through the live BF8F622
+// publication. A slot selected by a different row cannot serve this read.
+fn reveal_source(mem: &dyn TitleMemory, slot: u16) -> Result<Option<DrawRow>> {
+    let Some(source) = geometry_row(mem, slot)? else { return Ok(None) };
+    let Row { ordinal, semantic, stride, .. } = source.layout;
+    ensure!(
+        (ordinal, semantic, stride) == (9, 0x598E_AD6B, 32),
+        "reveal A{slot} expected row 9 598EAD6B stride 32, got row {ordinal} {semantic:08X} stride {stride}"
+    );
+    Ok(Some(source))
+}
+
+pub(crate) fn reveal_geometry_row(
+    image: usize,
+    rec: &Recording<'_>,
+    slot: u16,
+) -> Result<Option<BufferSlice>> {
+    let mem = title(image)?;
+    let Some(source) = reveal_source(&mem, slot)? else { return Ok(None) };
+    let (memory, limits) = recording_properties(rec)?;
+    draw_row(image, rec, slot, &mem, &source, &memory, &limits).map(Some)
+}
+
 enum TileSource {
     Extra(Span),
     Row(DrawRow, Span),
@@ -732,6 +755,28 @@ mod tests {
             mem.put_u64(mem.g(0x09E1_F1B0) + 8 * index, stride)?;
         }
         Ok(mem)
+    }
+
+    #[test]
+    fn reveal_geometry_requires_the_published_row_nine_identity() -> Result<()> {
+        let mut mem = draw_rows()?;
+        let source = reveal_source(&mem, 142)?.unwrap();
+        assert!(std::ptr::eq(source.receipts, &DRAW_RECEIPTS[9]));
+        mem.put_u32(mem.g(ROW_SEMANTICS) + 9 * 4, 0x9FC3_1AF3)?;
+        assert!(reveal_source(&mem, 142).is_err());
+        mem.put_u32(mem.g(ROW_SEMANTICS) + 9 * 4, 0x598E_AD6B)?;
+        mem.put_u64(mem.g(ROW_STRIDES) + 9 * 8, 48)?;
+        assert!(reveal_source(&mem, 142).is_err());
+        mem.put_u64(mem.g(ROW_STRIDES) + 9 * 8, 32)?;
+        mem.write(mem.g(0x0BF8_F622), &((153u16 << 2) | 3).to_le_bytes())?;
+        assert!(reveal_source(&mem, 142)?.is_none());
+        assert!(reveal_source(&mem, 153)?.is_some());
+        // Even a duplicate layout on another ordinal has different receipts.
+        mem.write(mem.g(ROW_READ_IDS) + 11 * 2, &(142u16 << 2).to_le_bytes())?;
+        mem.put_u32(mem.g(ROW_SEMANTICS) + 11 * 4, 0x598E_AD6B)?;
+        mem.put_u64(mem.g(ROW_STRIDES) + 11 * 8, 32)?;
+        assert!(reveal_source(&mem, 142).is_err());
+        Ok(())
     }
 
     #[test]

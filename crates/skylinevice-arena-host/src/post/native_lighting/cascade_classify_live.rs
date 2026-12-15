@@ -837,12 +837,6 @@ fn row99(
         if let Err(e) = block {
             missing.push(format!("row 89 ({ROW89_SITE:08X}) 37F2F968 publication: {e:#}"));
         }
-        if p.quads.is_empty() {
-            missing.push(
-                "BE846A0 quad count 0: QuadUpload needs nonempty source planes (no existing plane owner)"
-                    .into(),
-            );
-        }
     }
     if let Some(l) = &light {
         log.push(format!(
@@ -945,7 +939,7 @@ fn row99(
             );
         }
         match QuadUpload::prepare(&device, &mut ring.ring, &p.quads) {
-            Ok(q) => quads = q,
+            Ok(q) => quads = Some(q),
             Err(e) => missing.push(format!("277A0A74 planes: {e:#}")),
         }
         ring.flush()?;
@@ -955,10 +949,18 @@ fn row99(
             "MV-08 rows 88/89/99 selector={selector} owner={owner_va:#x} key={key:?} {log:?} missing={missing:?}"
         )
     });
-    ensure!(
-        missing.is_empty(),
-        "MV-08 CS123..CS130 ({ROW89_SITE:08X}/{ROW99_SITE:08X}) not recorded: {missing:?}"
-    );
+    // Row 88 reads a previous feedback lane. Its absence forbids recording,
+    // but does not prevent checking this frame's descriptors and shader links.
+    // Run that check once per process while the feedback owner is unavailable.
+    let directional = matches!(&captured.row88, Ok(Row88::RayRefused));
+    if !missing.is_empty() {
+        static CHECKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        ensure!(
+            directional && missing.len() == 1
+                && !CHECKED.swap(true, std::sync::atomic::Ordering::Relaxed),
+            "MV-08 CS123..CS130 ({ROW89_SITE:08X}/{ROW99_SITE:08X}) not recorded: {missing:?}"
+        );
+    }
     let (owner, _, primary) = clear.context("checked above")?;
     let quads = quads.context("checked above")?;
     let (n1, selection) = cs124.context("checked above")?;
@@ -972,7 +974,7 @@ fn row99(
     let mounted = NonZeroU64::new(Arc::as_ptr(&db) as u64).context("mounted publication")?;
     let selection_kind = ClassificationSelection {
         ray_counts: false,
-        directional_visible: false,
+        directional_visible: directional,
     };
     let kernels = shadow::classification_sequence(selection_kind);
     let mut passes = Vec::with_capacity(kernels.len());
@@ -1088,6 +1090,8 @@ fn row99(
             Err(e) => failed.push(format!("CS{} selector={selector} groups={groups:?}: {e:#}", kernel.stage())),
         }
     }
+    // Never let successful sibling preparation satisfy a missing producer.
+    failed.splice(0..0, missing);
     super::log_once("cascade-classify-prepared", || {
         format!("MV-08 CS123..CS130 prepared={} failed={failed:?}", passes.len())
     });
