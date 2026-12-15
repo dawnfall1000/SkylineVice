@@ -113,7 +113,7 @@ pub(super) fn prepare(target: Option<&Target>, packets: &mut [Packet]) -> Summar
             )
         };
         match state.and_then(|state| {
-            mesh_route::depth_pipeline(device, *enabled, program, &storage.plan, state, format)
+            mesh_route::depth_pipeline(device, *enabled, program, &storage.plan, &storage.writes, state, format)
         }) {
             Ok(pipeline) => {
                 summary.prepared += 1;

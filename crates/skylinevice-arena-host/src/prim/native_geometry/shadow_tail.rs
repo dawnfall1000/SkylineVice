@@ -121,6 +121,7 @@ pub(super) fn record(
                     enabled,
                     &bins.program,
                     &bins.plan,
+                    &bins.writes,
                     state,
                     std::slice::from_ref(target),
                 )?;

@@ -301,6 +301,18 @@ pub(crate) fn lower_mesh_variant(
     enabled: crate::vk_device::EnabledShaderFeatures,
     selection: Selection,
 ) -> Result<MeshPass> {
+    lower_mesh_variant_with(readiness, pass, enabled, selection, &binder::CompSignature::default())
+}
+
+/// [`lower_mesh_variant`] for one per-draw component signature (`binder::component_signature`):
+/// each stage declares the numeric class of the views the draw binds. Empty = the prewarmed default.
+pub(crate) fn lower_mesh_variant_with(
+    readiness: &crate::startup_effect_readiness::EffectReadiness,
+    pass: &crate::startup_effect_readiness::PassStages,
+    enabled: crate::vk_device::EnabledShaderFeatures,
+    selection: Selection,
+    comps: &binder::CompSignature,
+) -> Result<MeshPass> {
     use crate::startup_effect_readiness::PassStages;
     use crate::native_geometry::mesh_route::proxy_contract;
     let PassStages::Graphics { vertex, fragment, .. } = pass else { bail!("meshlet pass is not a graphics pass") };
@@ -388,10 +400,14 @@ pub(crate) fn lower_mesh_variant(
             }
         }
     }
+    comps.apply(&mut reflection, vk::ShaderStageFlags::MESH_EXT);
+    comps.apply(&mut pixel_reflection, vk::ShaderStageFlags::FRAGMENT);
     let route = match selection {
         Selection::Model | Selection::ModelBaseCube => MeshSelection::Model(&reflection),
         Selection::Proxy | Selection::CasterList => MeshSelection::Proxy(&reflection),
-        Selection::Direct if !reflection.comp_hints.is_empty() => MeshSelection::DirectWithReflection(&reflection),
+        Selection::Direct | Selection::Cleared
+            if !reflection.comp_hints.is_empty() || !reflection.storage_formats.is_empty() =>
+            MeshSelection::DirectWithReflection(&reflection),
         Selection::Direct | Selection::Cleared => MeshSelection::Direct,
     };
     let (mesh, paired_pixel) = if let Some(ps) = pixel.as_ref() && needs_mesh_link(&input, ps)? {
@@ -402,7 +418,9 @@ pub(crate) fn lower_mesh_variant(
             |pixel, opts| lower_mesh_pair_with_pixel_reflection(&input, pixel, &options, opts, route, budget, &pixel_reflection))?;
         (mesh, Some(pixel))
     } else {
-        let fragment = if selection == Selection::ModelBaseCube || !pixel_reflection.runtime_r32_stores.is_empty() {
+        let fragment = if selection == Selection::ModelBaseCube || !pixel_reflection.runtime_r32_stores.is_empty()
+            || comps.touches(vk::ShaderStageFlags::FRAGMENT)
+        {
             let ps = pixel.as_ref().context("missing typed model PS")?;
             Some(crate::startup_sv_pixel_binding::lower_stage_with_reflection(ps, &options, &pixel_reflection, enabled)?)
         } else { None };

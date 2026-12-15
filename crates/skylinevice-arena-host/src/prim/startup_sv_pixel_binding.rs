@@ -169,6 +169,19 @@ pub(crate) fn lower_pass_stage_with_features(
     id: StageId,
     enabled: EnabledShaderFeatures,
 ) -> Result<Lowered> {
+    lower_pass_stage_adjusted(readiness, pass, id, enabled, &|_| {})
+}
+
+/// [`lower_pass_stage_with_features`] with `adjust` applied to the stage's reflection hints after
+/// its proven owner hints (a per-draw component signature, `binder::CompSignature::apply`).
+/// An adjustment that adds nothing keeps the default lowering path.
+pub(crate) fn lower_pass_stage_adjusted(
+    readiness: &EffectReadiness,
+    pass: &PassStages,
+    id: StageId,
+    enabled: EnabledShaderFeatures,
+    adjust: &dyn Fn(&mut sv_shader::reflect::ReflectOptions),
+) -> Result<Lowered> {
     let input = sv_shader::fxdb::pass_stage_input(readiness, pass, id)?;
     if let Some(expected) = water_raster_pair_hash(id) {
         ensure!(sv_shader::fnv1a64(input.code) == expected, "water raster VS{} code changed", id.ordinal);
@@ -177,6 +190,7 @@ pub(crate) fn lower_pass_stage_with_features(
         let pair = sv_shader::ResourcePath::user(4, 0);
         let mut hints = sv_shader::reflect::ReflectOptions::default();
         hints.comp_hints.insert(pair.key(), sv_shader::Comp::Uint);
+        adjust(&mut hints);
         let stage = lower_stage_with_reflection(&input, &Options::default(), &hints, enabled)?;
         let mut views = stage.descriptors.iter().filter(|d| d.source == pair);
         ensure!(views.next().is_some_and(|d| !d.writable && matches!(d.kind,
@@ -199,6 +213,7 @@ pub(crate) fn lower_pass_stage_with_features(
         for offset in [0x10, 0x30, 0x50, 0xb0] {
             hints.comp_hints.insert(sv_shader::ResourcePath::user(4, offset).key(), sv_shader::Comp::Uint);
         }
+        adjust(&mut hints);
         return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
     }
     if id.family == 5 && matches!(id.ordinal, 2908 | 2909) {
@@ -216,6 +231,7 @@ pub(crate) fn lower_pass_stage_with_features(
         for offset in [0, 0x40, 0x60, 0xd0] {
             hints.comp_hints.insert(sv_shader::ResourcePath::user(2, offset).key(), sv_shader::Comp::Uint);
         }
+        adjust(&mut hints);
         return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
     }
     if (id.family,id.ordinal)==(5,2907) {
@@ -223,12 +239,19 @@ pub(crate) fn lower_pass_stage_with_features(
         // 062CE870 reuses the direct generator's R32G32_UINT output.
         let mut hints = sv_shader::reflect::ReflectOptions::default();
         hints.comp_hints.insert(sv_shader::ResourcePath::user(2, 0x10).key(), sv_shader::Comp::Uint);
+        adjust(&mut hints);
         return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
     }
-    if let Some(hints) = meshlet_culling_hints(id, || sv_shader::fnv1a64(input.code)) {
+    if let Some(mut hints) = meshlet_culling_hints(id, || sv_shader::fnv1a64(input.code)) {
+        adjust(&mut hints);
         return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
     }
     ensure!((id.family, id.ordinal) != (5, 674), "CS674 indirect producer hash changed");
+    let mut hints = sv_shader::reflect::ReflectOptions::default();
+    adjust(&mut hints);
+    if !hints.comp_hints.is_empty() || !hints.storage_formats.is_empty() {
+        return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
+    }
     lower_stage(&input, &Options::default(), enabled, sv_shader::lower)
 }
 

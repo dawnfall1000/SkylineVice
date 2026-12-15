@@ -81,6 +81,7 @@ pub(crate) fn prepare(image: usize, ready: &Arc<EffectReadiness>, name: &str) {
             technique,
             variation,
             selection,
+            comps: Default::default(),
         };
         let Ok(cache) = CACHE.try_lock() else {
             continue;

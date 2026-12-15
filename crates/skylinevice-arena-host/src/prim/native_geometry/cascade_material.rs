@@ -104,6 +104,7 @@ impl Draws {
                     enabled,
                     program,
                     &storage.plan,
+                    &storage.writes,
                     interned,
                     targets,
                 )?;

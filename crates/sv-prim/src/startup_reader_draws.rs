@@ -644,6 +644,8 @@ pub fn upload(image: usize, bytes: &[u8], usage: vk::BufferUsageFlags) -> Result
 #[derive(Clone)]
 pub struct TexelBinding {
     pub view: vk::BufferView,
+    /// Format of `view`: the numeric class the shader's texel declaration must match (VUID-*-format-07753).
+    pub format: vk::Format,
     pub lease: Lease,
 }
 

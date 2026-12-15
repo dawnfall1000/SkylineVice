@@ -249,7 +249,7 @@ fn provide_view(
         role,
     };
     if let Some(view) = lock(&VIEWS).get(&exact).and_then(Weak::upgrade) {
-        return Ok(TexelBinding { view: view.view, lease: view });
+        return Ok(TexelBinding { view: view.view, format, lease: view });
     }
     ensure!(
         allocation.is_some() || is_capable(buffer),
@@ -289,7 +289,7 @@ fn provide_view(
         dropped
     };
     drop(stale);
-    Ok(TexelBinding { view: view.view, lease: view })
+    Ok(TexelBinding { view: view.view, format, lease: view })
 }
 
 /// Publish a placement-owned texel view (or storage-range fallback) as a native binding.

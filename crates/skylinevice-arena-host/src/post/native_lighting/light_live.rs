@@ -334,11 +334,129 @@ fn proxy_buffers(
     Ok(result)
 }
 
+/// Bound views that are not Float, by stage index (0 vertex, 1 pixel) and resource path
+/// (VUID-vkCmdDrawIndexed-format-07753: the declared component must follow the bound format).
+fn proxy_signature(
+    stages: &[(Vec<crate::startup_deferred_tiled_vk::Binding>, Vec<u32>)],
+) -> crate::startup_sv_pixel_binding::binder::CompSignature {
+    use crate::startup_deferred_tiled_vk::Resource;
+    use crate::startup_sv_pixel_binding::binder::{self, CompHint, CompSignature};
+    let mut hints = Vec::new();
+    for (stage, (bindings, _)) in stages.iter().enumerate() {
+        for b in bindings {
+            let (format, storage) = match &b.resource {
+                Resource::Image { format, storage, .. } => (*format, *storage),
+                Resource::Texel { format, .. } => (*format, false),
+                _ => continue,
+            };
+            let comp = binder::format_component(format);
+            if format == vk::Format::UNDEFINED || comp == sv_shader::Comp::Float {
+                continue;
+            }
+            let typed = storage && !b.source.dynamic && binder::storage_image_format(format).is_some();
+            hints.push(CompHint {
+                stage: stage as u32,
+                path: b.source.key(),
+                comp,
+                storage: typed.then_some(format),
+            });
+        }
+    }
+    hints.sort_by(|a, b| (a.stage, &a.path).cmp(&(b.stage, &b.path)));
+    hints.dedup();
+    CompSignature(hints)
+}
+
+/// Every stage of the selected pass lowers with the same hints, keyed by resource path.
+fn proxy_hints(
+    comps: &crate::startup_sv_pixel_binding::binder::CompSignature,
+) -> Result<sv_shader::reflect::ReflectOptions> {
+    let mut hints = sv_shader::reflect::ReflectOptions::default();
+    for hint in &comps.0 {
+        if let Some(previous) = hints.comp_hints.insert(hint.path.clone(), hint.comp) {
+            ensure!(previous == hint.comp, "MV-08 proxy {} bound as {previous:?} and {:?}", hint.path, hint.comp);
+        }
+        if let Some(format) = hint
+            .storage
+            .and_then(crate::startup_sv_pixel_binding::binder::storage_image_format)
+        {
+            hints.storage_formats.insert(hint.path.clone(), format);
+        }
+    }
+    Ok(hints)
+}
+
+/// The shared component refusal for the proxy's resolved bindings, all mismatches together.
+fn proxy_component_refusals(
+    variation: u16,
+    stages: &[(Vec<crate::startup_deferred_tiled_vk::Binding>, Vec<u32>)],
+) -> Vec<String> {
+    use crate::startup_deferred_tiled_vk::Resource;
+    let mut refused = Vec::new();
+    for (stage, (bindings, _)) in stages.iter().enumerate() {
+        for b in bindings {
+            let (format, declared) = match &b.resource {
+                Resource::Image { format, comp, .. } | Resource::Texel { format, comp, .. } => (*format, *comp),
+                _ => continue,
+            };
+            let bound = crate::startup_sv_pixel_binding::binder::format_component(format);
+            if format != vk::Format::UNDEFINED && bound != declared {
+                refused.push(format!(
+                    "MV-08 proxy variation={variation} stage={stage} binding {} {}: component type refusal, declares {declared:?}, bound view {format:?} is {bound:?}",
+                    b.binding,
+                    b.source.key()
+                ));
+            }
+        }
+    }
+    refused
+}
+
+type ProxyVariantKey = (u64, u16, u16, bool, crate::startup_sv_pixel_binding::binder::CompSignature);
+type ProxyVariants = std::collections::HashMap<ProxyVariantKey, Arc<SelectedPipeline>>;
+static PROXY_VARIANTS: std::sync::Mutex<Option<ProxyVariants>> = std::sync::Mutex::new(None);
+
+/// The proxy pipeline lowered for one component signature, built on first use and cached.
+fn proxy_variant(
+    image: usize,
+    db: &crate::startup_effect_readiness::EffectReadiness,
+    pass: &super::interface::SelectedPass,
+    without_volumes: bool,
+    comps: crate::startup_sv_pixel_binding::binder::CompSignature,
+) -> Result<Arc<SelectedPipeline>> {
+    let key = (pass.mounted_publication, pass.selector, pass.variation, without_volumes, comps);
+    let cached = PROXY_VARIANTS
+        .lock()
+        .map_err(|_| anyhow::anyhow!("MV-08 proxy variant cache poisoned"))?
+        .get_or_insert_with(Default::default)
+        .get(&key)
+        .cloned();
+    if let Some(pipeline) = cached {
+        return Ok(pipeline);
+    }
+    let hints = proxy_hints(&key.4)?;
+    let built = build_proxy_with(image, db, pass, without_volumes, &hints)?;
+    let mut cache = PROXY_VARIANTS
+        .lock()
+        .map_err(|_| anyhow::anyhow!("MV-08 proxy variant cache poisoned"))?;
+    Ok(cache.get_or_insert_with(Default::default).entry(key).or_insert(built).clone())
+}
+
 fn build_proxy(
     image: usize,
     db: &crate::startup_effect_readiness::EffectReadiness,
     pass: &super::interface::SelectedPass,
     without_volumes: bool,
+) -> Result<std::sync::Arc<super::record::SelectedPipeline>> {
+    build_proxy_with(image, db, pass, without_volumes, &Default::default())
+}
+
+fn build_proxy_with(
+    image: usize,
+    db: &crate::startup_effect_readiness::EffectReadiness,
+    pass: &super::interface::SelectedPass,
+    without_volumes: bool,
+    hints: &sv_shader::reflect::ReflectOptions,
 ) -> Result<std::sync::Arc<super::record::SelectedPipeline>> {
     use crate::{
         startup_deferred_cpu_recipes::FixedDescriptor, startup_deferred_tiled_cpu,
@@ -403,7 +521,7 @@ fn build_proxy(
     super::record::SelectedPipeline::build(
         db,
         std::sync::Arc::new(pass.clone()),
-        &Default::default(),
+        hints,
         &Default::default(),
         Some(&state),
         without_volumes,
@@ -854,13 +972,20 @@ pub(super) fn record(
             use crate::startup_deferred_tiled_vk::StageBindings;
 
             let mut draws = Vec::new();
-            for pipeline in &programs {
+            for base in &programs {
                 let Some((bucket, indices, max, instances)) = streams
                     .iter()
-                    .find(|(b, _, _, _)| [1, 5, 7, 3][*b] == pipeline.selection.variation)
+                    .find(|(b, _, _, _)| [1, 5, 7, 3][*b] == base.selection.variation)
                 else {
                     continue;
                 };
+                // Resolve on the default pipeline; a non-Float bound view selects the variant
+                // lowered for the draw's component signature and resolves again against it.
+                let mut current = base.clone();
+                let mut specialized = false;
+                let (accesses, stages) = loop {
+                let pipeline = &current;
+                let mark = failures.len();
                 let mut accesses = Vec::new();
                 let mut stages = Vec::new();
                 for stage in 0..2 {
@@ -949,6 +1074,32 @@ pub(super) fn record(
                     ));
                     stages.push((bindings, push));
                 }
+                let comps = proxy_signature(&stages);
+                if !specialized && failures.len() == mark && !comps.is_empty() {
+                    specialized = true;
+                    let flags = batch.proxies[*bucket]
+                        .iter()
+                        .fold(0u32, |acc, p| acc | p.words[11]);
+                    match proxy_variant(image, &db, &base.selection, flags & 0x0ffc_0000 == 0, comps.clone()) {
+                        Ok(variant) => {
+                            sv_core::startup_guard_log::observe_once(
+                                "MV-08 proxy component variant",
+                                u64::from(base.selection.variation),
+                                || format!("MV-08 proxy variation={} signature {comps:?}", base.selection.variation),
+                            );
+                            current = variant;
+                            continue;
+                        }
+                        Err(e) => failures.push(format!(
+                            "MV-08 proxy variation={} component variant {comps:?}: {e:#}",
+                            base.selection.variation
+                        )),
+                    }
+                }
+                break (accesses, stages);
+                };
+                let pipeline = &current;
+                failures.extend(proxy_component_refusals(pipeline.selection.variation, &stages));
                 if !failures.is_empty() {
                     continue;
                 }

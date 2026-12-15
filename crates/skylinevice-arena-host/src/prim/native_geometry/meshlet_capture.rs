@@ -206,14 +206,14 @@ fn record_block(mem: &mut ImageMemory, image: usize, item: CaptureItem, block: B
             super::meshlet_slots::Inputs { image, mem, wrapper, material, pass, first, count },
         )
     });
-    let binds = material_plan.with_context(|| format!(
+    let (binds, comps) = material_plan.with_context(|| format!(
         "003133A2 {name} selector={selector} pass={pass} CS{} hash={hash:016x} bin={bin} first={first} groups={count} CS674 error={:#?}",
         id.ordinal, flush.as_ref().err()
     ))?;
     let flush = flush?;
     let stamps = super::meshlet_constants::epoch_targets(mem, material, pass)?;
     let epoch = mem.u32_at(mem.global(0x0E7B_B964))?;
-    crate::startup_compute_items::record_capture(image, name, &ready, *id, binds, bin, first, count)
+    crate::startup_compute_items::record_capture(image, name, &ready, *id, binds, &comps, bin, first, count)
         .with_context(|| format!("003133A2 {name} CS{} bin={bin} first={first} groups={count}", id.ordinal))?;
     if let Some(flush) = flush {
         flush.record(image)?;
