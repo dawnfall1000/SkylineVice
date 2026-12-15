@@ -39,7 +39,7 @@ use std::num::NonZeroU64;
 use std::sync::Arc;
 use sv_frame::FrameGeneration;
 use sv_frame::frame_graph::JobCtx;
-use sv_prim::bind_tables::RingSlice;
+use sv_prim::bind_tables::{BindTables, Bound, FrameRing, RingSlice, Route, SlotClass, publish_transient};
 use sv_prim::startup_default_cells::DefaultKind;
 use sv_shader::{Comp, DescKind, ResourcePath};
 
@@ -144,16 +144,34 @@ pub(super) fn run_rows<A, B, C>(
     row88: impl FnOnce() -> Result<A>,
     payloads: impl FnOnce() -> Result<B>,
     lights: impl FnOnce() -> Result<C>,
-    row99: impl FnOnce(Captured<A, B, C>) -> Result<u32>,
-) -> Result<u32> {
+) -> Captured<A, B, C> {
     let row88 = row88();
     let payloads = payloads();
     let lights = lights();
-    row99(Captured {
+    Captured {
         row88,
         payloads,
         lights,
-    })
+    }
+}
+
+/// 064398F0 publishes the graphics F record before 0643A434. CS2705 inherits it
+/// even if classification cannot run. Keep CS123 on that same immutable slice.
+fn publish_reveal(
+    tables: &mut BindTables,
+    ring: &mut FrameRing,
+    id: u16,
+    bytes: &[u8; super::shadow_payload::REVEAL_CONSTANT_BYTES],
+) -> Result<RingSlice> {
+    ensure!(id != 0, "word_BE85DC4 is 0: stock does not publish 37F2F968 (CS123 keeps the previous record)");
+    let token = publish_transient(tables, Route::GraphicsOnly, ring, id, bytes)?
+        .context("37F2F968 publication returned no token")?;
+    let Some(Bound::Transient(bound)) = tables.gfx.get(SlotClass::C3, usize::from(id >> 2)) else {
+        bail!("37F2F968 slot {id:#x} is not a graphics transient");
+    };
+    let slice = bound.slice.ring().context("37F2F968 is not ring-backed")?;
+    ensure!(slice.generation == token.generation(), "37F2F968 generation changed");
+    Ok(slice.clone())
 }
 
 /// Rows 88/89/99 for the selected async classifier owner (`owner+0x108 == 1`).
@@ -165,15 +183,24 @@ pub(super) fn record(
     base: u32,
     owner: u64,
 ) -> Result<u32> {
-    run_rows(
+    let captured = run_rows(
         || lights::prepare_row88(image, owner),
         || {
             let aux = t.u64(Addr::Global(title::AUX_ROOT_CELL))?;
-            super::shadow_payload::payloads(t, image, owner, aux)
+            let p = super::shadow_payload::payloads(t, image, owner, aux)?;
+            let block = (|| -> Result<RingSlice> {
+                let key = super::cascade_live::active_frame()?;
+                let (binds, ring) = crate::native_mainview::job::services(ctx).context("MV-08 reveal ring")?;
+                ring.enter_frame(key);
+                let slice = publish_reveal(&mut binds.tables, &mut ring.ring, p.reveal_slot, &p.reveal_constants)?;
+                ring.flush()?;
+                Ok(slice)
+            })();
+            Ok((p, block))
         },
         || lights::capture_row89(image, owner),
-        |captured| row99(ctx, t, image, parity, base, owner, captured),
-    )
+    );
+    row99(ctx, t, image, parity, base, owner, captured)
 }
 
 // ------------------------------------------------------------------ the six views
@@ -768,7 +795,7 @@ fn row99(
     parity: u32,
     base: u32,
     owner_va: u64,
-    captured: Captured<Row88, ShadowPayloads, ClassifierLights>,
+    captured: Captured<Row88, (ShadowPayloads, Result<RingSlice>), ClassifierLights>,
 ) -> Result<u32> {
     let key = super::cascade_live::active_frame()?;
     let frame = super::cascade_live::frame_identity(parity, key)?;
@@ -805,10 +832,10 @@ fn row99(
         .lights
         .map_err(|e| missing.push(format!("row 89 ({ROW89_SITE:08X}) 0643B3A0 light arrays: {e:#}")))
         .ok();
-    if let Some(p) = &payloads {
+    if let Some((p, block)) = &payloads {
         log.push(format!("quads={} 37F2F968 slot={:#x}", p.quad_count, p.reveal_slot));
-        if p.reveal_slot == 0 {
-            missing.push("word_BE85DC4 is 0: stock does not publish 37F2F968 (CS123 keeps the previous record)".into());
+        if let Err(e) = block {
+            missing.push(format!("row 89 ({ROW89_SITE:08X}) 37F2F968 publication: {e:#}"));
         }
         if p.quads.is_empty() {
             missing.push(
@@ -874,22 +901,21 @@ fn row99(
         H_DIRECTIONAL,
         Src::Refused("11654DA0 CS130 owner+0xB0 typed-buffer triple has no native owner".into()),
     );
-    // CPU rings: the 0x50 constants, the 560-byte block, the light arrays and the planes.
+    // CPU rings: reuse row 89's 560-byte block independently of the light arrays.
+    if let Some((_, Ok(slice))) = &payloads {
+        sources.insert(H_CASCADE_BLOCK, Src::Ring(slice.clone()));
+    }
     let device = crate::vk_device::lock_renderer_pool()?
         .as_ref()
         .context("classifier renderer")?
         .device
         .clone();
     let mut quads = None;
-    if let (Some(p), Some(l)) = (&payloads, &light) {
+    if let (Some((p, _)), Some(l)) = (&payloads, &light) {
         let (_, ring) = crate::native_mainview::job::services(ctx).context("MV-08 classifier ring")?;
         ring.enter_frame(key);
         let constants = classifier_block(&p.classifier_constants, l.texel_count);
         sources.insert(H_CONSTANTS, Src::Ring(ring.ring.write(&constants, constants.len() as u64)?));
-        sources.insert(
-            H_CASCADE_BLOCK,
-            Src::Ring(ring.ring.write(&p.reveal_constants, p.reveal_constants.len() as u64)?),
-        );
         for (hash, bytes, format, texel, comp, components) in [
             (lights::BOUNDS_ID, &l.bounds, lights::BOUNDS_FORMAT, 12usize, Comp::Float, 3u8),
             (lights::MASK_ID, &l.masks, lights::MASK_FORMAT, 2, Comp::Uint, 1),
@@ -1118,9 +1144,9 @@ mod tests {
     const OWNER: u64 = 0x10000;
 
     #[test]
-    fn rows_capture_in_stock_order_then_record() {
+    fn rows_capture_in_stock_order_before_recording() {
         let order = std::cell::RefCell::new(Vec::new());
-        let n = run_rows(
+        let c = run_rows(
             || {
                 order.borrow_mut().push("row88");
                 Ok(1u8)
@@ -1133,18 +1159,58 @@ mod tests {
                 order.borrow_mut().push("row89 lights");
                 Ok(3u8)
             },
-            |c| {
-                order.borrow_mut().push("row99");
-                // A failed CPU row reaches row 99 (reported there), later rows still ran.
-                assert_eq!(*c.row88.as_ref().unwrap(), 1);
-                assert!(c.payloads.is_err());
-                assert_eq!(*c.lights.as_ref().unwrap(), 3);
-                Ok(7)
-            },
-        )
-        .unwrap();
-        assert_eq!(n, 7);
-        assert_eq!(*order.borrow(), ["row88", "row89 payloads", "row89 lights", "row99"]);
+        );
+        // A failed CPU row reaches row 99 (reported there), later rows still ran.
+        assert_eq!(*c.row88.as_ref().unwrap(), 1);
+        assert!(c.payloads.is_err());
+        assert_eq!(*c.lights.as_ref().unwrap(), 3);
+        assert_eq!(*order.borrow(), ["row88", "row89 payloads", "row89 lights"]);
+    }
+
+    #[test]
+    fn row89_publishes_f86_before_failed_light_capture() -> Result<()> {
+        use sv_prim::bind_tables::ring::{RingLimits, RingMemory, RingPage};
+        struct Heap;
+        impl RingMemory for Heap {
+            fn allocate(&mut self, size: u64) -> Result<RingPage> {
+                let mut bytes = vec![0u128; size.div_ceil(16) as usize].into_boxed_slice();
+                Ok(RingPage {
+                    buffer: vk::Buffer::null(),
+                    memory: vk::DeviceMemory::null(),
+                    memory_offset: 0,
+                    mapped: std::ptr::NonNull::new(bytes.as_mut_ptr().cast()).unwrap(),
+                    size,
+                    coherent: true,
+                    lease: Arc::new(bytes),
+                })
+            }
+        }
+        let limits = RingLimits {
+            min_storage_buffer_offset_alignment: 16,
+            min_uniform_buffer_offset_alignment: 16,
+            min_texel_buffer_offset_alignment: 16,
+            non_coherent_atom_size: 16,
+        };
+        let mut ring = FrameRing::new(Box::new(Heap), limits, 1024);
+        let mut tables = BindTables::new(true);
+        let bytes = std::array::from_fn::<_, 560, _>(|i| i as u8);
+        let captured = run_rows(
+            || Ok(()),
+            || publish_reveal(&mut tables, &mut ring, 0x159, &bytes),
+            || Err::<(), _>(anyhow::anyhow!("lights unavailable")),
+        );
+        assert!(captured.lights.is_err());
+        let slice = captured.payloads?;
+        assert!(publish_reveal(&mut tables, &mut ring, 0, &bytes).is_err());
+        let Some(Bound::Transient(bound)) = tables.gfx.get(SlotClass::C3, 86) else {
+            bail!("missing F86");
+        };
+        assert_eq!(bound.slice.ring().unwrap().cpu_ptr(), slice.cpu_ptr());
+        assert_eq!(bound.generation, slice.generation);
+        // SAFETY: this test owns the ring and keeps the immutable slice alive.
+        assert_eq!(unsafe { slice.bytes() }, &bytes);
+        assert!(tables.compute.as_ref().unwrap().get(SlotClass::C3, 86).is_none());
+        Ok(())
     }
 
     #[test]

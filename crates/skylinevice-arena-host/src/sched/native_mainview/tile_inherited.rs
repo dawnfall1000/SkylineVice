@@ -95,6 +95,19 @@ fn contract(req: Request, kind: &DescKind, writable: bool, pending: Option<u16>)
     Ok(())
 }
 
+fn buffer(owner: &'static str, b: crate::startup_reader_draws::BufferSlice) -> NativeBinding {
+    NativeBinding::Buffer {
+        owner,
+        buffer: b.buffer,
+        offset: b.offset,
+        range: b.range,
+        shader_offset: 0,
+        element_stride: None,
+        format: None,
+        lease: b.lease,
+    }
+}
+
 fn resource(
     m: &dyn TitleMemory,
     image: usize,
@@ -106,6 +119,9 @@ fn resource(
     match value {
         Bound::NativeSampledImage(get) | Bound::NativeBuffer(get) => get(),
         Bound::Null if key.table == Table::B => {
+            if hash == Some(0x8FDE_7540) {
+                return super::tile_frame_views::gbuffer2(m, image, key.slot.into());
+            }
             if hash == Some(0xC596_7399) {
                 return crate::native_lighting::inherited_classifier_sample(m, image, key.slot);
             }
@@ -131,16 +147,26 @@ fn resource(
             let tls = native_geometry::title_mem::guest_tls().context("missing frame TLS")?;
             let b = native_geometry::compute_frame_buffer(m, tls, image, key)?
                 .context("no matching frame owner")?;
-            Ok(NativeBinding::Buffer {
-                owner: "tile frame",
-                buffer: b.buffer,
-                offset: b.offset,
-                range: b.range,
-                shader_offset: 0,
-                element_stride: None,
-                format: None,
-                lease: b.lease,
-            })
+            Ok(buffer("tile frame", b))
+        }
+        Bound::Record(p) if key.table == Table::F && hash == Some(0xB78C_557C) => {
+            // Same CPU block as cascade reveal. CS2705 reads +9D8.
+            let cell = m.global(0x0BE3_CE20);
+            let id = m.u16_at(m.global(0x0BE4_542E))?;
+            ensure!(
+                id != 0 && id >> 2 == key.slot && p.get() == cell,
+                "mismatched B78C557C block"
+            );
+            let mut bytes = [0u8; 0xb20];
+            m.read_gpu_input(cell, &mut bytes)?;
+            Ok(buffer(
+                "tile B78C557C",
+                crate::startup_reader_draws::upload(
+                    image,
+                    &bytes,
+                    vk::BufferUsageFlags::STORAGE_BUFFER,
+                )?,
+            ))
         }
         Bound::Record(p) if matches!(req, (0, 0x640 | 0x920, Table::B)) => {
             super::tile_frame_views::acquire(m, image, req.1, p.get())

@@ -14,6 +14,63 @@ use sv_vkcore::vk_formats::engine_format_to_vk;
 const FRAME: u32 = 0x0D6F_ABC0;
 const GRID: u32 = 0x0D6F_F300;
 const GRID_SEMANTIC: u32 = 0x0C03_6AA6;
+const GBUFFER2: u32 = 0x0D6F_ABD0;
+const GBUFFER2_SEMANTIC: u32 = 0x0C03_69C6;
+const TRANSPARENT_BLACK: u32 = 0x0E77_D1F8;
+
+/// USER0+8E0, semantic 8FDE7540. Only called for an empty inherited B11.
+pub(super) fn gbuffer2(m: &dyn TitleMemory, image: usize, slot: u32) -> Result<NativeBinding> {
+    let (wrapper, backing, record) = gbuffer2_source(m, slot)?;
+    let binding = if wrapper != 0 {
+        sampled_wrapper(image, backing, wrapper, record)?
+            .with_context(|| format!("unowned GBuffer2 wrapper {wrapper:#x} view {record:#x}"))?
+    } else if let Some(binding) = crate::startup_reader_chokes::resolve_binding(image, record)? {
+        binding
+    } else {
+        let token = m.u64_at(record.checked_add(0x18).context("default view overflow")?)? as usize;
+        crate::native_geometry::dictionary_image(
+            Some(backing),
+            record,
+            token,
+            vk::ImageViewType::TYPE_2D,
+        )?
+    };
+    ensure!(
+        matches!(&binding, NativeBinding::Image {
+            role: ImageRole::Sampled, usage, range, ..
+        } if usage.contains(vk::ImageUsageFlags::SAMPLED)
+            && range.aspect_mask == vk::ImageAspectFlags::COLOR
+            && range.layer_count == 1 && range.level_count > 0),
+        "invalid GBuffer2 sampled image {binding:?}"
+    );
+    Ok(binding)
+}
+
+fn gbuffer2_source(m: &dyn TitleMemory, slot: u32) -> Result<(usize, usize, usize)> {
+    let id = m.u16_at(m.global(GBUFFER2_SEMANTIC))?;
+    ensure!(
+        id != 0 && u32::from(id >> 2) == slot,
+        "GBuffer2 semantic {id:#x} does not select B{slot}"
+    );
+    // BindIndexedFrameTexture (0092A540), index 2. Only a null wrapper
+    // selects transparent black. A live wrapper with no backing is an error.
+    let (wrapper, backing) = if m.global_ptr(GBUFFER2)? == 0 {
+        (0, m.global_ptr(TRANSPARENT_BLACK)?)
+    } else {
+        tile_planes::wrapper(m, GBUFFER2)?
+    };
+    ensure!(backing != 0, "missing GBuffer2 default texture");
+    let record = m.u64_at(
+        backing
+            .checked_add(0x28)
+            .context("GBuffer2 view overflow")?,
+    )? as usize;
+    ensure!(
+        record != 0,
+        "missing GBuffer2 sampled record on {backing:#x}"
+    );
+    Ok((wrapper, backing, record))
+}
 
 pub(super) fn acquire(
     m: &dyn TitleMemory,
@@ -121,6 +178,23 @@ mod tests {
             clear: None,
             lease: Arc::new(()),
         }
+    }
+
+    #[test]
+    fn gbuffer2_checks_semantic_and_only_defaults_for_absent_wrapper() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.write(m.g(GBUFFER2_SEMANTIC), &(11u16 * 4 + 1).to_le_bytes())?;
+        m.put_u64(m.g(TRANSPARENT_BLACK), 0x8000)?;
+        m.put_u64(0x8028, 0x8060)?;
+        assert_eq!(gbuffer2_source(&m, 11)?, (0, 0x8000, 0x8060));
+        m.put_u64(m.g(GBUFFER2), 0x5000)?;
+        assert!(gbuffer2_source(&m, 11).is_err());
+        m.put_u64(0x5008, 0x6000)?;
+        assert!(gbuffer2_source(&m, 11).is_err());
+        m.put_u64(0x6028, 0x6060)?;
+        assert_eq!(gbuffer2_source(&m, 11)?, (0x5000, 0x6000, 0x6060));
+        assert!(gbuffer2_source(&m, 10).is_err());
+        Ok(())
     }
 
     #[test]

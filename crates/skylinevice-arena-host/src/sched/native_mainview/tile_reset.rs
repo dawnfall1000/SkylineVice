@@ -60,16 +60,13 @@ fn initial_link(
         .context("missing material tables")?
         .tables;
     let (_, enabled) = crate::vk_device::try_shader_device().context("missing tile device")?;
-    let shader = crate::startup_sv_pixel_binding::lower_pass_stage_with_features(
-        &db,
-        &pass.stages,
-        id,
-        enabled,
-    )?;
+    let shader = super::tile_formats::lower(&db, &pass.stages, id, enabled)?;
+    let pipeline = super::tile_formats::check_pipeline(&shader, enabled);
     let inherited =
-        super::tile_inherited::acquire(m, image, &link, tables, &hashes, &shader.descriptors)?;
+        super::tile_inherited::acquire(m, image, &link, tables, &hashes, &shader.descriptors)
+            .map(|set| set.len());
     Ok(format!(
-        "paths={paths:?} inherited={inherited:?} misses={:?}",
+        "paths={paths:?} pipeline={pipeline:?} inherited={inherited:?} misses={:?}",
         link.misses
     ))
 }
@@ -95,7 +92,12 @@ fn inspect(m: &dyn TitleMemory, image: usize) -> Result<String> {
         })?;
         let paths = tile_link::paths(m, &link);
         let key = tile_link::constant_key(&link);
-        Ok(format!("paths={paths:?} constant={key:?}"))
+        let (_, enabled) = crate::vk_device::try_shader_device().context("missing tile device")?;
+        let pipeline = super::tile_formats::lower(&db, &pass.stages, id, enabled)
+            .and_then(|s| super::tile_formats::check_pipeline(&s, enabled));
+        Ok(format!(
+            "paths={paths:?} constant={key:?} pipeline={pipeline:?}"
+        ))
     })();
     Ok(format!("planes={planes:?} link={links:?}"))
 }
