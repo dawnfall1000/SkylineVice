@@ -828,6 +828,8 @@ unsafe fn record_attachment_scope(
             && (targets.stencil == vk::ImageView::null() || targets.stencil == targets.depth),
         "not the ordinary offscreen UI pass"
     );
+    // AG: plan from the reader image tracker's recording-order state of both attachments.
+    pass.sync_tracked_accesses()?;
     let (color, color_access) = pass.color.as_mut().context("missing UI color lease")?;
     let color = color.binding();
     let color_next = AttachmentAccess {
@@ -894,10 +896,12 @@ unsafe fn record_attachment_scope(
         )
     }?;
     // The following draw or regular compositor will use these actual accesses
-    // as its source dependency. The frame owner commits them only on submit.
-    *color_access = color_next;
-    if let Some(((_, access), next)) = pass.depth.as_mut().zip(depth_next) {
-        *access = next;
+    // as its source dependency. AG: recorded in the reader image tracker now (record time);
+    // an abort of the recording restores the tracker through its journal.
+    let (color, color_access) = pass.color.as_mut().context("missing UI color lease")?;
+    color.record_access(color_access, color_next)?;
+    if let Some(((depth, access), next)) = pass.depth.as_mut().zip(depth_next) {
+        depth.record_access(access, next)?;
     }
     Ok(())
 }

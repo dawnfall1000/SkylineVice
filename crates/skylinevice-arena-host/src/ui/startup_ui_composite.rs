@@ -514,6 +514,8 @@ pub(super) unsafe fn begin_wrapped_movie(image: *const u8, p: [usize; 4]) -> Res
                     && pass.depth.is_none(), "wrapped movie does not own the active color-only UI pass");
                 pass.validate_rebind(&frame.commands, target, 0)?;
                 let (lease, access) = pass.color.as_mut().context("missing movie color lease")?;
+                // AG: the reader image tracker's recording-order state is the barrier source.
+                lease.sync_access(access)?;
                 let color = lease.binding();
                 ensure!(color.title == target
                     && access.layout == vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
@@ -540,7 +542,8 @@ pub(super) unsafe fn begin_wrapped_movie(image: *const u8, p: [usize; 4]) -> Res
                     unsafe { record_load_scope(device, active.command_buffer(),
                         &[reuse_attachment(*color.image, color.range, *access, next)], &scope,
                         || Ok(()))?; }
-                    *access = next;
+                    // AG: recorded in the reader image tracker at record time.
+                    lease.record_access(access, next)?;
                 }
                 Ok(())
             })
@@ -805,6 +808,8 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
                 "fade is outside the ordinary pre-restore UI pass"
             );
             let (target, access) = pass.color.as_mut().context("missing fade color")?;
+            // AG: the reader image tracker's recording-order state is the barrier source.
+            target.sync_access(access)?;
             let binding = target.binding();
             ensure!(
                 binding.title == bound.color
@@ -887,6 +892,8 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
                     _vertices: buffer,
                 }),
             )?;
+            // AG: the fade's attachment state, recorded in the reader image tracker now.
+            target.commit_access(*access)?;
             Ok(())
         })
     })?;

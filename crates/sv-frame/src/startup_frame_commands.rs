@@ -171,6 +171,32 @@ pub fn current_recording() -> Option<FrameGeneration> {
     OPEN_RECORDINGS.with_borrow(|open| open.last().copied())
 }
 
+/// AG2: a recording-lifetime hook (abort or queue acceptance of `frame`).
+pub type RecordingHook = fn(FrameGeneration);
+static RECORDING_HOOKS: Mutex<Vec<(RecordingHook, RecordingHook)>> = Mutex::new(Vec::new());
+
+/// AG2: register `on_abort` (run after [`FrameCommands::abort`] discarded a recording, once its
+/// retained owners were released) and `on_accepted` (run after the graphics queue accepted a
+/// final or segment submission of the recording). Owners with recording-order state (the reader
+/// image tracker's per-recording journal) restore or drop it here. Idempotent per pair.
+pub fn register_recording_hooks(on_abort: RecordingHook, on_accepted: RecordingHook) {
+    let mut hooks = RECORDING_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
+    if !hooks
+        .iter()
+        .any(|(abort, accepted)| std::ptr::fn_addr_eq(*abort, on_abort) && std::ptr::fn_addr_eq(*accepted, on_accepted))
+    {
+        hooks.push((on_abort, on_accepted));
+    }
+}
+
+fn run_recording_hooks(frame: FrameGeneration, aborted: bool) {
+    let hooks: Vec<(RecordingHook, RecordingHook)> =
+        RECORDING_HOOKS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    for (on_abort, on_accepted) in hooks {
+        if aborted { on_abort(frame) } else { on_accepted(frame) }
+    }
+}
+
 /// Holder state of `frame`, from any thread.
 pub fn submission_state(frame: FrameGeneration) -> SubmissionState {
     let map = SUBMISSIONS.lock().unwrap_or_else(|e| e.into_inner());
@@ -499,6 +525,8 @@ impl FrameCommands {
             self.poisoned = true;
             close_recording(frame);
             self.slots[frame.slot].note_aborted(frame.generation);
+            // The recording never reaches the queue either way: its tracked state is restored.
+            run_recording_hooks(frame, true);
             return Err(error).context("abort frame command buffer");
         }
         close_recording(frame);
@@ -509,6 +537,8 @@ impl FrameCommands {
         // been waited before an active recording can abort; external snapshots may still pin it.
         slot.c3 = c3::C3Bank::default();
         slot.note_aborted(frame.generation);
+        // AG2: after the leases dropped, so an image they retired is skipped by the restore.
+        run_recording_hooks(frame, true);
         Ok(())
     }
 
@@ -719,6 +749,9 @@ impl FrameCommands {
         }
         if submitted.is_err() {
             self.poisoned = true;
+            // AG2: the queue refused the recording (since its last accepted prefix): none of its
+            // tracked state took effect.
+            run_recording_hooks(frame, true);
         }
         submitted?;
         slot.fence_used = true;
@@ -729,6 +762,8 @@ impl FrameCommands {
             slot.pending = Some(frame.generation);
             record_state(frame, SubmissionState::Submitted(None));
         }
+        // AG2: accepted work cannot be rolled back; its recording-order state is final.
+        run_recording_hooks(frame, false);
         Ok(())
     }
 

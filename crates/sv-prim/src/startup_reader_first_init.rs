@@ -71,6 +71,36 @@ struct Pending {
 
 static PENDING: Mutex<Vec<Pending>> = Mutex::new(Vec::new());
 
+/// AG2: queue entries a recording consumed with a recorded first-init clear, re-queued if that
+/// recording aborts (its clear never executes and the tracker entry is restored to untracked).
+static CONSUMED: Mutex<Vec<(sv_frame::FrameGeneration, Pending)>> = Mutex::new(Vec::new());
+
+/// AG2: abort of `frame`: put its consumed entries back (unless re-registered meanwhile).
+/// Returns the number re-queued.
+pub(super) fn journal_abort(frame: sv_frame::FrameGeneration) -> usize {
+    let consumed: Vec<Pending> = {
+        let mut consumed = CONSUMED.lock().unwrap_or_else(|e| e.into_inner());
+        let (taken, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut *consumed).into_iter().partition(|(key, _)| *key == frame);
+        *consumed = kept;
+        taken.into_iter().map(|(_, pending)| pending).collect()
+    };
+    let mut queue = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut requeued = 0;
+    for pending in consumed {
+        // A dead lease is skipped by the next drain anyway; keep the queue free of it.
+        if pending.lease.strong_count() != 0 && !queue.iter().any(|p| p.target.key() == pending.target.key()) {
+            queue.push(pending);
+            requeued += 1;
+        }
+    }
+    requeued
+}
+
+/// AG2: acceptance of `frame`'s submission: its consumed entries are final.
+pub(super) fn journal_accepted(frame: sv_frame::FrameGeneration) {
+    CONSUMED.lock().unwrap_or_else(|e| e.into_inner()).retain(|(key, _)| *key != frame);
+}
+
 /// Registers a freshly created native target that receives no initial data. Thread-safe and
 /// Vulkan-free: the image is initialised by the next frame-begin drain (or by its first read
 /// outside a scope, whichever comes first). A re-registered handle replaces the stale entry.
@@ -188,7 +218,7 @@ pub struct DrainReport {
 
 /// Takes the selected entries out of the queue; the rest stay queued. Lock order: the queue
 /// lock is released before the tracker state is consulted.
-fn take_due(select: &dyn Fn((usize, u64)) -> bool) -> Result<(Vec<(FreshTarget, Lease)>, Vec<((usize, u64), Dropped)>)> {
+fn take_due(select: &dyn Fn((usize, u64)) -> bool) -> Result<(Vec<(Pending, Lease)>, Vec<((usize, u64), Dropped)>)> {
     let taken: Vec<Pending> = {
         let mut queue = PENDING.lock().ok().context("pending first-init queue poisoned")?;
         let (taken, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut *queue).into_iter().partition(|p| select(p.target.key()));
@@ -207,7 +237,7 @@ fn take_due(select: &dyn Fn((usize, u64)) -> bool) -> Result<(Vec<(FreshTarget, 
             dropped.push((key, Dropped::Written));
             continue;
         }
-        due.push((pending.target, lease));
+        due.push((pending, lease));
     }
     Ok((due, dropped))
 }
@@ -226,7 +256,8 @@ pub fn drain_pending_with(
     );
     let (due, dropped) = take_due(select)?;
     let mut report = DrainReport { dropped, ..DrainReport::default() };
-    for (target, lease) in due {
+    for (pending, lease) in due {
+        let target = pending.target;
         let key = target.key();
         let planned = fresh_clear_value(target.format, target.clear)
             .and_then(|value| Ok((init_method(target.format, target.usage)?, value)));
@@ -236,6 +267,10 @@ pub fn drain_pending_with(
         });
         match result {
             Ok((method, value)) => {
+                // AG2: the clear belongs to the recording it was recorded on.
+                if let Some(frame) = journal_key() {
+                    CONSUMED.lock().unwrap_or_else(|e| e.into_inner()).push((frame, pending));
+                }
                 let FreshTarget { owner, image, format, extent: e, range, clear, .. } = target;
                 sv_core::startup_guard_log::observe_once("native-image-first-init", key.1, || {
                     format!(
@@ -491,6 +526,30 @@ mod first_init_tests {
         assert!(!image_tracked(base, image).unwrap());
         assert_eq!(purge_first_init(base, image), 1);
         assert!(pending_target((base, 0x5095)).unwrap().is_none());
+    }
+
+    #[test]
+    fn aborted_recording_requeues_its_first_init_clear() {
+        let base = 0x3060_0a62;
+        let raw = 0xa62_5001;
+        let lease: Lease = Arc::new(());
+        let frame = sv_frame::FrameGeneration::synthetic(0xa625, 1);
+        register_fresh_target(target(base, raw, vk::Format::R8G8B8A8_UNORM, DST, None), &lease).unwrap();
+        let mut fake = Fake::default();
+        let report = with_test_recording(Some(frame), || drain_pending_with(&mut fake, false, &only(base))).unwrap();
+        assert_eq!(report.initialised, vec![(base, raw)]);
+        assert_eq!(pending_count(base), 0);
+        // The clear never executes: the tracker is untracked again and the entry is queued again.
+        super::super::journal_abort(frame);
+        assert_eq!(tracked_upload_layout(base, vk::Handle::from_raw(raw)).unwrap(), None);
+        assert_eq!(pending_count(base), 1);
+        // Drained in an accepted recording, it stays consumed.
+        let next = sv_frame::FrameGeneration::synthetic(0xa625, 2);
+        with_test_recording(Some(next), || drain_pending_with(&mut fake, false, &only(base))).unwrap();
+        super::super::journal_accepted(next);
+        super::super::journal_abort(next);
+        assert_eq!(pending_count(base), 0);
+        assert_eq!(fake.cleared.len(), 2);
     }
 
     #[test]

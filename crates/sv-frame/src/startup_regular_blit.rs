@@ -324,8 +324,9 @@ impl RegularTargetView<'_> {
             !pass.color_is_primary,
             "mode 15 expects independent offscreen color"
         );
-        let (target, previous) = pass.color.as_mut().context("missing mode-15 color lease")?;
-        let target = target.binding();
+        let (owner, previous) = pass.color.as_mut().context("missing mode-15 color lease")?;
+        owner.sync_access(previous)?;
+        let target = owner.binding();
         ensure!(
             target.format == vk::Format::R8G8B8A8_UNORM
                 && target.samples == vk::SampleCountFlags::TYPE_1
@@ -418,7 +419,7 @@ impl RegularTargetView<'_> {
                 access,
                 access,
             );
-            *previous = access;
+            owner.record_access(previous, access)?;
             Ok(Some(RecordedRegularBlit { frame: frame.key(), _lease: lease }))
         }
     }

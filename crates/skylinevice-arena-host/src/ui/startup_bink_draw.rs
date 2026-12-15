@@ -955,6 +955,8 @@ unsafe fn record_draw(p: Prepared) -> Result<()> {
                     "direct Bink requires the ordered color-only, pre-restore UI pass"
                 );
                 let (color, access) = pass.color.as_mut().context("missing direct Bink color")?;
+                // AG: the reader image tracker's recording-order state is the barrier source.
+                color.sync_access(access)?;
                 let binding = color.binding();
                 ensure!(
                     bound == (binding.title, 0)
@@ -984,9 +986,13 @@ unsafe fn record_draw(p: Prepared) -> Result<()> {
                         },
                     },
                 )?;
-                access.stage = vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT;
-                access.access = vk::AccessFlags2::COLOR_ATTACHMENT_READ
-                    | vk::AccessFlags2::COLOR_ATTACHMENT_WRITE;
+                // AG: recorded in the reader image tracker at record time.
+                let next = sv_frame::startup_regular_pass::AttachmentAccess {
+                    layout: access.layout,
+                    stage: vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+                    access: vk::AccessFlags2::COLOR_ATTACHMENT_READ | vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+                };
+                color.record_access(access, next)?;
                 Ok(())
             })
         }

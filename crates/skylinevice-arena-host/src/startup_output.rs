@@ -1765,9 +1765,8 @@ impl StartupFirstFrame {
         }
         self.submission = Some((output, result));
         self.lighting.accept(submitted.key())?;
-        if let Some(pass) = &self.regular_pass {
-            pass.commit_submission(submitted)?;
-        }
+        // AG: the regular attachments' accesses are in the reader image tracker since record
+        // time; the queue acceptance above dropped that recording's journal (nothing to publish).
         ensure!(presented, "native present requires output recovery");
         Ok(output_generation)
     }
@@ -4126,6 +4125,11 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_device_stage(
             // registry and the cell stays null.
             unsafe { crate::startup_state_registry::claim_sampler_table(image.addr()) }
                 .context("claim the retired sampler descriptor table")?;
+            // AG2: the reader image tracker's per-recording journal follows recording abort /
+            // acceptance, and (AG) it is the one access record of the regular / scene attachments.
+            crate::startup_reader_chokes::register_recording_journal();
+            sv_frame::startup_regular_targets::register_attachment_access(
+                image.addr(), regular_attachment_access, record_regular_attachment_access);
             eprintln!(
                 "SkylineVice installed native renderer context {key:?} on {:?}; native sampler table owner claimed [0E3BECD0]",
                 config.worker
@@ -4383,6 +4387,27 @@ pub(crate) fn rotating_roots_for_draw(image: usize, ctx: usize) -> Option<Startu
 /// a declaration/projection entry or enqueue for a future frame.
 pub(crate) fn try_resource_access_recording(image: usize, work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
     reader_recorder(image, work)
+}
+
+/// AG: whole-image reader-tracker state of a regular / scene attachment image. A tracked image
+/// without one whole-image state (per-subresource runs) cannot serve the whole-image barriers.
+fn regular_attachment_access(image: usize, vk_image: vk::Image) -> Result<Option<sv_frame::resource_access::AccessState>> {
+    match crate::startup_reader_chokes::tracked_whole_access(image, vk_image)? {
+        Some(state) => Ok(Some(state)),
+        None => {
+            ensure!(
+                !crate::startup_reader_chokes::image_tracked(image, vk_image)?,
+                "the reader tracker holds per-subresource states (no whole-image access)"
+            );
+            Ok(None)
+        }
+    }
+}
+
+/// AG: record-time state of a regular / scene attachment image (journaled against the
+/// recording open on this thread).
+fn record_regular_attachment_access(image: usize, vk_image: vk::Image, state: sv_frame::resource_access::AccessState) -> Result<()> {
+    crate::startup_reader_chokes::adopt_layout(image, vk_image, state.layout, state.stage, state.access)
 }
 
 fn reader_recorder(_image: usize, work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
@@ -5913,8 +5938,8 @@ pub(crate) unsafe fn record_regular_attachments_with_clear(
                 && frame.pending_scissor.extent.width >= area.extent.width
                 && frame.pending_scissor.extent.height >= area.extent.height,
                 "regular attachment clear does not cover the committed output");
-            let color_previous = color_target.previous_access(&mut frame.commands)?;
-            let depth_previous = depth_target.previous_access(&mut frame.commands)?;
+            let color_previous = color_target.previous_access()?;
+            let depth_previous = depth_target.previous_access()?;
             let selected_clear = RegularColorClear {
                 area, range: color_target.binding().range, rgba: clear,
                 coverage: crate::startup_clear::ClearCoverage::FullPixelsAndSamples,
@@ -6068,7 +6093,7 @@ unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, dep
             "selected-primary clear does not cover the committed output");
         let depth_selection = match depth_target {
             Some(target) => {
-                let previous = target.previous_access(&mut frame.commands)?;
+                let previous = target.previous_access()?;
                 Some(SelectedRegularTarget { title_view: depth, target, previous })
             }
             None => None,
