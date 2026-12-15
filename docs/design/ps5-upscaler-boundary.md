@@ -1,5 +1,23 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City27 native input observation
+
+Enable `SKYLINEVICE_NATIVE_POST=1` and `SKYLINEVICE_DIAG_RSF_INPUTS=1` for the native PO-13 observation. The capture runs before the nested row 67 call and logs the first combination of view, mode, phase byte and available inputs. The observer retains image leases through inspection only. It submits no commands. See the [verified sites](../../tools/ida/batches/rsfinputs/README.md).
+
+City27 job 15, view 15, epoch 1309, segment 0 selected mode 6 with owner `0B3D2DB0` and phase byte zero. That byte selects the regular +68 arm at `0384295B` in the original code. The native translation sampled these values together in `target/ps5-kyty-city27.log.err`.
+
+| Input | Observation | Remaining check |
+|---|---|---|
+| Colour | The scene seed at BF1A3A0 has a 2560×1440 RGBA16F sampled view and transfer-source usage. | Follow the scene tuple through the by-reference calls and the swap at 03841647. Input +00 selects G or A and had no published target. |
+| Depth | BF1A428 resolves to scene attachment 5, a 2560×1440 D32S8 image with a separate depth sample view and transfer-source usage. | Verify writer, polarity and both aspects in shader-read layout before evaluation. |
+| Motion | D6FABE0 resolves to a keyed 2560×1440 RG16F sampled image. | Confirm direction, scale, camera contribution, jitter and last write. |
+| Camera | Scheduler row and post bank 0, near 0.15, far 10000, scaled lens 0.8364486, raw jitter (0,0), raw reset and nested flags zero. | Confirm projection, transforms, previous frame, jitter units and history reset. The +38 scalar 10.801001 is not verified exposure. |
+| Output | The engine requests 3840×2160. The boot also logged a 2560×1440 TAA2 transient pair. | Establish the exact destination and downstream reader. PO-27 vslot +40 is a separate late output operation. |
+
+The pinned [RSF Rust branch change](https://github.com/KillerPixelCrew/ReScaleFrame/commit/cea5c73c4fac04f29ddb42815f38d31f71a5674f) exports the Vulkan host API and extracts D32S8 depth to R32F for direct SR. The extraction passed a 703-sample GPU round trip on an RTX 5080. Split FSR4 still needs an R32F input. The City27 boot predates that runtime change and did not invoke a provider.
+
+## Earlier static evidence
+
 For a new trace, use [Zword](../howto/zword.md) to inspect the entry at 03837D00 and call site at 0384295B and verify the call and input record against the original ELF. The ReScaleFrame links point to a historical comparison revision that contains all six referenced files. The original scratch checkout is unavailable and its exact revision is unconfirmed. Verify the current submodule before implementation.
 
 The retail executable contains a selectable PlayStation PSML reconstruction pass. The frame function at `0x03837D00` assembles an engine input record and invokes the active reconstruction object at `0x0384295B`. Mode 5 installs the object whose virtual method records commands through `libScePsml_mfsr2`. This is a static engine call chain with a returned target and a downstream reader of that target's backing. The mode selected in a live frame, the exact library algorithm, and the complete image conventions still need verification.

@@ -202,6 +202,8 @@ impl SceneColorTarget {
             format: vk::Format::R16G16B16A16_SFLOAT,
             usage: vk::ImageUsageFlags::COLOR_ATTACHMENT
                 | vk::ImageUsageFlags::SAMPLED
+                // RSF's Vulkan spatial fallback requires a copyable scene source.
+                | vk::ImageUsageFlags::TRANSFER_SRC
                 | vk::ImageUsageFlags::STORAGE,
             samples: vk::SampleCountFlags::TYPE_1,
             range: vk::ImageSubresourceRange::default()

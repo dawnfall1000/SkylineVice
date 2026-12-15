@@ -1171,10 +1171,8 @@ impl BlurOps {
         let d = BlurCell::LocalExposureD.resolve(frame);
         let mut tuple = PostTuple { a, d, ..PostTuple::default() };
         let params = BlurParams::default_d0(1);
-        // `frame.camera` carries no owner-published scheduler camera row yet (frame_contract):
-        // the 160 B record's depth transform is named missing, never guessed.
-        let camera: Option<BlurCamera> = None;
         let mut errors = Vec::new();
+        let camera = super::blur_camera::live().map_err(|error| errors.push(format!("camera: {error:#}"))).ok();
         for (site, missing) in [(BlurCell::LocalExposureA, tuple.a.is_none()), (BlurCell::LocalExposureD, tuple.d.is_none())] {
             if missing {
                 errors.push(format!("MissingPublication: blur {:08X} ({site:?}) has no TargetRef publication", site.va()));

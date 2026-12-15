@@ -568,6 +568,9 @@ impl PostChain {
                 report.ranges.push(range);
             }
             Self::cpu_effects(def.id, title, record, &mut report);
+            if def.id == "PO-13" && let Ok(frame) = record.as_ref() {
+                super::rsf_inputs::observe(frame);
+            }
             // A sited segment counts as recorded when at least one of its sites ran.
             if record_segment(lookup(segment.pass), sites, def, ctx, record.as_mut().ok(), segment.first, segment.last)? {
                 report.recorded.push(def.id);

@@ -1140,6 +1140,18 @@ impl SiteRecorder for Po2027Site {
         })?;
         let staging = frame.state.staging.as_ref().and_then(|t| t.source().ok()).map(Ident::of);
         let primary = Ident::of(&frame.state.selected_primary);
+        if seq == 113 {
+            // 0384AE3A..4D saves A before the depth-upscale gate. Keep the
+            // exact lease for row 171 even if CD4E250 changes in between.
+            let cell = super::po25::cell::SAVED_COLOUR;
+            match mem.global_ptr(cell).and_then(|token| super::scene_tail::acquire(frame, 17, token)) {
+                Ok(target) => { frame.state.inherited_blur_bindings.insert(cell, target); }
+                Err(error) => {
+                    frame.state.inherited_blur_bindings.remove(&cell);
+                    log_gate("PO-20 saved colour", &[0], || format!("row 113 scene 17 unavailable: {error:#}"));
+                }
+            }
+        }
         match plan_row(&mut mem, guest_tls(), seq, staging, primary)? {
             Action::Nothing(why) => {
                 log_gate("AP3 row omitted by stock", &[u64::from(seq), key_str(&why)], || format!("{pass} row {seq}: {why}"));

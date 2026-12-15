@@ -840,8 +840,11 @@ impl Po25Gpu for LiveGpu<'_, '_> {
 
     fn blur_local_raw(&mut self, params: &BlurParams, bank: BankShape) -> Result<BlurOutcome> {
         let bindings = &self.frame.state.inherited_blur_bindings;
-        let (a, d) = (bindings.get(&cell::SAVED_COLOUR).cloned(), bindings.get(&cell::SCENE_SECOND).cloned());
         let mut misses = Vec::new();
+        let a = bindings.get(&cell::SAVED_COLOUR).cloned();
+        let d = cell_u64(&LiveTitle { image: self.image }, cell::SCENE_SECOND)
+            .and_then(|token| super::scene_tail::acquire(self.frame, 18, token as usize))
+            .map_err(|error| misses.push(format!("scene 18: {error:#}"))).ok();
         if a.is_none() {
             misses.push("[rsp+50] = [0CD4E250] (A) has no TargetRef publication".to_owned());
         }
@@ -856,8 +859,7 @@ impl Po25Gpu for LiveGpu<'_, '_> {
             bank: Some(bank),
             params,
             cfg: CfgRoot::B3D14D8,
-            // `frame.camera` carries no owner-published scheduler camera row (as PO-18 row 101).
-            camera: None,
+            camera: super::blur_camera::live().map_err(|error| misses.push(format!("camera: {error:#}"))).ok(),
         };
         rec_blur::blur_ops()
             .raw_pass(self.ctx, self.frame, call)
