@@ -17,8 +17,8 @@
 //! stock scene depth, which the callback's rbx already equals) through the shared attachment owner,
 //! clears it with the title colour [AFAD5D8] (the primary gets the regular preclear to 0), the
 //! records draw into it through the unchanged ordered-UI owners, and K7 composites it into the
-//! primary with the regular composite owner (`regular_output(image, Some(colour), tls)`, the
-//! 0113D213 path). The composite blends ONE / ONE_MINUS_SRC_ALPHA over the zero preclear, so the
+//! primary with the regular composite owner and the alternate callback's restored camera.
+//! The composite blends ONE / ONE_MINUS_SRC_ALPHA over the zero preclear, so the
 //! SDR image equals stock (clear colour + UI records, no scene).
 //!
 //! Every operation enters through [`skylinevice_alternate_output`] from a byte-checked thunk
@@ -27,7 +27,7 @@
 //! Selection probes (05308C40 entry and the three queue sites) enter through
 //! [`skylinevice_alternate_output_probe`], which only logs.
 use super::startup_regular_ui;
-use super::startup_arena_regular_composition::regular_output;
+use super::startup_arena_regular_composition::{CameraRoute, regular_output};
 use super::{WORKER_CONTEXT, effect_bridge_result, trace_renderer_frame};
 use anyhow::{Context, Result, bail, ensure};
 use sv_core::startup_guard_log::observe_once;
@@ -310,9 +310,8 @@ unsafe fn observe_post_hdr_records(image: *const u8) {
 
 /// K7 053093BE..053093D5: stock `if (+0x1222C == 1) +0x1222C = 0`; then the UI scope is closed
 /// (the regular route's D122 restore) and the offscreen UI colour is composited into the primary
-/// with the restored camera (the regular route's D213 `regular_output(image, Some(colour), tls)`).
-/// The camera is the one the callback activated at 05308D65 (`RendererStartupContextArray[idx]`,
-/// same index math as 0113D1EA).
+/// with the restored camera. 05308D65 selected it using the prior active pointer.
+/// The ordinary arm at 053093D5 does not select a new camera after the UI walk.
 unsafe fn close_ui(image: *mut u8, tls: *const u8) -> Result<()> {
     ensure!(!tls.is_null(), "missing title TLS");
     let flag = unsafe { startup_regular_ui::startup_ui_context::alternate_output_take_dirty(image as usize) }?;
@@ -328,7 +327,7 @@ unsafe fn close_ui(image: *mut u8, tls: *const u8) -> Result<()> {
         ensure!(!pass.color_is_primary, "alternate output pass lost its offscreen colour");
         Ok(pass.color.as_ref().context("missing alternate output offscreen colour")?.0.binding().title)
     })?;
-    unsafe { regular_output(image, Some(color), tls) }
+    unsafe { regular_output(image, Some(color), tls, CameraRoute::Alternate) }
 }
 
 /// Log-once selection probe at 05308C40 entry and the three queue sites (spec S8 section 1).

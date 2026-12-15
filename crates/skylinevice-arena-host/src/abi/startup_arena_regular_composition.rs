@@ -82,7 +82,7 @@ pub unsafe extern "sysv64" fn skylinevice_compose_regular_ui(
 ) -> bool {
     let served = effect_bridge("regular UI composition", || {
         ensure!(destination == 0, "regular composition has an explicit destination");
-        unsafe { regular_output(image, Some(color), tls) }
+        unsafe { regular_output(image, Some(color), tls, CameraRoute::Regular) }
     });
     // The D213 bridge replaces the call into the composite function whose
     // stock triangle is RecordRetailRegularCompositeTriangle (02F5F902).
@@ -111,12 +111,56 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_direct_primary(
     image: *const u8,
     tls: *const u8,
 ) -> bool {
-    effect_bridge("regular direct primary output", || unsafe { regular_output(image, None, tls) })
+    effect_bridge("regular direct primary output", || unsafe {
+        regular_output(image, None, tls, CameraRoute::Regular)
+    })
 }
 
-/// `color` is the composed source token, or None on the direct primary arm (regular D1FC,
-/// alternate-output K7 cut 053093BE).
-pub(super) unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8) -> Result<()> {
+#[derive(Clone, Copy)]
+pub(super) enum CameraRoute {
+    Regular,
+    Alternate,
+}
+
+fn camera_slot(
+    route: CameraRoute,
+    camera: NonZeroUsize,
+    regular_index: usize,
+    prepared: &[Option<NonZeroUsize>; 6],
+    title_slot: impl Fn(usize) -> usize,
+) -> Result<usize> {
+    match route {
+        CameraRoute::Regular => {
+            ensure!(
+                regular_index < prepared.len() && title_slot(regular_index) == camera.get(),
+                "composition would switch cameras on the stock path"
+            );
+            ensure!(
+                prepared[regular_index] == Some(camera),
+                "stock composition selected an unprepared camera"
+            );
+            Ok(regular_index)
+        }
+        // 05308D65 indexed the table using the *prior* active pointer. K7
+        // composites a native offscreen target without another stock selection.
+        CameraRoute::Alternate => prepared
+            .iter()
+            .enumerate()
+            .position(|(i, slot)| *slot == Some(camera) && title_slot(i) == camera.get())
+            .with_context(|| format!(
+                "alternate K7 camera {camera:#x} has no matching prepared title slot (regular index {regular_index})"
+            )),
+    }
+}
+
+/// `color` is the composed source token (regular D213 or alternate K7),
+/// or None on the regular direct primary arm D1FC.
+pub(super) unsafe fn regular_output(
+    image: *const u8,
+    color: Option<usize>,
+    tls: *const u8,
+    route: CameraRoute,
+) -> Result<()> {
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let byte = |rva| unsafe { image.add(rva).read() };
@@ -130,20 +174,16 @@ pub(super) unsafe fn regular_output(image: *const u8, color: Option<usize>, tls:
                     .all(|rva| qword(rva) == 0),
             "regular composition is outside the native ordinary output route"
         );
-        let (camera, index) = unsafe {
+        let (camera, regular_index) = unsafe {
             ensure!(
                 tls.sub(0x28).cast::<usize>().read_unaligned() == 0,
                 "regular composition has a live legacy context"
             );
             let camera = NonZeroUsize::new(tls.sub(0x20).cast::<usize>().read_unaligned())
                 .context("stock UI return did not select a camera")?;
-            let index = 1 + usize::from(tls.sub(0x144).read()) + usize::from(tls.sub(0x3f8).read());
+            let index = super::stock_camera_index(tls.sub(0x3f8).read(), camera.get(), tls.sub(0x144).read());
             (camera, index)
         };
-        ensure!(
-            index < 6 && qword(sv_core::sym!("RendererStartupContextArray") + 0x10000 + index * 8) == camera.get(),
-            "composition would switch cameras on the stock path"
-        );
         with_effect_owner(|archive, owner| {
             let effects = archive
                 .composition.effects
@@ -190,10 +230,16 @@ pub(super) unsafe fn regular_output(image: *const u8, color: Option<usize>, tls:
                     .camera_preparation
                     .as_mut()
                     .context("missing native camera owner")?;
-                ensure!(
-                    cameras.prepared[index] == Some(camera),
-                    "stock composition selected an unprepared camera"
-                );
+                let index = camera_slot(route, camera, regular_index, &cameras.prepared, |i| {
+                    qword(sv_core::sym!("RendererStartupContextArray") + 0x10000 + i * 8)
+                })?;
+                if matches!(route, CameraRoute::Alternate) {
+                    sv_core::startup_guard_log::observe_once(
+                        "alternate K7 camera",
+                        ((index as u64) << 32) | regular_index as u64,
+                        || format!("053093D5 retained TLS camera {camera:#x} slot {index}, regular index {regular_index}"),
+                    );
+                }
                 let camera_input = camera.get() as *const u8;
                 let camera_viewport = cameras.viewport;
                 let viewport_bits = [
@@ -447,4 +493,37 @@ pub(super) unsafe fn regular_output(image: *const u8, color: Option<usize>, tls:
                 Ok(())
             })
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::stock_camera_index;
+
+    #[test]
+    fn alternate_keeps_slot_zero_after_first_activation() {
+        let camera = NonZeroUsize::new(0x1000).unwrap();
+        let prior = stock_camera_index(0, 0, 0);
+        let regular = stock_camera_index(0, camera.get(), 0);
+        assert_eq!((prior, regular), (0, 1));
+        let mut prepared = [None; 6];
+        prepared[prior] = Some(camera);
+        let title = |i| if i == prior { camera.get() } else { 0 };
+        assert_eq!(camera_slot(CameraRoute::Alternate, camera, regular, &prepared, title).unwrap(), prior);
+        assert!(camera_slot(CameraRoute::Regular, camera, regular, &prepared, title).is_err());
+    }
+
+    #[test]
+    fn alternate_requires_the_same_prepared_and_title_slot() {
+        let camera = NonZeroUsize::new(0x2000).unwrap();
+        let mut prepared = [None; 6];
+        prepared[4] = Some(camera);
+        let title = |i| if i == 5 { camera.get() } else { 0 };
+        assert!(camera_slot(CameraRoute::Alternate, camera, 1, &prepared, title).is_err());
+        assert!(camera_slot(CameraRoute::Regular, camera, 5, &prepared, title).is_err());
+        prepared[5] = Some(camera);
+        assert_eq!(camera_slot(CameraRoute::Alternate, camera, 1, &prepared, title).unwrap(), 5);
+        assert_eq!(camera_slot(CameraRoute::Regular, camera, 5, &prepared, title).unwrap(), 5);
+        assert!(camera_slot(CameraRoute::Regular, camera, 6, &prepared, |_| panic!()).is_err());
+    }
 }
