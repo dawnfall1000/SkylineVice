@@ -26,3 +26,15 @@ inputs undergo the same admission checks before the first dispatch.
 Errors after transitions propagate to the recording owner. Each receipt
 checks frame, device, batch, stage identity and groups. A recorded batch
 still needs submission, completion and downstream image verification.
+
+## City25 boot
+
+At epoch 1271, job 15 recorded all nine PO-16 row 94 dispatches in order
+(CS952, seven CS955 calls, CS957), each with 5×5×33 groups. The receipt
+reported submission pending. The chain reached row 97, then omitted
+PO-27 row 194 because the active temporal owner's extent was unknown.
+At epoch 1288, missing local blur inputs at PO-25 row 171 stopped job 15.
+
+The 17 ray tracing retirements through epoch 1287 leave LUT submission,
+completion and use by the next reader unverified. The local log is
+`target/ps5-kyty-city25.log.err`.

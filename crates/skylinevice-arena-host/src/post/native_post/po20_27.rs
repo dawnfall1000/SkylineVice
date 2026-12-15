@@ -36,7 +36,7 @@
 //! - Seq 122: `rdi = back(BF6DF20)`, `rsi = back(BF6DF30)` (`0384C201..0384C213`), `rcx =
 //!   [D6FF330]`, record `row + 0x1C..0x34` (`0384C1D0..0384C1E3`).
 //! - Seq 195 `0385681B` from the normalization arm (`03855F0B..03856080`): adjusted extent from
-//!   the active temporal owner `[B3D2138]` vslot `+0x60` (a title virtual call, not run natively),
+//!   the active temporal owner `[B3D2138]` vslot `+0x60` (TAA2 `062EAE30` scales both signed dimensions),
 //!   else `CD4E260/64`; `cur(S) == P` skips the self-copy (`03855F8C`); relative 25, or 32 when the
 //!   source wrapper format byte is `0x18`, the destination `0x1C` and `[E7BBBB4] == 0`
 //!   (`03855F9A..5FC5`); configuration `[B3D1540 + 16 * relative]`. The copy then joins
@@ -106,6 +106,9 @@ pub(crate) mod cells {
     pub(crate) const OUTPUT_W: u32 = 0x0CD4_E260;
     pub(crate) const OUTPUT_H: u32 = 0x0CD4_E264;
     pub(crate) const ACTIVE_TEMPORAL_OWNER: u32 = 0x0B3D_2138;
+    pub(crate) const TAA2_OWNER: u32 = 0x0B3D_2DB0;
+    pub(crate) const TAA2_VTABLE: u32 = 0x0A34_C4E0;
+    pub(crate) const TAA2_EXTENT: u32 = 0x062E_AE30;
     pub(crate) const HDR_OUTPUT_ENABLE: u32 = 0x0E7B_BBB4;
     pub(crate) const DIRECT_ROUTE_DISABLE: u32 = 0x0E3B_DD41;
     pub(crate) const DIRECT_ROUTE_ENABLE: u32 = 0x0B3D_2128;
@@ -398,18 +401,48 @@ pub(crate) fn resize_mode1(mem: &dyn TitleMemory) -> Result<(bool, [u32; 7])> {
     Ok((resize && mode1, v))
 }
 
+/// 062EAE30 uses signed VCVTSI2SS, VMULSS and VCVTTSS2SI. The latter
+/// returns the indefinite integer on unordered or out-of-range input.
+fn taa2_dimension(value: i32, scale: f32) -> i32 {
+    let scaled = value as f32 * scale;
+    if (-2147483648.0..2147483648.0).contains(&scaled) {
+        scaled as i32
+    } else {
+        i32::MIN
+    }
+}
+
 pub(crate) fn normalization_route(mem: &dyn TitleMemory, staging: Option<Ident>, primary: Ident) -> Result<Route> {
-    if resize_mode1(mem)?.0 {
+    let (resize, inputs) = resize_mode1(mem)?;
+    if resize {
         return Ok(Route::Resize193);
     }
     let owner = u64g(mem, cells::ACTIVE_TEMPORAL_OWNER)?;
     if owner != 0 {
-        return Ok(Route::Unknown(format!(
-            "the active temporal owner [B3D2138] = {owner:#x} sizes the adjusted extent through its vslot +0x60 \
-             (03855F57, a title virtual call), which has no native publication"
-        )));
+        // 03855F57 dispatches through the live vtable. Only the TAA2
+        // singleton and its original slot have this scale field and ABI.
+        if owner != mem.global(cells::TAA2_OWNER) as u64 {
+            return Ok(Route::Unknown(format!("03855F57 unknown temporal owner [B3D2138] = {owner:#x}")));
+        }
+        let vtable = mem.u64_at(owner as usize)?;
+        if vtable != mem.global(cells::TAA2_VTABLE) as u64 {
+            return Ok(Route::Unknown(format!("03855F57 unknown TAA2 vtable {vtable:#x}")));
+        }
+        let slot = mem.u64_at(vtable as usize + 0x60)?;
+        if slot != mem.global(cells::TAA2_EXTENT) as u64 {
+            return Ok(Route::Unknown(format!("03855F57 unknown TAA2 vslot +0x60 = {slot:#x}")));
+        }
+        let scale = mem.f32_at(owner as usize + 0x94)?;
+        let [w, h] = [inputs[2] as i32, inputs[3] as i32];
+        let [aw, ah] = [w, h].map(|v| taa2_dimension(v, scale));
+        // The signed comparisons at 03855F7B and 03855F84 precede the
+        // self-copy check. A smaller result takes a separate resolve arm.
+        if aw < w || ah < h {
+            return Ok(Route::Unknown(format!(
+                "03856085 smaller TAA2 extent {aw}x{ah} from {w}x{h} scale={scale:?} requires temporal resolve"
+            )));
+        }
     }
-    // Owner null: adjusted extent = CD4E260/64 (never smaller), so arms 4/5 are not taken.
     let Some(source) = staging else {
         return Ok(Route::Unknown("MissingPublication: the staging tuple S (rsp+280, G ?: A) has no native owner".into()));
     };
@@ -1324,6 +1357,46 @@ mod tests {
 
     fn staging(view: usize, format: vk::Format) -> Option<Ident> {
         Some(Ident { view, format })
+    }
+
+    #[test]
+    fn taa2_extent_uses_signed_binary32_and_truncates() {
+        assert_eq!(taa2_dimension(16_777_217, 1.0), 16_777_216);
+        assert_eq!(taa2_dimension(-5, 0.5), -2);
+        assert_eq!(taa2_dimension(5, 0.5), 2);
+        assert_eq!(taa2_dimension(i32::MAX, 1.0), i32::MIN);
+        for scale in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -2_147_483_904.0] {
+            assert_eq!(taa2_dimension(1, scale), i32::MIN);
+        }
+    }
+
+    #[test]
+    fn taa2_requires_exact_extent_slot_and_checks_both_axes_before_copy() {
+        let mut m = FakeMemory::default();
+        let owner = m.g(cells::TAA2_OWNER);
+        let vtable = m.g(cells::TAA2_VTABLE);
+        let extent = m.g(cells::TAA2_EXTENT);
+        m.put_u64(m.g(cells::ACTIVE_TEMPORAL_OWNER), owner as u64).unwrap();
+        m.put_u64(owner, (vtable + 8) as u64).unwrap();
+        assert!(matches!(normalization_route(&m, Some(P), P).unwrap(), Route::Unknown(w) if w.contains("vtable")));
+        m.put_u64(owner, vtable as u64).unwrap();
+        m.put_u64(vtable + 0x60, (extent + 8) as u64).unwrap();
+        assert!(matches!(normalization_route(&m, Some(P), P).unwrap(), Route::Unknown(w) if w.contains("vslot")));
+        m.put_u64(vtable + 0x60, extent as u64).unwrap();
+        put_u32(&mut m, cells::OUTPUT_W, 1920);
+        put_u32(&mut m, cells::OUTPUT_H, 1080);
+        m.put_f32(owner + 0x94, 1.0).unwrap();
+        assert_eq!(normalization_route(&m, Some(P), P).unwrap(), Route::Identity);
+        m.put_f32(owner + 0x94, 2.0).unwrap();
+        put_u8(&mut m, cells::HDR_OUTPUT_ENABLE, 1);
+        assert_eq!(normalization_route(&m, staging(0x6000, P.format), P).unwrap(), Route::Copy { relative: 25 });
+        m.put_f32(owner + 0x94, 0.5).unwrap();
+        assert!(matches!(normalization_route(&m, Some(P), P).unwrap(),
+            Route::Unknown(w) if w.contains("03856085") && w.contains("960x540") && w.contains("1920x1080")));
+        put_u32(&mut m, cells::OUTPUT_W, (-4i32) as u32);
+        assert!(matches!(normalization_route(&m, Some(P), P).unwrap(), Route::Unknown(w) if w.contains("-2x540")));
+        put_u32(&mut m, cells::OUTPUT_H, (-6i32) as u32);
+        assert_eq!(normalization_route(&m, Some(P), P).unwrap(), Route::Identity);
     }
 
     #[test]

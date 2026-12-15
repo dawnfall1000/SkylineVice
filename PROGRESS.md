@@ -9,11 +9,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [depthcrop](tools/ida/batches/depthcrop/README.md) pin 465c617c. Six sites verified after reopen, eight pool copies refreshed, two bodies regenerated, Zword revision 106.
-- **Latest boot** City24 took the explicit depth crop and retired both scenes beyond epoch 2203. Captures at 1651 and 2206 were black. Shadow caster stages 1–6423 were skipped for diagnosis. City25 adds the PO-16 row 94 compute path.
+- **Latest boot** City25 recorded nine LUT dispatches and stopped at PO-25 row 171. City22 showed a spinner after the artwork cleared. City24 reached two-scene rendering with four completely black captures. Shadow caster stages 1–6423 were skipped for diagnosis. Visible gameplay remains unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,124/5,116 (61.06%) PE isolation on City21b. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,279 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Verify the CS1447 consumer and the next non-loading frame. Resolve rollover replay and keyed buffer ownership. Complete the LUT dispatch and verify its next reader.
+- **Next** Verify the CS1447 consumer and the next non-loading frame. Resolve rollover replay and keyed buffer ownership. Verify LUT submission and its next reader, then follow the scene colours into blur and temporal reconstruction.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City25 recorded the LUT batch
+At epoch 1271 job 15 recorded [nine LUT dispatches](docs/engine/boundary-coverage/live-anykyty/lut-dispatch.md) and reached row 97. PO-27 row 194 omitted the output chain because the active TAA2 extent was unknown.
+At epoch 1288 PO-25 row 171 stopped on missing blur inputs. All 17 scene 0 RT submissions through 1287 retired. No City25 PNG was captured. Local evidence in target/ps5-kyty-city25.log.err.
 
 ### 2026-12-15 - City24 crop verification and City25 LUT integration
 At epoch 2129 the job 65 crop selected 2560×1440. CS639 and CS621 recorded on the same frame and both scenes retired. Through epoch 2724 all 2,689 RT submissions retired, including 1,285 two-scene frames. All four PNGs after loading artwork were black. City24 was manually stopped after capture for City25.

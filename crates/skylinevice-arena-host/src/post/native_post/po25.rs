@@ -773,6 +773,22 @@ impl LiveGpu<'_, '_> {
 
 const LOOKUP_MISSING: &str = "MissingPublication: RetailTurbulentDisplaceLegacyLookupBuffer 0CD28270 has no native buffer owner";
 
+const LOCAL_BLUR_SITE: u32 = 0x0385_3104;
+
+fn local_blur_error(error: anyhow::Error, misses: &[String]) -> anyhow::Error {
+    let preflight = matches!(
+        error.downcast_ref::<rec_blur::BlurPreflightMissing>(),
+        Some(rec_blur::BlurPreflightMissing { site: LOCAL_BLUR_SITE, raw: BlurRaw::General, cfg: CfgRoot::B3D14D8, .. })
+    );
+    let error = if misses.is_empty() { error } else { error.context(format!("PO-25 row 171 local tuple: {}", misses.join("; "))) };
+    if preflight {
+        let why = format!("row 171 local blur: {error:#}");
+        error.context(chain::OutputRefusal { pass: PO, why })
+    } else {
+        error
+    }
+}
+
 impl Po25Gpu for LiveGpu<'_, '_> {
     fn select_range(&mut self, range: u16) -> Result<()> {
         if self.ctx.current_range() != Some(range) {
@@ -834,7 +850,7 @@ impl Po25Gpu for LiveGpu<'_, '_> {
         }
         let mut tuple = PostTuple { a, d, ..PostTuple::default() };
         let call = RawCall {
-            site: 0x0385_3104,
+            site: LOCAL_BLUR_SITE,
             raw: BlurRaw::General,
             tuple: &mut tuple,
             bank: Some(bank),
@@ -845,7 +861,7 @@ impl Po25Gpu for LiveGpu<'_, '_> {
         };
         rec_blur::blur_ops()
             .raw_pass(self.ctx, self.frame, call)
-            .map_err(|e| if misses.is_empty() { e } else { anyhow::anyhow!("PO-25 row 171 local tuple: {}; {e:#}", misses.join("; ")) })
+            .map_err(|error| local_blur_error(error, &misses))
     }
 
     fn late_composite(&mut self, cfg: [u64; 2]) -> Result<()> {
@@ -982,3 +998,33 @@ pub(crate) fn register_po25_sites() -> Result<()> {
 #[cfg(test)]
 #[path = "po25_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod blur_refusal_tests {
+    use super::*;
+
+    fn preflight(site: u32) -> rec_blur::BlurPreflightMissing {
+        rec_blur::BlurPreflightMissing { site, raw: BlurRaw::General, cfg: CfgRoot::B3D14D8, missing: "general pyramid".into() }
+    }
+
+    #[test]
+    fn row_171_refusal_preserves_tuple_and_preflight_diagnostics() {
+        let error = local_blur_error(preflight(LOCAL_BLUR_SITE).into(), &["missing A".into(), "missing D".into()]);
+        assert!(error.is::<rec_blur::BlurPreflightMissing>());
+        let refusal = error.downcast::<chain::OutputRefusal>().unwrap();
+        assert_eq!(refusal.pass, "PO-25");
+        assert!(refusal.why.contains("missing A; missing D"));
+        assert!(refusal.why.contains("03853104"));
+        assert!(refusal.why.contains("general pyramid"));
+    }
+
+    #[test]
+    fn identical_text_and_other_sites_stay_hard_errors() {
+        let text = preflight(LOCAL_BLUR_SITE).to_string();
+        let hard = local_blur_error(std::io::Error::other(text.clone()).into(), &["missing A".into()]);
+        assert!(!hard.is::<chain::OutputRefusal>());
+        assert_eq!(hard.downcast_ref::<std::io::Error>().unwrap().to_string(), text);
+        assert!(hard.to_string().contains("missing A"));
+        assert!(!local_blur_error(preflight(0).into(), &[]).is::<chain::OutputRefusal>());
+    }
+}

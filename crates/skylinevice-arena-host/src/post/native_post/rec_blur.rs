@@ -948,6 +948,23 @@ pub(crate) enum BlurOutcome {
     NoWork,
 }
 
+/// Only the read-only input check may raise this, before any draw or tuple publication.
+#[derive(Debug)]
+pub(super) struct BlurPreflightMissing {
+    pub site: u32,
+    pub raw: BlurRaw,
+    pub cfg: CfgRoot,
+    pub missing: String,
+}
+
+impl std::fmt::Display for BlurPreflightMissing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "BlurFilters pass at {:08X} ({:?}, cfg {:?}) cannot record natively: {}", self.site, self.raw, self.cfg, self.missing)
+    }
+}
+
+impl std::error::Error for BlurPreflightMissing {}
+
 /// `RecordBlurFiltersPass` call: the stock argument registers as native values.
 pub(crate) struct RawCall<'a> {
     pub site: u32,
@@ -1089,7 +1106,7 @@ impl BlurOps {
         };
         if !missing.is_empty() {
             missing.dedup();
-            bail!("BlurFilters pass at {:08X} ({:?}, cfg {:?}) cannot record natively: {}", call.site, call.raw, call.cfg, missing.join("; "));
+            bail!(BlurPreflightMissing { site: call.site, raw: call.raw, cfg: call.cfg, missing: missing.join("; ") });
         }
         let (Some(raster), Some(constants)) = (raster, constants) else { unreachable!("preflight named every missing input") };
         let mut drawn = 0u16;
