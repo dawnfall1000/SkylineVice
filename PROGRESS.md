@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - Two-layer fabric material
+
+- City5 stopped at 0009B250 on standard_2lyr_fabric_anisotropy pass 4. Mounted main effect 446 passes 4 and 5 use mesh stages 2752/2753 and pixel stages 3054/3055. The 52-byte record at USER[2]+560 has a mesh D1 texture at word 1, a pixel array at word 3 and eleven pixel D2 textures including offset 0x30.
+- Expanded the material remap to 13 words. All 59 focused tests and the mounted archive test for both pairs passed. Live draw and completion remain pending.
+
 ### 2026-12-15 - city6 visible loading output
 
 - Boot 4d79ecf49, same diagnostic caster skip and GPU fault info, SHOT_AT=150. City6 coverage 2,796/5,116. Site refreshed to 14,055 anchored locations. [Camera and composition sites](tools/ida/batches/tailcam/README.md).

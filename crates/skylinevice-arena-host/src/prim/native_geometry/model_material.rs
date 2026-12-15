@@ -549,11 +549,13 @@ fn remap_layered<T>(
     ensure!(batch_mesh_word(words, layered).is_some(),
         "unsupported layered model word count {words} or array word {layered}");
     let prefix = raw.get(..4 * words).context("short layered model material")?;
-    let mut ids = [0u32; 12];
+    // PS3054/3055 read the final fabric texture at +0x30.
+    let mut storage = [0u32; 13];
+    let ids = storage.get_mut(..words).context("oversized layered model material")?;
     for (id, bytes) in ids.iter_mut().zip(prefix.chunks_exact(4)) {
         *id = u32::from_le_bytes(bytes.try_into()?);
     }
-    let (mut record, banks) = remap_batch(&ids[..words], layered, resolve)?;
+    let (mut record, banks) = remap_batch(ids, layered, resolve)?;
     record.extend_from_slice(&raw[prefix.len()..]);
     Ok((record, banks))
 }
@@ -1263,6 +1265,41 @@ mod tests {
         for (words, layered) in [(5, 3), (6, 4), (7, 2), (8, 3), (8, 5), (9, 3), (11, 3), (12, 4)] {
             assert!(remap_layered::<()>(&[0; 48], words, layered, |_, _, _| unreachable!()).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn two_layer_fabric_anisotropy_requires_matched_stage_pairs() -> Result<()> {
+        let fabric = ModelLayout::Layered { words: 13, layered: 3 };
+        for (mesh, pixel, swapped) in [(2752, 3054, 3055), (2753, 3055, 3054)] {
+            assert_eq!(record_offset(fabric, mesh, pixel)?, 0x560);
+            assert!(record_offset(fabric, mesh, swapped).is_err());
+            assert!(record_offset(ModelLayout::Layered { words: 12, layered: 3 }, mesh, pixel).is_err());
+            assert!(record_offset(ModelLayout::Layered { words: 13, layered: 4 }, mesh, pixel).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn two_layer_fabric_anisotropy_remaps_word_twelve_and_keeps_tail() -> Result<()> {
+        let raw = [11u32, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0xdead_beef]
+            .map(u32::to_le_bytes);
+        let bytes = raw.as_flattened();
+        let (record, [mesh, pixel, layers]) = remap_layered(bytes, 13, 3, |i, id, ty| {
+            assert_eq!(ty, match i {
+                1 => vk::ImageViewType::TYPE_1D,
+                3 => vk::ImageViewType::TYPE_2D_ARRAY,
+                _ => vk::ImageViewType::TYPE_2D,
+            });
+            Ok(id)
+        })?;
+        assert_eq!(mesh, [12]);
+        assert_eq!(layers, [14]);
+        assert_eq!(pixel, [11, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
+        let expected = [0u32, 0, 1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0xdead_beef].map(u32::to_le_bytes);
+        assert_eq!(record, expected.as_flattened());
+        assert!(remap_layered::<()>(&bytes[..51], 13, 3, |_, _, _| unreachable!()).is_err());
+        assert!(remap_layered::<()>(bytes, 14, 3, |_, _, _| unreachable!()).is_err());
         Ok(())
     }
 

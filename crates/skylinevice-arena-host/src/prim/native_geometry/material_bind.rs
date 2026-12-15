@@ -273,7 +273,7 @@ pub(crate) enum ProxyLayout {
 pub(super) fn batch_mesh_word(count: usize, layered: usize) -> Option<usize> {
     match (count, layered) {
         (6, 3) | (7, 3 | 4) | (8 | 9, 4) => Some(2),
-        (12, 3) => Some(1),
+        (12 | 13, 3) => Some(1),
         _ => None,
     }
 }
@@ -391,12 +391,17 @@ fn four_layer_site_pair(mesh: (u32, u64), pixel: (u32, u64)) -> Option<([u32; 2]
 }
 
 const TWO_LAYER: ModelLayout = ModelLayout::Layered { words: 12, layered: 3 };
+const TWO_LAYER_FABRIC: ModelLayout = ModelLayout::Layered { words: 13, layered: 3 };
 const ANISOTROPY: ModelLayout = ModelLayout::Layered { words: 7, layered: 3 };
 const ANISOTROPY_DIRT_NORMAL: ModelLayout = ModelLayout::Layered { words: 9, layered: 4 };
 const STANDARD: ModelLayout = ModelLayout::Layered { words: 6, layered: 3 };
 const DIRT: ModelLayout = ModelLayout::Layered { words: 7, layered: 4 };
 const EMISSIVE_DIRT: ModelLayout = ModelLayout::Layered { words: 8, layered: 4 };
 const MATERIAL_PAIRS: &[MaterialPair] = &[
+    // standard_2lyr_fabric_anisotropy: mesh 0x92c/0x958 uses word 1 (D1).
+    // Pixel 0x2dc -> 0x394 -> 0x58c uses word 3 (D2Array), with D2 reads through +0x30.
+    (4, (2752, 0x78af_79da_3e04_f10d), (3054, 0x1b11_c2d2_ed7c_f35c), 0x560, TWO_LAYER_FABRIC),
+    (5, (2753, 0x6426_4b08_02a7_bab4), (3055, 0xf1a9_e603_bbcf_04a6), 0x560, TWO_LAYER_FABRIC),
     // Two-sided family. MS4006 PCs 694/738 read word 2. PS4223
     // PC358 reads array word 3, PC58C tests the facing input in v5.
     // standard_doublesided_dirt
@@ -934,6 +939,7 @@ pub(crate) fn plan<M: TitleMemory>(
             registry.model_material_scalar(image, pass).filter(|&kind| match kind {
                 ModelLayout::FourLayer => false,
                 ModelLayout::Interior | ModelLayout::Layered { words: 12, layered: 3 } => matches!(ordinal, 4 | 5 | 21),
+                TWO_LAYER_FABRIC => matches!(ordinal, 4 | 5),
                 ModelLayout::SingleInterior => matches!(ordinal, 20 | 21 | 26 | 27),
                 ModelLayout::Layered { words, layered } =>
                     matches!(ordinal, 20 | 21 | 26 | 27) && batch_mesh_word(words, layered) == Some(2),
@@ -948,7 +954,7 @@ pub(crate) fn plan<M: TitleMemory>(
             None
         };
         let mesh_word = match proxy {
-            Some(ProxyLayout::Batch { count: 9, .. }) => None, // Nine-word shape is model-only.
+            Some(ProxyLayout::Batch { count: 9 | 13, .. }) => None, // Model-only shapes.
             Some(ProxyLayout::Batch { count, layered }) => batch_mesh_word(count, layered),
             Some(ProxyLayout::Lod) => Some(2),
             Some(ProxyLayout::Slod) => Some(1),
@@ -2533,7 +2539,7 @@ mod tests {
     #[test]
     fn model_layered_preserves_payload_tail_and_rejects_short_records_before_epoch() {
         for ordinal in [4usize, 5, 20, 21, 26, 27] {
-            for (words, layered) in [(6usize, 3), (7, 3), (7, 4), (8, 4), (9, 4), (12, 3), (12, 4)] {
+            for (words, layered) in [(6usize, 3), (7, 3), (7, 4), (8, 4), (9, 4), (12, 3), (12, 4), (13, 3), (13, 4)] {
                 let kind = ModelLayout::Layered { words, layered };
                 let registry = ModelRegistry("shared_effect", ordinal, Some(kind));
                 for size in [words - 1, words, words + 2] {
@@ -2547,9 +2553,12 @@ mod tests {
                     m.write(DATA, &expected).unwrap();
                     let before = m.bytes.clone();
                     let result = serve(&mut m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, 0);
-                    if (ordinal <= 5 && words != 12) || (words == 12 && (ordinal == 20 || layered != 3))
-                        || (ordinal >= 26 && words == 12)
-                    {
+                    let supported = match words {
+                        13 => layered == 3 && matches!(ordinal, 4 | 5),
+                        12 => layered == 3 && matches!(ordinal, 4 | 5 | 21),
+                        _ => matches!(ordinal, 20 | 21 | 26 | 27),
+                    };
+                    if !supported {
                         assert_eq!(result.unwrap_err().reason, Refusal::PrebuiltScalarStorageRelative);
                         assert_eq!(m.bytes, before);
                         continue;
