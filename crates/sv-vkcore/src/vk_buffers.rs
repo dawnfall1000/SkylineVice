@@ -302,10 +302,13 @@ pub fn memory_type(
                 && !ty.property_flags.intersects(disallowed)
         })
         .max_by_key(|(_, ty)| {
-            required.contains(vk::MemoryPropertyFlags::HOST_VISIBLE)
-                && ty
-                    .property_flags
-                    .contains(vk::MemoryPropertyFlags::HOST_COHERENT)
+            // Equally coherent host buffers can use system RAM, leaving the
+            // device-local heap available for images and GPU-only buffers.
+            let host = required.contains(vk::MemoryPropertyFlags::HOST_VISIBLE);
+            (
+                host && ty.property_flags.contains(vk::MemoryPropertyFlags::HOST_COHERENT),
+                host && !ty.property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL),
+            )
         })
         .map(|(index, ty)| (index as u32, ty.property_flags))
         .context("no compatible Vulkan resource memory type")
@@ -313,6 +316,50 @@ pub fn memory_type(
 
 #[cfg(test)]
 mod tests {
+    use ash::vk::{MemoryPropertyFlags as Flags, MemoryRequirements, PhysicalDeviceMemoryProperties};
+
+    fn discrete_memory() -> PhysicalDeviceMemoryProperties {
+        let mut memory = PhysicalDeviceMemoryProperties::default();
+        memory.memory_heap_count = 2;
+        memory.memory_type_count = 5;
+        let coherent = Flags::HOST_VISIBLE | Flags::HOST_COHERENT;
+        memory.memory_types[1].property_flags = Flags::DEVICE_LOCAL;
+        memory.memory_types[2].property_flags = coherent;
+        memory.memory_types[2].heap_index = 1;
+        memory.memory_types[3].property_flags = coherent | Flags::HOST_CACHED;
+        memory.memory_types[3].heap_index = 1;
+        memory.memory_types[4].property_flags = coherent | Flags::DEVICE_LOCAL;
+        memory
+    }
+
+    #[test]
+    fn memory_type_prefers_system_ram_for_equally_coherent_host_buffers() {
+        let mut memory = discrete_memory();
+        let req = MemoryRequirements::default().memory_type_bits(0b11110);
+        assert_eq!(super::memory_type(&memory, req, Flags::HOST_VISIBLE).unwrap().0, 3);
+        memory.memory_types[2].property_flags = Flags::HOST_VISIBLE;
+        memory.memory_types[3].property_flags = Flags::HOST_VISIBLE | Flags::HOST_CACHED;
+        assert_eq!(super::memory_type(&memory, req, Flags::HOST_VISIBLE).unwrap().0, 4);
+    }
+
+    #[test]
+    fn memory_type_honors_allowed_types_and_explicit_device_local() {
+        let memory = discrete_memory();
+        let req = MemoryRequirements::default().memory_type_bits(0b10110);
+        let local_host = Flags::HOST_VISIBLE | Flags::DEVICE_LOCAL;
+        assert_eq!(super::memory_type(&memory, req, Flags::HOST_VISIBLE).unwrap().0, 2);
+        assert_eq!(super::memory_type(&memory, req, local_host).unwrap().0, 4);
+        assert!(super::memory_type(&memory, req.memory_type_bits(0b00110), local_host).is_err());
+    }
+
+    #[test]
+    fn memory_type_preserves_last_compatible_choice_without_host_request() {
+        let memory = discrete_memory();
+        let req = MemoryRequirements::default().memory_type_bits(0b11110);
+        assert_eq!(super::memory_type(&memory, req, Flags::DEVICE_LOCAL).unwrap().0, 4);
+        assert_eq!(super::memory_type(&memory, req, Flags::empty()).unwrap().0, 4);
+    }
+
     #[test]
     fn descriptor_usage_names_creator_and_refuses_missing_bit() {
         use ash::vk::{self, Handle};

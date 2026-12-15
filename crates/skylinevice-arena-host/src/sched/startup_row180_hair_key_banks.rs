@@ -125,6 +125,49 @@ unsafe fn allocate_memory(
     .context("allocate key bank memory")
 }
 
+fn allocate_shadow_memory<T>(
+    props: &vk::PhysicalDeviceMemoryProperties,
+    req: vk::MemoryRequirements,
+    mut allocate: impl FnMut(u32) -> Result<T>,
+) -> Result<(T, bool)> {
+    use vk::MemoryPropertyFlags as Flags;
+
+    // Keep transfer sources off the device-local heap when possible. Two
+    // memory types on one heap share its budget, even with different flags.
+    let mut failed = Vec::new();
+    let mut last_error = None;
+    'priority: for (local, coherent) in [(false, true), (false, false), (true, true), (true, false)] {
+        for (index, ty) in props.memory_types_as_slice().iter().enumerate() {
+            let flags = ty.property_flags;
+            if req.memory_type_bits & (1 << index) == 0
+                || !flags.contains(Flags::HOST_VISIBLE)
+                || flags.contains(Flags::DEVICE_LOCAL) != local
+                || flags.contains(Flags::HOST_COHERENT) != coherent
+                || failed.iter().any(|&(_, heap)| heap == ty.heap_index)
+            {
+                continue;
+            }
+            match allocate(index as u32) {
+                Ok(memory) => return Ok((memory, coherent)),
+                Err(err) => {
+                    failed.push((index, ty.heap_index));
+                    let exhausted = err.downcast_ref::<vk::Result>()
+                        == Some(&vk::Result::ERROR_OUT_OF_DEVICE_MEMORY);
+                    last_error = Some(err);
+                    if !exhausted {
+                        break 'priority;
+                    }
+                }
+            }
+        }
+    }
+    let err = last_error.unwrap_or_else(|| anyhow::anyhow!("no compatible host-visible type"));
+    Err(err.context(format!(
+        "allocate hair shadow size={} memory_type_bits={:#x} failed (type, heap)={failed:?}",
+        req.size, req.memory_type_bits,
+    )))
+}
+
 fn color_range() -> vk::ImageSubresourceRange {
     vk::ImageSubresourceRange::default()
         .aspect_mask(vk::ImageAspectFlags::COLOR)
@@ -310,14 +353,9 @@ impl Shadow {
         };
         let req = unsafe { device.get_buffer_memory_requirements(result.handle) };
         let props = unsafe { instance.get_physical_device_memory_properties(physical) };
-        let (index, flags) = find_memory(
-            &props,
-            req,
-            vk::MemoryPropertyFlags::HOST_VISIBLE,
-            vk::MemoryPropertyFlags::HOST_COHERENT,
-        )?;
-        result.coherent = flags.contains(vk::MemoryPropertyFlags::HOST_COHERENT);
-        result.memory = unsafe { allocate_memory(device, req, index)? };
+        (result.memory, result.coherent) = allocate_shadow_memory(&props, req, |index| unsafe {
+            allocate_memory(device, req, index)
+        })?;
         unsafe { device.bind_buffer_memory(result.handle, result.memory, 0) }
             .context("bind hair shadow")?;
         let ptr = unsafe {
@@ -365,6 +403,7 @@ struct Generation {
     _inline: Box<Shell<0x20>>,
     destination: Arc<Image>,
     source: Shadow,
+    snapshots: Vec<Arc<Shadow>>,
     leased: bool,
 }
 
@@ -409,6 +448,7 @@ impl Generation {
             _inline: inline,
             destination: Arc::new(destination),
             source,
+            snapshots: Vec::new(),
             leased: false,
         })
     }
@@ -424,7 +464,7 @@ impl Generation {
     ///
     /// # Safety
     /// Hold OWNER after writer quiescence. `owner` addresses this live title bank.
-    unsafe fn snapshot(&self, owner: usize, recipe: Recipe) -> Result<Upload> {
+    unsafe fn snapshot(&mut self, owner: usize, recipe: Recipe) -> Result<Upload> {
         ensure!(!self.leased, "hair transfer overlaps a CPU write lease");
         // The caller has matched this exact live title bank for this generation.
         let roots = unsafe { [get::<usize>(owner, 0), get::<usize>(owner, 8)] };
@@ -432,10 +472,20 @@ impl Generation {
         ensure!(unsafe { get::<usize>(owner, 0x18) } == 0, "hair transfer mapping still open");
         let source = with_startup_device(|instance, physical, device| unsafe {
             ensure!(device.handle() == self.destination.device.handle(), "hair transfer device changed");
-            let copy = Shadow::allocate(instance, physical, device, self.source.layout)?;
+            // The primary retains each source through completion. Exclusive ownership
+            // also rules out weak references that could upgrade during a write.
+            let index = match self.snapshots.iter_mut().position(|s| Arc::get_mut(s).is_some()) {
+                Some(index) => index,
+                None => {
+                    let shadow = Shadow::allocate(instance, physical, device, self.source.layout)?;
+                    self.snapshots.push(Arc::new(shadow));
+                    self.snapshots.len() - 1
+                }
+            };
+            let copy = &self.snapshots[index];
             ptr::copy_nonoverlapping(self.source.mapped as *const u8, copy.mapped as *mut u8, copy.layout.extent as usize);
             copy.flush()?;
-            Ok(Arc::new(copy))
+            Ok(Arc::clone(copy))
         })?;
         Ok(Upload { source, destination: self.destination.clone(), recipe })
     }
@@ -635,7 +685,8 @@ pub unsafe extern "sysv64" fn skylinevice_hair_key_create(
         return REJECT;
     };
     let result = pending.as_ref().map_or(0, |g| g.root(1));
-    if let Some(previous) = slot.active.take() {
+    if let Some(mut previous) = slot.active.take() {
+        previous.snapshots.clear();
         slot.retired.push(previous);
     }
     slot.failed = pending.is_none();
@@ -759,10 +810,10 @@ pub unsafe extern "sysv64" fn skylinevice_hair_key_guard(
     site: u32,
     operand: usize,
 ) -> usize {
-    let Ok(guard) = OWNER.lock() else {
+    let Ok(mut guard) = OWNER.lock() else {
         return REJECT;
     };
-    let Some(state) = guard.as_ref().filter(|state| state.image == image) else {
+    let Some(state) = guard.as_mut().filter(|state| state.image == image) else {
         return 0;
     };
     if let Some(i) = BANKS.iter().position(|b| b.copy == site) {
@@ -778,10 +829,12 @@ pub unsafe extern "sysv64" fn skylinevice_hair_key_guard(
         if slot.pending.is_some() || slot.failed {
             return REJECT;
         }
-        let Some(pair) = slot.active.as_ref() else { return REJECT };
-        let Some(upload) = sv_core::startup_guard_log::effect_bridge_result("hair key bank snapshot", || {
+        let Some(pair) = state.slots[i].active.as_mut() else { return REJECT };
+        // A failed copy can leave only an unpublished scratch buffer. Every reuse overwrites it in full.
+        let snapshot = std::panic::AssertUnwindSafe(|| {
             unsafe { pair.snapshot(operand, recipe) }
-        }) else { return REJECT };
+        });
+        let Some(upload) = sv_core::startup_guard_log::effect_bridge_result("hair key bank snapshot", snapshot) else { return REJECT };
         drop(guard);
         return sv_core::startup_guard_log::effect_bridge_result("hair key bank transfer", || {
             let mut frame = None;
@@ -816,6 +869,82 @@ pub unsafe extern "sysv64" fn skylinevice_hair_key_guard(
         }
     }
     0
+}
+
+#[cfg(test)]
+mod hair_shadow_memory {
+    use super::*;
+
+    fn fixture() -> (vk::PhysicalDeviceMemoryProperties, vk::MemoryRequirements) {
+        use vk::MemoryPropertyFlags as Flags;
+        let visible = Flags::HOST_VISIBLE;
+        let coherent = visible | Flags::HOST_COHERENT;
+        let local = Flags::DEVICE_LOCAL;
+        let mut props = vk::PhysicalDeviceMemoryProperties::default();
+        let types = [
+            (local, 0),            // invisible
+            (coherent, 1),         // incompatible with this buffer
+            (visible | local, 0),
+            (coherent | local, 2),
+            (visible, 3),
+            (visible, 4),          // same heap as preferred type
+            (coherent, 4),
+        ];
+        props.memory_type_count = types.len() as u32;
+        props.memory_heap_count = 5;
+        for (ty, (flags, heap)) in props.memory_types.iter_mut().zip(types) {
+            ty.property_flags = flags;
+            ty.heap_index = heap;
+        }
+        let req = vk::MemoryRequirements::default().size(32768).memory_type_bits(0b1111101);
+        (props, req)
+    }
+
+    #[test]
+    fn hair_shadow_prefers_host_memory_and_returns_actual_coherence() {
+        let (props, req) = fixture();
+        for (success, coherent) in [(6, true), (4, false), (3, true), (2, false)] {
+            let mut attempts = Vec::new();
+            let selected = allocate_shadow_memory(&props, req, |index| {
+                attempts.push(index);
+                if index == success {
+                    Ok(index)
+                } else {
+                    Err(vk::Result::ERROR_OUT_OF_DEVICE_MEMORY).context("allocate key bank memory")
+                }
+            }).unwrap();
+            assert_eq!(selected, (success, coherent));
+            let order = [6, 4, 3, 2];
+            let last = order.iter().position(|&i| i == success).unwrap();
+            assert_eq!(attempts, &order[..=last]);
+        }
+    }
+
+    #[test]
+    fn hair_shadow_exhaustion_lists_distinct_heaps() {
+        let (props, req) = fixture();
+        let err = allocate_shadow_memory::<()>(&props, req, |_| {
+            Err(vk::Result::ERROR_OUT_OF_DEVICE_MEMORY.into())
+        }).unwrap_err();
+        assert_eq!(err.downcast_ref::<vk::Result>(), Some(&vk::Result::ERROR_OUT_OF_DEVICE_MEMORY));
+        let message = err.to_string();
+        assert!(message.contains("size=32768"));
+        assert!(message.contains("[(6, 4), (4, 3), (3, 2), (2, 0)]"));
+    }
+
+    #[test]
+    fn hair_shadow_propagates_other_errors_without_retrying() {
+        let (props, req) = fixture();
+        for failure in [vk::Result::ERROR_OUT_OF_HOST_MEMORY, vk::Result::ERROR_DEVICE_LOST] {
+            let mut attempts = Vec::new();
+            let err = allocate_shadow_memory::<()>(&props, req, |index| {
+                attempts.push(index);
+                Err(failure).context("allocate key bank memory")
+            }).unwrap_err();
+            assert_eq!(attempts, [6]);
+            assert_eq!(err.downcast_ref::<vk::Result>(), Some(&failure));
+        }
+    }
 }
 
 #[test]
@@ -891,9 +1020,17 @@ fn hair_key_bank_upload_vulkan() -> Result<()> {
             assert_eq!(skylinevice_hair_key_close(image, 0x06288274), 1);
             assert_eq!(get::<usize>(owner, 0x18), 0);
             let upload = {
-                let guard = OWNER.lock().unwrap();
-                let pair = guard.as_ref().unwrap().slots[i].active.as_ref().unwrap();
-                pair.snapshot(owner, BANKS[i])?
+                let mut guard = OWNER.lock().unwrap();
+                let pair = guard.as_mut().unwrap().slots[i].active.as_mut().unwrap();
+                let first = pair.snapshot(owner, BANKS[i])?;
+                let second = pair.snapshot(owner, BANKS[i])?;
+                assert_ne!(first.source.handle, second.source.handle);
+                let free = first.source.handle;
+                drop(first);
+                let reused = pair.snapshot(owner, BANKS[i])?;
+                assert_eq!(reused.source.handle, free);
+                assert_eq!(pair.snapshots.len(), 2);
+                reused
             };
             assert_ne!(upload.source.mapped, mapped);
             assert_eq!(upload.source.layout.pitch, pitch);
@@ -938,6 +1075,9 @@ fn hair_key_bank_upload_vulkan() -> Result<()> {
         assert!(retired.iter().all(|(src, dst)| src.upgrade().is_some() && dst.upgrade().is_some()));
         let submitted = commands.submit(key, vk::SubmitInfo::default())?;
         ensure!(commands.wait_complete(submitted, u64::MAX)?, "hair upload fence did not retire");
+        // Stamped submissions hand leases to the completion ledger. The slot fence
+        // proves queue completion, then the same refresh as frame rotation releases them.
+        sv_frame::startup_frame_completion::refresh_completion()?;
         assert!(retired.iter().all(|(src, dst)| src.upgrade().is_none() && dst.upgrade().is_none()));
     }
     Ok(())
