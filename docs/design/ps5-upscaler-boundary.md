@@ -55,6 +55,15 @@ including the count buffers. It leaves all four resource claims outstanding.
 The first-frame audit checks the recipe selection, scene constants and
 indirect offsets. It does not record lighting commands or publish lit colour.
 
+The mounted shader census gained 25 pairs in City58. Three examples explain
+why the original refusals were too broad. Offsets below are shader PCs.
+
+| Pixel shader | Producer and consumer | Verification |
+|---|---|---|
+| 6185 | The SCC branch at 2A20 can skip the replacement of v8. The multiply at 2A6C feeds the first-lane read at 2A84. | Check both definitions of v8 and the other multiply operand independently. |
+| 6186 | The two-word load at 05DC writes v38 and v39. Slot 29 of v40 remains live at 2998. The same bank saves the low word of the USER2+A0h descriptor at 2EA8 and restores it at 5120 for the next iteration. | Shifting the load one register into the bank must invalidate the spill. |
+| 6192 | Three lane-local DS reads at 42B0 through 42C0 write v0, v3 and v1. The scalar conversion in v2 at 42AC still feeds the multiply at 42DC. | A destination of v2 invalidates that proof. A later quad exchange at 4604 still prevents linking this pair. |
+
 ### Exposure dependencies
 
 The local luminance pair is allocated in the order of the 0386923C and

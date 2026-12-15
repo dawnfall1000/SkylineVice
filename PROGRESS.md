@@ -31,6 +31,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - MV-14 register ranges and scalar joins, offline
+- [City58](docs/design/ps5-upscaler-boundary.md#tiled-lighting-before-exposure) linked 92/240 pairs, up from 67. Standard 43, wetness 10, underwater 39, glints 0. All 184 modules passed Vulkan 1.3 spirv-val.
+- 55 wave and 156 host tests passed. The mounted test now requires all 92 pairs and their four bank slots. No title launch, live bank acquisition or lighting submission.
+
 ### 2026-12-15 - MV-14 mounted graphics pairs, offline
 - [Tiled lighting](docs/design/ps5-upscaler-boundary.md#tiled-lighting-before-exposure) now checks the selected recipe and indirect range, projects the vertex constants, links typed stages and locates both image arrays and counts.
 - 67/240 pairs linked, up from 60. Standard 34, wetness 7, underwater 26, glints 0. All 134 linked modules passed spirv-val for Vulkan 1.3. Local city55 logs show 156 host and 61 shader tests passed.
