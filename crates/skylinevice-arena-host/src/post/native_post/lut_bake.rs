@@ -8,7 +8,9 @@
 //!
 //! 1. [`selection`]: `t = u8[L+880]` (unmasked), `n = i32[L+884]`, the first special entry
 //!    `k = 1..16` (`u32[L+80k] == 97ABD93F`, ordered `f32[L+80k+10] > 0`), the configuration
-//!    index `j + (T ? 10 + 9t : 0)` (`0649328C..064932FE`) and the selector `u8[O+98B8+i]`;
+//!    index `j + (T ? 10 + 9t : 0)` (`0649328C..064932FE`) and the selector `u8[O+98B8+i]`.
+//!    The live compute path resolves relative pass zero against the receiver's mounted
+//!    `postfx_lut` and checks the guest pass base if that table is present.
 //! 2. [`fill_record`]: the 2704 B record at `rbp-0xAC0` (`06492DF8..06493224`, ported from the
 //!    ELF instructions, not from Hex-Rays), published by stock to class-3 slot `u16[O+9922]`;
 //! 3. the images the stock bind loop leaves bound at the dispatch: candidates
@@ -18,7 +20,8 @@
 //!    `T` to the RW slot `u16[O+991E]` with write access 133 on `[T+8]`;
 //! 4. resolution of every bound image through the native registries by record identity
 //!    ([`LutOwners`]): sampled layers through `startup_reader_chokes::resolve_binding` (texfamily,
-//!    keyed and the other reader owners), else the transient planner owner of `[view+8]`; `T`
+//!    keyed and the other reader owners), a generation-matched texfamily upload for a stock
+//!    descriptor, or the transient planner owner of `[view+8]`. Resolve `T`
 //!    through the postfx transient bank (`startup_transient_postfx`, the writable alias cells
 //!    `O+97F0+8k` of the 33^3 volumes `O+9788+8k`, created by `0398B1D0` per slot of
 //!    `CreatePostFxLutVolumeBank 0398B0A0`: `0386A690` volume, `01BC9780` writable view at
@@ -27,14 +30,17 @@
 //! The raster arm (`T == 0`: zero colour attachments, null depth, draw 3 at `0649356A`) stays a
 //! named refusal. The compute dispatch (`5x5x33` at `06493827`, technique first pass
 //! `(u32[effect[397]+4*selector] >> 15) & 0x1FF`, effect `[O+98B0]` = `postfx_lut`) refuses by
-//! name: `compute::Contract::admit` admits only non-arrayed 2D image bindings, and CS949-960
-//! bind sampled D3 images and a D3 storage image (AO1 reflection) — see the AS2 handoff.
+//! name until the native dispatch assembles the record, sampled D3 layers, writable volume
+//! and producer dependencies (AO1 reflection).
 #![allow(dead_code)]
 
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 
+use super::compute::{ComputeSelection, SelectedPass, select_compute_pass};
 use super::frame_contract::CpuRecord;
+use crate::startup_effect_readiness::{EffectReadiness, EffectReadinessEntry};
+use crate::startup_prim_texfamily as tex;
 use crate::startup_reader_chokes::{Lease, NativeBinding};
 
 /// The special-layer marker (`06492992..06492CA9`).
@@ -368,6 +374,8 @@ pub(crate) struct LutBake {
     /// Compute arm: `(u32[[O+98B0]+C68 + 4*selector] >> 15) & 0x1FF` when the effect and its
     /// technique table are published.
     pub first_pass: Option<u32>,
+    /// Validated live selection, independent of the optional guest table.
+    pub mounted: Option<MountedLutPass>,
     /// The sixteen candidates and (for `t != 0`) the base, in stock bind order.
     pub textures: Vec<LutTexture>,
     /// `[T+8]` (compute arm).
@@ -405,7 +413,11 @@ impl LutBake {
             s.special,
             s.index,
             self.selector,
-            self.first_pass.map_or("unpublished".to_owned(), |p| p.to_string()),
+            match &self.mounted {
+                Some(m) => format!("{} (mounted CS{}{})", m.selected.absolute_pass, m.selected.stage.ordinal,
+                    if self.first_pass.is_some() { ", guest agrees" } else { "" }),
+                None => self.first_pass.map_or("unpublished".to_owned(), |p| p.to_string()),
+            },
         )
     }
 }
@@ -464,6 +476,7 @@ pub(crate) fn evaluate(mem: &Reader<'_>, receiver: usize, call: LutCall) -> Resu
         selection,
         selector,
         first_pass,
+        mounted: None,
         textures,
         target_backing,
         target_slot: mem.u16(receiver + o::TARGET_SLOT)?,
@@ -473,6 +486,41 @@ pub(crate) fn evaluate(mem: &Reader<'_>, receiver: usize, call: LutCall) -> Resu
 }
 
 // ---------------------------------------------------------------- native owners
+
+/// Keep the exact catalogue alive with the stage identity. Program lowering and
+/// dispatch still need the mount and resource dependencies of the recording.
+#[derive(Clone)]
+pub(crate) struct MountedLutPass {
+    pub readiness: std::sync::Arc<EffectReadiness>,
+    pub selection: ComputeSelection,
+    pub selected: SelectedPass,
+}
+
+impl std::fmt::Debug for MountedLutPass {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MountedLutPass").field("selection", &self.selection).field("selected", &self.selected).finish_non_exhaustive()
+    }
+}
+
+fn select_lut_pass(bake: &LutBake, effect: &EffectReadinessEntry, bytes: &[u8]) -> Result<(ComputeSelection, SelectedPass)> {
+    let (hash, _) = config_stage(bake.selection.index).context("missing LUT constructor technique")?;
+    ensure!(bake.selector != 0xff, "postfx_lut technique {hash:08X} has the FF miss selector");
+    let selection = ComputeSelection {
+        effect: EFFECT,
+        technique_ordinal: usize::from(bake.selector),
+        technique_hash: Some(hash),
+        relative_pass: 0,
+    };
+    let selected = select_compute_pass(effect, bytes, &selection)?;
+    if let Some(guest) = bake.first_pass {
+        ensure!(
+            guest as usize == selected.absolute_pass,
+            "guest first pass {guest} disagrees with mounted first pass {} (CS{})",
+            selected.absolute_pass, selected.stage.ordinal
+        );
+    }
+    Ok((selection, selected))
+}
 
 /// One owner-resolved native image view.
 #[derive(Clone)]
@@ -485,6 +533,10 @@ pub(crate) struct ResolvedImage {
 
 /// The native registries the bound images resolve through, by record identity.
 pub(crate) trait LutOwners {
+    /// CPU-only readers have no mounted effect. Live owners must resolve a pass or report a miss.
+    fn mounted_pass(&self, _receiver: usize, _bake: &LutBake) -> Result<Option<MountedLutPass>> {
+        Ok(None)
+    }
     /// A sampled layer / base texture (`[tex+28]` bound to a texture slot).
     fn sampled(&self, texture: &LutTexture, pass: u16) -> Result<ResolvedImage>;
     /// The writable 3D target `T` (`[T+8]` written with access 133).
@@ -510,14 +562,75 @@ pub(crate) struct LiveOwners {
     pub image: usize,
 }
 
+fn check_sampled_volume(
+    view_type: vk::ImageViewType,
+    range: vk::ImageSubresourceRange,
+    extent: vk::Extent3D,
+    layers: u32,
+    mips: u32,
+    layout: Option<vk::ImageLayout>,
+) -> Result<()> {
+    // D3 slices are part of the mip extent. A Vulkan 3D view has just one array layer.
+    ensure!(
+        view_type == vk::ImageViewType::TYPE_3D
+            && extent.width != 0 && extent.height != 0 && extent.depth != 0
+            && range.aspect_mask == vk::ImageAspectFlags::COLOR
+            && layers == 1 && range.base_array_layer == 0 && range.layer_count == 1
+            && range.level_count != 0
+            && range.base_mip_level.checked_add(range.level_count).is_some_and(|end| end <= mips),
+        "expected sampled D3 colour volume, got {view_type:?} {extent:?} layers={layers} mips={mips} {range:?}"
+    );
+    ensure!(
+        layout == Some(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+        "missing tracked read-only upload layout, got {layout:?}"
+    );
+    Ok(())
+}
+
+fn uploaded_layer(image: usize, texture: &LutTexture) -> Result<ResolvedImage> {
+    // The bank checks the exact [view+8] key, sampled usage, non-depth image and matching
+    // backing/content generations under one lock. A descriptor alone cannot attest content.
+    ensure!(texture.backing != 0, "null layer backing");
+    let read = tex::acquire_sampled_read(image, texture.view, texture.backing)?;
+    let native = read.image();
+    ensure!(
+        native.image != vk::Image::null() && read.view() != vk::ImageView::null() && read.format() != vk::Format::UNDEFINED,
+        "missing native sampled image, view or format"
+    );
+    check_sampled_volume(
+        read.view_type(), read.range(), native.extent, native.layers, native.mips,
+        tex::tracked_upload_layout(image, native.image)?,
+    )
+    .with_context(|| format!("layer upload {:?}", read.content().upload_dependency()))?;
+    // Retain the generation and upload point with the view. The dispatch owner must still
+    // order its read after the upload and retain this lease until completion.
+    Ok(ResolvedImage {
+        owner: format!("texfamily backing {:#x} generation {} view {}", texture.backing, read.backing_generation(), read.view_generation()),
+        image: native.image,
+        view: read.view(),
+        lease: std::sync::Arc::new(read),
+    })
+}
+
 impl LutOwners for LiveOwners {
+    fn mounted_pass(&self, receiver: usize, bake: &LutBake) -> Result<Option<MountedLutPass>> {
+        // startup_postfx_lut publishes the selectors but deliberately leaves O+98B0 null.
+        let readiness = crate::startup_output::startup_postfx_lut::postfx_lut_inputs(self.image, receiver)?.readiness;
+        let effect = readiness.effect(EFFECT).context("missing mounted postfx_lut effect")?;
+        let (selection, selected) = select_lut_pass(bake, effect, readiness.catalog().bytes())?;
+        Ok(Some(MountedLutPass { readiness, selection, selected }))
+    }
+
     fn sampled(&self, texture: &LutTexture, pass: u16) -> Result<ResolvedImage> {
         let reader = match crate::startup_reader_chokes::resolve_binding(self.image, texture.view) {
             Ok(Some(NativeBinding::Image { owner, image, view, lease, .. })) => {
                 return Ok(ResolvedImage { owner: owner.to_owned(), image, view, lease });
             }
             Ok(Some(NativeBinding::Buffer { owner, .. })) => format!("reader owner {owner} resolves it as a buffer"),
-            Ok(None) => "no reader-registry owner (stock descriptor)".to_owned(),
+            Ok(None) => match uploaded_layer(self.image, texture) {
+                Ok(layer) => return Ok(layer),
+                Err(error) => format!("no reader-registry owner (stock descriptor); texfamily sampled read: {error:#}"),
+            },
             Err(error) => format!("{error:#}"),
         };
         // SAFETY: the mapped title image; `backing` is the record's `+8` backing as stock reads it
@@ -528,7 +641,7 @@ impl LutOwners for LiveOwners {
         match transient {
             Ok(t) => {
                 let view = t.views.sampled.with_context(|| {
-                    format!("transient ID {:#x} ({}) has no sampled view", t.id, t.describe_owner())
+                    format!("{reader}; transient ID {:#x} ({}) has no sampled view", t.id, t.describe_owner())
                 })?;
                 Ok(ResolvedImage { owner: format!("transient ID {:#x}", t.id), image: t.image, view, lease: t.lease })
             }
@@ -591,10 +704,8 @@ pub(crate) fn resolve(bake: &LutBake, owners: &dyn LutOwners) -> std::result::Re
 }
 
 /// The compute-dispatch frontier (named in every refusal of a fully resolved call).
-pub(crate) const DISPATCH_FRONTIER: &str = "SelectedShaderUnavailable: compute::Contract::admit admits only non-arrayed 2D image \
-     bindings and 2D extents (compute.rs `dim == ImageDim::D2`, `extent.depth == 1`); the selected postfx_lut CS949-960 bind \
-     sampled D3 layer images and a D3 storage image (AO1 section 94 reflection), so the 5x5x33 dispatch at 06493827 has no \
-     admissible native program";
+pub(crate) const DISPATCH_FRONTIER: &str = "SelectedShaderUnavailable: postfx_lut CS949-960 native dispatch assembly pending \
+     at 06493827 (5x5x33): bind the record, sampled D3 layers and writable volume with their producer dependencies";
 
 /// The outcome of the calls of one row: per call its evaluation and why it was not dispatched.
 pub(crate) struct RowReport {
@@ -610,7 +721,7 @@ pub(crate) fn run_row(mem: &Reader<'_>, receiver: usize, calls: &[LutCall], owne
         bakes.push(evaluate(mem, receiver, call).with_context(|| format!("RecordPostFxLutBake 06492830 at {:08X}", call.site))?);
     }
     let lines = bakes
-        .iter()
+        .iter_mut()
         .map(|bake| {
             if !bake.selection.compute {
                 return format!(
@@ -621,9 +732,17 @@ pub(crate) fn run_row(mem: &Reader<'_>, receiver: usize, calls: &[LutCall], owne
             if config_stage(bake.selection.index).is_none() {
                 return format!("{}: configuration index past the constructor rows (no stage)", bake.describe());
             }
-            match resolve(bake, owners) {
-                Err(misses) => format!("{}: MissingPublication: {}", bake.describe(), misses.join("; ")),
-                Ok(resolved) => format!(
+            let selection = owners.mounted_pass(receiver, bake).map(|mounted| bake.mounted = mounted);
+            match (selection, resolve(bake, owners)) {
+                (Err(error), images) => {
+                    let mut misses = vec![format!("SelectedShaderUnavailable: {error:#}")];
+                    if let Err(missing) = images {
+                        misses.push(format!("MissingPublication: {}", missing.join("; ")));
+                    }
+                    format!("{}: {}", bake.describe(), misses.join("; "))
+                }
+                (Ok(()), Err(misses)) => format!("{}: MissingPublication: {}", bake.describe(), misses.join("; ")),
+                (Ok(()), Ok(resolved)) => format!(
                     "{}: T {} and {} bound layer images resolved; {DISPATCH_FRONTIER}",
                     bake.describe(),
                     resolved.target.owner,

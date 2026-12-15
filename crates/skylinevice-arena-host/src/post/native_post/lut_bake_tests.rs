@@ -284,6 +284,96 @@ fn null_texture_is_an_error_not_a_guess() {
     assert!(format!("{error:#}").contains("receiver fallback are null"), "{error:#}");
 }
 
+#[test]
+fn mounted_lut_uses_selector_not_config_index_and_preserves_guest_pass() {
+    use crate::startup_effect_readiness::{PassReadiness, PassStages, StageId, TechniqueReadiness};
+
+    // Keep the synthetic absolute pass distinct from the config index (19) and selector (16).
+    let bytes = b"LUT3DBlend4LayersWithBaseLayerCompute";
+    let effect = EffectReadinessEntry {
+        ordinal: 224,
+        name: 0..0,
+        local_stages: Default::default(),
+        side_records: vec![],
+        techniques: (0..=16).map(|ordinal| TechniqueReadiness {
+            ordinal, word: 0, name: 0..bytes.len(), passes: 21..22,
+        }).collect(),
+        passes: (0..=21).map(|ordinal| PassReadiness {
+            ordinal, record: 0..0, side_indices: [None; 4],
+            stages: PassStages::Compute(StageId { family: 5, ordinal: 952 }),
+        }).collect(),
+    };
+    let mut m = receiver();
+    m.put(L, &layer(1, 4));
+    m.u8(O + o::SELECTORS + 19, 16);
+    let mut bake = evaluate_on(&m, call(T, false));
+    assert_eq!((bake.selection.index, bake.selector, bake.first_pass), (19, 16, None));
+    let (request, selected) = select_lut_pass(&bake, &effect, bytes).unwrap();
+    assert_eq!((request.effect, request.technique_ordinal, request.relative_pass), ("postfx_lut", 16, 0));
+    assert_eq!((selected.technique_hash, selected.absolute_pass, selected.stage.ordinal), (0xFA48_CC28, 21, 952));
+    bake.first_pass = Some(21);
+    assert_eq!(select_lut_pass(&bake, &effect, bytes).unwrap().1, selected);
+    bake.first_pass = Some(0);
+    let error = select_lut_pass(&bake, &effect, bytes).unwrap_err();
+    assert!(error.to_string().contains("guest first pass 0 disagrees with mounted first pass 21"));
+    assert_eq!(bake.first_pass, Some(0));
+    bake.first_pass = None;
+    bake.selection.index = 20;
+    assert!(select_lut_pass(&bake, &effect, bytes).is_err(), "wrong technique hash");
+    bake.selector = 0xff;
+    assert!(select_lut_pass(&bake, &effect, bytes).unwrap_err().to_string().contains("FF miss"));
+}
+
+#[test]
+fn uploaded_layer_requires_a_published_colour_volume() {
+    let extent = vk::Extent3D { width: 33, height: 33, depth: 33 };
+    let range = vk::ImageSubresourceRange {
+        aspect_mask: vk::ImageAspectFlags::COLOR,
+        base_mip_level: 1,
+        level_count: 2,
+        base_array_layer: 0,
+        layer_count: 1,
+    };
+    let d3 = vk::ImageViewType::TYPE_3D;
+    let ready = Some(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+    check_sampled_volume(d3, range, extent, 1, 3, ready).unwrap();
+    for bad in [
+        vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, ..range },
+        vk::ImageSubresourceRange { base_array_layer: 1, ..range },
+        vk::ImageSubresourceRange { layer_count: 2, ..range },
+        vk::ImageSubresourceRange { level_count: 0, ..range },
+        vk::ImageSubresourceRange { level_count: 3, ..range },
+        vk::ImageSubresourceRange { base_mip_level: u32::MAX, ..range },
+    ] {
+        assert!(check_sampled_volume(d3, bad, extent, 1, 3, ready).is_err(), "{bad:?}");
+    }
+    assert!(check_sampled_volume(vk::ImageViewType::TYPE_2D_ARRAY, range, extent, 1, 3, ready).is_err());
+    assert!(check_sampled_volume(d3, range, extent, 2, 3, ready).is_err());
+    assert!(check_sampled_volume(d3, range, vk::Extent3D { depth: 0, ..extent }, 1, 3, ready).is_err());
+    for layout in [None, Some(vk::ImageLayout::TRANSFER_DST_OPTIMAL), Some(vk::ImageLayout::UNDEFINED)] {
+        let error = check_sampled_volume(d3, range, extent, 1, 3, layout).unwrap_err();
+        assert!(error.to_string().contains("tracked read-only upload layout"), "{error:#}");
+    }
+}
+
+#[test]
+fn stock_descriptor_reports_both_registry_misses() {
+    // An embedded +60 record with a stock descriptor at +18. A null title image keeps
+    // the transient planner inactive without requiring a mapped executable.
+    let mut shell = [0usize; 32];
+    let backing = shell.as_ptr() as usize;
+    shell[(0x60 + 8) / size_of::<usize>()] = backing;
+    shell[(0x60 + 0x18) / size_of::<usize>()] = 1;
+    let layer = LutTexture {
+        j: 0, texture: backing, fallback: true, view: shell.as_ptr() as usize + 0x60, backing, width: 33, slot: 1,
+    };
+    let error = LiveOwners { image: 0 }.sampled(&layer, 156).err().expect("stock descriptor has no upload receipt");
+    let reason = format!("{error:#}");
+    for expected in ["stock descriptor", "texfamily sampled read", "native record unavailable", "transient mode is inactive"] {
+        assert!(reason.contains(expected), "{reason}");
+    }
+}
+
 // ---------------------------------------------------------------- refusals
 
 /// Owners that know some views and the target.
@@ -309,6 +399,31 @@ impl LutOwners for Owners {
 fn row(m: &Mem, calls: &[LutCall], owners: &dyn LutOwners) -> RowReport {
     let read = |at: usize, out: &mut [u8]| m.read(at, out);
     run_row(&Reader(&read), O, calls, owners).unwrap()
+}
+
+#[test]
+fn pass_disagreement_keeps_all_image_diagnostics() {
+    struct Mismatch;
+    impl LutOwners for Mismatch {
+        fn mounted_pass(&self, receiver: usize, _: &LutBake) -> Result<Option<MountedLutPass>> {
+            assert_eq!(receiver, O);
+            bail!("guest first pass 0 disagrees with mounted first pass 21")
+        }
+        fn sampled(&self, texture: &LutTexture, pass: u16) -> Result<ResolvedImage> {
+            Unowned.sampled(texture, pass)
+        }
+        fn storage(&self, target: u64, backing: u64, pass: u16) -> Result<ResolvedImage> {
+            Unowned.storage(target, backing, pass)
+        }
+    }
+    let mut m = receiver();
+    m.put(L, &layer(1, 4));
+    let report = row(&m, &[call(T, false)], &Mismatch);
+    let line = &report.lines[0];
+    for expected in ["disagrees with mounted", "MissingPublication", "T [O+97F0]", "layer 0 texture", "base 16 texture"] {
+        assert!(line.contains(expected), "{line}");
+    }
+    assert!(!line.contains(DISPATCH_FRONTIER));
 }
 
 #[test]
