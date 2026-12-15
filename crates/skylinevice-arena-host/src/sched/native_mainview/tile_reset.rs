@@ -25,7 +25,11 @@ fn records([x, y]: [u32; 2], triangle: bool) -> Result<[u8; 1920]> {
     Ok(bytes)
 }
 
-fn initial_link(m: &dyn TitleMemory, image: usize) -> Result<String> {
+fn initial_link(
+    m: &dyn TitleMemory,
+    image: usize,
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+) -> Result<String> {
     let selector = usize::from(m.u8_at(m.global(0xb9aaaf2))?);
     let db = crate::startup_post_services::effect_readiness("tiled_lighting")?;
     let e = db
@@ -43,10 +47,14 @@ fn initial_link(m: &dyn TitleMemory, image: usize) -> Result<String> {
         slots::engine_semantic_id(image, class, hash)
     })?;
     let paths = tile_link::initial(m, &link);
+    let inherited = ctx
+        .services
+        .binds
+        .as_deref_mut()
+        .and_then(|b| b.as_any_mut().downcast_mut::<services::ArenaBindTables>())
+        .map(|b| super::tile_inherited::inspect(image, &link, &b.tables));
     Ok(format!(
-        "paths={paths:?} user={:?} keys={:?} misses={:?}",
-        link.user,
-        link.keys(),
+        "paths={paths:?} inherited={inherited:?} misses={:?}",
         link.misses
     ))
 }
@@ -77,17 +85,30 @@ fn inspect(m: &dyn TitleMemory, image: usize) -> Result<String> {
     Ok(format!("planes={planes:?} link={links:?}"))
 }
 
-pub(super) fn record(image: usize, frame: sv_frame::FrameGeneration) -> Result<()> {
+pub(super) fn record(
+    image: usize,
+    frame: sv_frame::FrameGeneration,
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+) -> Result<()> {
     let m = ImageMemory::live()?;
     ensure!(m.global(0) == image + PE_BIAS, "wrong title image");
     static DIAG: OnceLock<bool> = OnceLock::new();
     if *DIAG.get_or_init(|| std::env::var("SKYLINEVICE_DIAG_RSF_INPUTS").as_deref() == Ok("1")) {
-        super::job::log_once("material-initial-inputs", || {
+        static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+        if FIRST.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            // Observe the current tables without draining deferred publications.
             let outputs = super::tile_outputs::acquire(&m, image);
             let diffuse = super::tile_diffuse::acquire(image);
-            let link = initial_link(&m, image);
-            format!("CS2705 outputs={outputs:?} diffuse={diffuse:?} link={link:?}")
-        });
+            let sample = super::tile_sample::acquire(&m, image);
+            let depth = super::tile_depth::acquire(&m, image);
+            let link = initial_link(&m, image, ctx);
+            eprintln!(
+                "SkylineVice frame graph mainview: CS2705 outputs={outputs:?} diffuse={diffuse:?} sample={sample:?} depth={depth:?} link={link:?}"
+            );
+            if let Ok(binding) = depth {
+                super::tile_depth_stage::observe_seed(image, frame, &binding)?;
+            }
+        }
         super::job::log_once("material-mask-inputs", || {
             format!("CS2706 input audit {:?}", inspect(&m, image))
         });

@@ -536,20 +536,22 @@ fn vk_recipe(recipe: &TextureRecipe) -> Result<VkRecipe> {
         features |= vk::FormatFeatureFlags::TRANSFER_SRC;
     }
     let mut storage_format = None;
-    // r27-t9: the 0x80 bit on a depth-class root (041FDD03, key 00550046, flags C8) is the
-    // console's "readable as a texture" request, not a UAV. Static proof (ELF): the caller
-    // builds only a 01BCA490 sampled alias (0B9AABA8), a 01BCA250 depth attachment alias
-    // and two 01BC9780 plane selectors (+0x18 = 1/2), never a 01BC71C0 aux/storage view,
-    // and the alias consumers 009231B9/06333AF6 install it in the shared resource-slot
-    // table at +0x40 by pointer with no store path. Vulkan cannot create a D32/D16 STORAGE
-    // image, so the depth root keeps SAMPLED|DEPTH_STENCIL_ATTACHMENT with no storage view.
-    // The tag-2 plane selectors resolve to depth/stencil sampled views of the same image.
+    // At 041FDD03 (key 00550046, flags C8), 009231B9/06333AF6 consume
+    // sampled aliases. The tag-2 plane selectors keep their depth/stencil
+    // sampled views. The depth attachment itself has no Vulkan storage view.
     if recipe.usage & 0x80 != 0 && recipe.depth() {
         ensure!(
             recipe.usage & !0xc8 == 0 && recipe.dimension == 1 && recipe.depth_or_layers == 1 && recipe.mips == 1,
             "storage depth root outside the proven shape (usage {:#x}, dim {}, layers {}, mips {})",
             recipe.usage, recipe.dimension, recipe.depth_or_layers, recipe.mips
         );
+        if recipe.engine_format == 0x76 && recipe.usage == 0xc8 {
+            // 036A6DC1 binds B9AAB98 over BF6DFC8 at CS2705 USER2 +0x60.
+            // Its conditional stores require seeding the writable scratch
+            // image with existing depth. Copy back only the depth aspect.
+            usage |= vk::ImageUsageFlags::TRANSFER_SRC;
+            features |= vk::FormatFeatureFlags::TRANSFER_SRC;
+        }
     } else if recipe.usage & 0x80 != 0 {
         usage |= vk::ImageUsageFlags::STORAGE;
         // r221: an sRGB root written as a console UAV gets its UNORM sibling from the
@@ -2807,6 +2809,22 @@ mod tests {
         // Outside the proven shape (layers/mips) the refusal stays.
         let d2 = desc(64, 64, 2, 1, 0x37, 1);
         assert!(vk_recipe(&TextureRecipe::from_backing(d2, backing_with(d2), 0xc8).unwrap()).is_err());
+    }
+
+    #[test]
+    fn material_depth_round_trip_is_limited_to_c8_0x76() -> Result<()> {
+        use vk::{FormatFeatureFlags as F, ImageUsageFlags as U};
+        for (format, flags, round_trip) in [(0x76, 0xc8, true), (0x76, 0x48, false), (0x37, 0xc8, false)] {
+            let d = desc(128, 64, 1, 1, format, 1);
+            let recipe = TextureRecipe::from_backing(d, backing_with(d), flags)?;
+            let vkr = vk_recipe(&recipe)?;
+            let usage = U::SAMPLED | U::DEPTH_STENCIL_ATTACHMENT | U::TRANSFER_DST;
+            let features = F::SAMPLED_IMAGE | F::DEPTH_STENCIL_ATTACHMENT | F::TRANSFER_DST;
+            assert_eq!(vkr.usage, if round_trip { usage | U::TRANSFER_SRC } else { usage });
+            assert_eq!(vkr.features, if round_trip { features | F::TRANSFER_SRC } else { features });
+            assert!(vkr.storage_format.is_none());
+        }
+        Ok(())
     }
 
     /// RTX-5080-like features: sRGB has no STORAGE_IMAGE, every other format does.
