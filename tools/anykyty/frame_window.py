@@ -72,6 +72,8 @@ def summarize(path, *, last=None, first=None, end=None):
         first = window[0]["frame"]
     stage_thread = window[0].get("stage_thread")
     stages, totals = Counter(), Counter()
+    thread_stages = Counter()
+    profiled_frames = 0
     submits, waits, wait_counts = Counter(), Counter(), Counter()
     wall, gpu = [], []
     for frame, row in enumerate(window, first):
@@ -88,6 +90,20 @@ def summarize(path, *, last=None, first=None, end=None):
             raise ValueError(f"frame {frame}: missing stages or counts")
         for name, value in row["stages"].items():
             stages[name] += timing(value, frame, name)
+        # Concurrent workers overlap. Keep their wall times separate even
+        # when both workers report a stage with the same name.
+        if "by_thread" in row:
+            threads = row["by_thread"]
+            if not isinstance(threads, dict):
+                raise ValueError(f"frame {frame}: invalid by_thread")
+            profiled_frames += 1
+            for thread, entry in threads.items():
+                times = entry.get("wall") if isinstance(entry, dict) else None
+                if not isinstance(times, dict):
+                    raise ValueError(f"frame {frame}: invalid {thread} wall times")
+                for stage, value in times.items():
+                    key = f"{thread}/{stage}"
+                    thread_stages[key] += timing(value, frame, key)
         for reason, value in row.get("submits_by", {}).items():
             if type(value) is not int or value < 0:
                 raise ValueError(f"frame {frame}: invalid submit count {reason}")
@@ -117,6 +133,8 @@ def summarize(path, *, last=None, first=None, end=None):
         "stage_thread": stage_thread,
         "mean_stage_ms": {name: total / count for name, total in stages.items()},
         "mean_submits_by": {name: total / count for name, total in submits.items()},
+        "thread_profile_frames": profiled_frames,
+        "mean_thread_stage_ms": {name: total / profiled_frames for name, total in thread_stages.items()},
         "mean_wait_ms": {name: total / count for name, total in waits.items()},
         "mean_wait_counts": {name: total / count for name, total in wait_counts.items()},
         "gpu_samples": len(gpu),

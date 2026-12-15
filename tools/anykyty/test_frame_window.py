@@ -43,6 +43,18 @@ class FrameWindowTests(unittest.TestCase):
                                                 skipped=4, null_images=2))
         self.assertEqual(report["mean_counts"], frame(1)["counts"])
 
+    def test_thread_stages_overlap_and_missing_profiles_are_not_zero(self):
+        self.write(frame(1, by_thread={"guest": {"wall": {"idle": 9}},
+                                       "execute": {"wall": {"idle": 8}}}),
+                   frame(2, by_thread={"execute": {"wall": {"idle": 6}}}), frame(3))
+        report = summarize(self.path, last=3)
+        self.assertEqual(report["thread_profile_frames"], 2)
+        self.assertEqual(report["mean_thread_stage_ms"], {"guest/idle": 4.5, "execute/idle": 7})
+        for bad in (None, {"guest": {}}, {"guest": {"wall": {"idle": -1}}}):
+            self.write(frame(1, by_thread=bad))
+            with self.assertRaises(ValueError):
+                summarize(self.path, last=1)
+
     def test_thread_waits_are_separate_and_sparse(self):
         wait = {"wait_gpu": {"ms": 10, "n": 3}}
         self.write(frame(1, submits_by={"guest_flush": 5}, waits={"guest": wait, "execute": wait}), frame(2))
