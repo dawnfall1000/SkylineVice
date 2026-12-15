@@ -1,0 +1,3 @@
+va	name	kind	comment
+0198C9D0	RefreshActiveCameraTransformsOnce	function	Reads the worker camera from TLS -20h. A set byte at +715h skips the matrix refresh. Otherwise rebuilds rows at +240h and +340h and clip planes at +510h. The staged 0198CBE8 cut preserves the conditional 0196D630 call at 0198CD88 and sets +715h to one.
+036640F0	RefreshCameraTransformsAndClipPlanes	function	Updates camera RDI including +240h and +340h transform rows and +510h through +540h clip planes. At 0366444C only the TLS active camera takes the dirty mask check at 036645E1 and conditional 0196D630 call at 036647E3. Both paths clear +715h.
