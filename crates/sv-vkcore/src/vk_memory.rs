@@ -759,14 +759,24 @@ pub unsafe fn allocate_addressed(
                         if device_address { ", device address" } else { "" },
                     );
                     state.blocks.insert(id, block);
+                    // Memory-growth report every 25 blocks (which call sites own the live buffers).
+                    if id % 25 == 0 && id != 0 {
+                        eprintln!("SkylineVice vk memory: at block {id} {}", crate::vk_buffers::live_buffer_report(12));
+                    }
                     let pool = state.pools.get_mut(&key).expect("pool created above");
                     pool.add_block(id, block_size);
                     placed = pool.try_allocate(size, alignment);
                 }
-                Err(error) => eprintln!(
-                    "SkylineVice vk memory: block of {} MiB in type {type_index} refused ({error:#}); using a dedicated allocation",
-                    block_size >> 20
-                ),
+                Err(error) => {
+                    eprintln!(
+                        "SkylineVice vk memory: block of {} MiB in type {type_index} refused ({error:#}); using a dedicated allocation",
+                        block_size >> 20
+                    );
+                    static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                    if !REPORTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                        eprintln!("SkylineVice vk memory: at first refusal {}", crate::vk_buffers::live_buffer_report(25));
+                    }
+                }
             }
         }
         if let Some((block, offset)) = placed {

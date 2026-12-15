@@ -15,13 +15,13 @@ fn check_write_range(size: u64, offset: u64, len: usize) -> Result<()> {
 /// Creation usage and creating owner of every live `OwnedBuffer`, keyed by raw
 /// `VkBuffer` handle, so descriptor writers can check the usage the driver
 /// validates (`VUID-VkWriteDescriptorSet-descriptorType-00325/00326/00331`).
-static CREATED: std::sync::Mutex<Option<std::collections::HashMap<u64, (u32, &'static std::panic::Location<'static>)>>> =
+static CREATED: std::sync::Mutex<Option<std::collections::HashMap<u64, (u32, &'static std::panic::Location<'static>, u64)>>> =
     std::sync::Mutex::new(None);
 
-fn register_created(buffer: vk::Buffer, usage: vk::BufferUsageFlags, at: &'static std::panic::Location<'static>) {
+fn register_created(buffer: vk::Buffer, usage: vk::BufferUsageFlags, at: &'static std::panic::Location<'static>, size: u64) {
     use ash::vk::Handle;
     if let Ok(mut map) = CREATED.lock() {
-        map.get_or_insert_with(Default::default).insert(buffer.as_raw(), (usage.as_raw(), at));
+        map.get_or_insert_with(Default::default).insert(buffer.as_raw(), (usage.as_raw(), at, size));
     }
 }
 
@@ -36,10 +36,29 @@ fn unregister_created(buffer: vk::Buffer) {
 
 /// Creation usage and `file:line` of the creating call for a live `OwnedBuffer`
 /// handle; `None` for buffers created by other owners.
+/// Live `OwnedBuffer` bytes grouped by creating call site, largest first (memory-growth report).
+pub fn live_buffer_report(top: usize) -> String {
+    let Ok(map) = CREATED.lock() else { return "buffer registry poisoned".into() };
+    let mut by: std::collections::HashMap<(&'static str, u32), (u64, u64)> = Default::default();
+    for (_, at, size) in map.iter().flat_map(|m| m.values()) {
+        let e = by.entry((at.file(), at.line())).or_default();
+        e.0 += 1;
+        e.1 += size;
+    }
+    let mut rows: Vec<_> = by.into_iter().collect();
+    rows.sort_by(|a, b| b.1.1.cmp(&a.1.1));
+    let total: u64 = rows.iter().map(|r| r.1.1).sum();
+    let mut out = format!("live OwnedBuffers {} MiB in {} sites:", total >> 20, rows.len());
+    for ((file, line), (count, bytes)) in rows.into_iter().take(top) {
+        out.push_str(&format!(" [{file}:{line} x{count} {} MiB]", bytes >> 20));
+    }
+    out
+}
+
 pub fn created_usage(buffer: vk::Buffer) -> Option<(vk::BufferUsageFlags, String)> {
     use ash::vk::Handle;
     let map = CREATED.lock().ok()?;
-    let (raw, at) = map.as_ref()?.get(&buffer.as_raw())?;
+    let (raw, at, _) = map.as_ref()?.get(&buffer.as_raw())?;
     Some((vk::BufferUsageFlags::from_raw(*raw), format!("{}:{}", at.file(), at.line())))
 }
 
@@ -117,7 +136,7 @@ impl OwnedBuffer {
                     None,
                 )
                 .context("create renderer buffer")?;
-            register_created(buffer, usage, created_at);
+            register_created(buffer, usage, created_at, size);
             let mut resource = Self {
                 device: device.clone(),
                 buffer,
