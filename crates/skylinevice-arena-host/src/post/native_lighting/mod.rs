@@ -51,6 +51,7 @@ mod cascade_ranges;
 mod cascade_instances;
 mod cascade_targets;
 mod weathering_inputs;
+pub(crate) use weathering_inputs::inherited_classifier_sample;
 mod legacy_live;
 mod legacy_link;
 mod legacy_raster;

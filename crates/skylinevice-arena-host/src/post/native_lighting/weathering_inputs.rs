@@ -248,6 +248,49 @@ fn inherited_sample(m: &dyn TitleMemory, slot: u16) -> Result<(usize, usize)> {
     Ok((wrapper, m.u64_at(wrapper.checked_add(8).context("sample wrapper overflow")?)? as usize))
 }
 
+fn resolve_record(
+    title: &dyn TitleRead,
+    image: usize,
+    record: usize,
+    backing: Option<usize>,
+    table: Table,
+) -> Result<NativeBinding> {
+    if let Some(view) = chokes::resolve_binding(image, record)? {
+        return Ok(view);
+    }
+    ensure!(table == Table::B, "unresolved weathering UAV {record:#x}");
+    let token = u64::from_le_bytes(field(title, record as u64, 0x18)?) as usize;
+    crate::native_geometry::dictionary_image(backing, record, token, ash::vk::ImageViewType::TYPE_2D)
+}
+
+/// Recover a missing table B publication shared by CS3146 and CS2705.
+/// Call only for a null slot, preserving an explicit binding when present.
+pub(crate) fn inherited_classifier_sample(
+    m: &dyn TitleMemory,
+    image: usize,
+    slot: u16,
+) -> Result<NativeBinding> {
+    classifier_sample(&super::title::LiveTitle { image }, m, image, slot)
+}
+
+fn classifier_sample(
+    title: &dyn TitleRead,
+    m: &dyn TitleMemory,
+    image: usize,
+    slot: u16,
+) -> Result<NativeBinding> {
+    let (wrapper, texture) = inherited_sample(m, slot)?;
+    ensure!(texture != 0, "cleared inherited sample B{slot}");
+    let record = m.u64_at(texture.checked_add(0x28).context("inherited view overflow")?)? as usize;
+    if let Some(view) = sv_prim::startup_prim_keyedtarget::sampled_wrapper(
+        image, texture, wrapper, record,
+    )? {
+        return Ok(view);
+    }
+    resolve_record(title, image, record, Some(texture), Table::B)
+        .with_context(|| format!("inherited wrapper={wrapper:#x} texture={texture:#x} view={record:#x}"))
+}
+
 pub(super) fn classify(ctx: &mut JobCtx<'_>, title: &dyn TitleRead, image: usize) -> Result<()> {
     let groups = classifier_groups([title.u32(TILES_X)?, title.u32(TILES_Y)?]);
     dispatch(ctx, title, image, &ImageMemory::live()?, groups, true)?;
@@ -275,20 +318,6 @@ fn dispatch(
         .context("weathering job tables")?
         .tables;
     let tls = crate::native_mainview::services::job_env()?.tls;
-    let resolve_record =
-        |record: usize, backing: Option<usize>, table: Table| -> Result<NativeBinding> {
-            if let Some(view) = chokes::resolve_binding(image, record)? {
-                return Ok(view);
-            }
-            ensure!(table == Table::B, "unresolved weathering UAV {record:#x}");
-            let token = u64::from_le_bytes(field(title, record as u64, 0x18)?) as usize;
-            crate::native_geometry::dictionary_image(
-                backing,
-                record,
-                token,
-                ash::vk::ImageViewType::TYPE_2D,
-            )
-        };
     let resolve = |key: SlotKey, binding: u32| -> Result<NativeBinding> {
         if !classifier && binding == 0 {
             return compute::accumulate_vertices(image, key);
@@ -310,7 +339,7 @@ fn dispatch(
                     }
                 }
             }
-            return resolve_record(record, owner, key.table)
+            return resolve_record(title, image, record, owner, key.table)
                 .with_context(|| format!("local view backing={owner:x?} record={record:#x}"));
         }
         let class = match key.table {
@@ -325,18 +354,9 @@ fn dispatch(
         {
             Bound::Transient(t) => Ok(transient_binding(t)),
             Bound::NativeSampledImage(f) | Bound::NativeBuffer(f) => f(),
-            Bound::Record(p) => resolve_record(p.get(), None, key.table),
+            Bound::Record(p) => resolve_record(title, image, p.get(), None, key.table),
             Bound::Null if classifier && key.table == Table::B => {
-                let (wrapper, texture) = inherited_sample(m, key.slot)?;
-                ensure!(texture != 0, "cleared inherited sample {key:?}");
-                let record = m.u64_at(texture.checked_add(0x28).context("inherited view overflow")?)? as usize;
-                if let Some(view) = sv_prim::startup_prim_keyedtarget::sampled_wrapper(
-                    image, texture, wrapper, record,
-                )? {
-                    return Ok(view);
-                }
-                resolve_record(record, Some(texture), key.table)
-                    .with_context(|| format!("inherited wrapper={wrapper:#x} texture={texture:#x} view={record:#x}"))
+                classifier_sample(title, m, image, key.slot)
             }
             Bound::Null
                 if key.table == Table::A
@@ -453,6 +473,8 @@ mod tests {
         m.put_u64(m.g(0x0D6F_FDE0), 0x40000)?;
         m.put_u64(0x40008, 0)?;
         assert_eq!(inherited_sample(&m, 488)?, (0x40000, 0));
+        assert!(inherited_classifier_sample(&m, 0, 488)
+            .unwrap_err().to_string().contains("cleared inherited sample B488"));
         m.put_u8(m.g(0x0BF5_F4DC), 1)?;
         m.put_u8(m.g(0x0BF5_F4DE), 1)?;
         m.put_u32(m.g(0x09C7_A2DC), 1f32.to_bits())?;

@@ -43,16 +43,31 @@ fn initial_link(
         (id.family, id.ordinal) == (5, 2705),
         "unexpected initial stage {id:?}"
     );
+    let mut hashes = std::collections::BTreeMap::new();
     let link = slots::link_compute_stage(&db, e, "tiled_lighting", id, &mut |class, hash| {
-        slots::engine_semantic_id(image, class, hash)
+        let id = slots::engine_semantic_id(image, class, hash);
+        if id != 0 {
+            hashes.insert((class, id >> 2), hash);
+        }
+        id
     })?;
     let paths = tile_link::initial(m, &link);
-    let inherited = ctx
+    let tables = &ctx
         .services
         .binds
         .as_deref_mut()
         .and_then(|b| b.as_any_mut().downcast_mut::<services::ArenaBindTables>())
-        .map(|b| super::tile_inherited::inspect(image, &link, &b.tables));
+        .context("missing material tables")?
+        .tables;
+    let (_, enabled) = crate::vk_device::try_shader_device().context("missing tile device")?;
+    let shader = crate::startup_sv_pixel_binding::lower_pass_stage_with_features(
+        &db,
+        &pass.stages,
+        id,
+        enabled,
+    )?;
+    let inherited =
+        super::tile_inherited::acquire(m, image, &link, tables, &hashes, &shader.descriptors)?;
     Ok(format!(
         "paths={paths:?} inherited={inherited:?} misses={:?}",
         link.misses

@@ -2,7 +2,7 @@
 //! A linked descriptor and a published record do not prove GPU contents.
 use crate::{
     startup_native_pass_slots::{NativePassLink, PASS_TABLES},
-    startup_reader_chokes::{NativeBinding, resolve_binding},
+    startup_reader_chokes::NativeBinding,
     startup_reader_draws::{SlotKey, Table},
 };
 use sv_prim::bind_tables::{BindTables, Bound, SlotClass};
@@ -32,65 +32,209 @@ const INHERITED: [(u8, u32, Table); 19] = [
     (0, 0x920, Table::B),
 ];
 
-fn describe(image: usize, tables: &BindTables, key: SlotKey) -> String {
-    let class = match key.table {
-        Table::A | Table::B => SlotClass::C0,
-        Table::C | Table::D => SlotClass::C12,
-        Table::F => SlotClass::C3,
-    };
-    let slot = usize::from(key.slot);
-    let mut desc = match tables.gfx.get(class, slot) {
-        None => "outside-table".into(),
-        Some(Bound::Null) => "null".into(),
-        Some(Bound::Record(p)) if key.table != Table::F => {
-            let token = p.get();
-            let state = match resolve_binding(image, token) {
-                Ok(Some(NativeBinding::Image { owner, format, .. })) => {
-                    format!("{owner}/{format:?}")
-                }
-                Ok(Some(NativeBinding::Buffer { owner, range, .. })) => format!("{owner}/{range}B"),
-                Ok(None) => "stock".into(),
-                Err(e) => format!("unresolved({:.80})", e.to_string()),
-            };
-            format!("{token:#x}/{state}")
-        }
-        Some(Bound::Transient(t)) => format!("ring{}B", t.bytes),
-        Some(other) => format!("{other:?}"),
-    };
-    if let Some(len @ 1..) = tables.gfx.pending_len(class, slot) {
-        desc.push_str(&format!("/pending={len}"));
-    }
-    format!("{:?}{slot}={desc}", key.table)
+use crate::{
+    native_geometry::{self, title_mem::TitleMemory},
+    startup_native_pass_slots::semantic_class,
+};
+use anyhow::{Context, Result, ensure};
+use ash::vk;
+use std::collections::BTreeMap;
+use sv_shader::{DescKind, Descriptor, ImageDim, ResourcePath};
+
+type Request = (u8, u32, Table);
+
+fn select(
+    link: &NativePassLink,
+    keys: &[SlotKey],
+    (user, at, expected): Request,
+) -> Result<SlotKey> {
+    let mut found = keys.iter().copied().filter(|k| {
+        link.user[..PASS_TABLES].get(usize::from(k.stage)) == Some(&user)
+            && u32::from(k.dword) * 8 == at
+    });
+    let key = found.next().context("unlinked")?;
+    ensure!(found.next().is_none(), "duplicate slot at U{user}+{at:x}");
+    ensure!(key.table == expected, "expected {expected:?}, got {key:?}");
+    Ok(key)
 }
 
-pub(super) fn inspect(image: usize, link: &NativePassLink, tables: &BindTables) -> String {
+fn path((user, at, table): Request) -> ResourcePath {
+    if table == Table::F {
+        ResourcePath {
+            user_sgpr: user.into(),
+            chain: vec![(at, false)],
+            byte: 0,
+            dynamic: false,
+        }
+    } else {
+        ResourcePath::user(user.into(), at)
+    }
+}
+
+fn contract(req: Request, kind: &DescKind, writable: bool, pending: Option<u16>) -> Result<()> {
+    ensure!(!writable, "unexpected writable input");
+    ensure!(
+        pending == Some(0),
+        "unavailable or pending publication {pending:?}"
+    );
+    let valid = match req {
+        (_, _, Table::B) => matches!(
+            kind,
+            DescKind::SampledImage {
+                dim: ImageDim::D2,
+                arrayed: false,
+                ms: false,
+                ..
+            }
+        ),
+        (0, 0x40 | 0xc0, Table::A) => matches!(kind, DescKind::TexelBuffer { storage: false, .. }),
+        (_, _, Table::A | Table::F) => matches!(kind, DescKind::StorageBuffer),
+        _ => false,
+    };
+    ensure!(valid, "unexpected descriptor {kind:?}");
+    Ok(())
+}
+
+fn resource(
+    m: &dyn TitleMemory,
+    image: usize,
+    key: SlotKey,
+    req: Request,
+    value: &Bound,
+    hash: Option<u32>,
+) -> Result<NativeBinding> {
+    match value {
+        Bound::NativeSampledImage(get) | Bound::NativeBuffer(get) => get(),
+        Bound::Null if key.table == Table::B => {
+            if hash == Some(0xC596_7399) {
+                return crate::native_lighting::inherited_classifier_sample(m, image, key.slot);
+            }
+            let h = hash.context("missing sample semantic")?;
+            ensure!(h != 0x8338_771c, "storage semantic in sampled slot");
+            let record = super::depth_processing_inputs::inherited(m, h)?
+                .context("no sampled publication")?;
+            if h == 0x819f_baec {
+                let (wrapper, backing) = super::tile_planes::wrapper(m, 0x0d6f_abd8)?;
+                if let Some(b) = sv_prim::startup_prim_keyedtarget::sampled_frame_color(
+                    image, backing, wrapper, record, 3,
+                )? {
+                    return Ok(b);
+                }
+            }
+            super::water_patch_record::bound(image, &Bound::record(record))
+        }
+        Bound::Null => {
+            ensure!(
+                !matches!(req, (0, 0x40 | 0xc0, Table::A)),
+                "missing formatted buffer"
+            );
+            let tls = native_geometry::title_mem::guest_tls().context("missing frame TLS")?;
+            let b = native_geometry::compute_frame_buffer(m, tls, image, key)?
+                .context("no matching frame owner")?;
+            Ok(NativeBinding::Buffer {
+                owner: "tile frame",
+                buffer: b.buffer,
+                offset: b.offset,
+                range: b.range,
+                shader_offset: 0,
+                element_stride: None,
+                format: None,
+                lease: b.lease,
+            })
+        }
+        Bound::Record(p) if matches!(req, (0, 0x640 | 0x920, Table::B)) => {
+            super::tile_frame_views::acquire(m, image, req.1, p.get())
+        }
+        _ => super::water_patch_record::bound(image, value),
+    }
+}
+
+/// Keep each lease keyed by the actual shader load until all independent
+/// inputs have been checked. A partial set cannot become a dispatch.
+pub(super) fn acquire(
+    m: &dyn TitleMemory,
+    image: usize,
+    link: &NativePassLink,
+    tables: &BindTables,
+    hashes: &BTreeMap<(u8, u16), u32>,
+    descriptors: &[Descriptor],
+) -> Result<BTreeMap<ResourcePath, NativeBinding>> {
+    ensure!(
+        link.effect == "tiled_lighting" && link.ordinal == 2705,
+        "wrong material pass"
+    );
     let keys = link.keys();
-    INHERITED
-        .map(|(user, at, expected)| {
-            let matching: Vec<_> = keys
-                .iter()
-                .copied()
-                .filter(|k| {
-                    link.user[..PASS_TABLES].get(usize::from(k.stage)) == Some(&user)
-                        && u32::from(k.dword) * 8 == at
-                })
-                .collect();
-            let state = match matching.as_slice() {
-                [] => "unlinked".into(),
-                [key] if key.table == expected => describe(image, tables, *key),
-                [key] => format!("expected {expected:?}, got {:?}{}", key.table, key.slot),
-                _ => format!(
-                    "duplicate({})",
-                    matching
-                        .iter()
-                        .map(|k| format!("{:?}{}", k.table, k.slot))
-                        .collect::<Vec<_>>()
-                        .join(",")
-                ),
+    let mut inputs = BTreeMap::new();
+    let mut failed = Vec::new();
+    let mut report = Vec::new();
+    for req in INHERITED {
+        let source = path(req);
+        let mut label = source.key();
+        let result = (|| -> Result<NativeBinding> {
+            let key = select(link, &keys, req)?;
+            let hash = hashes.get(&(semantic_class(key.table), key.slot)).copied();
+            label = format!(
+                "{:?}{}({:08X})",
+                key.table,
+                key.slot,
+                hash.unwrap_or_default()
+            );
+            let mut matching = descriptors.iter().filter(|d| d.source == source);
+            let d = matching.next().context("descriptor absent")?;
+            ensure!(matching.next().is_none(), "ambiguous descriptor");
+            let class = if key.table == Table::F {
+                SlotClass::C3
+            } else {
+                SlotClass::C0
             };
-            format!("U{user}+{at:x} {state}")
-        })
-        .join(", ")
+            let slot = key.slot.into();
+            contract(
+                req,
+                &d.kind,
+                d.writable,
+                tables.gfx.pending_len(class, slot),
+            )?;
+            let value = tables.gfx.get(class, slot).context("outside table")?;
+            let binding = resource(m, image, key, req, value, hash)?;
+            match &binding {
+                NativeBinding::Image {
+                    usage, image, view, ..
+                } => ensure!(
+                    key.table == Table::B
+                        && usage.contains(vk::ImageUsageFlags::SAMPLED)
+                        && *image != vk::Image::null()
+                        && *view != vk::ImageView::null(),
+                    "invalid sampled input {binding:?}"
+                ),
+                NativeBinding::Buffer {
+                    buffer,
+                    range,
+                    offset,
+                    ..
+                } => ensure!(
+                    key.table != Table::B
+                        && *buffer != vk::Buffer::null()
+                        && *range > 0
+                        && offset.checked_add(*range).is_some(),
+                    "invalid buffer input {binding:?}"
+                ),
+            }
+            Ok(binding)
+        })();
+        match result {
+            Ok(binding) => {
+                report.push(format!("{label}={binding:?}"));
+                inputs.insert(source, binding);
+            }
+            Err(e) => failed.push(format!("{label}={e:#}")),
+        }
+    }
+    ensure!(
+        failed.is_empty() && inputs.len() == INHERITED.len(),
+        "CS2705 inherited {}/19 missing {failed:?} resolved {report:?}",
+        inputs.len()
+    );
+    Ok(inputs)
 }
 
 #[cfg(test)]
@@ -127,13 +271,36 @@ mod tests {
                 ],
             }],
         };
-        let report = inspect(0, &link, &BindTables::new(false));
-        assert!(report.contains("U2+0 A285=null"));
-        assert!(report.contains("U2+10 unlinked"));
-        assert!(report.contains("U2+120 duplicate(F75,F76)"));
-        assert!(report.contains("U2+130 expected F, got B86"));
-        assert!(!report.contains("B1112"));
-        assert_eq!(report.matches("U0+").count(), 14);
-        assert_eq!(report.matches("U2+").count(), 5);
+        let keys = link.keys();
+        assert_eq!(select(&link, &keys, INHERITED[2]).unwrap().slot, 285);
+        assert!(select(&link, &keys, INHERITED[4]).is_err());
+        assert!(select(&link, &keys, INHERITED[0]).is_err());
+        assert!(select(&link, &keys, INHERITED[1]).is_err());
+        let paths = INHERITED
+            .map(path)
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(paths.len(), 19);
+        assert!(!paths.contains(&ResourcePath::user(2, 0x20)));
+        assert_eq!(path(INHERITED[0]).key(), "USER[2][0x120]+0x0");
+    }
+    #[test]
+    fn read_only_rows_never_replace_pending_or_texel_publications() {
+        let storage = DescKind::StorageBuffer;
+        for req in [
+            INHERITED[0],
+            INHERITED[2],
+            INHERITED[3],
+            INHERITED[4],
+            INHERITED[13],
+        ] {
+            assert!(contract(req, &storage, false, Some(0)).is_ok());
+            assert!(contract(req, &storage, true, Some(0)).is_err());
+            assert!(contract(req, &storage, false, Some(4)).is_err());
+            assert!(contract(req, &storage, false, None).is_err());
+        }
+        for i in [5, 17] {
+            assert!(contract(INHERITED[i], &storage, false, Some(0)).is_err());
+        }
     }
 }
