@@ -211,7 +211,8 @@ fn record_fill_negative_sum_special_entry_and_extent_lanes() {
     let b = &rec.bytes;
     assert_eq!(f(b, 0x100), 1.0, "negative sum (vcmpltss sum, 0) selects 1.0");
     assert_eq!([f(b, 0x710), f(b, 0x714), f(b, 0x718), f(b, 0x71C)], [1.5, 2.5, 3.5, 0.75], "(e[20], e[24], e[28], e[10])");
-    for j in 0..LAYERS {
+    // With the base (t != 0) its extent lanes at 0xA80 replace layer 15's (same offset).
+    for j in 0..LAYERS - 1 {
         let w = f32::from(widths[j]);
         let at = 0x990 + 16 * j;
         assert_eq!([f(b, at), f(b, at + 4), f(b, at + 8), f(b, at + 12)], [(w - 1.0) / w, 0.5 / w, 0.0, 0.0]);
