@@ -21,7 +21,7 @@ use std::sync::{Arc, Weak};
 use sv_frame::FrameGeneration;
 use sv_shader::ResourcePath;
 
-fn upload(image: usize, bytes: &[u8]) -> Result<NativeBinding> {
+pub(super) fn upload(image: usize, bytes: &[u8]) -> Result<NativeBinding> {
     let b = draws::upload(image, bytes, vk::BufferUsageFlags::STORAGE_BUFFER)?;
     ensure!(b.range == bytes.len() as u64, "MV-13 short upload");
     Ok(NativeBinding::Buffer {

@@ -118,10 +118,13 @@ full dispatch or vertex consumer ran during title startup.
 
 ### Sorted light inputs for PS6175
 
-The [City66 pair census](../../crates/sv-shader/evidence/tiled-lighting/city66.tsv)
+The [City72 pair census](../../crates/sv-shader/evidence/tiled-lighting/city72.tsv)
 records all 240 mounted recipes. The hashes identify the two linked SPIR-V
 modules before descriptor relocation, obtained with default lowering options
-and unsigned vertex masks. All 115 pairs with hashes passed Vulkan 1.3
+and unsigned vertex masks. The pixel linker now treats USER2 offsets
+40h and C0h as unsigned texels and 3A0h and 4C0h as unsigned image reads.
+PS6175 consumes the first texel as packed bits at 0B04..0B18. All 115
+linked pixel hashes changed since City66. All 115 pairs passed Vulkan 1.3
 spirv-val. The remaining rows identify the first refused shader PC. They
 split into 67 quad exchanges inside varying branches, 32 unproven uniform
 values, 18 possibly live reduction temporaries and eight unbounded code-table
@@ -137,6 +140,9 @@ The PS6175 packet builder reserves index zero and keeps both sampled arrays
 in the sorted light index space. Each view populates only its matching
 dimension. The holes require nullDescriptor. The two counts share an upload.
 The packet retains the pipeline, sets, uploads and light leases together.
+The row 234 audit joins scene 13 and the shadow sample at CA0h and 900h
+with the current projection at USER4+40h. It resolves remaining read-only
+slots against the graphics tables and checks the actual view types.
 The descriptor tests check the mounted pairs before recording. They do
 not establish submission or the contents of the lighting targets.
 

@@ -194,6 +194,7 @@ pub(super) fn layout(link: &Linked, capacity: u32) -> Result<BindPlan> {
 
 // The layout and pipeline must use this exact plan (including capacity).
 pub(super) struct Prepared {
+    incoming: BTreeMap<u32, NativeBinding>,
     mask_slots: [u32; 3],
     masks: [NativeBinding; 3],
     constants: super::tile_pixel::Snapshot,
@@ -216,29 +217,74 @@ impl Selection {
         &self,
         image: usize,
         key: sv_frame::FrameGeneration,
+        tables: &sv_prim::bind_tables::BindTables,
     ) -> Result<Prepared> {
         let (device, enabled) =
             crate::vk_device::try_shader_device().context("MV-14 device unavailable")?;
-        let lights = super::tile_graphics::light_inputs(&self.recipe, key)?;
-        let views = light_views(&lights, enabled.null_descriptor())?;
+        use crate::native_geometry::title_mem::TitleMemory;
+        let lights = super::tile_graphics::light_inputs(&self.recipe, key)
+            .and_then(|lights| Ok((light_views(&lights, enabled.null_descriptor())?, lights)));
         let link = self.program(image, enabled)?;
         let m = crate::native_geometry::title_mem::ImageMemory::live()?;
+        let common = common_slots(&link)?;
+        let light_binding = light_slot(&link)?;
+        let pixel = super::tile_pixel_slots::slots(&link, |c, h| {
+            crate::startup_native_pass_slots::engine_semantic_id(image, c, h)
+        })?;
         let slots = super::tile_vertex_slots::slots(&link, &m);
+        let reserved = common
+            .into_iter()
+            .chain(pixel)
+            .chain(slots.iter().flatten().copied())
+            .chain([light_binding])
+            .collect();
+        let incoming = super::tile_incoming::acquire(
+            image,
+            tables,
+            &link.program.plan,
+            &link.program.stages,
+            &reserved,
+        );
+        let scene = m
+            .u32_at(m.global(0x0bed_0a50))
+            .and_then(|p| crate::native_lighting::cascade_reveal_live::tile_aux_samples(key, p));
+        let projection = crate::native_geometry::title_mem::guest_tls()
+            .context("missing PS6175 TLS")
+            .and_then(|tls| crate::native_geometry::depth_lists::projection_row(&m, tls));
         let sampled = super::tile_vertex_masks::acquire(image, &m, &self.written);
         let aux = super::tile_mask_receipt::auxiliary(image, key, &self.constants, None)
             .and_then(|v| v.context("no CS2708 producer this frame"))
             .and_then(|writer| super::tile_aux_views::sampled(image, &m, &writer));
-        let (mask_slots, masks) = match (slots, sampled, aux) {
-            (Ok(s), Ok([a, b]), Ok(c)) => (s, [a, b, c]),
-            (s, v, c) => bail!("VS6348 slots {s:?}, CS2706 masks {v:?}, CS2708 mask {c:?}"),
+        let (mask_slots, masks, mut incoming, scene, row, views, lights) = match (
+            slots, sampled, aux, incoming, scene, projection, lights,
+        ) {
+            (Ok(s), Ok([a, b]), Ok(c), Ok(n), Ok(scene), Ok(row), Ok((views, lights))) => {
+                (s, [a, b, c], n, scene, row, views, lights)
+            }
+            (s, v, c, n, r, p, l) => bail!(
+                "VS6348 slots {s:?}, CS2706 masks {v:?}, CS2708 mask {c:?}, PS6175 tables {n:?}, scene {r:?}, projection {:?}, lights {:?}",
+                p.err(),
+                l.err()
+            ),
         };
-        let light_binding = light_slot(&link)?;
+        for (binding, value) in pixel.into_iter().zip(
+            scene
+                .into_iter()
+                .chain([super::tile_aux::upload(image, &row)?]),
+        ) {
+            binder::check_native(&link.program.plan.bindings[binding as usize], &value)?;
+            ensure!(
+                incoming.insert(binding, value).is_none(),
+                "PS6175 duplicate slot {binding}"
+            );
+        }
         let plan = layout(&link, u32::try_from(views[0].len())?)?;
         Ok(Prepared {
+            incoming,
             mask_slots,
             masks,
             constants: self.constants.clone(),
-            common: common_slots(&link)?,
+            common,
             state: self.recipe.state,
             grid: self.grid,
             stages: link.program.stages,
@@ -264,12 +310,23 @@ pub(super) struct Packet {
 }
 
 impl Prepared {
+    pub(super) fn summary(&self) -> String {
+        format!(
+            "PS6175 rows={} textures={} array_capacity={} resolved_inputs={} masks={:?}",
+            self.lights.records.len() / 512,
+            self.lights.textures.len(),
+            self.views[0].len(),
+            self.incoming.len(),
+            self.mask_slots
+        )
+    }
+
     pub(super) fn write(
         self,
         device: &ash::Device,
         targets: super::tile_targets::Targets,
-        mut native: BTreeMap<u32, NativeBinding>,
     ) -> Result<Packet> {
+        let mut native = self.incoming;
         ensure!(
             device.handle() == self.device && !native.contains_key(&self.light_binding),
             "MV-14 device or light slot changed"

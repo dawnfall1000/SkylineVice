@@ -341,6 +341,17 @@ fn mounted_lighting_pairs() -> Result<()> {
                         }
                         if g == 0 && variant == 0 && tile == 0 {
                             let binding = super::tile_descriptors::light_slot(&pair)?;
+                            let owned = super::tile_pixel_slots::slots(&pair, |c, h| {
+                                ids.get(&(c, h)).copied().unwrap_or(0)
+                            })?;
+                            assert_eq!(
+                                owned
+                                    .into_iter()
+                                    .collect::<std::collections::BTreeSet<_>>()
+                                    .len(),
+                                3
+                            );
+                            assert!(super::tile_pixel_slots::slots(&pair, |_, _| 0).is_err());
                             let common = super::tile_descriptors::common_slots(&pair)?;
                             assert!(!common.contains(&binding));
                             assert_eq!(

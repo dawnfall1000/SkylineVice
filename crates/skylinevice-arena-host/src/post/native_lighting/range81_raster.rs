@@ -73,6 +73,7 @@ pub(crate) fn linked_program(
     let p = pass_stage_input(db, &pass.stages, pixel)?;
     let defaults = Options::default();
     let mut vertex_views = sv_shader::reflect::ReflectOptions::default();
+    let mut pixel_views = sv_shader::reflect::ReflectOptions::default();
     if tiled {
         // VS6348 tests the group and material bit masks with v_and_b32 at
         // 017C and 0198. The third image participates in a float comparison.
@@ -81,9 +82,16 @@ pub(crate) fn linked_program(
         for byte in [0x60, 0x80] {
             vertex_views.comp_hints.insert(sv_shader::ResourcePath::user(4, byte).key(), sv_shader::Comp::Uint);
         }
+        // The same side table as CS2705, relocated to USER2 in these draws.
+        // 5414EF43 and 4A536606 are integer texel views. A60170D6 and
+        // BC851C9B are R8_UINT and R16_UINT images. PS6175 shifts the
+        // result of the +40 load (0B04) by 17 at 0B18.
+        for byte in [0x40, 0xc0, 0x3a0, 0x4c0] {
+            pixel_views.comp_hints.insert(sv_shader::ResourcePath::user(2, byte).key(), sv_shader::Comp::Uint);
+        }
     }
     let (vs, ps) = lower_stage(&p, &defaults, enabled, |pixel, opts|
-        sv_shader::lower_graphics_pair_with_reflection(&v, pixel, &defaults, opts, &vertex_views, &Default::default()))
+        sv_shader::lower_graphics_pair_with_reflection(&v, pixel, &defaults, opts, &vertex_views, &pixel_views))
         .with_context(|| format!("{name} pass {ordinal} {vertex:?}/{pixel:?}"))?;
     let mut stages = Vec::with_capacity(2);
     for (id, flags, shader) in [(vertex, vk::ShaderStageFlags::VERTEX, vs), (pixel, vk::ShaderStageFlags::FRAGMENT, ps)] {

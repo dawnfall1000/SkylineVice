@@ -5,14 +5,18 @@ use crate::native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory};
 use anyhow::{Context, Result, ensure};
 use std::sync::OnceLock;
 
-pub(super) fn observe(image: usize, frame: Option<sv_frame::FrameGeneration>) {
+pub(super) fn observe(
+    image: usize,
+    frame: Option<sv_frame::FrameGeneration>,
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+) {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     if !*ENABLED.get_or_init(|| std::env::var("SKYLINEVICE_DIAG_RSF_INPUTS").as_deref() == Ok("1"))
     {
         return;
     }
     static FIRST: std::sync::Once = std::sync::Once::new();
-    FIRST.call_once(|| match inspect(image, frame) {
+    FIRST.call_once(|| match inspect(image, frame, ctx) {
         Ok(line) => eprintln!("MV-14 tiled input audit {line}"),
         Err(err) => eprintln!("MV-14 tiled input audit unavailable {err:#}"),
     });
@@ -31,7 +35,11 @@ impl tile_targets::Targets {
     }
 }
 
-fn inspect(image: usize, frame: Option<sv_frame::FrameGeneration>) -> Result<String> {
+fn inspect(
+    image: usize,
+    frame: Option<sv_frame::FrameGeneration>,
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+) -> Result<String> {
     let mem = ImageMemory::live()?;
     ensure!(mem.global(0) == image + PE_BIAS, "wrong title image");
     let targets = match tile_targets::acquire(image, &mem) {
@@ -78,7 +86,7 @@ fn inspect(image: usize, frame: Option<sv_frame::FrameGeneration>) -> Result<Str
         planned[g] += 1;
         let check = (|| -> Result<()> {
             let recipe = tile_graphics::recipe(image, &mem, d)?;
-            if d.recipe == 0 {
+            if d.recipe == 0 && arguments.is_err() {
                 lights = match frame
                     .context("no recording")
                     .and_then(|f| tile_graphics::light_inputs(&recipe, f))
@@ -101,6 +109,21 @@ fn inspect(image: usize, frame: Option<sv_frame::FrameGeneration>) -> Result<Str
             }
             if let Ok(args) = &arguments {
                 let selection = tile_graphics::Selection::new(args, d, recipe)?;
+                if d.recipe == 0 {
+                    let inputs = super::job::services(ctx)
+                        .context("missing MV-14 graphics tables")
+                        .and_then(|(binds, _)| {
+                            selection.prepare_lights(
+                                image,
+                                frame.context("missing recording")?,
+                                &binds.tables,
+                            )
+                        });
+                    lights = match inputs {
+                        Ok(p) => p.summary(),
+                        Err(e) => format!("PS6175 inputs={e:#}"),
+                    };
+                }
                 ensure!(
                     selection.command.range == 16,
                     "invalid tiled indirect command"

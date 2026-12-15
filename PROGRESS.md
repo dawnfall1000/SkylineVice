@@ -31,6 +31,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - MV-14 pixel inputs, offline
+
+City72 corrected four unsigned pixel slots and joined PS6175 to the frame's scene, shadow, projection and inherited bindings. All 203 focused checks passed. The [pair census](docs/design/ps5-upscaler-boundary.md#sorted-light-inputs-for-ps6175) still links 115/240. All 230 modules passed Vulkan 1.3 validation. No title run.
+
 ### 2026-12-15 - MV-13 auxiliary mask pair, offline
 
 Row 212 now prepares and records [CS2707/2708](docs/design/ps5-upscaler-boundary.md#auxiliary-tile-mask) when its writer receipts and inputs are available. The range-80 reader requires the retained reduced output.
