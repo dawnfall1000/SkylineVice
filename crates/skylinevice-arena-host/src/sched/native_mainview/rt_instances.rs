@@ -156,7 +156,11 @@ impl Models {
             && self.rejected.is_empty();
         ensure!(
             !instances.is_empty() || empty,
-            "RT primary list empty at {current}/{capacity} object_ids={object_ids}"
+            "RT primary list empty at {current}/{capacity} object_ids={object_ids} (no_lods={no_lods} culled={culled}/{} expected={complete_groups:?} selections={:?} failed={} builds={} bindings={} rejected={} draws={} primary_rows={})",
+            self.culled,
+            batch.placements.values().map(|g| g.distance_layers.len()).collect::<Vec<_>>(),
+            batch.failed.len(), self.builds.len(), self.bindings.len(), self.rejected.len(),
+            batch.draws.len(), batch.primary.len()
         );
         Ok(Primary {
             instances,
