@@ -14,6 +14,7 @@ census, not proof of successful rendering or lifetime replay. Indirect sites rem
   py -3.12 tools/census/boundary_coverage.py [baseline.exe] [staged.exe] > target/census/boundary-uncovered.tsv
 """
 import csv
+import os
 import json
 import hashlib
 import re
@@ -522,6 +523,13 @@ def main():
         classified.append((e["caller"], e["call_site"], e["callee"], e["kind"], status))
         if status == "UNCOVERED":
             w.writerow([e["caller"], e["caller_name"], e["call_site"], e["kind"], e["callee"], e["callee_name"], e["callee_subsystem"], status])
+    overlay = os.environ.get("SV_DISPATCH_TSV")
+    if overlay:
+        if __package__:
+            from .dispatcher_sites import write_dispatch
+        else:
+            from dispatcher_sites import write_dispatch
+        print("static dispatcher routes", write_dispatch(Path(overlay), ROOT, classified), file=sys.stderr)
     if report:
         with (report / "edges.tsv").open("w", encoding="utf-8", newline="") as out:
             writer = csv.writer(out, delimiter="\t", lineterminator="\n")
