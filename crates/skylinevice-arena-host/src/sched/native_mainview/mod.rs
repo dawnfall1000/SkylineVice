@@ -58,6 +58,7 @@ mod tile_image_bind;
 mod tile_mask_receipt;
 mod tile_texels;
 mod tile_frame_views;
+mod tile_scene_views;
 mod tile_inherited;
 mod tile_sample;
 mod tile_link;

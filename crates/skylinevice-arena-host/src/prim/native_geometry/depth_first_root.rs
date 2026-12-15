@@ -1,4 +1,4 @@
-//! A146 (6E8725E4) and A147 (291C28EC) use distinct rotating roots.
+//! A146 (6E8725E4), A147 (291C28EC) and A148 (9280A9BF) use distinct rotating roots.
 //! Follow 012097AB..0120981A and 01209C35 on the calling worker without
 //! reading unrelated post shells or caching a child across phase boundaries.
 use crate::native_geometry::title_mem::{self, PE_BIAS, TitleMemory, tls};
@@ -9,6 +9,7 @@ use sv_prim::startup_prim_misc;
 
 const FIRST: u32 = 0x0C03_6980;
 const SECOND: u32 = 0x0C03_6988;
+const THIRD: u32 = 0x0C03_6990;
 const DIRECT: u32 = 0x0E7C_53BC;
 const SECONDARY: u32 = 0x0E7C_53C0;
 const INDIRECT: u32 = 0x0E7C_53C8;
@@ -21,7 +22,7 @@ fn selected(
     let (slot, semantic) = match root {
         PostDefaultRoot::First => (FIRST, "A146"),
         PostDefaultRoot::Second => (SECOND, "A147"),
-        PostDefaultRoot::Third => anyhow::bail!("no depth semantic for third post root"),
+        PostDefaultRoot::Third => (THIRD, "A148"),
     };
     let shell = mem.global_ptr(slot)?;
     ensure!(shell != 0, "{semantic} rotating shell absent");
@@ -81,6 +82,10 @@ pub(crate) fn acquire(mem: &dyn TitleMemory) -> Result<BufferSlice> {
 
 pub(in crate::native_geometry) fn acquire_second(mem: &dyn TitleMemory) -> Result<BufferSlice> {
     acquire_root(mem, PostDefaultRoot::Second).context("A147 second rotating root")
+}
+
+pub(crate) fn acquire_third(mem: &dyn TitleMemory) -> Result<BufferSlice> {
+    acquire_root(mem, PostDefaultRoot::Third).context("A148 third rotating root")
 }
 
 fn acquire_root(mem: &dyn TitleMemory, root: PostDefaultRoot) -> Result<BufferSlice> {
@@ -190,6 +195,63 @@ mod tests {
             m.put_u64(addr, 0).unwrap();
             assert!(selected(&m, TLS, PostDefaultRoot::First).is_err());
         }
+    }
+
+    #[test]
+    fn third_root_tracks_worker_serial_and_three_record_layout() -> Result<()> {
+        assert_eq!(
+            THIRD as usize,
+            sv_core::sym!("RetailThirdPostDefaultRootSlot")
+        );
+        let third = PostDefaultRoot::Third;
+        assert_eq!(third.layout().stride, 0xb4);
+        assert_eq!(third.layout().byte_len(), 3 * 0xb4);
+        let mut m = fixture();
+        m.put_u64(m.g(THIRD), 0x90000)?;
+        for (i, p) in [0xa0000usize, 0xb0000].into_iter().enumerate() {
+            m.put_u64(0x90000 + i * 8, p as u64)?;
+            m.put_u64(p + 0x28, (p + 0x40) as u64)?;
+        }
+        m.put_u64(m.g(INDIRECT), m.g(SECONDARY) as u64)?;
+        for flags in [2, 4, 6] {
+            m.put_u8(THREAD, flags)?;
+            assert_eq!(selected(&m, TLS, third)?, (0xb0000, 0xb0040));
+        }
+        m.put_u8(THREAD, 0x20)?;
+        assert_eq!(selected(&m, TLS, third)?, (0xa0000, 0xa0040));
+        m.put_u32(m.g(DIRECT), 3)?;
+        assert_eq!(selected(&m, TLS, third)?, (0xb0000, 0xb0040));
+        m.put_u64(0xb0028, 0)?;
+        assert!(selected(&m, TLS, third).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn third_root_uses_its_own_shell_and_stamp() -> Result<()> {
+        let mut m = fixture();
+        m.put_u64(m.g(SECOND), 0x60000)?;
+        m.put_u64(0x60000, 0x70000)?;
+        m.put_u64(0x70028, 0x70040)?;
+        let third = PostDefaultRoot::Third;
+        assert!(selected(&m, TLS, third).is_err());
+        m.put_u64(m.g(THIRD), 0x90000)?;
+        m.put_u32(0x90018, 1)?;
+        m.put_u64(0x90020, 1 << 32)?;
+        m.put_u64(0x90008, 0xb0000)?;
+        m.put_u64(0xb0028, 0xb0040)?;
+        assert_eq!(selected(&m, TLS, third)?, (0xb0000, 0xb0040));
+        assert_eq!(
+            selected(&m, TLS, PostDefaultRoot::First)?,
+            (0x40000, 0x40040)
+        );
+        assert_eq!(
+            selected(&m, TLS, PostDefaultRoot::Second)?,
+            (0x70000, 0x70040)
+        );
+        m.put_u64(m.g(FIRST), 0)?;
+        m.put_u64(m.g(SECOND), 0)?;
+        assert_eq!(selected(&m, TLS, third)?, (0xb0000, 0xb0040));
+        Ok(())
     }
 
     #[test]

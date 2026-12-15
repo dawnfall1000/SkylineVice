@@ -15,6 +15,44 @@ pub(crate) use top_down::publish_top_down_frame;
 
 const FRAME_ID: u32 = 0x0C03_6ACC;
 const FRAME_TEXTURE: u32 = 0x0C03_6BD0;
+
+// 0092E804..22 and 00931CA4..C3 select the texture itself, unlike
+// the scene wrappers whose +8 holds a texture. Only for empty slots.
+fn tiled_direct_source(
+    mem: &dyn TitleMemory,
+    key: draws::SlotKey,
+    semantic: impl FnOnce(u32) -> u16,
+) -> Result<Option<(usize, usize)>> {
+    if key.stage != 0 || key.table != draws::Table::B {
+        return Ok(None);
+    }
+    let (hash, word, cell) = match u32::from(key.dword) * 8 {
+        0x7a0 => (0x861c_93f6, 0x0c03_6ace, 0x0c03_6b58),
+        0x8c0 => (0x3e80_38db, 0x0c03_6b04, 0x0c03_6b08),
+        _ => return Ok(None),
+    };
+    let matches = |id: u16| id != 0 && id >> 2 == key.slot;
+    if !matches(semantic(hash)) || !matches(mem.u16_at(mem.global(word))?) {
+        return Ok(None);
+    }
+    let texture = mem.global_ptr(cell)?;
+    let record = cascade_record(mem, texture)?;
+    Ok((record != 0).then_some((texture, record)))
+}
+
+pub(crate) fn tiled_direct_image(
+    mem: &dyn TitleMemory,
+    image: usize,
+    key: draws::SlotKey,
+) -> Result<Option<NativeBinding>> {
+    let selected = tiled_direct_source(mem, key, |hash| {
+        crate::startup_native_pass_slots::engine_semantic_id(image, 0, hash)
+    })?;
+    let Some((texture, record)) = selected else { return Ok(None) };
+    super::super::depth_lists::fixed_sampled_as(
+        mem, image, texture, record, vk::ImageViewType::TYPE_2D,
+    ).map(Some)
+}
 const PARTICLE_ID: u32 = 0x0C03_6AB2;
 const PARTICLE_ROOT: u32 = 0x0D51_BC18;
 const RDP_ID: u32 = 0x0C03_6AC4;
@@ -595,6 +633,30 @@ mod tests {
             }
             assert!(!sampled_depth(&candidate, &lease), "invalid case {case}");
         }
+    }
+
+    #[test]
+    fn tiled_direct_views_need_both_semantics_and_the_primary_record() -> Result<()> {
+        for (slot, byte, hash, word, cell) in [
+            (173u16, 0x7a0, 0x861c_93f6, 0x0c03_6ace, 0x0c03_6b58),
+            (195u16, 0x8c0, 0x3e80_38db, 0x0c03_6b04, 0x0c03_6b08),
+        ] {
+            let key = draws::SlotKey { stage: 0, table: draws::Table::B, slot, dword: byte / 8 };
+            let mut mem = FakeMemory::default();
+            let id = slot << 2;
+            let semantic = |h| { assert_eq!(h, hash); id };
+            mem.write(mem.g(word), &(id | 1).to_le_bytes())?;
+            mem.put_u64(mem.g(cell), 0x40000)?;
+            mem.put_u64(0x40028, 0x50000)?;
+            assert_eq!(tiled_direct_source(&mem, key, semantic)?, Some((0x40000, 0x50000)));
+            assert_eq!(tiled_direct_source(&mem, key, |_| id + 4)?, None);
+            mem.put_u64(0x40028, 0)?;
+            assert_eq!(tiled_direct_source(&mem, key, semantic)?, None);
+            mem.put_u64(0x40028, 0x50000)?;
+            mem.write(mem.g(word), &(id + 4).to_le_bytes())?;
+            assert_eq!(tiled_direct_source(&mem, key, semantic)?, None);
+        }
+        Ok(())
     }
 
     #[test]

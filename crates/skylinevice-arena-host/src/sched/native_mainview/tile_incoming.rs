@@ -244,6 +244,23 @@ pub(super) fn acquire(
                     check(b, &binding)?;
                     return Ok(binding);
                 }
+                if matches!(b.kind, sv_shader::DescKind::SampledImage {
+                    dim: sv_shader::ImageDim::D2, arrayed: false, ms: false,
+                    comp: sv_shader::Comp::Float,
+                }) && k.table == Table::B && k.stage == 0 {
+                    let selected = match (u32::from(k.dword) * 8, value) {
+                        (0x7a0 | 0x8c0, Bound::Null) =>
+                            crate::native_geometry::mesh_route::tiled_direct_image(&m, image, k)?,
+                        (0xda0 | 0x1020 | 0x9a0 | 0xe00, Bound::Null)
+                        | (0x1120, Bound::Record(_)) =>
+                            super::tile_scene_views::acquire(&m, image, k, value)?,
+                        _ => None,
+                    };
+                    if let Some(binding) = selected {
+                        check(b, &binding)?;
+                        return Ok(binding);
+                    }
+                }
             }
             let binding = match value {
                 Bound::Inline(row) if k.table == Table::A && b.ty == Ty::STORAGE_BUFFER
@@ -261,6 +278,27 @@ pub(super) fn acquire(
                 Bound::Null if matches!(k.table, Table::A | Table::F) && b.ty == Ty::STORAGE_BUFFER => {
                     use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
                     let m = ImageMemory::live()?;
+                    if k.table == Table::A && k.stage == 0 && u32::from(k.dword) * 8 == 0x2c0
+                        && matches!(crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0x9280_a9bf),
+                            id if id != 0 && id >> 2 == k.slot)
+                        && binder::read_only_storage_buffer(plan, &programs, k)
+                    {
+                        let layout = crate::startup_post_default_roots::PostDefaultRoot::Third.layout();
+                        let slice = crate::native_geometry::depth_lists::acquire_third_root(&m)?;
+                        ensure!(slice.range == layout.byte_len() as u64, "third root changed size");
+                        let binding = structured("MV-14 third rotating root", slice, layout.stride);
+                        check(b, &binding)?;
+                        return Ok(binding);
+                    }
+                    if k.table == Table::A && k.stage == 0 && k.dword == 58
+                        && matches!(crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0xbd93_bf83),
+                            id if id != 0 && id >> 2 == k.slot)
+                        && binder::read_only_storage_buffer(plan, &programs, k)
+                        && let Some(grid) = crate::native_geometry::mesh_route::resolve_tiled_grid(&m, image, k)?
+                    {
+                        check(b, &grid)?;
+                        return Ok(grid);
+                    }
                     // The first rotating root is published through C036A94
                     // (6E8725E4). Sample the current TLS lane at consumption.
                     let id = m.u16_at(m.global(0x0C03_6A94))?;

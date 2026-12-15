@@ -281,6 +281,14 @@ fn bank_slots(program: &Program) -> Result<[Bank; 2]> {
 #[test]
 #[ignore = "reads the mounted PS5 FXDB and lowers 240 lighting pairs"]
 fn mounted_lighting_pairs() -> Result<()> {
+    use std::io::Write;
+    let mut routes = std::env::var_os("SV_TILE_ROUTES")
+        .map(std::fs::File::create)
+        .transpose()?
+        .map(std::io::BufWriter::new);
+    if let Some(out) = &mut routes {
+        writeln!(out, "effect\tvariant\ttile\tbinding\tstage\ttable\tbyte\tclass\tsemantic\tkind")?;
+    }
     // A lowerer refusal stays a failure of that individual recipe. Exercise
     // all 240, pin each previously working pair and fail on ANY link error.
     let mut baseline = std::collections::BTreeSet::new();
@@ -326,6 +334,18 @@ fn mounted_lighting_pairs() -> Result<()> {
                             4
                         );
                         assert_eq!(pair.program.plan.owner_claims.len(), 4);
+                        // The fixture uses unique synthetic IDs, never runtime
+                        // slots. Join by relocated binding and semantic instead.
+                        if let Some(out) = &mut routes {
+                            for row in &pair.program.plan.bindings {
+                                let Some(key) = row.slot else { continue };
+                                let (&(class, hash), _) = ids.iter()
+                                    .find(|(_, id)| **id >> 2 == key.slot)
+                                    .context("missing mounted tile semantic")?;
+                                writeln!(out, "{name}\t{variant}\t{tile}\t{}\t{}\t{:?}\t{:#x}\t{class}\t{hash:08X}\t{:?}",
+                                    row.binding, key.stage, key.table, u32::from(key.dword)*8, row.kind)?;
+                            }
+                        }
                         let layout = super::tile_descriptors::layout(&pair, 7)?;
                         assert!(layout.owner_claims.is_empty());
                         for bank in pair.banks {
@@ -391,6 +411,9 @@ fn mounted_lighting_pairs() -> Result<()> {
         }
     }
     eprintln!("MV-14 linked {count}/240 shader pairs before live bank acquisition");
+    if let Some(out) = &mut routes {
+        out.flush()?;
+    }
     ensure!(
         errors.is_empty(),
         "{count}/240 mounted graphics pairs linked. First failures {:?}",

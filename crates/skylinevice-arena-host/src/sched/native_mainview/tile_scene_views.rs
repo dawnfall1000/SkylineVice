@@ -1,0 +1,162 @@
+//! MV-14 scene reads at 00928100/0092842E, 0092A980, 00930C20 and
+//! 0164E77E. Follow the active wrapper through +8 to the texture's +28 view.
+use super::water_placement;
+use crate::{
+    native_geometry::title_mem::TitleMemory,
+    sched::row252_placement::ViewRole,
+    startup_native_pass_slots::engine_semantic_id,
+    startup_reader_chokes::{ImageRole, NativeBinding},
+    startup_reader_draws::{SlotKey, Table},
+    startup_sv_pixel_binding::binder::format_component,
+};
+use anyhow::{Context, Result, ensure};
+use ash::vk;
+use sv_prim::{bind_tables::Bound, startup_prim_keyedtarget::sampled_wrapper};
+
+fn source(
+    m: &dyn TitleMemory,
+    key: SlotKey,
+    value: &Bound,
+    semantic: impl FnOnce(u32) -> u16,
+) -> Result<Option<(usize, usize, usize)>> {
+    if key.stage != 0 || key.table != Table::B || !matches!(value, Bound::Null | Bound::Record(_)) {
+        return Ok(None);
+    }
+    // City100's B192/193/194/198/428 are live slot numbers. The mounted
+    // offsets identify the routes, and both semantic publications select the slot.
+    let (hash, word, cell) = match u32::from(key.dword) * 8 {
+        0xda0 => (0x410a_2fc7, 0x0c03_69dc, 0x0bf1_a518),
+        0x1020 => (0x38dc_0f51, 0x0c03_69e0, 0x0bf1_a528),
+        0x9a0 => (0xf10e_2d76, 0x0c03_69e4, 0x0bf1_a538),
+        0xe00 => (0xfb38_9415, 0x0c03_69e2, 0x0bf1_a530),
+        0x1120 => (0xbb02_fef2, 0x0c03_6aae, 0x0c04_2d10),
+        _ => return Ok(None),
+    };
+    let selects = |id: u16| id != 0 && id >> 2 == key.slot;
+    if !selects(semantic(hash)) || !selects(m.u16_at(m.global(word))?) {
+        return Ok(None);
+    }
+    // A missing chain cannot establish identity for an inherited record.
+    // Leave it available to the regular record resolver.
+    let wrapper = m.global_ptr(cell)?;
+    if wrapper == 0 {
+        return Ok(None);
+    }
+    let backing = m.u64_at(wrapper.checked_add(8).context("scene wrapper overflow")?)? as usize;
+    if backing == 0 {
+        return Ok(None);
+    }
+    let record = m.u64_at(backing.checked_add(0x28).context("scene view overflow")?)? as usize;
+    if record == 0 || matches!(value, Bound::Record(p) if p.get() != record) {
+        return Ok(None);
+    }
+    Ok(Some((wrapper, backing, record)))
+}
+
+pub(super) fn acquire(
+    m: &dyn TitleMemory,
+    image: usize,
+    key: SlotKey,
+    value: &Bound,
+) -> Result<Option<NativeBinding>> {
+    let Some((wrapper, backing, record)) =
+        source(m, key, value, |hash| engine_semantic_id(image, 0, hash))?
+    else {
+        return Ok(None);
+    };
+    let binding = match sampled_wrapper(image, backing, wrapper, record)? {
+        Some(binding) => binding,
+        None => water_placement::placed_binding(image, backing, record, ViewRole::Sampled, 80)?,
+    };
+    ensure!(
+        matches!(&binding, NativeBinding::Image {
+            role: ImageRole::Sampled, image, view, format, usage, extent, range, dimensions, ..
+        } if *image != vk::Image::null() && *view != vk::ImageView::null()
+            && *format != vk::Format::UNDEFINED && format_component(*format) == sv_shader::Comp::Float
+            && usage.contains(vk::ImageUsageFlags::SAMPLED)
+            && extent.width > 0 && extent.height > 0 && extent.depth == 1
+            && range.aspect_mask == vk::ImageAspectFlags::COLOR
+            && range.layer_count == 1 && range.base_array_layer < dimensions.1
+            && range.level_count > 0
+            && range.base_mip_level.checked_add(range.level_count).is_some_and(|end| end <= dimensions.0)),
+        "MV-14 {key:?} scene record {record:#x} expected sampled 2D color, got {binding:?}"
+    );
+    Ok(Some(binding))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_geometry::title_mem::FakeMemory;
+    use std::num::NonZeroUsize;
+
+    #[test]
+    fn city100_offsets_require_both_selectors_and_the_same_record() -> Result<()> {
+        for (byte, slot, hash, word, cell) in [
+            (0xda0, 192, 0x410a2fc7, 0xc0369dc, 0xbf1a518),
+            (0x1020, 193, 0x38dc0f51, 0xc0369e0, 0xbf1a528),
+            (0x9a0, 194, 0xf10e2d76, 0xc0369e4, 0xbf1a538),
+            (0xe00, 198, 0xfb389415, 0xc0369e2, 0xbf1a530),
+            (0x1120, 428, 0xbb02fef2, 0xc036aae, 0xc042d10),
+        ] {
+            let key = SlotKey {
+                stage: 0,
+                table: Table::B,
+                slot,
+                dword: byte / 8,
+            };
+            let id = (slot << 2) | 1;
+            let mut m = FakeMemory::default();
+            m.write(m.g(word), &id.to_le_bytes())?;
+            m.put_u64(m.g(cell), 0x1000)?;
+            m.put_u64(0x1008, 0x2000)?;
+            m.put_u64(0x2028, 0x3000)?;
+            let semantic = |h: u32| {
+                assert_eq!(h, hash);
+                id
+            };
+            let record = |p| Bound::Record(NonZeroUsize::new(p).unwrap());
+            for value in [Bound::Null, record(0x3000)] {
+                assert_eq!(
+                    source(&m, key, &value, semantic)?,
+                    Some((0x1000, 0x2000, 0x3000))
+                );
+            }
+            assert!(source(&m, key, &record(0x3008), semantic)?.is_none());
+            assert!(source(&m, key, &Bound::Null, |_| id + 4)?.is_none());
+            m.write(m.g(word), &(id + 4).to_le_bytes())?;
+            assert!(source(&m, key, &Bound::Null, semantic)?.is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn unrelated_inputs_do_not_consult_the_semantic_table() -> Result<()> {
+        let m = FakeMemory::default();
+        let key = SlotKey {
+            stage: 0,
+            table: Table::B,
+            slot: 428,
+            dword: 0x1120 / 8,
+        };
+        for other in [
+            SlotKey { stage: 1, ..key },
+            SlotKey {
+                table: Table::A,
+                ..key
+            },
+            SlotKey {
+                dword: key.dword + 1,
+                ..key
+            },
+        ] {
+            assert!(source(&m, other, &Bound::Null, |_| unreachable!())?.is_none());
+        }
+        let pending = Bound::PendingCpu {
+            ptr: 0x3000,
+            len: 8,
+        };
+        assert!(source(&m, key, &pending, |_| unreachable!())?.is_none());
+        Ok(())
+    }
+}
