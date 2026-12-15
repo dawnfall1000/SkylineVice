@@ -3381,6 +3381,22 @@
         va: "0x000B484E"
   evidence:
     level: unreviewed
+- id: site.resume-command-span-after-rewind-release
+  name: ResumeCommandSpanAfterRewindRelease
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000B44E0"
+    id: fn.submit-renderer-command-span
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B4853"
+  evidence:
+    level: unreviewed
 - id: site.call-sce-agc-driver-submit-dcb-b4911
   name: call_sceAgcDriverSubmitDcb_b4911
   kind: site
