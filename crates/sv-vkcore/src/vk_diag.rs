@@ -85,14 +85,67 @@ static NEXT_SEQ: AtomicU64 = AtomicU64::new(1);
 static REPORTED: AtomicBool = AtomicBool::new(false);
 static TABLE: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
 
-/// One host-visible copy of GPU-produced words taken before their consumer (indirect rows), kept
+#[derive(Clone, Copy)]
+pub enum ReadbackKind {
+    CasterGroups,
+    TreePacket,
+}
+
+impl ReadbackKind {
+    fn row_words(self) -> usize {
+        match self {
+            Self::CasterGroups => 3,
+            Self::TreePacket => 4,
+        }
+    }
+
+    fn rows(self, words: usize) -> impl Iterator<Item = std::ops::Range<usize>> {
+        let stride = self.row_words();
+        (0..words).step_by(stride).map(move |start| start..(start + stride).min(words))
+    }
+}
+
+#[derive(Default)]
+struct ReadbackFrame {
+    batches: usize,
+    rows: usize,
+    copied_groups: usize,
+    copied_packets: usize,
+    max_groups: [u32; 3],
+}
+
+impl ReadbackFrame {
+    /// Return whether this row has GPU copy evidence. The direct-draw marker only
+    /// exists in the caster command buffer. Packet words are opaque.
+    fn observe(&mut self, kind: ReadbackKind, row: &[u32]) -> bool {
+        self.rows += 1;
+        if row.iter().all(|&word| word == u32::MAX) {
+            return false;
+        }
+        match kind {
+            ReadbackKind::CasterGroups => {
+                if row.get(1) == Some(&0xD1EC_7000) {
+                    return false;
+                }
+                self.copied_groups += 1;
+                for (max, &word) in self.max_groups.iter_mut().zip(row) {
+                    *max = (*max).max(word);
+                }
+            }
+            ReadbackKind::TreePacket => self.copied_packets += 1,
+        }
+        true
+    }
+}
+
+/// One host-visible copy of GPU-produced words taken before their consumer, kept
 /// alive (leaked lease) so a device-lost report can print what the hung consumer read.
 struct Readback {
     label: &'static str,
     frame_generation: u64,
     words: *const u32,
-    count: usize,
-    stride: usize,
+    word_count: usize,
+    kind: ReadbackKind,
     detail: String,
     _lease: Box<dyn std::any::Any + Send + Sync>,
 }
@@ -102,16 +155,16 @@ unsafe impl Send for Readback {}
 static READBACKS: Mutex<Vec<Readback>> = Mutex::new(Vec::new());
 const READBACK_KEEP: usize = 8192;
 
-/// Register `count` rows of `stride` u32 words at `words` (mapped, coherent, owned by `lease`).
+/// Register mapped, coherent words. A tree packet can end in a partial row.
 ///
 /// # Safety
-/// `words` stays mapped and valid for `count * stride` u32 while `lease` lives.
+/// `words` stays mapped and valid for `word_count` u32 while `lease` lives.
 pub unsafe fn register_readback(
     label: &'static str,
     frame_generation: u64,
     words: *const u32,
-    count: usize,
-    stride: usize,
+    word_count: usize,
+    kind: ReadbackKind,
     detail: String,
     lease: Box<dyn std::any::Any + Send + Sync>,
 ) {
@@ -122,7 +175,7 @@ pub unsafe fn register_readback(
     if list.len() >= READBACK_KEEP {
         list.remove(0);
     }
-    list.push(Readback { label, frame_generation, words, count, stride, detail, _lease: lease });
+    list.push(Readback { label, frame_generation, words, word_count, kind, detail, _lease: lease });
 }
 
 /// True once the device enabled checkpoints (never true while the env is unset).
@@ -392,20 +445,15 @@ pub fn report_device_lost() {
         // Per frame: batches, rows the GPU copied (not the sentinel), the largest group counts;
         // rows of executed copies are printed in full, sentinel-only batches only counted.
         let list = READBACKS.lock().unwrap_or_else(|e| e.into_inner());
-        let mut frames: std::collections::BTreeMap<u64, (usize, usize, usize, u32, u32, u32)> = Default::default();
+        let mut frames: std::collections::BTreeMap<u64, ReadbackFrame> = Default::default();
         let mut last_executed: std::collections::BTreeMap<u64, usize> = Default::default();
         for (index, r) in list.iter().enumerate() {
             let entry = frames.entry(r.frame_generation).or_default();
-            entry.0 += 1;
+            entry.batches += 1;
             let mut executed = Vec::new();
-            for i in 0..r.count {
-                let row: Vec<u32> = (0..r.stride).map(|k| unsafe { r.words.add(i * r.stride + k).read_volatile() }).collect();
-                entry.1 += 1;
-                if row.iter().any(|w| *w != u32::MAX) && row.get(1) != Some(&0xD1EC_7000) {
-                    entry.2 += 1;
-                    entry.3 = entry.3.max(row[0]);
-                    entry.4 = entry.4.max(*row.get(1).unwrap_or(&0));
-                    entry.5 = entry.5.max(*row.get(2).unwrap_or(&0));
+            for (i, range) in r.kind.rows(r.word_count).enumerate() {
+                let row: Vec<u32> = range.map(|k| unsafe { r.words.add(k).read_volatile() }).collect();
+                if entry.observe(r.kind, &row) {
                     executed.push(format!("{i}:{row:?}"));
                 }
             }
@@ -416,11 +464,14 @@ pub fn report_device_lost() {
         }
         for (&frame, &last) in &last_executed {
             for (index, r) in list.iter().enumerate().skip(last + 1).filter(|(_, r)| r.frame_generation == frame).take(3) {
-                line!("SkylineVice GPU device lost: readback #{index} frame {frame} NOT copied (after the last copied #{last}): {} rows | {}", r.count, r.detail);
+                let rows = r.word_count.div_ceil(r.kind.row_words());
+                line!("SkylineVice GPU device lost: readback #{index} frame {frame} NOT copied (after the last copied #{last}): {rows} rows | {}", r.detail);
             }
         }
-        for (frame, (batches, rows, executed, x, y, z)) in frames {
-            line!("SkylineVice GPU device lost: readback frame {frame}: {batches} batches, {rows} rows, {executed} copied by the GPU, max groups [{x}, {y}, {z}]");
+        for (frame, stats) in frames {
+            let ReadbackFrame { batches, rows, copied_groups, copied_packets, max_groups } = stats;
+            let executed = copied_groups + copied_packets;
+            line!("SkylineVice GPU device lost: readback frame {frame}: {batches} batches, {rows} rows, {executed} copied by the GPU, max groups {max_groups:?}, copied group rows {copied_groups}, copied packet rows {copied_packets}");
         }
     }
     // vkGetDeviceFaultInfoEXT crashed the NVIDIA driver after a loss (live2a, live2f): opt-in.
@@ -463,6 +514,42 @@ pub fn report_device_lost() {
                     v.vendor_fault_data
                 );
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ReadbackFrame, ReadbackKind::*};
+
+    #[test]
+    fn readback_packet_words_cannot_change_indirect_group_maxima() {
+        let mut frame = ReadbackFrame::default();
+        assert!(frame.observe(CasterGroups, &[6, 1, 2]));
+        assert!(frame.observe(TreePacket, &[u32::MAX, 0, 0, 0]));
+        assert!(frame.observe(TreePacket, &[0, 0xD1EC_7000, u32::MAX, 3]));
+        assert!(frame.observe(CasterGroups, &[1, 4, 1]));
+        assert_eq!(frame.max_groups, [6, 4, 2]);
+        assert_eq!((frame.rows, frame.copied_groups, frame.copied_packets), (4, 2, 2));
+    }
+
+    #[test]
+    fn readback_direct_and_pending_rows_do_not_count_as_gpu_copies() {
+        let mut frame = ReadbackFrame::default();
+        assert!(!frame.observe(CasterGroups, &[99, 0xD1EC_7000, u32::MAX]));
+        assert!(!frame.observe(CasterGroups, &[u32::MAX; 3]));
+        assert!(!frame.observe(TreePacket, &[u32::MAX; 4]));
+        assert_eq!((frame.rows, frame.copied_groups, frame.copied_packets), (3, 0, 0));
+        assert_eq!(frame.max_groups, [0; 3]);
+    }
+
+    #[test]
+    fn readback_rows_stop_at_the_last_mapped_word() {
+        assert_eq!(CasterGroups.rows(6).collect::<Vec<_>>(), [0..3, 3..6]);
+        assert_eq!(TreePacket.rows(0).count(), 0);
+        for n in 1..=4 {
+            assert_eq!(TreePacket.rows(n).collect::<Vec<_>>(), [0..n]);
+            assert_eq!(TreePacket.rows(4 + n).collect::<Vec<_>>(), [0..4, 4..4 + n]);
         }
     }
 }

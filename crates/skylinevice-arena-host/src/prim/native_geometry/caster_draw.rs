@@ -308,8 +308,8 @@ unsafe fn readback_rows(
             "caster indirect rows [x,y,z] (direct: [groups,0xd1ec7000,-1])",
             rec.frame,
             mapped,
-            commands.len(),
-            3,
+            commands.len() * 3,
+            sv_vkcore::vk_diag::ReadbackKind::CasterGroups,
             detail,
             Box::new(buffer),
         );
@@ -337,7 +337,11 @@ fn diag_skipped(packet: &Packet) -> bool {
     hit
 }
 
-/// Diagnostic only: copy the first 0x200 bytes of a bound buffer to host memory before the draws.
+fn packet_readback_bytes(range: u64) -> u64 {
+    range.min(0x200) & !3
+}
+
+/// Diagnostic only: copy up to 0x200 bytes of complete words before the draws.
 unsafe fn readback_buffer(
     rec: &mut crate::startup_reader_chokes::Recording<'_>,
     instance: &ash::Instance,
@@ -346,7 +350,10 @@ unsafe fn readback_buffer(
     detail: String,
 ) -> Result<()> {
     use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
-    let size = slice.range.min(0x200).max(4) & !3;
+    let size = packet_readback_bytes(slice.range);
+    if size == 0 {
+        return Ok(());
+    }
     let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
     let mut buffer = unsafe {
         sv_vkcore::vk_buffers::OwnedBuffer::allocate(
@@ -384,11 +391,19 @@ unsafe fn readback_buffer(
             "tree packet buffer words [4/row]",
             rec.frame,
             mapped,
-            (size / 16).max(1) as usize,
-            4,
+            (size / 4) as usize,
+            sv_vkcore::vk_diag::ReadbackKind::TreePacket,
             detail,
             Box::new(buffer),
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn packet_readback_never_extends_the_bound_range() {
+    for (range, expected) in [(0, 0), (3, 0), (4, 4), (15, 12), (20, 20), (0x201, 0x200)] {
+        assert_eq!(packet_readback_bytes(range), expected);
+    }
 }
