@@ -18,6 +18,9 @@
 //! (`startup_arena_regular_composition.rs` `regular_primary_token`), which [`frame_record`]
 //! leases from its owner. The other arms have no native lease in this tree yet (ordered-UI
 //! source: `ui/startup_alternate_output.rs`, W11); they are named, never substituted.
+//!
+//! AD5 (AB11 sections 4 and 7): the selection carries the ordered-UI source (`v509`) and the
+//! output destination as separate fields; the decision table is unchanged.
 
 use anyhow::Result;
 
@@ -77,14 +80,43 @@ pub(crate) enum DepthArm {
     OptionalDisplayDepth,
 }
 
+/// Step 4 split into the two roles AB11 section 4 separates (AD5 e):
+///
+/// * `source`: the ordered-UI source `v509` (`02DA5231..02DA5284`), when a candidate cell is
+///   non-null. Steps 6, 7 and 9 run only with it; it is the *source* of `02F5F0C0`.
+/// * `destination`: the output arm (`02DA532A..02DA5356`), which is also the null-destination
+///   fallback `02F5F23C..02F5F264` of `CompositeRetailSelectedColorIntoOutput` (same three
+///   conditions). Stock step 4 evaluates it only when no source exists; with a source it is
+///   the destination step 7/9 composites into, so it is evaluated here in both cases.
+///
+/// The attachment step 4 selects for the UI draws is [`OutputSelection::ui_target`]: the source
+/// when present, else the destination.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct OutputSelection {
-    pub color: ColorArm,
+    pub destination: ColorArm,
+    /// The title value of the destination cell (null on the native renderer).
+    pub destination_cell: u64,
+    /// `Some` iff `v509 != 0`: `AlternateOutput` or `OrderedUiSource`.
+    pub source: Option<ColorArm>,
+    /// `v509` itself (0 when `source` is `None`).
+    pub source_cell: u64,
     pub depth: DepthArm,
-    /// The title value of the selected colour cell (null on the native renderer).
-    pub color_cell: u64,
+}
+
+impl OutputSelection {
     /// `v509 != 0`: an ordered-UI source exists (steps 6, 7 and 9 depend on it).
-    pub ordered_ui_source: bool,
+    pub(crate) fn ordered_ui_source(&self) -> bool {
+        self.source.is_some()
+    }
+
+    /// The colour step 4 selects with `SelectRenderPhaseColorTargets` (`02DA5302..`): the
+    /// ordered-UI source when present, else the output destination; and its title cell.
+    pub(crate) fn ui_target(&self) -> (ColorArm, u64) {
+        match self.source {
+            Some(source) => (source, self.source_cell),
+            None => (self.destination, self.destination_cell),
+        }
+    }
 }
 
 fn depth_arm(title: &dyn SelectorTitle, secondary: bool) -> DepthArm {
@@ -104,12 +136,26 @@ fn array_cell(title: &dyn SelectorTitle, array: u32, index: u32) -> u64 {
     title.absolute_qword(base.wrapping_add(8 * u64::from(index)))
 }
 
-/// The stock step-4 decision over the title cells.
+/// The output arm `02DA532A..02DA5356` (= the `02F5F0C0` null-destination fallback) and its cell.
+fn output_arm(title: &dyn SelectorTitle, index: u32) -> (ColorArm, u64) {
+    // 02DA532A / 02DA812F / 02DA815B: the scene-mode colour arm.
+    if title.byte(HDR_OUTPUT_ENABLE) == 1 && title.byte(TRANSIENT_RENDERER_MODE) == 1 {
+        match title.tls_qword(TLS_SCENE_MODE_COLOR) {
+            Some(0) => {}
+            Some(_) => return (ColorArm::SceneModeSelected, title.qword(SCENE_MODE_SELECTED_COLOR)),
+            None => return (ColorArm::Unresolved, 0),
+        }
+    }
+    (ColorArm::SelectedOutput { index }, array_cell(title, OUTPUT_COLOR_ARRAY, index))
+}
+
+/// The stock step-4 decision over the title cells (decision table unchanged; the result is
+/// split into source and destination, see [`OutputSelection`]).
 pub(crate) fn select(title: &dyn SelectorTitle) -> OutputSelection {
     let secondary = title.byte(SECONDARY_OUTPUT_ENABLE);
     let index = title.dword(SELECTED_OUTPUT_INDEX);
     // 02DA5231..02DA5284: the ordered-UI source candidates.
-    let source = if secondary == 1 {
+    let candidate = if secondary == 1 {
         Some((ColorArm::AlternateOutput { index }, array_cell(title, ALTERNATE_OUTPUT_ARRAY, index)))
     } else if title.byte(ORDERED_UI_SOURCE_ENABLE) == 1
         && !(title.byte(ORDERED_UI_OUTPUT_POLICY) == 1 && title.byte(TRANSIENT_RENDERER_MODE) != 1)
@@ -119,32 +165,13 @@ pub(crate) fn select(title: &dyn SelectorTitle) -> OutputSelection {
         None
     };
     let depth = depth_arm(title, secondary != 0);
-    if let Some((color, cell)) = source
-        && cell != 0
-    {
-        return OutputSelection { color, depth, color_cell: cell, ordered_ui_source: true };
-    }
-    // 02DA532A / 02DA812F / 02DA815B: the scene-mode colour arm.
-    if title.byte(HDR_OUTPUT_ENABLE) == 1 && title.byte(TRANSIENT_RENDERER_MODE) == 1 {
-        match title.tls_qword(TLS_SCENE_MODE_COLOR) {
-            Some(0) => {}
-            Some(_) => {
-                return OutputSelection {
-                    color: ColorArm::SceneModeSelected,
-                    depth,
-                    color_cell: title.qword(SCENE_MODE_SELECTED_COLOR),
-                    ordered_ui_source: false,
-                };
-            }
-            None => return OutputSelection { color: ColorArm::Unresolved, depth, color_cell: 0, ordered_ui_source: false },
-        }
-    }
-    OutputSelection {
-        color: ColorArm::SelectedOutput { index },
-        depth,
-        color_cell: array_cell(title, OUTPUT_COLOR_ARRAY, index),
-        ordered_ui_source: false,
-    }
+    // A null cell falls to the output arms (`v509 = *cell`, 02DA5284).
+    let (source, source_cell) = match candidate {
+        Some((arm, cell)) if cell != 0 => (Some(arm), cell),
+        _ => (None, 0),
+    };
+    let (destination, destination_cell) = output_arm(title, index);
+    OutputSelection { destination, destination_cell, source, source_cell, depth }
 }
 
 /// A leased snapshot of the selected output, as the output owner attested it.
@@ -186,16 +213,18 @@ pub(crate) fn post_frame(view: i32, output: SelectedOutputLease) -> PostFrame {
 }
 
 /// Lease the selected output for the post frame record of `view` (live: the active recording's
-/// primary lease). A non-primary arm has no native lease yet and is named.
+/// primary lease). Only a step-4 UI target that is the `SelectedOutput` arm (no ordered-UI source,
+/// primary destination) has a native lease; every other arm is named.
 pub(crate) fn frame_record(view: i32, selection: Option<&OutputSelection>) -> FrameRecord {
-    if let Some(selection) = selection
-        && !matches!(selection.color, ColorArm::SelectedOutput { .. })
-    {
-        return Err(format!(
-            "job-30 step 4 selected {:?} (cell {:#x}); only the SelectedOutput arm has a native lease \
-             (ordered-UI source and alternate outputs: W11)",
-            selection.color, selection.color_cell
-        ));
+    if let Some(selection) = selection {
+        let (target, cell) = selection.ui_target();
+        if !matches!(target, ColorArm::SelectedOutput { .. }) {
+            return Err(format!(
+                "job-30 step 4 selected UI target {target:?} (cell {cell:#x}; source {:?}, destination {:?}); only \
+                 the SelectedOutput arm has a native lease (ordered-UI source and alternate outputs: W11)",
+                selection.source, selection.destination
+            ));
+        }
     }
     live_primary_lease().map(|output| post_frame(view, output)).map_err(|error| format!("{error:#}"))
 }

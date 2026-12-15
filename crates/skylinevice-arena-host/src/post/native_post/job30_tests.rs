@@ -132,9 +132,11 @@ fn step4_defaults_to_the_selected_output_with_null_native_cells() {
     let mut cells = Cells::default();
     cells.dwords.insert(SELECTED_OUTPUT_INDEX, 1);
     let selection = select(&cells);
-    assert_eq!(selection.color, ColorArm::SelectedOutput { index: 1 });
-    assert_eq!(selection.color_cell, 0, "native renderer cells are null");
-    assert!(!selection.ordered_ui_source);
+    assert_eq!(selection.destination, ColorArm::SelectedOutput { index: 1 });
+    assert_eq!(selection.destination_cell, 0, "native renderer cells are null");
+    assert_eq!((selection.source, selection.source_cell), (None, 0));
+    assert!(!selection.ordered_ui_source());
+    assert_eq!(selection.ui_target(), (ColorArm::SelectedOutput { index: 1 }, 0));
     // Extents all 0 == 0 and scaling mode 0: the temporal input depth.
     assert_eq!(selection.depth, DepthArm::TemporalInput08);
     cells.dwords.insert(SCALING_MODE, 1);
@@ -146,15 +148,22 @@ fn step4_ordered_ui_source_follows_the_policy_and_the_cell() {
     let mut cells = Cells::default();
     cells.bytes.insert(ORDERED_UI_SOURCE_ENABLE, 1);
     // Enabled but the cell is null: falls through to the output arms (02DA5284).
-    assert_eq!(select(&cells).color, ColorArm::SelectedOutput { index: 0 });
+    assert_eq!(select(&cells).source, None);
+    assert_eq!(select(&cells).ui_target().0, ColorArm::SelectedOutput { index: 0 });
     cells.qwords.insert(ORDERED_UI_SOURCE, 0xABC0);
     let selection = select(&cells);
-    assert_eq!((selection.color, selection.color_cell, selection.ordered_ui_source), (ColorArm::OrderedUiSource, 0xABC0, true));
+    assert_eq!(
+        (selection.source, selection.source_cell, selection.ordered_ui_source()),
+        (Some(ColorArm::OrderedUiSource), 0xABC0, true)
+    );
+    // The source is not the destination: 02F5F0C0's null-destination fallback is the primary.
+    assert_eq!(selection.destination, ColorArm::SelectedOutput { index: 0 });
+    assert_eq!(selection.ui_target(), (ColorArm::OrderedUiSource, 0xABC0));
     // Policy B3 == 1 with transient mode != 1 excludes the source.
     cells.bytes.insert(ORDERED_UI_OUTPUT_POLICY, 1);
-    assert_eq!(select(&cells).color, ColorArm::SelectedOutput { index: 0 });
+    assert_eq!(select(&cells).source, None);
     cells.bytes.insert(TRANSIENT_RENDERER_MODE, 1);
-    assert_eq!(select(&cells).color, ColorArm::OrderedUiSource);
+    assert_eq!(select(&cells).source, Some(ColorArm::OrderedUiSource));
 }
 
 #[test]
@@ -165,31 +174,41 @@ fn step4_secondary_output_and_hdr_scene_mode_arms() {
     cells.qwords.insert(ALTERNATE_OUTPUT_ARRAY, 0x1000);
     cells.absolute.insert(0x1010, 0x77);
     let selection = select(&cells);
-    assert_eq!((selection.color, selection.color_cell), (ColorArm::AlternateOutput { index: 2 }, 0x77));
+    assert_eq!((selection.source, selection.source_cell), (Some(ColorArm::AlternateOutput { index: 2 }), 0x77));
+    assert_eq!(selection.destination, ColorArm::SelectedOutput { index: 2 });
     assert_eq!(selection.depth, DepthArm::OptionalDisplayDepth, "secondary output never uses the temporal depth");
 
     let mut cells = Cells::default();
     cells.bytes.insert(HDR_OUTPUT_ENABLE, 1);
     cells.bytes.insert(TRANSIENT_RENDERER_MODE, 1);
-    assert_eq!(select(&cells).color, ColorArm::Unresolved, "fs:-0x418 unknown");
+    assert_eq!(select(&cells).destination, ColorArm::Unresolved, "fs:-0x418 unknown");
     cells.tls_418 = Some(0);
-    assert_eq!(select(&cells).color, ColorArm::SelectedOutput { index: 0 });
+    assert_eq!(select(&cells).destination, ColorArm::SelectedOutput { index: 0 });
     cells.tls_418 = Some(0x40);
     cells.qwords.insert(SCENE_MODE_SELECTED_COLOR, 0x99);
     let selection = select(&cells);
-    assert_eq!((selection.color, selection.color_cell), (ColorArm::SceneModeSelected, 0x99));
+    assert_eq!((selection.destination, selection.destination_cell), (ColorArm::SceneModeSelected, 0x99));
+    // HDR + mode 1 with an ordered-UI source: source v509, destination the scene-mode colour.
+    cells.bytes.insert(ORDERED_UI_SOURCE_ENABLE, 1);
+    cells.qwords.insert(ORDERED_UI_SOURCE, 0xABC0);
+    let selection = select(&cells);
+    assert_eq!((selection.source, selection.destination), (Some(ColorArm::OrderedUiSource), ColorArm::SceneModeSelected));
 }
 
 #[test]
 fn a_non_primary_arm_has_no_native_frame_record() {
     let selection = OutputSelection {
-        color: ColorArm::OrderedUiSource,
+        destination: ColorArm::SelectedOutput { index: 0 },
+        destination_cell: 0,
+        source: Some(ColorArm::OrderedUiSource),
+        source_cell: 0x10,
         depth: DepthArm::TemporalInput08,
-        color_cell: 0x10,
-        ordered_ui_source: true,
     };
     let why = output_select::frame_record(0, Some(&selection)).err().expect("named");
     assert!(why.contains("OrderedUiSource") && why.contains("W11"), "{why}");
+    let hdr = OutputSelection { destination: ColorArm::SceneModeSelected, source: None, source_cell: 0, ..selection };
+    let why = output_select::frame_record(0, Some(&hdr)).err().expect("named");
+    assert!(why.contains("SceneModeSelected"), "{why}");
 }
 
 #[test]
