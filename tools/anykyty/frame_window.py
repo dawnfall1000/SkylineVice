@@ -12,6 +12,8 @@ from pathlib import Path
 
 
 COUNTERS = ("draws", "dispatches", "compiles", "skipped", "null_images")
+FLUSH_COUNTERS = tuple("guest_flush_" + suffix for suffix in
+                       ("forced", "idle", "coalesced", "no_successor", "limit"))
 
 
 def records(path, excluded):
@@ -74,6 +76,8 @@ def summarize(path, *, last=None, first=None, end=None):
     stages, totals = Counter(), Counter()
     thread_stages = Counter()
     profiled_frames = 0
+    flush_totals = Counter()
+    flush_frames = 0
     submits, waits, wait_counts = Counter(), Counter(), Counter()
     wall, gpu = [], []
     for frame, row in enumerate(window, first):
@@ -115,6 +119,13 @@ def summarize(path, *, last=None, first=None, end=None):
                 if type(wait["n"]) is not int or wait["n"] < 0:
                     raise ValueError(f"frame {frame}: invalid wait count {key}")
                 wait_counts[key] += wait["n"]
+        if any(name in row["counts"] for name in FLUSH_COUNTERS):
+            flush_frames += 1
+            for name in FLUSH_COUNTERS:
+                value = row["counts"].get(name)
+                if type(value) is not int or value < 0:
+                    raise ValueError(f"frame {frame}: missing or invalid {name}")
+                flush_totals[name] += value
         for name in COUNTERS:
             value = row["counts"].get(name)
             if type(value) is not int or value < 0:
@@ -133,6 +144,8 @@ def summarize(path, *, last=None, first=None, end=None):
         "stage_thread": stage_thread,
         "mean_stage_ms": {name: total / count for name, total in stages.items()},
         "mean_submits_by": {name: total / count for name, total in submits.items()},
+        "flush_profile_frames": flush_frames,
+        "mean_flush_counts": {name: total / flush_frames for name, total in flush_totals.items()},
         "thread_profile_frames": profiled_frames,
         "mean_thread_stage_ms": {name: total / profiled_frames for name, total in thread_stages.items()},
         "mean_wait_ms": {name: total / count for name, total in waits.items()},

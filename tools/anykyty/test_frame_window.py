@@ -55,6 +55,21 @@ class FrameWindowTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 summarize(self.path, last=1)
 
+    def test_flush_callbacks_are_distinct_from_submissions(self):
+        row = frame(1, submits_by={"guest_flush": 3})
+        row["counts"].update(guest_flush_forced=4, guest_flush_idle=2,
+                             guest_flush_coalesced=1, guest_flush_limit=0,
+                             guest_flush_no_successor=2)
+        self.write(row, frame(2))
+        report = summarize(self.path, last=2)
+        self.assertEqual(report["flush_profile_frames"], 1)
+        self.assertEqual(report["mean_flush_counts"]["guest_flush_forced"], 4)
+        self.assertEqual(report["mean_submits_by"]["guest_flush"], 1.5)
+        del row["counts"]["guest_flush_idle"]
+        self.write(row)
+        with self.assertRaisesRegex(ValueError, "guest_flush_idle"):
+            summarize(self.path, last=1)
+
     def test_thread_waits_are_separate_and_sparse(self):
         wait = {"wait_gpu": {"ms": 10, "n": 3}}
         self.write(frame(1, submits_by={"guest_flush": 5}, waits={"guest": wait, "execute": wait}), frame(2))

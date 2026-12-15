@@ -63,6 +63,13 @@ py -3.12 -B tools/anykyty/join_boundary.py target/dispatch-uncovered.tsv > targe
 ```
 
 Check both PE hashes in the log. The join keeps every run5final executing entry and compares exact caller, call site and callee triples. New sites are separate from surviving sites. A sampled instruction pointer establishes body execution. Stack samples can be stale. Producer links are backwalk leads and need review against current registrations.
+### Guest flush attribution
+
+Apply [0008](0008-guest-flush-profile.patch) after 0007 and rebuild with build-win.cmd. Use the launcher mode `measure` and inspect `mean_flush_counts` from frame_window.py. `flush_profile_frames` counts frames carrying all five counters. Old profiles have zero coverage.
+
+* `guest_flush_forced` and `guest_flush_idle` count callbacks that call the scheduler with forced and coalescible requests respectively. A call may have no pending work. Compare actual queue submissions separately in `mean_submits_by.guest_flush`.
+* `guest_flush_coalesced` counts callbacks folded into a later request. `guest_flush_no_successor` and `guest_flush_limit` explain idle requests that still ran in pipelined mode. The latter two overlap the idle count. Do not sum them into it.
+
 ### Thread timing in city-ab2
 
 The `mean_thread_stage_ms` fields in frame_window.py and ab_windows.py use only frames with a thread profile. Workers overlap, so adding their times overstates frame duration. Across the four settled city-ab2 phases (166 frames), the guest spent 467-495 ms per frame in label waits. Execute was idle for 277-287 ms, resolve spent 187-196 ms resolving work and execute spent 74-80 ms in the image heap. There were 210-219 guest flush submissions per frame. The shorter retry interval did not reduce label wait time in either pair. Separate forced flushes from idle submissions before changing coalescing or synchronization.

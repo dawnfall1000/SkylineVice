@@ -1,0 +1,57 @@
+--- a/core/kyty/common/frameProfile.h
++++ b/core/kyty/common/frameProfile.h
+@@ -142,6 +142,11 @@
+ 	HostImportFallbackBytes,
+ 	Translations,
+ 	TranslateUs,
++	GuestFlushForced,
++	GuestFlushIdle,
++	GuestFlushCoalesced,
++	GuestFlushNoSuccessor,
++	GuestFlushLimit,
+ 	Count
+ };
+ 
+--- a/core/kyty/common/frameProfile.cpp
++++ b/core/kyty/common/frameProfile.cpp
+@@ -93,7 +93,8 @@
+     "guest_suspend_point_us", "guest_frame_ready_us", "labels_released", "labels_released_data", "labels_released_clock",
+     "compute_compile_defects", "graphics_compile_defects",
+     "host_import_queries", "host_import_requested_bytes", "host_import_fallbacks", "host_import_fallback_bytes",
+-    "translations", "translate_us"};
++    "translations", "translate_us",
++    "guest_flush_forced", "guest_flush_idle", "guest_flush_coalesced", "guest_flush_no_successor", "guest_flush_limit"};
+ 
+ constexpr std::array<std::string_view, GaugeCount> GaugeNames {"vram_mib", "vram_budget_mib", "mirror_mib",
+                                                                "pipelines"};
+--- a/core/kyty/graphics/guest_gpu/graphicsRun.cpp
++++ b/core/kyty/graphics/guest_gpu/graphicsRun.cpp
+@@ -1443,6 +1443,7 @@
+ 		m_coalesce_start_ns = 0;
+ 	}
+ 	if (m_latest_flush_sequence.load(std::memory_order_acquire) <= m_executing_sequence) {
++		Common::FrameProfile::Count(Common::FrameProfile::Counter::GuestFlushNoSuccessor);
+ 		m_coalesced_flushes = 0;
+ 		m_coalesce_start_ns = 0;
+ 		return false;
+@@ -1452,6 +1453,7 @@
+ 		m_coalesce_start_ns = now;
+ 	}
+ 	if (m_coalesced_flushes >= MaxCoalescedFlushes || now - m_coalesce_start_ns >= MaxCoalesceNs) {
++		Common::FrameProfile::Count(Common::FrameProfile::Counter::GuestFlushLimit);
+ 		m_coalesced_flushes = 0;
+ 		m_coalesce_start_ns = 0;
+ 		return false;
+@@ -1464,8 +1466,12 @@
+ 	const auto sequence = EmitCallback([this, force] {
+ 		if (!force && m_pipeline != nullptr &&
+ 		    m_pipeline->ShouldCoalesceFlush(GetScheduler().CurrentTick())) {
++			Common::FrameProfile::Count(Common::FrameProfile::Counter::GuestFlushCoalesced);
+ 			return;
+ 		}
++		// Count executed callbacks, even when Flush finds no pending GPU work.
++		using Common::FrameProfile::Counter;
++		Common::FrameProfile::Count(force ? Counter::GuestFlushForced : Counter::GuestFlushIdle);
+ 		KYTY_FRAME_STAGE(GuestFlush);
+ 		GetScheduler().Flush();
+ 	}, {}, GuestMemoryEffects::Tracked);
