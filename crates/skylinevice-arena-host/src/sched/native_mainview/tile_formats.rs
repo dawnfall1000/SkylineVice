@@ -88,6 +88,9 @@ fn apply(h: &mut ReflectOptions, rows: &[Row]) {
 
 pub(super) fn initial(h: &mut ReflectOptions) {
     apply(h, INITIAL);
+    // City38 scene 26, R8_UINT. The shader reads unsigned components.
+    h.comp_hints
+        .insert(ResourcePath::user(0, 0x3a0).key(), Comp::Uint);
     // City36 B199, R16_UINT.
     h.comp_hints
         .insert(ResourcePath::user(0, 0x4c0).key(), Comp::Uint);
@@ -146,7 +149,11 @@ mod tests {
     fn only_the_proven_user2_images_receive_hints() {
         let mut h = ReflectOptions::default();
         initial(&mut h);
-        assert_eq!((h.comp_hints.len(), h.storage_formats.len()), (8, 6));
+        assert_eq!((h.comp_hints.len(), h.storage_formats.len()), (9, 6));
+        assert_eq!(
+            h.comp_hints[&ResourcePath::user(0, 0x3a0).key()],
+            Comp::Uint
+        );
         assert_eq!(
             h.comp_hints[&ResourcePath::user(0, 0x4c0).key()],
             Comp::Uint

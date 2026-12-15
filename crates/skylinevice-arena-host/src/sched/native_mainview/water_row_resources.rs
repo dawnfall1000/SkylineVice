@@ -77,6 +77,12 @@ pub(super) fn scene(index: usize, token: usize) -> Result<Bound> {
                 vk::ImageAspectFlags::COLOR,
                 0x88,
             ),
+            26 => (
+                target.primary(),
+                vk::Format::R8_UINT,
+                vk::ImageAspectFlags::COLOR,
+                0x88,
+            ),
             15 => (
                 target.companion(),
                 vk::Format::D32_SFLOAT,
@@ -100,7 +106,11 @@ pub(super) fn scene(index: usize, token: usize) -> Result<Bound> {
             "water scene {index} sampled view mismatch"
         );
         Ok(NativeBinding::Image {
-            owner: if index == 19 { "scene tile depth" } else { "water frame scene" },
+            owner: match index {
+                19 => "scene tile depth",
+                26 => "scene tail mask",
+                _ => "water frame scene",
+            },
             role: ImageRole::Sampled,
             image: *view.image,
             view: *view.view,
@@ -113,7 +123,7 @@ pub(super) fn scene(index: usize, token: usize) -> Result<Bound> {
             },
             usage: vk::ImageUsageFlags::SAMPLED,
             dimensions: (1, 1),
-            clear: if index == 19 { None } else { Some([0.0; 4]) },
+            clear: if matches!(index, 19 | 26) { None } else { Some([0.0; 4]) },
             lease: owner.target.clone(),
         })
     })))

@@ -119,6 +119,9 @@ fn resource(
     match value {
         Bound::NativeSampledImage(get) | Bound::NativeBuffer(get) => get(),
         Bound::Null if key.table == Table::B => {
+            if hash == Some(0xA601_70D6) {
+                return super::tile_gated_sample::acquire(m, image, key.slot);
+            }
             if hash == Some(0x8FDE_7540) {
                 return super::tile_frame_views::gbuffer2(m, image, key.slot.into());
             }
@@ -138,6 +141,42 @@ fn resource(
                 }
             }
             super::water_patch_record::bound(image, &Bound::record(record))
+        }
+        Bound::Null if req == (0, 0x12a0, Table::F) && hash == Some(0xDA94_F6AF) => {
+            // 036A09FD and 00932245 both select the same seeded count/stride shell.
+            let id = m.u16_at(m.global(0x0BDB_0450))?;
+            ensure!(
+                id != 0 && id >> 2 == key.slot,
+                "mismatched DA94F6AF semantic"
+            );
+            let (buffer, range, format, lease) =
+                sv_prim::startup_prim_misc::count_store_parts(image, m.global(0x0BDB_0110))
+                    .context("missing seeded C11 shell")?;
+            ensure!(
+                range == 48 * 16 && format.is_none(),
+                "unexpected C11 seed {range} {format:?}"
+            );
+            Ok(NativeBinding::Buffer {
+                owner: "tile C11",
+                buffer,
+                offset: 0,
+                range,
+                shader_offset: 0,
+                element_stride: None,
+                format,
+                lease,
+            })
+        }
+        Bound::Record(p) if req == (0, 0x1288, Table::F) && hash == Some(0xBC56_297B) => {
+            let bytes = super::tile_common::project(m, p.get())?;
+            Ok(buffer(
+                "tile material constants",
+                crate::startup_reader_draws::upload(
+                    image,
+                    &bytes,
+                    vk::BufferUsageFlags::STORAGE_BUFFER,
+                )?,
+            ))
         }
         Bound::Null => {
             ensure!(

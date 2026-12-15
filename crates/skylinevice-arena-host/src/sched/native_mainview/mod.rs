@@ -28,6 +28,8 @@ mod tile_plan;
 mod tile_depth;
 mod tile_depth_stage;
 mod tile_diffuse;
+mod tile_common;
+mod tile_gated_sample;
 mod tile_formats;
 mod tile_frame_views;
 mod tile_inherited;

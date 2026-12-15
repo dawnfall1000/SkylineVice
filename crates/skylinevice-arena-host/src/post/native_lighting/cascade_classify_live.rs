@@ -1209,7 +1209,7 @@ mod tests {
         assert_eq!(bound.generation, slice.generation);
         // SAFETY: this test owns the ring and keeps the immutable slice alive.
         assert_eq!(unsafe { slice.bytes() }, &bytes);
-        assert!(tables.compute.as_ref().unwrap().get(SlotClass::C3, 86).is_none());
+        assert!(matches!(tables.compute.as_ref().unwrap().get(SlotClass::C3, 86), Some(Bound::Null)));
         Ok(())
     }
 
