@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [lutslots](tools/ida/batches/lutslots/README.md) pin fc4f3147. Four binding sites verified on reopen. Eight query copies refreshed, one Hex-Rays body, Zword revision 105.
-- **Latest boot** city4 prepared nine PO-16 programs. Job 30 acquired scene 7 as source but pass 92 did not record. Black at epoch 1466. Alternate UI reached a textured draw then refused at K7 camera selection.
+- **Canonical IDA** [tailcam](tools/ida/batches/tailcam/README.md) pin 2517a14c. Four camera and composition sites verified on reopen. Eight query copies refreshed, three Hex-Rays bodies, Zword revision 105.
+- **Latest boot** city6 recorded pass 92 for both primary slots. The submitted 3840x2160 output at epoch 1222 shows the loading artwork. Gameplay, native 3D output and uninterrupted audio remain unverified. LUT binding and TXD upload completion verified, dispatch pending.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 2,796/5,116 (54.65%) PE isolation on city4. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
+- **Coverage** 2,796/5,116 (54.65%) PE isolation on city6. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Verify alternate UI camera ownership, the LUT descriptor join and pass 92 source access against the primary. Check completed output before crediting a draw.
+- **Next** Verify the two-layer fabric path, alternate UI camera and the next non-loading frame. Complete the LUT dispatch and verify its next reader.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,18 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - city6 visible loading output
+
+- Boot 4d79ecf49, same diagnostic caster skip and GPU fault info, SHOT_AT=150. City6 coverage 2,796/5,116. Site refreshed to 14,055 anchored locations. [Camera and composition sites](tools/ida/batches/tailcam/README.md).
+- Job 30 step 9 recorded pass 92 for slots 0 and 1 at epochs 1207 and 1208. The acquired output readback at 1222 shows dark loading artwork with a car and a mechanic. Local `target/city6-frame.png` SHA-256 4d0d74241e9693f88972bfe4bb08b019e3b275d602d581040934aab1bae537ef. This does not verify a rendered world.
+- PO-16 recorded one completed TXD upload receipt for the sampled bindings. Dispatch pending. 47 Vulkan core, 232 native post and 24 focused job 30 / composition tests passed before boot.
+
+### 2026-12-15 - city5 material stop
+
+- Boot 8f51a7a36 joined all nine LUT descriptor lists. Scene 7 and primary leases matched from epoch 1264. Frame 1329 matched the previous black capture. K7 was not verified. The last logged clear-only present was epoch 1381.
+- `target/ps5-kyty-city5.log.err` stopped at model 0009B250 phase 0, standard_2lyr_fabric_anisotropy pass 4, scalar 1 at prebuilt[1]. The existing twelve-word two-layer material cannot cover PS3054 offset 0x30.
+- AnyKyty patch 0008 rebuilt with five [flush counters](tools/anykyty/README.md#guest-flush-attribution). Twelve analyzer tests passed. No measured speedup yet.
 
 ### 2026-12-15 - city4 native post and alternate UI
 
