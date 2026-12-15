@@ -139,18 +139,29 @@ impl SceneInputs {
     }
 }
 
-// The build lease represents one primary. Empty queues still contribute
-// their registered dependency pairs to the range 41 consumer.
-fn sole_primary(work: impl Iterator<Item = (usize, PrimaryWork)>) -> Option<usize> {
-    let mut selected = None;
+// 064137D0 walks BDB4720 + index * 460h in title order. Empty queues still
+// contribute dependency pairs to range 41 but have no TLAS to publish.
+fn emitting_primaries(work: impl IntoIterator<Item = (usize, PrimaryWork)>) -> Result<Vec<usize>> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut selected = Vec::new();
     for (index, scene) in work {
+        ensure!(seen.insert(index), "duplicate RT scene {index}");
         match scene {
             PrimaryWork::Empty => {}
-            PrimaryWork::Build if selected.is_none() => selected = Some(index),
-            PrimaryWork::Build | PrimaryWork::Unresolved => return None,
+            PrimaryWork::Build => selected.push(index),
+            PrimaryWork::Unresolved => bail!("unresolved RT primary for scene {index}"),
         }
     }
-    selected
+    ensure!(!selected.is_empty(), "no emitting RT primary");
+    Ok(selected)
+}
+
+fn validate_recorded(expected: &[usize], recorded: &[usize], deferred: usize) -> Result<()> {
+    ensure!(
+        deferred == 0 && !expected.is_empty() && recorded == expected,
+        "RT primaries expected={expected:?} recorded={recorded:?} deferred={deferred}"
+    );
+    Ok(())
 }
 
 impl Staged {
@@ -170,8 +181,9 @@ impl Staged {
     }
 
     fn record_models(&self, mem: &dyn TitleMemory) -> Result<(u32, usize, usize)> {
-        let mut totals = (0, 0, 0);
-        let primary = sole_primary(self.scenes.iter().map(|s| (s.index, s.work())));
+        let mut totals = (0u32, 0usize, 0usize);
+        let indices = emitting_primaries(self.scenes.iter().map(|s| (s.index, s.work())))?;
+        let mut completed = Vec::with_capacity(indices.len());
         use sv_rt::startup_rt_scene::{GeometryKey, SceneKey};
         let generation = crate::startup_output::active_frame_generation()?;
         for s in &self.scenes {
@@ -187,7 +199,7 @@ impl Staged {
                 frame: u64::from(generation.epoch()),
             };
             let recorded =
-                crate::startup_output::record_job_rt_models(generation, key, &geometries)
+                crate::startup_output::record_job_rt_models(s.index, generation, key, &geometries)
                     .with_context(|| format!("scene {} Vulkan model builds", s.index))?;
             super::job::log_once(format!("rt-models-{}", s.index), || {
                 format!(
@@ -198,16 +210,25 @@ impl Staged {
                     s.raster.describe()
                 )
             });
-            totals.0 += recorded.stats().blas_built;
-            totals.1 += recorded.deferred().geometries.len();
-            if primary == Some(s.index) && totals.1 == 0 {
-                totals.2 = s
+            let deferred = recorded.deferred().geometries.len();
+            totals.0 = totals.0.checked_add(recorded.stats().blas_built).context("RT BLAS count overflow")?;
+            totals.1 = totals.1.checked_add(deferred).context("RT deferred count overflow")?;
+            if indices.contains(&s.index) && deferred == 0 {
+                let count = s
                     .primary
                     .as_ref()
                     .context("missing RT primary")?
-                    .record(generation, recorded)?;
+                    .record(s.index, generation, recorded)
+                    .with_context(|| format!("scene {} Vulkan primary TLAS", s.index))?;
+                totals.2 = totals.2.checked_add(count).context("RT instance count overflow")?;
+                completed.push(s.index);
+                super::job::log_once(format!("rt-primary-scene-{}", s.index), || {
+                    format!("064137D0 RT scene {} Vulkan primary TLAS recorded instances={count} frame={generation:?}", s.index)
+                });
             }
         }
+        validate_recorded(&indices, &completed, totals.1)?;
+        crate::startup_output::publish_job_rt_builds(generation, &indices)?;
         Ok(totals)
     }
 }
@@ -419,7 +440,8 @@ pub(crate) fn consume(ctx: &mut JobCtx<'_>) -> Result<()> {
                     );
                     Ok(())
                 })?;
-                let (recorded, pending, instances) = batch.record_models(&mem)?;
+                let (recorded, pending, instances) = batch.record_models(&mem)
+                    .with_context(|| format!("064137D0 scene assembly incomplete: {}", batch.summary()))?;
                 ensure!(
                     instances != 0 && pending == 0,
                     "064137D0 scene assembly incomplete: BLAS recorded={recorded} deferred={pending}: {}",
@@ -481,18 +503,32 @@ pub(crate) fn consume(ctx: &mut JobCtx<'_>) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PrimaryWork::*, Scene, sole_primary};
+    use super::{PrimaryWork::*, Scene, emitting_primaries, validate_recorded};
 
     #[test]
-    fn rt_frame_preserves_only_emitting_scene_index() {
-        assert_eq!(sole_primary([(0, Build), (1, Empty)].into_iter()), Some(0));
-        assert_eq!(sole_primary([(2, Empty), (5, Build)].into_iter()), Some(5));
-        assert_eq!(sole_primary([(0, Empty), (1, Empty)].into_iter()), None);
-        assert_eq!(
-            sole_primary([(0, Build), (1, Unresolved)].into_iter()),
-            None
-        );
-        assert_eq!(sole_primary([(0, Build), (1, Build)].into_iter()), None);
+    fn rt_frame_preserves_emitting_scene_indices() {
+        assert_eq!(emitting_primaries([(0, Build), (1, Empty)]).unwrap(), [0]);
+        assert_eq!(emitting_primaries([(2, Empty), (5, Build)]).unwrap(), [5]);
+        assert_eq!(emitting_primaries([(0, Build), (1, Build)]).unwrap(), [0, 1]);
+        assert_eq!(emitting_primaries([(2, Build), (3, Empty), (5, Build)]).unwrap(), [2, 5]);
+    }
+
+    #[test]
+    fn rt_frame_rejects_missing_or_ambiguous_selection() {
+        assert!(emitting_primaries([]).is_err());
+        assert!(emitting_primaries([(0, Empty), (1, Empty)]).is_err());
+        assert!(emitting_primaries([(0, Build), (1, Unresolved)]).is_err());
+        assert!(emitting_primaries([(0, Build), (0, Build)]).is_err());
+        assert!(emitting_primaries([(0, Empty), (0, Build)]).is_err());
+    }
+
+    #[test]
+    fn rt_frame_requires_all_selected_tlas_before_publication() {
+        assert!(validate_recorded(&[0, 1], &[0, 1], 0).is_ok());
+        assert!(validate_recorded(&[0, 1], &[0, 1], 1).is_err());
+        for actual in [&[][..], &[0], &[1], &[0, 0], &[1, 0], &[0, 1, 2]] {
+            assert!(validate_recorded(&[0, 1], actual, 0).is_err());
+        }
     }
 
     #[test]

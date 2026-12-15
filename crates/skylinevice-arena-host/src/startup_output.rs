@@ -1549,6 +1549,7 @@ fn adopt_timed_recording(
     if let Err(timing_error) = timer.begin_frame(frame_start) {
         // The job segments are discarded with the recording (no prefix was submitted).
         frame.rt_inputs = None;
+        frame.rt_build_indices = None;
         frame.lighting.discard();
         unsafe { frame.commands.abort(early) }
             .with_context(|| format!("abort adopted job recording after rejected timer start: {timing_error}"))?;
@@ -1637,6 +1638,7 @@ impl StartupFirstFrame {
         self.frame_capture.take();
         if self.primary.is_some() || self.commands.active().is_none() {
             self.rt_inputs = None;
+            self.rt_build_indices = None;
             self.lighting.discard();
         }
         if let Some((output, primary)) = self.primary.take() {
@@ -1654,6 +1656,7 @@ impl StartupFirstFrame {
             "rollback requires the matching frame recording");
         self.frame_capture.take();
         self.rt_inputs = None;
+        self.rt_build_indices = None;
         self.lighting.discard();
         let had_prefix = self.commands.has_accepted_prefix(recording);
         let result = if let Some((_, primary)) = &self.primary {
@@ -1697,7 +1700,7 @@ impl StartupFirstFrame {
         })?;
         // Both early job recordings and regular begin pass here, including frames
         // without RT. Only the frame owner's generation status can retire a scene.
-        if let Some(scene) = self.rt_scene.as_mut() {
+        for scene in self.rt_scene.values_mut() {
             scene.poll(&mut self.commands)?;
         }
         // An adopted forward cursor becomes the frame's published cursor, so the recording
@@ -1751,6 +1754,7 @@ impl StartupFirstFrame {
         // Any GPU uses have their own recording leases. Unconsumed CPU inputs
         // must not cross a submit, including an abandoned primary.
         self.rt_inputs = None;
+        self.rt_build_indices = None;
         if result.is_err() { self.lighting.discard(); }
         let result = result?;
         // An accepted title queue submit consumes the retry token even if
@@ -4239,6 +4243,7 @@ pub(crate) fn stage_job_rt_inputs(
     with_job_rt_frame(|frame| {
         let active = frame.commands.active().context("RT input staging needs an open recording")?;
         ensure!(active.key() == key, "RT input recording changed during collection");
+        frame.rt_build_indices = None;
         frame.rt_inputs = Some((key, input));
         Ok(())
     })
@@ -4253,12 +4258,16 @@ pub(crate) fn take_job_rt_inputs() -> Result<crate::native_mainview::rt_frame::S
     })
 }
 
+// The standalone path publishes trace-ready scenes. A model-only build cannot
+// supply that view, including when scene zero is the only selected primary.
+const STANDALONE_RT_SCENE: usize = usize::MAX;
+
 /// Record the selected scene on the open job recording before its ray-query consumers.
 pub(crate) fn record_job_rt_scene(
     key: sv_rt::startup_rt_scene::SceneKey,
     input: &sv_rt::native_rt_scene::SceneInput,
 ) -> Result<sv_rt::native_rt_scene::SceneLease> {
-    record_job_rt(|scene, commands, upload| {
+    record_job_rt(STANDALONE_RT_SCENE, |scene, commands, upload| {
         let stages = vk::PipelineStageFlags2::COMPUTE_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER;
         unsafe { scene.record(commands, upload, key, input, stages) }
     })
@@ -4267,11 +4276,12 @@ pub(crate) fn record_job_rt_scene(
 /// Reserve a command lifetime before recording. The owner keeps every BLAS,
 /// input and scratch allocation until submission retirement or recording abort.
 pub(crate) fn record_job_rt_models(
-    generation: FrameGeneration, key: sv_rt::startup_rt_scene::SceneKey,
+    scene_index: usize, generation: FrameGeneration, key: sv_rt::startup_rt_scene::SceneKey,
     geometries: &[sv_rt::startup_rt_scene::Geometry<'_>],
 ) -> Result<sv_rt::startup_rt_scene::Bottoms> {
     ensure!(active_frame_generation()? == generation, "RT model recording rotated");
-    record_job_rt(|scene, commands, upload| {
+    ensure!(scene_index != STANDALONE_RT_SCENE, "invalid RT model scene index");
+    record_job_rt(scene_index, |scene, commands, upload| {
         let token = std::sync::Arc::new(std::sync::OnceLock::new());
         commands.retain(generation, token.clone())?;
         let builds = unsafe { scene.record_models(commands, upload, key, geometries)? };
@@ -4281,12 +4291,13 @@ pub(crate) fn record_job_rt_models(
 }
 
 pub(crate) fn finish_job_rt_models(
-    generation: FrameGeneration, bottoms: sv_rt::startup_rt_scene::Bottoms,
+    scene_index: usize, generation: FrameGeneration, bottoms: sv_rt::startup_rt_scene::Bottoms,
     instances: &[sv_rt::startup_rt_scene::SceneInstance],
     hits: std::sync::Arc<dyn Send + Sync>,
 ) -> Result<crate::native_rt_scene::BuildLease> {
     ensure!(active_frame_generation()? == generation, "RT instance recording rotated");
-    record_job_rt(|scene, commands, upload| {
+    ensure!(scene_index != STANDALONE_RT_SCENE, "invalid RT model scene index");
+    record_job_rt(scene_index, |scene, commands, upload| {
         commands.retain(generation, hits)?;
         unsafe {
             scene.finish_models(commands, upload, bottoms, instances,
@@ -4296,35 +4307,36 @@ pub(crate) fn finish_job_rt_models(
     })
 }
 
-fn record_job_rt<T>(record: impl FnOnce(
+fn record_job_rt<T>(scene_index: usize, record: impl FnOnce(
     &mut crate::native_rt_scene::NativeRtScene, &mut FrameCommands,
     &mut sv_vkcore::vk_upload_ring::UploadQueue,
 ) -> Result<T>) -> Result<T> {
     with_job_rt_frame(|frame| {
         let recording = frame.commands.active().context("RT build needs an open recording")?;
-        let result = {
+        let result = (|| -> Result<T> {
             let mut guard = crate::vk_device::lock_renderer_pool()?;
             let pool = guard.as_mut().context("missing RT renderer pool")?.services_mut();
-            if frame.rt_scene.is_none() {
-                // Match the three command banks. FrameCommands drains their fences
-                // before this worker releases the registry.
-                frame.rt_scene = Some(unsafe {
+            // 064137D0 visits separate scene records at 0BDB4720 + i * 460h.
+            // Each has its own pending TLAS and three command banks' worth of leases.
+            let scene = match frame.rt_scene.entry(scene_index) {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => entry.insert(unsafe {
                     crate::native_rt_scene::NativeRtScene::new(
                         &pool.owner.instance,
                         pool.physical,
                         &pool.device,
                         pool.enabled_shader_features,
                         3,
+                        scene_index,
                     )?
-                });
-            }
-            let scene = frame.rt_scene.as_mut().context("missing RT registry")?;
+                }),
+            };
             pool.ensure_upload_ring()?;
             let upload = pool.upload_ring.as_mut().context("missing RT upload ring")?;
             // create_startup_frame_commands and ensure_upload_ring use queue 0 of
             // this same family. Serialize uploads under the common renderer lock.
             record(scene, &mut frame.commands, upload)
-        };
+        })();
         // A failed build may already have encoded commands. Release the pool lock
         // before discarding the recording and any primary lease it owns.
         if let Err(error) = &result {
@@ -4335,15 +4347,51 @@ fn record_job_rt<T>(record: impl FnOnce(
     })
 }
 
+fn selected_rt_builds(
+    frame: &StartupFirstFrame, generation: FrameGeneration, indices: &[usize],
+) -> Result<crate::native_rt_scene::BuildLease> {
+    let active = frame.commands.active().context("RT build set needs an open recording")?;
+    ensure!(active.key() == generation, "RT build set belongs to another recording");
+    let builds = collect_rt_builds(indices, |index| {
+        frame.rt_scene.get(&index).with_context(|| format!("missing RT scene {index}"))?
+            .acquire_build(&frame.commands)
+            .with_context(|| format!("RT scene {index} not recorded for {generation:?}"))
+    })?;
+    crate::native_rt_scene::combine_builds(builds)
+}
+
+fn collect_rt_builds<T>(indices: &[usize], mut acquire: impl FnMut(usize) -> Result<T>) -> Result<Vec<(usize, T)>> {
+    ensure!(!indices.is_empty(), "empty RT build set");
+    let mut seen = std::collections::BTreeSet::new();
+    indices.iter().map(|&index| {
+        ensure!(index != STANDALONE_RT_SCENE, "standalone RT scene in model build set");
+        ensure!(seen.insert(index), "duplicate RT scene {index}");
+        Ok((index, acquire(index)?))
+    }).collect()
+}
+
+/// Publish only a complete range 41 dependency set. Command retention keeps
+/// the actual leases alive, so later acquisitions recheck every generation.
+pub(crate) fn publish_job_rt_builds(generation: FrameGeneration, indices: &[usize]) -> Result<()> {
+    with_job_rt_frame(|frame| {
+        selected_rt_builds(frame, generation, indices)?;
+        frame.rt_build_indices = Some((generation, indices.to_vec()));
+        Ok(())
+    })
+}
+
 pub(crate) fn acquire_job_rt_build() -> Result<crate::native_rt_scene::BuildLease> {
     with_job_rt_frame(|frame| {
-        frame.rt_scene.as_ref().context("missing RT registry")?.acquire_build(&frame.commands)
+        if let Some((generation, indices)) = &frame.rt_build_indices {
+            return selected_rt_builds(frame, *generation, indices);
+        }
+        frame.rt_scene.get(&STANDALONE_RT_SCENE).context("missing published RT build set")?.acquire_build(&frame.commands)
     })
 }
 
 pub(crate) fn acquire_job_rt_scene() -> Result<sv_rt::native_rt_scene::SceneLease> {
     with_job_rt_frame(|frame| {
-        frame.rt_scene.as_ref().context("missing RT registry")?.acquire(&frame.commands)
+        frame.rt_scene.get(&STANDALONE_RT_SCENE).context("missing standalone RT scene")?.acquire(&frame.commands)
     })
 }
 
@@ -5374,7 +5422,8 @@ unsafe fn begin_owned_frame_with(
             initial.insert(StartupFirstFrame {
                 deferred_identity: None,
                 commands: create_startup_frame_commands()?,
-                rt_scene: None,
+                rt_scene: Default::default(),
+                rt_build_indices: None,
                 lighting: Default::default(),
                 rt_inputs: None,
                 owner,
@@ -7002,6 +7051,19 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_frame_timer(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rt_builds_keep_producer_order_and_require_every_scene() {
+        let builds = collect_rt_builds(&[2, 0], |index| Ok(index + 10)).unwrap();
+        assert_eq!(builds, [(2, 12), (0, 10)]);
+        for indices in [&[][..], &[0, 0], &[STANDALONE_RT_SCENE]] {
+            assert!(collect_rt_builds(indices, Ok).is_err());
+        }
+        assert!(collect_rt_builds(&[0, 1], |index| {
+            ensure!(index == 0, "missing second scene");
+            Ok(index)
+        }).is_err());
+    }
+
     #[test]
     fn stock_camera_index_formula() {
         assert_eq!(super::stock_camera_index(0, 0, 0), 0);

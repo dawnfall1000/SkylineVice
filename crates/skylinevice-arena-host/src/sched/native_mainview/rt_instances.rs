@@ -198,12 +198,14 @@ impl Primary {
 
     pub(in super::super::super) fn record(
         &self,
+        scene_index: usize,
         generation: FrameGeneration,
         bottoms: Bottoms,
     ) -> Result<usize> {
         let count = self.instances.len();
         ensure!(count != 0, "cannot record an empty RT primary");
         let lease = crate::startup_output::finish_job_rt_models(
+            scene_index,
             generation,
             bottoms,
             &self.instances,

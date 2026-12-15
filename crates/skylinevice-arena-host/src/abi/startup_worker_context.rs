@@ -67,10 +67,12 @@ pub(crate) struct StartupFrameTimer {
 pub(crate) struct StartupFirstFrame {
     pub(crate) deferred_identity: Option<(usize, crate::startup_reader_chokes::startup_reader_deferred::FrameIdentity)>,
     pub(crate) commands: FrameCommands,
-    // Rust drops fields in declaration order. Drain command fences before the RT registry.
-    pub(crate) rt_scene: Option<crate::native_rt_scene::NativeRtScene>,
-    /// Unconsumed job 78 inputs, leased only for the open frame.
+    // Rust drops fields in declaration order. Drain command fences before the RT registries.
+    pub(crate) rt_scene: std::collections::BTreeMap<usize, crate::native_rt_scene::NativeRtScene>,
+    /// Ordered scene indices published together after every emitting primary was recorded.
+    pub(crate) rt_build_indices: Option<(sv_frame::FrameGeneration, Vec<usize>)>,
     pub(crate) lighting: crate::native_lighting::LiveLighting,
+    /// Unconsumed job 78 inputs, leased only for the open frame.
     pub(crate) rt_inputs: Option<(sv_frame::FrameGeneration, crate::native_mainview::rt_frame::Staged)>,
     pub(crate) owner: WorkerContextKey,
     pub(crate) timing_owner: NonZeroUsize,

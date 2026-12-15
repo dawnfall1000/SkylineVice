@@ -3,7 +3,8 @@
 //! No title-global constants, renderer mirror, scene loader or title-pointer cache.
 use anyhow::{Context, Result, ensure};
 use ash::{Instance, Device, vk};
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
+use std::sync::Arc;
 use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration, GenerationStatus};
 use sv_rt::{native_rt_scene::{self as scene, RecordedScene, SceneInput, SceneLease},
     startup_rt_scene::{Bottoms, Completion, GeometryKey, Registry, SceneInstance, SceneKey}};
@@ -17,7 +18,24 @@ pub(crate) struct BuildLease {
     pub(crate) resources: scene::Lease,
 }
 
+/// 064137D0 orders every selected scene in range 41. Keep the indexed builds
+/// alive together, with each scene's trace view private to its own registry.
+pub(crate) fn combine_builds(builds: Vec<(usize, BuildLease)>) -> Result<BuildLease> {
+    ensure!(!builds.is_empty(), "RT range 41 has no scene builds");
+    let mut seen = BTreeSet::new();
+    let mut instance_count = 0u32;
+    for (index, build) in &builds {
+        ensure!(seen.insert(*index), "duplicate RT scene {index} in range 41");
+        ensure!(build.instance_count != 0, "RT scene {index} has no instances");
+        instance_count = instance_count.checked_add(build.instance_count)
+            .context("RT range 41 instance count overflow")?;
+    }
+    Ok(BuildLease { instance_count, resources: Arc::new(builds) })
+}
+
 pub struct NativeRtScene {
+    scene_index: usize,
+    trace_receipts: bool,
     primary_only: bool,
     registry: Registry,
     pending: Option<(FrameGeneration, RecordedScene)>,
@@ -31,11 +49,12 @@ impl NativeRtScene {
     /// Logical device, physical device, instance and negotiated features match. Same ordered
     /// queue serves upload/build/trace. Owner drops after device-idle and before device destruction.
     pub unsafe fn new(instance: &Instance, physical: vk::PhysicalDevice, device: &Device,
-        features: EnabledShaderFeatures, max_frames: usize) -> Result<Self> {
+        features: EnabledShaderFeatures, max_frames: usize, scene_index: usize) -> Result<Self> {
         let caps = features.require_ray_tracing()?;
         let mut registry = unsafe { Registry::new(instance, physical, device, caps, Completion::External, max_frames)? };
         registry.set_work_budget(14, 64 << 20)?;
-        Ok(Self { registry, primary_only: false, pending: None, submitted: VecDeque::new(), serial: 0, max_frames })
+        let trace_receipts = std::env::var_os("SKYLINEVICE_DIAG_RT_RECEIPTS").as_deref() == Some(std::ffi::OsStr::new("1"));
+        Ok(Self { scene_index, trace_receipts, registry, primary_only: false, pending: None, submitted: VecDeque::new(), serial: 0, max_frames })
     }
 
     /// Poll every frame, including while RT is not selected. Unknown/failed receipt is an error,
@@ -55,6 +74,9 @@ impl NativeRtScene {
                         self.pending = Some((key, pending));
                         return Err(error);
                     }
+                    if self.trace_receipts {
+                        eprintln!("SkylineVice RT submitted scene={} serial={serial} frame={key:?}", self.scene_index);
+                    }
                     self.serial = serial;
                     self.submitted.push_back((serial, key, resources));
                 }
@@ -64,6 +86,9 @@ impl NativeRtScene {
             match commands.generation_status(key)? {
                 GenerationStatus::Retired => {
                     self.registry.set_completed(serial);
+                    if self.trace_receipts {
+                        eprintln!("SkylineVice RT retired scene={} serial={serial} frame={key:?}", self.scene_index);
+                    }
                     self.submitted.pop_front();
                 }
                 GenerationStatus::Recording | GenerationStatus::Pending => break,
@@ -169,4 +194,38 @@ impl NativeRtScene {
     pub fn geometry_count(&self) -> usize { self.registry.geometry_count() }
     /// Withdraw producers at scene teardown; frame leases keep accepted GPU work alive.
     pub fn clear_scene(&mut self) { self.registry.clear(); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn build(index: usize, instance_count: u32) -> (usize, BuildLease) {
+        (index, BuildLease { instance_count, resources: Arc::new(()) })
+    }
+
+    #[test]
+    fn range41_retains_each_scene_until_the_last_consumer_releases_it() -> Result<()> {
+        let a = build(3, 10);
+        let b = build(0, 7);
+        let first = Arc::downgrade(&a.1.resources);
+        let second = Arc::downgrade(&b.1.resources);
+        let combined = combine_builds(vec![a, b])?;
+        assert_eq!(combined.instance_count, 17);
+        let recording = combined.resources.clone();
+        drop(combined);
+        assert!(first.upgrade().is_some() && second.upgrade().is_some());
+        drop(recording);
+        assert!(first.upgrade().is_none() && second.upgrade().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn range41_rejects_empty_duplicate_and_overflowing_builds() {
+        assert!(combine_builds(vec![]).is_err());
+        assert!(combine_builds(vec![build(0, 1), build(1, 0)]).is_err());
+        assert!(combine_builds(vec![build(2, 1), build(0, 1), build(2, 1)]).is_err());
+        assert!(combine_builds(vec![build(1, u32::MAX), build(2, 1)]).is_err());
+        assert_eq!(combine_builds(vec![build(1, u32::MAX)]).unwrap().instance_count, u32::MAX);
+    }
 }
