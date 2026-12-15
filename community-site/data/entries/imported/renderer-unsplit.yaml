@@ -85,6 +85,70 @@
         va: "0x001236D0"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-set-sh-register-range-direct-123b69
+  name: call_sceAgcCbSetShRegisterRangeDirect_123b69
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x001236D0"
+    id: fn.emit-compute-dispatch-state-flush-1236-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00123B69"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-sh-registers-indirect-123d58
+  name: call_sceAgcDcbSetShRegistersIndirect_123d58
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x001236D0"
+    id: fn.emit-compute-dispatch-state-flush-1236-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00123D58"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-00124-a98
+  name: f_table_slot_descriptor_read_00124A98
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x001236D0"
+    id: fn.emit-compute-dispatch-state-flush-1236-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00124A98"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-125475
+  name: call_sceAgcCbDispatch_125475
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x001236D0"
+    id: fn.emit-compute-dispatch-state-flush-1236-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00125475"
+  evidence:
+    level: unreviewed
 - id: site.legacy-consumer-read-first-post-device-range-base
   name: legacy_consumer_read_first_post_device_range_base
   kind: site
@@ -99,6 +163,22 @@
     addresses:
       ps5-1.00:
         va: "0x001256B4"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-release-mem-127538
+  name: call_sceAgcCbReleaseMem_127538
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x001236D0"
+    id: fn.emit-compute-dispatch-state-flush-1236-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00127538"
   evidence:
     level: unreviewed
 - id: fn.bind-ctx-class0-pointer-by-semantic-dcb
@@ -142,6 +222,102 @@
         va: "0x001279C0"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-set-base-indirect-args-127b03
+  name: call_sceAgcDcbSetBaseIndirectArgs_127b03
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x001279C0"
+    id: fn.emit-draw-index-indirect-state-flush-1279-c0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00127B03"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-index-buffer-127b16
+  name: call_sceAgcDcbSetIndexBuffer_127b16
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x001279C0"
+    id: fn.emit-draw-index-indirect-state-flush-1279-c0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00127B16"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-index-count-127b21
+  name: call_sceAgcDcbSetIndexCount_127b21
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x001279C0"
+    id: fn.emit-draw-index-indirect-state-flush-1279-c0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00127B21"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-draw-index-indirect-127b3e
+  name: call_sceAgcDcbDrawIndexIndirect_127b3e
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x001279C0"
+    id: fn.emit-draw-index-indirect-state-flush-1279-c0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00127B3E"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-uc-register-direct-127cb8
+  name: call_sceAgcDcbSetUcRegisterDirect_127cb8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x001279C0"
+    id: fn.emit-draw-index-indirect-state-flush-1279-c0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00127CB8"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-00128504
+  name: f_table_slot_descriptor_read_00128504
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x001279C0"
+    id: fn.emit-draw-index-indirect-state-flush-1279-c0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00128504"
+  evidence:
+    level: unreviewed
 - id: fn.emit-sh-user-data-range-from-shadow
   name: EmitShUserDataRangeFromShadow
   kind: function
@@ -181,6 +357,22 @@
     addresses:
       ps5-1.00:
         va: "0x00129BB0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-index-size-0600-129ed5
+  name: call_sceAgcDcbSetIndexSize_0600_129ed5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x00129BB0"
+    id: fn.flush-pending-draw-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00129ED5"
   evidence:
     level: unreviewed
 - id: site.resolve-depth-stencil-state-for-bound-view
@@ -437,6 +629,22 @@
         va: "0x0012A7E8"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-set-uc-registers-indirect-12ae03
+  name: call_sceAgcDcbSetUcRegistersIndirect_12ae03
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x00129BB0"
+    id: fn.flush-pending-draw-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0012AE03"
+  evidence:
+    level: unreviewed
 - id: site.apply-stage-pair-draw-modifier
   name: ApplyStagePairDrawModifier
   kind: site
@@ -532,6 +740,22 @@
     addresses:
       ps5-1.00:
         va: "0x0012B530"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-00134-ea8
+  name: f_table_slot_descriptor_read_00134EA8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0012B530"
+    id: fn.emit-draw-indexed-with-camera-state-flush
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00134EA8"
   evidence:
     level: unreviewed
 - id: fn.primary-camera-setup-render-phase-execute-job
@@ -2010,6 +2234,70 @@
         va: "0x011E1150"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-nop-11e1493
+  name: call_sceAgcCbNop_11e1493
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x011E1150"
+    id: fn.begin-effect-render-pass-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011E1493"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-rewind-11e149d
+  name: call_sceAgcDcbRewind_11e149d
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x011E1150"
+    id: fn.begin-effect-render-pass-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011E149D"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-jump-11e14b8
+  name: call_sceAgcDcbJump_11e14b8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x011E1150"
+    id: fn.begin-effect-render-pass-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011E14B8"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-jump-patch-set-target-0300-11e14ed
+  name: call_sceAgcJumpPatchSetTarget_0300_11e14ed
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x011E1150"
+    id: fn.begin-effect-render-pass-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011E14ED"
+  evidence:
+    level: unreviewed
 - id: site.invert-pending-scissor-and-state-for-comparison
   name: InvertPendingScissorAndStateForComparison
   kind: site
@@ -3373,6 +3661,70 @@
         va: "0x011F5211"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-nop-11f52a4
+  name: call_sceAgcCbNop_11f52a4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x011F5120"
+    id: fn.switch-legacy-command-range
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011F52A4"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-rewind-11f52ae
+  name: call_sceAgcDcbRewind_11f52ae
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x011F5120"
+    id: fn.switch-legacy-command-range
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011F52AE"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-jump-11f52c9
+  name: call_sceAgcDcbJump_11f52c9
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x011F5120"
+    id: fn.switch-legacy-command-range
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011F52C9"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-jump-patch-set-target-0300-11f52f7
+  name: call_sceAgcJumpPatchSetTarget_0300_11f52f7
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x011F5120"
+    id: fn.switch-legacy-command-range
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011F52F7"
+  evidence:
+    level: unreviewed
 - id: site.publish-fresh-legacy-command-span
   name: PublishFreshLegacyCommandSpan
   kind: site
@@ -3387,6 +3739,22 @@
     addresses:
       ps5-1.00:
         va: "0x011F5305"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-cond-exec-11f53d1
+  name: call_sceAgcDcbCondExec_11f53d1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x011F5120"
+    id: fn.switch-legacy-command-range
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011F53D1"
   evidence:
     level: unreviewed
 - id: site.publish-context-mode-and-associated-mirror
@@ -4470,6 +4838,22 @@
         va: "0x01208A46"
   evidence:
     level: unreviewed
+- id: site.f-table-slot-descriptor-read-01208-a4-e
+  name: f_table_slot_descriptor_read_01208A4E
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x01208090"
+    id: fn.bind-rotating-frame-constant-rows-1208090
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01208A4E"
+  evidence:
+    level: unreviewed
 - id: site.write-resolved-constant-backing-to-shader-arguments
   name: write_resolved_constant_backing_to_shader_arguments
   kind: site
@@ -4502,6 +4886,22 @@
         va: "0x01208A91"
   evidence:
     level: unreviewed
+- id: site.f-table-slot-descriptor-read-01208-d26
+  name: f_table_slot_descriptor_read_01208D26
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x01208090"
+    id: fn.bind-rotating-frame-constant-rows-1208090
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01208D26"
+  evidence:
+    level: unreviewed
 - id: fn.bind-rotating-frame-constant-rows-small-12094-f0
   name: BindRotatingFrameConstantRowsSmall_12094F0
   aliases:
@@ -4531,6 +4931,22 @@
     addresses:
       ps5-1.00:
         va: "0x01209650"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-01209658
+  name: f_table_slot_descriptor_read_01209658
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x012094F0"
+    id: fn.bind-rotating-frame-constant-rows-small-12094-f0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01209658"
   evidence:
     level: unreviewed
 - id: site.write-second-resolved-constant-shader-argument
@@ -5221,6 +5637,38 @@
         va: "0x0131605E"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-nop-13163eb
+  name: call_sceAgcCbNop_13163eb
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x01315AA0"
+    id: fn.submit-and-rollover-renderer-command-span-alt
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x013163EB"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-rewind-13163fb
+  name: call_sceAgcDcbRewind_13163fb
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x01315AA0"
+    id: fn.submit-and-rollover-renderer-command-span-alt
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x013163FB"
+  evidence:
+    level: unreviewed
 - id: site.submit-tls-batch-retirement-closed-dcb-span
   name: SubmitTlsBatchRetirementClosedDcbSpan
   kind: site
@@ -5235,6 +5683,54 @@
     addresses:
       ps5-1.00:
         va: "0x01316544"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-cond-exec-1316872
+  name: call_sceAgcDcbCondExec_1316872
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x01315AA0"
+    id: fn.submit-and-rollover-renderer-command-span-alt
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01316872"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-nop-get-size-1316bf9
+  name: call_sceAgcCbNopGetSize_1316bf9
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x01315AA0"
+    id: fn.submit-and-rollover-renderer-command-span-alt
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01316BF9"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-jump-patch-set-target-0300-1316c35
+  name: call_sceAgcJumpPatchSetTarget_0300_1316c35
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x01315AA0"
+    id: fn.submit-and-rollover-renderer-command-span-alt
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01316C35"
   evidence:
     level: unreviewed
 - id: fn.submit-acb-span-and-reserve-ticket
@@ -5330,6 +5826,22 @@
         va: "0x013170C7"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-release-mem-1317224
+  name: call_sceAgcCbReleaseMem_1317224
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x01316EF0"
+    id: fn.submit-acb-span-and-reserve-ticket
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01317224"
+  evidence:
+    level: unreviewed
 - id: site.retire-child-acb-old-credit-owner
   name: RetireChildAcbOldCreditOwner
   kind: site
@@ -5344,6 +5856,38 @@
     addresses:
       ps5-1.00:
         va: "0x0131724C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-131734d
+  name: call_sceAgcAcbCondExec_131734d
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x01316EF0"
+    id: fn.submit-acb-span-and-reserve-ticket
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0131734D"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-jump-patch-set-target-0300-13173b2
+  name: call_sceAgcJumpPatchSetTarget_0300_13173b2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x01316EF0"
+    id: fn.submit-acb-span-and-reserve-ticket
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x013173B2"
   evidence:
     level: unreviewed
 - id: site.drain-rollover-acb-access-records
@@ -9383,6 +9927,38 @@
         va: "0x0135F430"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-135f8a7
+  name: call_sceAgcAcbCondExec_135f8a7
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0135F430"
+    id: fn.acb-if-publish-transient-buffer-view
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0135F8A7"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-jump-135fa0c
+  name: call_sceAgcAcbJump_135fa0c
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0135F430"
+    id: fn.acb-if-publish-transient-buffer-view
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0135FA0C"
+  evidence:
+    level: unreviewed
 - id: fn.pack-buffer-view-hardware-words
   name: PackBufferViewHardwareWords
   aliases:
@@ -9625,6 +10201,38 @@
     addresses:
       ps5-1.00:
         va: "0x01374F10"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-1375303
+  name: call_sceAgcAcbCondExec_1375303
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x01374F10"
+    id: fn.upload-and-bind-transient-typed-buffer-view-acb
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01375303"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-jump-1375412
+  name: call_sceAgcAcbJump_1375412
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x01374F10"
+    id: fn.upload-and-bind-transient-typed-buffer-view-acb
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01375412"
   evidence:
     level: unreviewed
 - id: fn.create-alternate-count-stride-buffer-view
@@ -24214,6 +24822,22 @@
         va: "0x0386B69F"
   evidence:
     level: unreviewed
+- id: site.reference-stack-chk-guard-386b6af
+  name: reference___stack_chk_guard_386b6af
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0386B570"
+    id: fn.build-taa2-transient-base-pair
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0386B6AF"
+  evidence:
+    level: unreviewed
 - id: fn.build-paired-images-and-keyed-buffer-views
   name: BuildPairedImagesAndKeyedBufferViews
   aliases:
@@ -28837,6 +29461,22 @@
         va: "0x040C3AA0"
   evidence:
     level: unreviewed
+- id: site.reference-stack-chk-guard-40c3ef8
+  name: reference___stack_chk_guard_40c3ef8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x040C3AA0"
+    id: fn.initialize-startup-im-recipes-build-first-seven-recipes-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x040C3EF8"
+  evidence:
+    level: unreviewed
 - id: site.row180-gpu-scratch-retire
   name: Row180GpuScratchRetire
   kind: site
@@ -32678,6 +33318,22 @@
     addresses:
       ps5-1.00:
         va: "0x063F4689"
+  evidence:
+    level: unreviewed
+- id: site.def-63-f4-f5-a
+  name: def_63F4F5A
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063F4480"
+    id: fn.record-renderer-acceleration-structure-builds
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063F5038"
   evidence:
     level: unreviewed
 - id: fn.prepare-rt-geometry-source-records
@@ -38674,6 +39330,22 @@
     addresses:
       ps5-1.00:
         va: "0x0649AD32"
+  evidence:
+    level: unreviewed
+- id: site.reference-stack-chk-guard-649aee8
+  name: reference___stack_chk_guard_649aee8
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0649AA30"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0649AEE8"
   evidence:
     level: unreviewed
 - id: site.open-optional-decoration-file-via-device
@@ -47640,6 +48312,22 @@
         va: "0x08517A80"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-init-0090-8517d4a
+  name: call_sceAgcInit_0090_8517d4a
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08517D4A"
+  evidence:
+    level: unreviewed
 - id: site.renderer-output-initialization-result
   name: renderer_output_initialization_result
   kind: site
@@ -47670,6 +48358,22 @@
     addresses:
       ps5-1.00:
         va: "0x08517D57"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-get-register-defaults2-8517d5c
+  name: call_sceAgcGetRegisterDefaults2_8517d5c
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08517D5C"
   evidence:
     level: unreviewed
 - id: site.find-conservative-raster-default
@@ -47704,6 +48408,22 @@
         va: "0x0851870F"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-get-register-defaults2-internal-85195f9
+  name: call_sceAgcGetRegisterDefaults2Internal_85195f9
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x085195F9"
+  evidence:
+    level: unreviewed
 - id: site.trinity-import-a06
   name: TrinityImport_A06
   aliases:
@@ -47722,6 +48442,22 @@
         va: "0x08519859"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-get-is-trinity-mode-8519860
+  name: call_sceAgcGetIsTrinityMode_8519860
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08519860"
+  evidence:
+    level: unreviewed
 - id: site.agc-continue-with-command-sizing
   name: agc_continue_with_command_sizing
   kind: site
@@ -47736,6 +48472,22 @@
     addresses:
       ps5-1.00:
         va: "0x08519870"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-get-size-851987f
+  name: call_sceAgcAcbEventWriteGetSize_851987f
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851987F"
   evidence:
     level: unreviewed
 - id: site.agc-populate-command-sizing
@@ -47816,6 +48568,38 @@
     addresses:
       ps5-1.00:
         va: "0x0851A1C5"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-driver-set-tf-ring-851a27c
+  name: call_sceAgcDriverSetTFRing_851a27c
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851A27C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-driver-set-hs-offchip-param-851a2fc
+  name: call_sceAgcDriverSetHsOffchipParam_851a2fc
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851A2FC"
   evidence:
     level: unreviewed
 - id: site.publish-global-descriptor-bank-block
@@ -48234,6 +49018,38 @@
         va: "0x0851C5A7"
   evidence:
     level: unreviewed
+- id: site.call-sce-video-out-open-851c681
+  name: call_sceVideoOutOpen_851c681
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851C681"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-video-out-set-global-blend-space-851c6d8
+  name: call_sceVideoOutSetGlobalBlendSpace_851c6d8
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851C6D8"
+  evidence:
+    level: unreviewed
 - id: site.publish-console-device-hdr-byte
   name: PublishConsoleDeviceHdrByte
   kind: site
@@ -48248,6 +49064,22 @@
     addresses:
       ps5-1.00:
         va: "0x0851C7D2"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-video-out-set-flip-rate-851c8b4
+  name: call_sceVideoOutSetFlipRate_851c8b4
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851C8B4"
   evidence:
     level: unreviewed
 - id: site.device-call-default-clear-program-owner
@@ -48314,6 +49146,22 @@
         va: "0x0851C98C"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-driver-register-owner-851c9a1
+  name: call_sceAgcDriverRegisterOwner_851c9a1
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851C9A1"
+  evidence:
+    level: unreviewed
 - id: site.psr-load-registration-code-column
   name: psr_load_registration_code_column
   kind: site
@@ -48362,6 +49210,22 @@
         va: "0x0851C9B6"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-create-shader-851c9fa
+  name: call_sceAgcCreateShader_851c9fa
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851C9FA"
+  evidence:
+    level: unreviewed
 - id: site.psr-publish-registered-shader-object
   name: psr_publish_registered_shader_object
   kind: site
@@ -48376,6 +49240,22 @@
     addresses:
       ps5-1.00:
         va: "0x0851CA13"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-driver-register-resource-851ca3f
+  name: call_sceAgcDriverRegisterResource_851ca3f
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851CA3F"
   evidence:
     level: unreviewed
 - id: site.psr-check-registration-loop-limit
@@ -48428,6 +49308,22 @@
         va: "0x0851CA79"
   evidence:
     level: unreviewed
+- id: site.call-sce-video-out-add-flip-event-851cb11
+  name: call_sceVideoOutAddFlipEvent_851cb11
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851CB11"
+  evidence:
+    level: unreviewed
 - id: site.agc-device-setup-success
   name: agc_device_setup_success
   kind: site
@@ -48444,6 +49340,22 @@
         va: "0x0851CB16"
   evidence:
     level: unreviewed
+- id: site.call-sce-video-out-close-851cb24
+  name: call_sceVideoOutClose_851cb24
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851CB24"
+  evidence:
+    level: unreviewed
 - id: fn.cache-acb-packet-sizes
   name: CacheAcbPacketSizes
   kind: function
@@ -48455,6 +49367,102 @@
     addresses:
       ps5-1.00:
         va: "0x0851D9B0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-atomic-mem-get-size-851d9b4
+  name: call_sceAgcAcbAtomicMemGetSize_851d9b4
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851D9B0"
+    id: fn.cache-acb-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851D9B4"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-get-size-851d9b9
+  name: call_sceAgcAcbAcquireMemGetSize_851d9b9
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851D9B0"
+    id: fn.cache-acb-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851D9B9"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-get-size-851d9c5
+  name: call_sceAgcAcbCondExecGetSize_851d9c5
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851D9B0"
+    id: fn.cache-acb-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851D9C5"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-jump-get-size-851d9d1
+  name: call_sceAgcAcbJumpGetSize_851d9d1
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851D9B0"
+    id: fn.cache-acb-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851D9D1"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-queue-end-of-pipe-action-get-size-851d9dd
+  name: call_sceAgcCbQueueEndOfPipeActionGetSize_851d9dd
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851D9B0"
+    id: fn.cache-acb-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851D9DD"
+  evidence:
+    level: unreviewed
+- id: site.tail-jump-sce-agc-acb-rewind-get-size-851d9ea
+  name: tail_jump_sceAgcAcbRewindGetSize_851d9ea
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851D9B0"
+    id: fn.cache-acb-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851D9EA"
   evidence:
     level: unreviewed
 - id: fn.initialize-command-segment-pool
@@ -48502,6 +49510,70 @@
         va: "0x0851DAAA"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-event-write-851dcc9
+  name: call_sceAgcAcbEventWrite_851dcc9
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851D9F0"
+    id: fn.initialize-command-segment-pool
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851DCC9"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-851dce3
+  name: call_sceAgcAcbAcquireMem_851dce3
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851D9F0"
+    id: fn.initialize-command-segment-pool
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851DCE3"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-stall-command-buffer-parser-851dd85
+  name: call_sceAgcDcbStallCommandBufferParser_851dd85
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851D9F0"
+    id: fn.initialize-command-segment-pool
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851DD85"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-acquire-mem-851dda6
+  name: call_sceAgcDcbAcquireMem_851dda6
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851D9F0"
+    id: fn.initialize-command-segment-pool
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851DDA6"
+  evidence:
+    level: unreviewed
 - id: fn.build-and-register-output-slot-banks
   name: BuildAndRegisterOutputSlotBanks
   kind: function
@@ -48547,6 +49619,38 @@
         va: "0x0851E031"
   evidence:
     level: unreviewed
+- id: site.call-sce-video-out-open-851e0fd
+  name: call_sceVideoOutOpen_851e0fd
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851DEB0"
+    id: fn.build-and-register-output-slot-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851E0FD"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-video-out-set-flip-master-851e114
+  name: call_sceVideoOutSetFlipMaster_851e114
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851DEB0"
+    id: fn.build-and-register-output-slot-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851E114"
+  evidence:
+    level: unreviewed
 - id: fn.run-flip-event-pacing-thread
   name: RunFlipEventPacingThread
   aliases:
@@ -48560,6 +49664,38 @@
     addresses:
       ps5-1.00:
         va: "0x0851E1F0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-video-out-get-flip-status-851e287
+  name: call_sceVideoOutGetFlipStatus_851e287
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851E1F0"
+    id: fn.run-flip-event-pacing-thread
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851E287"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-video-out-delete-flip-event-851e2ec
+  name: call_sceVideoOutDeleteFlipEvent_851e2ec
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0851E1F0"
+    id: fn.run-flip-event-pacing-thread
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851E2EC"
   evidence:
     level: unreviewed
 - id: fn.load-effect-from-memory-path
@@ -49448,6 +50584,22 @@
         va: "0x08522217"
   evidence:
     level: unreviewed
+- id: site.call-sce-video-out-set-flip-rate-852232e
+  name: call_sceVideoOutSetFlipRate_852232e
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08521F70"
+    id: frame.finalize-primary-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0852232E"
+  evidence:
+    level: unreviewed
 - id: site.check-flip-rate-result
   name: CheckFlipRateResult
   aliases:
@@ -49484,6 +50636,22 @@
         va: "0x0852233B"
   evidence:
     level: unreviewed
+- id: site.call-sce-video-out-close-8522355
+  name: call_sceVideoOutClose_8522355
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08521F70"
+    id: frame.finalize-primary-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08522355"
+  evidence:
+    level: unreviewed
 - id: site.retire-frame-result-and-advance
   name: RetireFrameResultAndAdvance
   aliases:
@@ -49500,6 +50668,22 @@
     addresses:
       ps5-1.00:
         va: "0x0852235D"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-suspend-point-8522362
+  name: call_sceAgcSuspendPoint_8522362
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08521F70"
+    id: frame.finalize-primary-output
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08522362"
   evidence:
     level: unreviewed
 - id: site.promote-render-configurations-at-frame-end-inline
@@ -49594,6 +50778,38 @@
         va: "0x08524480"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-8524656
+  name: call_sceAgcAcbCondExec_8524656
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08524480"
+    id: fn.acb-out-of-space-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08524656"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-jump-8524762
+  name: call_sceAgcAcbJump_8524762
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08524480"
+    id: fn.acb-out-of-space-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08524762"
+  evidence:
+    level: unreviewed
 - id: fn.release-command-ring-slot-and-signal
   name: ReleaseCommandRingSlotAndSignal
   kind: function
@@ -49663,6 +50879,22 @@
     addresses:
       ps5-1.00:
         va: "0x08524CC0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-driver-submit-acb-8524e7b
+  name: call_sceAgcDriverSubmitAcb_8524e7b
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08524CC0"
+    id: fn.submit-aggregate-acb-with-end-of-pipe-action
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08524E7B"
   evidence:
     level: unreviewed
 - id: fn.sort-records48
@@ -51049,6 +52281,86 @@
         va: "0x08535088"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-create-interpolant-mapping-10000-85356bd
+  name: call_sceAgcCreateInterpolantMapping_10000_85356bd
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08534F70"
+    id: fn.draw-agc-toolkit-primitive-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x085356BD"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-create-prim-state-85356e3
+  name: call_sceAgcCreatePrimState_85356e3
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08534F70"
+    id: fn.draw-agc-toolkit-primitive-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x085356E3"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-sh-registers-indirect-853570c
+  name: call_sceAgcDcbSetShRegistersIndirect_853570c
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08534F70"
+    id: fn.draw-agc-toolkit-primitive-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853570C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-cx-registers-indirect-853572f
+  name: call_sceAgcDcbSetCxRegistersIndirect_853572f
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08534F70"
+    id: fn.draw-agc-toolkit-primitive-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853572F"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-draw-index-auto-853581c
+  name: call_sceAgcDcbDrawIndexAuto_853581c
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08534F70"
+    id: fn.draw-agc-toolkit-primitive-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853581C"
+  evidence:
+    level: unreviewed
 - id: site.reader-deferred-clear-exit
   name: ReaderDeferredClearExit
   kind: site
@@ -51225,6 +52537,166 @@
     addresses:
       ps5-1.00:
         va: "0x0853A360"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-853a732
+  name: call_sceAgcAcbEventWrite_853a732
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0853A360"
+    id: fn.record-psr-acb-bottom-level-build
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853A732"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-853a749
+  name: call_sceAgcAcbAcquireMem_853a749
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0853A360"
+    id: fn.record-psr-acb-bottom-level-build
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853A749"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-853a785
+  name: call_sceAgcAcbEventWrite_853a785
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0853A360"
+    id: fn.record-psr-acb-bottom-level-build
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853A785"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-853a79c
+  name: call_sceAgcAcbAcquireMem_853a79c
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0853A360"
+    id: fn.record-psr-acb-bottom-level-build
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853A79C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-853a916
+  name: call_sceAgcAcbEventWrite_853a916
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0853A360"
+    id: fn.record-psr-acb-bottom-level-build
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853A916"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-853a92d
+  name: call_sceAgcAcbAcquireMem_853a92d
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0853A360"
+    id: fn.record-psr-acb-bottom-level-build
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853A92D"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-853a98f
+  name: call_sceAgcAcbEventWrite_853a98f
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0853A360"
+    id: fn.record-psr-acb-bottom-level-build
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853A98F"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-853a9a6
+  name: call_sceAgcAcbAcquireMem_853a9a6
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0853A360"
+    id: fn.record-psr-acb-bottom-level-build
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853A9A6"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-853a9fa
+  name: call_sceAgcAcbEventWrite_853a9fa
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0853A360"
+    id: fn.record-psr-acb-bottom-level-build
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853A9FA"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-853aa11
+  name: call_sceAgcAcbAcquireMem_853aa11
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0853A360"
+    id: fn.record-psr-acb-bottom-level-build
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0853AA11"
   evidence:
     level: unreviewed
 - id: fn.record-psr-dcb-compact-rows
@@ -56740,6 +58212,22 @@
         va: "0x08550420"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-85504cb
+  name: call_sceAgcAcbDispatchIndirect_85504cb
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08550420"
+    id: fn.acb-if-dispatch-indirect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x085504CB"
+  evidence:
+    level: unreviewed
 - id: fn.acb-if-write-frame-recording-label
   name: AcbIf_WriteFrameRecordingLabel
   kind: function
@@ -56977,6 +58465,38 @@
     addresses:
       ps5-1.00:
         va: "0x08553551"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-event-write-8553580
+  name: call_sceAgcDcbEventWrite_8553580
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08553540"
+    id: fn.record-psr-graphics-context-build-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08553580"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-acquire-mem-85535a5
+  name: call_sceAgcDcbAcquireMem_85535a5
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08553540"
+    id: fn.record-psr-graphics-context-build-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x085535A5"
   evidence:
     level: unreviewed
 - id: fn.record-psr-graphics-context-compact-copy
@@ -57398,6 +58918,70 @@
         va: "0x08BBEF53"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-queue-end-of-pipe-action-patch-address-8bc0fa2
+  name: call_sceAgcQueueEndOfPipeActionPatchAddress_8bc0fa2
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBCF30"
+    id: fn.run-mode-zero-worker-child
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BC0FA2"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-queue-end-of-pipe-action-patch-data-8bc0fb5
+  name: call_sceAgcQueueEndOfPipeActionPatchData_8bc0fb5
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBCF30"
+    id: fn.run-mode-zero-worker-child
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BC0FB5"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-driver-submit-acb-8bc0ff7
+  name: call_sceAgcDriverSubmitAcb_8bc0ff7
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBCF30"
+    id: fn.run-mode-zero-worker-child
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BC0FF7"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-nop-get-size-8bc12ef
+  name: call_sceAgcCbNopGetSize_8bc12ef
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBCF30"
+    id: fn.run-mode-zero-worker-child
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BC12EF"
+  evidence:
+    level: unreviewed
 - id: site.publish-closed-worker-span-to-event-slot
   name: PublishClosedWorkerSpanToEventSlot
   kind: site
@@ -57464,6 +59048,54 @@
     addresses:
       ps5-1.00:
         va: "0x08BC1E7A"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-release-mem-8bc1f28
+  name: call_sceAgcCbReleaseMem_8bc1f28
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBCF30"
+    id: fn.run-mode-zero-worker-child
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BC1F28"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-jump-patch-set-target-0300-8bc1fbd
+  name: call_sceAgcJumpPatchSetTarget_0300_8bc1fbd
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBCF30"
+    id: fn.run-mode-zero-worker-child
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BC1FBD"
+  evidence:
+    level: unreviewed
+- id: site.reference-stack-chk-guard-8bc4117
+  name: reference___stack_chk_guard_8bc4117
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBCF30"
+    id: fn.run-mode-zero-worker-child
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BC4117"
   evidence:
     level: unreviewed
 - id: fn.construct-asset-stores-static-init

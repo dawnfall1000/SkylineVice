@@ -260,6 +260,70 @@
         va: "0x08F2FA00"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-set-base-indirect-args-8f2ff25
+  name: call_sceAgcDcbSetBaseIndirectArgs_8f2ff25
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F2FA00"
+    id: fn.replay-psr-dcb-prepared-build-commands
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F2FF25"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-dispatch-indirect-8f2ff55
+  name: call_sceAgcDcbDispatchIndirect_8f2ff55
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F2FA00"
+    id: fn.replay-psr-dcb-prepared-build-commands
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F2FF55"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-write-data-8f2ffef
+  name: call_sceAgcDcbWriteData_8f2ffef
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F2FA00"
+    id: fn.replay-psr-dcb-prepared-build-commands
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F2FFEF"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-8f30025
+  name: call_sceAgcCbDispatch_8f30025
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F2FA00"
+    id: fn.replay-psr-dcb-prepared-build-commands
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F30025"
+  evidence:
+    level: unreviewed
 - id: fn.replay-psr-acb-prepared-build-commands
   name: ReplayPsrAcbPreparedBuildCommands
   kind: function
@@ -271,6 +335,118 @@
     addresses:
       ps5-1.00:
         va: "0x08F30930"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f30e77
+  name: call_sceAgcAcbWriteData_8f30e77
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F30930"
+    id: fn.replay-psr-acb-prepared-build-commands
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F30E77"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-8f30eb1
+  name: call_sceAgcCbDispatch_8f30eb1
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F30930"
+    id: fn.replay-psr-acb-prepared-build-commands
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F30EB1"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-8f30ee7
+  name: call_sceAgcAcbDispatchIndirect_8f30ee7
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F30930"
+    id: fn.replay-psr-acb-prepared-build-commands
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F30EE7"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f31414
+  name: call_sceAgcAcbEventWrite_8f31414
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F30930"
+    id: fn.replay-psr-acb-prepared-build-commands
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F31414"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f31472
+  name: call_sceAgcAcbAcquireMem_8f31472
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F30930"
+    id: fn.replay-psr-acb-prepared-build-commands
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F31472"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f3156b
+  name: call_sceAgcAcbEventWrite_8f3156b
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F30930"
+    id: fn.replay-psr-acb-prepared-build-commands
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3156B"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f31595
+  name: call_sceAgcAcbAcquireMem_8f31595
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F30930"
+    id: fn.replay-psr-acb-prepared-build-commands
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F31595"
   evidence:
     level: unreviewed
 - id: fn.prepare-psr-top-level-stage08-f317-b0
@@ -520,6 +696,422 @@
         va: "0x08F3AC10"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3b055
+  name: call_sceAgcAcbWriteData_8f3b055
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3B055"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3b080
+  name: call_sceAgcAcbWriteData_8f3b080
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3B080"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3b0a8
+  name: call_sceAgcAcbWriteData_8f3b0a8
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3B0A8"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3bb6a
+  name: call_sceAgcAcbWriteData_8f3bb6a
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3BB6A"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3bd02
+  name: call_sceAgcAcbWriteData_8f3bd02
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3BD02"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3bd61
+  name: call_sceAgcAcbWriteData_8f3bd61
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3BD61"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3bdc5
+  name: call_sceAgcAcbWriteData_8f3bdc5
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3BDC5"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3c058
+  name: call_sceAgcAcbWriteData_8f3c058
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3C058"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3c261
+  name: call_sceAgcAcbWriteData_8f3c261
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3C261"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3cac7
+  name: call_sceAgcAcbWriteData_8f3cac7
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3CAC7"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3caee
+  name: call_sceAgcAcbWriteData_8f3caee
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3CAEE"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3d6ef
+  name: call_sceAgcAcbWriteData_8f3d6ef
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3D6EF"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3d73c
+  name: call_sceAgcAcbWriteData_8f3d73c
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3D73C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3d799
+  name: call_sceAgcAcbWriteData_8f3d799
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3D799"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3da14
+  name: call_sceAgcAcbWriteData_8f3da14
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3DA14"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f3dc17
+  name: call_sceAgcAcbWriteData_8f3dc17
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3DC17"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f3e07d
+  name: call_sceAgcAcbEventWrite_8f3e07d
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3E07D"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f3e094
+  name: call_sceAgcAcbAcquireMem_8f3e094
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3E094"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f3e2b7
+  name: call_sceAgcAcbEventWrite_8f3e2b7
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3E2B7"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f3e2ce
+  name: call_sceAgcAcbAcquireMem_8f3e2ce
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3E2CE"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f3e3bd
+  name: call_sceAgcAcbEventWrite_8f3e3bd
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3E3BD"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f3e3d4
+  name: call_sceAgcAcbAcquireMem_8f3e3d4
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3E3D4"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f3e5da
+  name: call_sceAgcAcbEventWrite_8f3e5da
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3E5DA"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f3e5f1
+  name: call_sceAgcAcbAcquireMem_8f3e5f1
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3E5F1"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f3e67c
+  name: call_sceAgcAcbEventWrite_8f3e67c
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3E67C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f3e693
+  name: call_sceAgcAcbAcquireMem_8f3e693
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F3AC10"
+    id: fn.build-psr-classic-top-level
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F3E693"
+  evidence:
+    level: unreviewed
 - id: fn.prepare-psr-top-level-stage08-f3-e7-b0
   name: PreparePsrTopLevelStage08F3E7B0
   kind: function
@@ -767,6 +1359,22 @@
         va: "0x08F44F50"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-dispatch-indirect-8f4b715
+  name: call_sceAgcDcbDispatchIndirect_8f4b715
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F44F50"
+    id: fn.build-psr-classic-bottom-level-variant-a
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F4B715"
+  evidence:
+    level: unreviewed
 - id: fn.validate-psr-bottom-level-build-inputs
   name: ValidatePsrBottomLevelBuildInputs
   kind: function
@@ -923,6 +1531,646 @@
         va: "0x08F515B0"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f51d9b
+  name: call_sceAgcAcbWriteData_8f51d9b
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F51D9B"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f51dd3
+  name: call_sceAgcAcbWriteData_8f51dd3
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F51DD3"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f51eaf
+  name: call_sceAgcAcbWriteData_8f51eaf
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F51EAF"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f52c06
+  name: call_sceAgcAcbWriteData_8f52c06
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F52C06"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f52f3d
+  name: call_sceAgcAcbWriteData_8f52f3d
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F52F3D"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f52f71
+  name: call_sceAgcAcbWriteData_8f52f71
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F52F71"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f52ff1
+  name: call_sceAgcAcbWriteData_8f52ff1
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F52FF1"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f530b8
+  name: call_sceAgcAcbWriteData_8f530b8
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F530B8"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f53403
+  name: call_sceAgcAcbWriteData_8f53403
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F53403"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f53465
+  name: call_sceAgcAcbWriteData_8f53465
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F53465"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f534b4
+  name: call_sceAgcAcbWriteData_8f534b4
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F534B4"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5391b
+  name: call_sceAgcAcbWriteData_8f5391b
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5391B"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5394b
+  name: call_sceAgcAcbWriteData_8f5394b
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5394B"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f53973
+  name: call_sceAgcAcbWriteData_8f53973
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F53973"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f539d5
+  name: call_sceAgcAcbWriteData_8f539d5
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F539D5"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f53a0e
+  name: call_sceAgcAcbWriteData_8f53a0e
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F53A0E"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f54acf
+  name: call_sceAgcAcbEventWrite_8f54acf
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F54ACF"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f54ae6
+  name: call_sceAgcAcbAcquireMem_8f54ae6
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F54AE6"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f54aff
+  name: call_sceAgcAcbEventWrite_8f54aff
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F54AFF"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f54b16
+  name: call_sceAgcAcbAcquireMem_8f54b16
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F54B16"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f54b28
+  name: call_sceAgcAcbEventWrite_8f54b28
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F54B28"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f54b3f
+  name: call_sceAgcAcbAcquireMem_8f54b3f
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F54B3F"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f54b7f
+  name: call_sceAgcAcbEventWrite_8f54b7f
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F54B7F"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f54ba0
+  name: call_sceAgcAcbAcquireMem_8f54ba0
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F54BA0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f54bd1
+  name: call_sceAgcAcbEventWrite_8f54bd1
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F54BD1"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f54be8
+  name: call_sceAgcAcbAcquireMem_8f54be8
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F54BE8"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f55da6
+  name: call_sceAgcAcbEventWrite_8f55da6
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F55DA6"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f55dbd
+  name: call_sceAgcAcbAcquireMem_8f55dbd
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F55DBD"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f55ea9
+  name: call_sceAgcAcbEventWrite_8f55ea9
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F55EA9"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f55ec0
+  name: call_sceAgcAcbAcquireMem_8f55ec0
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F55EC0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f56246
+  name: call_sceAgcAcbWriteData_8f56246
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F56246"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f56291
+  name: call_sceAgcAcbEventWrite_8f56291
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F56291"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f562a8
+  name: call_sceAgcAcbAcquireMem_8f562a8
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F562A8"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f5632e
+  name: call_sceAgcAcbEventWrite_8f5632e
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5632E"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f56345
+  name: call_sceAgcAcbAcquireMem_8f56345
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F56345"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-8f57185
+  name: call_sceAgcAcbDispatchIndirect_8f57185
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F57185"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f5722f
+  name: call_sceAgcAcbEventWrite_8f5722f
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5722F"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f57246
+  name: call_sceAgcAcbAcquireMem_8f57246
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F57246"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f57290
+  name: call_sceAgcAcbEventWrite_8f57290
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F57290"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f572a7
+  name: call_sceAgcAcbAcquireMem_8f572a7
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F515B0"
+    id: fn.build-psr-classic-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F572A7"
+  evidence:
+    level: unreviewed
 - id: fn.record-psr-acb-classic-aabb-nodes
   name: RecordPsrAcbClassicAabbNodes
   kind: function
@@ -934,6 +2182,38 @@
     addresses:
       ps5-1.00:
         va: "0x08F573A0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-8f57eb4
+  name: call_sceAgcAcbDispatchIndirect_8f57eb4
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F573A0"
+    id: fn.record-psr-acb-classic-aabb-nodes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F57EB4"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-8f58452
+  name: call_sceAgcAcbDispatchIndirect_8f58452
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F573A0"
+    id: fn.record-psr-acb-classic-aabb-nodes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F58452"
   evidence:
     level: unreviewed
 - id: fn.record-psr-dcb-bottom-level-build
@@ -949,6 +2229,22 @@
         va: "0x08F58810"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-set-base-indirect-args-8f58bf0
+  name: call_sceAgcDcbSetBaseIndirectArgs_8f58bf0
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F58810"
+    id: fn.record-psr-dcb-bottom-level-build
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F58BF0"
+  evidence:
+    level: unreviewed
 - id: fn.record-psr-dcb-bvh-compact-copy
   name: RecordPsrDcbBvhCompactCopy
   kind: function
@@ -960,6 +2256,38 @@
     addresses:
       ps5-1.00:
         va: "0x08F59060"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-8f59346
+  name: call_sceAgcCbDispatch_8f59346
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F59060"
+    id: fn.record-psr-dcb-bvh-compact-copy
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F59346"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-dispatch-indirect-8f59940
+  name: call_sceAgcDcbDispatchIndirect_8f59940
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F59060"
+    id: fn.record-psr-dcb-bvh-compact-copy
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F59940"
   evidence:
     level: unreviewed
 - id: fn.record-psr-acb-bvh-compact-copy
@@ -975,6 +2303,102 @@
         va: "0x08F59A10"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-8f59cc1
+  name: call_sceAgcCbDispatch_8f59cc1
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F59A10"
+    id: fn.record-psr-acb-bvh-compact-copy
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F59CC1"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f59ce9
+  name: call_sceAgcAcbEventWrite_8f59ce9
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F59A10"
+    id: fn.record-psr-acb-bvh-compact-copy
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F59CE9"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f59d00
+  name: call_sceAgcAcbAcquireMem_8f59d00
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F59A10"
+    id: fn.record-psr-acb-bvh-compact-copy
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F59D00"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-8f59e55
+  name: call_sceAgcAcbDispatchIndirect_8f59e55
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F59A10"
+    id: fn.record-psr-acb-bvh-compact-copy
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F59E55"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f59e81
+  name: call_sceAgcAcbEventWrite_8f59e81
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F59A10"
+    id: fn.record-psr-acb-bvh-compact-copy
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F59E81"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-8f59e98
+  name: call_sceAgcAcbAcquireMem_8f59e98
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F59A10"
+    id: fn.record-psr-acb-bvh-compact-copy
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F59E98"
+  evidence:
+    level: unreviewed
 - id: fn.build-psr-trinity-bottom-level-variant-a
   name: BuildPsrTrinityBottomLevelVariantA
   kind: function
@@ -988,6 +2412,70 @@
         va: "0x08F59F20"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-set-sh-register-range-direct-8f5bb1e
+  name: call_sceAgcCbSetShRegisterRangeDirect_8f5bb1e
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F59F20"
+    id: fn.build-psr-trinity-bottom-level-variant-a
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5BB1E"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-sh-registers-indirect-8f5bb3e
+  name: call_sceAgcDcbSetShRegistersIndirect_8f5bb3e
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F59F20"
+    id: fn.build-psr-trinity-bottom-level-variant-a
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5BB3E"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-set-sh-registers-direct-8f5bb8c
+  name: call_sceAgcCbSetShRegistersDirect_8f5bb8c
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F59F20"
+    id: fn.build-psr-trinity-bottom-level-variant-a
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5BB8C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-8f5bbbc
+  name: call_sceAgcCbDispatch_8f5bbbc
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F59F20"
+    id: fn.build-psr-trinity-bottom-level-variant-a
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5BBBC"
+  evidence:
+    level: unreviewed
 - id: fn.build-psr-trinity-bottom-level-variant-b
   name: BuildPsrTrinityBottomLevelVariantB
   kind: function
@@ -999,6 +2487,262 @@
     addresses:
       ps5-1.00:
         va: "0x08F5BCA0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5c091
+  name: call_sceAgcAcbWriteData_8f5c091
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5C091"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5c0e1
+  name: call_sceAgcAcbWriteData_8f5c0e1
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5C0E1"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5c118
+  name: call_sceAgcAcbWriteData_8f5c118
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5C118"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5cdcc
+  name: call_sceAgcAcbWriteData_8f5cdcc
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5CDCC"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5ce02
+  name: call_sceAgcAcbWriteData_8f5ce02
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5CE02"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5d0a2
+  name: call_sceAgcAcbWriteData_8f5d0a2
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5D0A2"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5d0d6
+  name: call_sceAgcAcbWriteData_8f5d0d6
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5D0D6"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5d2c0
+  name: call_sceAgcAcbWriteData_8f5d2c0
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5D2C0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5d322
+  name: call_sceAgcAcbWriteData_8f5d322
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5D322"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5d79a
+  name: call_sceAgcAcbWriteData_8f5d79a
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5D79A"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5d7c5
+  name: call_sceAgcAcbWriteData_8f5d7c5
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5D7C5"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5d7e7
+  name: call_sceAgcAcbWriteData_8f5d7e7
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5D7E7"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5d819
+  name: call_sceAgcAcbWriteData_8f5d819
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5D819"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-set-sh-register-range-direct-8f5d89e
+  name: call_sceAgcCbSetShRegisterRangeDirect_8f5d89e
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5D89E"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-8f5d93c
+  name: call_sceAgcCbDispatch_8f5d93c
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5D93C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-write-data-8f5d97f
+  name: call_sceAgcAcbWriteData_8f5d97f
+  kind: site
+  library:
+    id: psr
+    source: link-slot
+  module: render.rt
+  parent:
+    va: "0x08F5BCA0"
+    id: fn.build-psr-trinity-bottom-level-variant-b
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F5D97F"
   evidence:
     level: unreviewed
 - id: fn.record-psr-dcb-trinity-build-stages

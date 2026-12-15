@@ -1295,6 +1295,38 @@
         va: "0x019724E3"
   evidence:
     level: unreviewed
+- id: site.call-memcpy-19772fb
+  name: call_memcpy_19772fb
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.scene
+  parent:
+    va: "0x01972560"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019772FB"
+  evidence:
+    level: unreviewed
+- id: site.call-memcpy-197749b
+  name: call_memcpy_197749b
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.scene
+  parent:
+    va: "0x01972560"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0197749B"
+  evidence:
+    level: unreviewed
 - id: fn.submit-drawable-geometry-variants
   name: SubmitDrawableGeometryVariants
   kind: function

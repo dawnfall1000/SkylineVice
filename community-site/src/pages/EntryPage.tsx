@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useBuild } from '../App';
-import { callNote, callersOf, childrenOf, downloadIdaScript, downloadGhidraScript, downloadJson, entryById, EVIDENCE_TEXT, groupKey, groupName, isDraft, SOURCE_TEXT } from '../data';
+import { callNote, callersOf, childrenOf, downloadIdaScript, downloadGhidraScript, downloadJson, entryById, EVIDENCE_TEXT, groupKey, groupName, hasVerifiedHook, isDraft, SOURCE_TEXT } from '../data';
 
 function Copy({ text }: { text: string }) {
   const [done, setDone] = useState(false);
@@ -44,7 +44,8 @@ export function EntryPage() {
         <p className="role">{e.use.role ?? <span className="muted">No description yet.</span>}</p>
         <div className="meta">
           <span><b>Kind</b> {e.kind}</span>
-          <span><b>Evidence</b> <span className="warn strong">{EVIDENCE_TEXT[e.evidence.level]}</span></span>
+          {hasVerifiedHook(e) && <span className="strong">Hook verified{build !== 'ps5-1.00' && ' on ps5-1.00'}</span>}
+          <span><b>Role evidence</b> <span className={e.evidence.level === 'unreviewed' ? 'warn strong' : 'strong'}>{EVIDENCE_TEXT[e.evidence.level]}</span></span>
           {e.aliases.length > 0 && <span><b>Also known as</b> <span className="mono">{e.aliases.join(', ')}</span></span>}
           {isDraft(e) && <span className="warn strong">Draft: no anchor yet</span>}
           {e.hook && <span className="warn strong">Name may describe a project hook</span>}
@@ -65,8 +66,10 @@ export function EntryPage() {
             <div className="halves">
               <section className="half">
                 <h2>Locate</h2>
-                <p className="sub">Find this site in your own copy of the binary.</p>
-                {e.anchors.length === 0 && <p className="warn">No anchor yet. Only an address is recorded, which works for one build.</p>}
+                <p className="sub">{hasVerifiedHook(e)
+                  ? 'The staged executable confirms an installed hook on the pinned build (ps5-1.00). Runtime execution and review of the site’s role are tracked separately.'
+                  : 'Find this site in your own copy of the binary.'}</p>
+                {isDraft(e) && <p className="warn">Only the address is recorded so far.</p>}
                 {e.anchors.map((a, i) => (
                   <div key={i}>
                     <h3><span className="tag">{a.type}</span>Anchor</h3>
@@ -86,7 +89,7 @@ export function EntryPage() {
                     </tbody>
                   </table>
                 ) : (
-                  <p className="warn">Not resolved for this build.{e.anchors.length ? ' Use the anchor.' : ''}</p>
+                  <p className="warn">No address recorded for this build.</p>
                 )}
               </section>
 

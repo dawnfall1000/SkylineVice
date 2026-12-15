@@ -47,6 +47,22 @@
         va: "0x00012108"
   evidence:
     level: unreviewed
+- id: site.f-table-slot-descriptor-read-00012114
+  name: f_table_slot_descriptor_read_00012114
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000115B0"
+    id: fn.emit-draw-indirect-state-flush-115-b0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00012114"
+  evidence:
+    level: unreviewed
 - id: fn.emit-draw-indirect-state-flush-14620
   name: EmitDrawIndirectStateFlush_14620
   aliases:
@@ -78,6 +94,22 @@
         va: "0x00014B17"
   evidence:
     level: unreviewed
+- id: site.f-table-slot-descriptor-read-00015164
+  name: f_table_slot_descriptor_read_00015164
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00014620"
+    id: fn.emit-draw-indirect-state-flush-14620
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00015164"
+  evidence:
+    level: unreviewed
 - id: fn.draw-direct-index-auto
   name: DrawDirectIndexAuto
   aliases:
@@ -107,6 +139,22 @@
     addresses:
       ps5-1.00:
         va: "0x00020000"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-00020104
+  name: f_table_slot_descriptor_read_00020104
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0001F280"
+    id: fn.draw-direct-index-auto
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00020104"
   evidence:
     level: unreviewed
 - id: fn.sort-and-drain-dcb-deferred-groups
@@ -283,6 +331,70 @@
         va: "0x00022F1F"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-wait-until-safe-for-rendering-22f2f
+  name: call_sceAgcDcbWaitUntilSafeForRendering_22f2f
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000227E0"
+    id: fn.process-deferred-renderer-operations
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00022F2F"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-event-write-22f50
+  name: call_sceAgcDcbEventWrite_22f50
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000227E0"
+    id: fn.process-deferred-renderer-operations
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00022F50"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-event-write-22f93
+  name: call_sceAgcDcbEventWrite_22f93
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000227E0"
+    id: fn.process-deferred-renderer-operations
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00022F93"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-acquire-mem-23127
+  name: call_sceAgcDcbAcquireMem_23127
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000227E0"
+    id: fn.process-deferred-renderer-operations
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00023127"
+  evidence:
+    level: unreviewed
 - id: site.select-low-range-global-acquire
   name: SelectLowRangeGlobalAcquire
   kind: site
@@ -345,6 +457,22 @@
     addresses:
       ps5-1.00:
         va: "0x00023503"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-acquire-mem-2358a
+  name: call_sceAgcDcbAcquireMem_2358a
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000227E0"
+    id: fn.process-deferred-renderer-operations
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0002358A"
   evidence:
     level: unreviewed
 - id: site.select-deferred-range-event8-cache-action
@@ -441,6 +569,22 @@
     addresses:
       ps5-1.00:
         va: "0x00023727"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acquire-mem-set-engine-23739
+  name: call_sceAgcAcquireMemSetEngine_23739
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000227E0"
+    id: fn.process-deferred-renderer-operations
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00023739"
   evidence:
     level: unreviewed
 - id: site.decode-typed-depth-metadata-operation
@@ -553,6 +697,22 @@
     addresses:
       ps5-1.00:
         va: "0x00023F08"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-stall-command-buffer-parser-23fdf
+  name: call_sceAgcDcbStallCommandBufferParser_23fdf
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000227E0"
+    id: fn.process-deferred-renderer-operations
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00023FDF"
   evidence:
     level: unreviewed
 - id: site.trinity-gpu-pro-descriptor-a01
@@ -733,6 +893,22 @@
         va: "0x00031938"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-acquire-mem-31959
+  name: call_sceAgcDcbAcquireMem_31959
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000227E0"
+    id: fn.process-deferred-renderer-operations
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00031959"
+  evidence:
+    level: unreviewed
 - id: site.reader-deferred-deferred-exit
   name: ReaderDeferredDeferredExit
   kind: site
@@ -793,6 +969,38 @@
         va: "0x000500F0"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-set-sh-registers-indirect-520f6
+  name: call_sceAgcDcbSetShRegistersIndirect_520f6
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000500F0"
+    id: fn.emit-compute-dispatch-state-flush-500-f0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000520F6"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-00052-d38
+  name: f_table_slot_descriptor_read_00052D38
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000500F0"
+    id: fn.emit-compute-dispatch-state-flush-500-f0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00052D38"
+  evidence:
+    level: unreviewed
 - id: site.select-null-resource-fallback-52-d3-f
   name: select_null_resource_fallback_52D3F
   kind: site
@@ -807,6 +1015,38 @@
     addresses:
       ps5-1.00:
         va: "0x00052D3F"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-53aa9
+  name: call_sceAgcCbDispatch_53aa9
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000500F0"
+    id: fn.emit-compute-dispatch-state-flush-500-f0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00053AA9"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-get-data-packet-payload-address-0090-54067
+  name: call_sceAgcGetDataPacketPayloadAddress_0090_54067
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000500F0"
+    id: fn.emit-compute-dispatch-state-flush-500-f0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00054067"
   evidence:
     level: unreviewed
 - id: fn.emit-draw-indirect-state-flush-6-b7-d0
@@ -824,6 +1064,70 @@
         va: "0x0006B7D0"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-set-base-indirect-args-6b933
+  name: call_sceAgcDcbSetBaseIndirectArgs_6b933
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0006B7D0"
+    id: fn.emit-draw-indirect-state-flush-6-b7-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0006B933"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-draw-indirect-6b950
+  name: call_sceAgcDcbDrawIndirect_6b950
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0006B7D0"
+    id: fn.emit-draw-indirect-state-flush-6-b7-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0006B950"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-uc-register-direct-6baf1
+  name: call_sceAgcDcbSetUcRegisterDirect_6baf1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0006B7D0"
+    id: fn.emit-draw-indirect-state-flush-6-b7-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0006BAF1"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-0006-c364
+  name: f_table_slot_descriptor_read_0006C364
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0006B7D0"
+    id: fn.emit-draw-indirect-state-flush-6-b7-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0006C364"
+  evidence:
+    level: unreviewed
 - id: fn.renderer-draw-auto
   name: RendererDrawAuto
   kind: function
@@ -835,6 +1139,22 @@
     addresses:
       ps5-1.00:
         va: "0x0006E830"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-0006-f424
+  name: f_table_slot_descriptor_read_0006F424
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0006E830"
+    id: fn.renderer-draw-auto
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0006F424"
   evidence:
     level: unreviewed
 - id: fn.emit-draw-index-indirect-state-flush-71980
@@ -850,6 +1170,102 @@
     addresses:
       ps5-1.00:
         va: "0x00071980"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-base-indirect-args-71ae1
+  name: call_sceAgcDcbSetBaseIndirectArgs_71ae1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00071980"
+    id: fn.emit-draw-index-indirect-state-flush-71980
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00071AE1"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-index-buffer-71af4
+  name: call_sceAgcDcbSetIndexBuffer_71af4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00071980"
+    id: fn.emit-draw-index-indirect-state-flush-71980
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00071AF4"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-index-count-71aff
+  name: call_sceAgcDcbSetIndexCount_71aff
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00071980"
+    id: fn.emit-draw-index-indirect-state-flush-71980
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00071AFF"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-draw-index-indirect-71b18
+  name: call_sceAgcDcbDrawIndexIndirect_71b18
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00071980"
+    id: fn.emit-draw-index-indirect-state-flush-71980
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00071B18"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-uc-register-direct-71cb7
+  name: call_sceAgcDcbSetUcRegisterDirect_71cb7
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00071980"
+    id: fn.emit-draw-index-indirect-state-flush-71980
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00071CB7"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-00072504
+  name: f_table_slot_descriptor_read_00072504
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00071980"
+    id: fn.emit-draw-index-indirect-state-flush-71980
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00072504"
   evidence:
     level: unreviewed
 - id: fn.apply-rectangle-pass-and-draw-state
@@ -899,6 +1315,22 @@
     addresses:
       ps5-1.00:
         va: "0x00075016"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-00075674
+  name: f_table_slot_descriptor_read_00075674
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00074A50"
+    id: fn.apply-rectangle-pass-and-draw-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00075674"
   evidence:
     level: unreviewed
 - id: site.resolve-rectangle-transform-semantic-b
@@ -1010,6 +1442,22 @@
     addresses:
       ps5-1.00:
         va: "0x0008EB28"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-0008-eb34
+  name: f_table_slot_descriptor_read_0008EB34
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0008DF30"
+    id: fn.renderer-draw-indexed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0008EB34"
   evidence:
     level: unreviewed
 - id: site.read-pass-inline-pointer-range-a
@@ -1885,6 +2333,38 @@
         va: "0x0009D4BB"
   evidence:
     level: unreviewed
+- id: site.f-table-slot-descriptor-read-0009-e134
+  name: f_table_slot_descriptor_read_0009E134
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0009B250"
+    id: fn.run-pass-draw-indirect-and-dispatch-9-b250
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0009E134"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-000-a0-e98
+  name: f_table_slot_descriptor_read_000A0E98
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0009B250"
+    id: fn.run-pass-draw-indirect-and-dispatch-9-b250
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000A0E98"
+  evidence:
+    level: unreviewed
 - id: site.clear-model-output-item-and-advance
   name: ClearModelOutputItemAndAdvance
   kind: site
@@ -1899,6 +2379,22 @@
     addresses:
       ps5-1.00:
         va: "0x000A1B60"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-000-a2-f98
+  name: f_table_slot_descriptor_read_000A2F98
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0009B250"
+    id: fn.run-pass-draw-indirect-and-dispatch-9-b250
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000A2F98"
   evidence:
     level: unreviewed
 - id: site.maintain-model-item-thread-state
@@ -2191,6 +2687,22 @@
         va: "0x000A6EB0"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-a6fd7
+  name: call_sceAgcAcbCondExec_a6fd7
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0009B250"
+    id: fn.run-pass-draw-indirect-and-dispatch-9-b250
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000A6FD7"
+  evidence:
+    level: unreviewed
 - id: site.call-model-meshlet-fallback-tier
   name: CallModelMeshletFallbackTier
   kind: site
@@ -2205,6 +2717,86 @@
     addresses:
       ps5-1.00:
         va: "0x000A7B10"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-nop-a8613
+  name: call_sceAgcCbNop_a8613
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0009B250"
+    id: fn.run-pass-draw-indirect-and-dispatch-9-b250
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000A8613"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-rewind-a861d
+  name: call_sceAgcDcbRewind_a861d
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0009B250"
+    id: fn.run-pass-draw-indirect-and-dispatch-9-b250
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000A861D"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-queue-end-of-pipe-action-patch-address-a878a
+  name: call_sceAgcQueueEndOfPipeActionPatchAddress_a878a
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0009B250"
+    id: fn.run-pass-draw-indirect-and-dispatch-9-b250
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000A878A"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-queue-end-of-pipe-action-patch-data-a8799
+  name: call_sceAgcQueueEndOfPipeActionPatchData_a8799
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0009B250"
+    id: fn.run-pass-draw-indirect-and-dispatch-9-b250
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000A8799"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-driver-submit-acb-a87f0
+  name: call_sceAgcDriverSubmitAcb_a87f0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0009B250"
+    id: fn.run-pass-draw-indirect-and-dispatch-9-b250
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000A87F0"
   evidence:
     level: unreviewed
 - id: site.inline-aggregate-acb-physical-mapping
@@ -2440,6 +3032,54 @@
         va: "0x000AFC15"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-set-sh-registers-indirect-afecb
+  name: call_sceAgcDcbSetShRegistersIndirect_afecb
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000AF2A0"
+    id: fn.emit-compute-dispatch-state-flush-af2-a0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000AFECB"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-000-b0968
+  name: f_table_slot_descriptor_read_000B0968
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000AF2A0"
+    id: fn.emit-compute-dispatch-state-flush-af2-a0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B0968"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-b16ef
+  name: call_sceAgcCbDispatch_b16ef
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000AF2A0"
+    id: fn.emit-compute-dispatch-state-flush-af2-a0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B16EF"
+  evidence:
+    level: unreviewed
 - id: site.end-world-list-meshlet-capture
   name: EndWorldListMeshletCapture
   kind: site
@@ -2472,6 +3112,22 @@
         va: "0x000B1904"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-get-data-packet-payload-address-0090-b1b4d
+  name: call_sceAgcGetDataPacketPayloadAddress_0090_b1b4d
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000AF2A0"
+    id: fn.emit-compute-dispatch-state-flush-af2-a0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B1B4D"
+  evidence:
+    level: unreviewed
 - id: site.begin-compute-flush-inline-span-close
   name: BeginComputeFlushInlineSpanClose
   kind: site
@@ -2488,6 +3144,38 @@
         va: "0x000B2AB6"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-nop-b2e4e
+  name: call_sceAgcCbNop_b2e4e
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000AF2A0"
+    id: fn.emit-compute-dispatch-state-flush-af2-a0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B2E4E"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-rewind-b2e5e
+  name: call_sceAgcDcbRewind_b2e5e
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000AF2A0"
+    id: fn.emit-compute-dispatch-state-flush-af2-a0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B2E5E"
+  evidence:
+    level: unreviewed
 - id: site.submit-compute-flush-closed-dcb-span
   name: SubmitComputeFlushClosedDcbSpan
   kind: site
@@ -2502,6 +3190,22 @@
     addresses:
       ps5-1.00:
         va: "0x000B2FB4"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-b3a14
+  name: call_sceAgcAcbCondExec_b3a14
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000AF2A0"
+    id: fn.emit-compute-dispatch-state-flush-af2-a0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B3A14"
   evidence:
     level: unreviewed
 - id: fn.submit-renderer-command-span
@@ -2597,6 +3301,38 @@
         va: "0x000B46B3"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-queue-end-of-pipe-action-patch-address-b4759
+  name: call_sceAgcQueueEndOfPipeActionPatchAddress_b4759
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000B44E0"
+    id: fn.submit-renderer-command-span
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B4759"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-queue-end-of-pipe-action-patch-data-b4764
+  name: call_sceAgcQueueEndOfPipeActionPatchData_b4764
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000B44E0"
+    id: fn.submit-renderer-command-span
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B4764"
+  evidence:
+    level: unreviewed
 - id: site.attach-dcb-completion-stamp-to-retire-record
   name: AttachDcbCompletionStampToRetireRecord
   kind: site
@@ -2611,6 +3347,54 @@
     addresses:
       ps5-1.00:
         va: "0x000B47DD"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-jump-patch-set-target-0300-b4841
+  name: call_sceAgcJumpPatchSetTarget_0300_b4841
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000B44E0"
+    id: fn.submit-renderer-command-span
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B4841"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-rewind-patch-set-rewind-state-b484e
+  name: call_sceAgcRewindPatchSetRewindState_b484e
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000B44E0"
+    id: fn.submit-renderer-command-span
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B484E"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-driver-submit-dcb-b4911
+  name: call_sceAgcDriverSubmitDcb_b4911
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000B44E0"
+    id: fn.submit-renderer-command-span
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B4911"
   evidence:
     level: unreviewed
 - id: site.publish-physical-dcb-lane-zero-issued-stamp
@@ -2742,6 +3526,70 @@
         va: "0x000B563F"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-set-sh-registers-indirect-b5e2c
+  name: call_sceAgcDcbSetShRegistersIndirect_b5e2c
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000B55E0"
+    id: frame.post-admission-owner
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B5E2C"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-000-b68-c8
+  name: f_table_slot_descriptor_read_000B68C8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000B55E0"
+    id: frame.post-admission-owner
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B68C8"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-b7645
+  name: call_sceAgcCbDispatch_b7645
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000B55E0"
+    id: frame.post-admission-owner
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B7645"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-get-data-packet-payload-address-0090-b7851
+  name: call_sceAgcGetDataPacketPayloadAddress_0090_b7851
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000B55E0"
+    id: frame.post-admission-owner
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000B7851"
+  evidence:
+    level: unreviewed
 - id: site.enter-regular-work-with-clear-row-flag
   name: EnterRegularWorkWithClearRowFlag
   aliases:
@@ -2825,6 +3673,38 @@
         va: "0x000E70B0"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-e74cf
+  name: call_sceAgcAcbCondExec_e74cf
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000E70B0"
+    id: fn.acb-if-publish-transient-constant-record
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000E74CF"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-jump-e75dd
+  name: call_sceAgcAcbJump_e75dd
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000E70B0"
+    id: fn.acb-if-publish-transient-constant-record
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000E75DD"
+  evidence:
+    level: unreviewed
 - id: fn.emit-compute-dispatch-state-flush-f22-a0
   name: EmitComputeDispatchStateFlush_F22A0
   aliases:
@@ -2856,6 +3736,38 @@
     addresses:
       ps5-1.00:
         va: "0x000F3445"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-000-f5018
+  name: f_table_slot_descriptor_read_000F5018
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000F22A0"
+    id: fn.emit-compute-dispatch-state-flush-f22-a0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000F5018"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-000-f9-e58
+  name: f_table_slot_descriptor_read_000F9E58
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x000F22A0"
+    id: fn.emit-compute-dispatch-state-flush-f22-a0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x000F9E58"
   evidence:
     level: unreviewed
 - id: fn.reserve-transient-vertex-stream
@@ -2922,6 +3834,22 @@
     addresses:
       ps5-1.00:
         va: "0x0014D220"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-001517-c8
+  name: f_table_slot_descriptor_read_001517C8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0014D220"
+    id: fn.emit-compute-dispatch-state-flush-14-d220
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x001517C8"
   evidence:
     level: unreviewed
 - id: fn.dcb-if-set-sh-user-data-dword
@@ -3919,6 +4847,38 @@
         va: "0x00253B67"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-event-write-253ba5
+  name: call_sceAgcAcbEventWrite_253ba5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00253390"
+    id: fn.flush-scheduled-compute-deferred-records-acb
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00253BA5"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-253bc0
+  name: call_sceAgcAcbAcquireMem_253bc0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00253390"
+    id: fn.flush-scheduled-compute-deferred-records-acb
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00253BC0"
+  evidence:
+    level: unreviewed
 - id: fn.command-buffer-overflow-default-callback
   name: CommandBufferOverflowDefaultCallback
   kind: function
@@ -3932,6 +4892,22 @@
         va: "0x002546C0"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-debug-raise-exception-2546cb
+  name: call_sceAgcDebugRaiseException_2546cb
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002546C0"
+    id: fn.command-buffer-overflow-default-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002546CB"
+  evidence:
+    level: unreviewed
 - id: fn.finalize-renderer-context-pending-work
   name: FinalizeRendererContextPendingWork
   kind: function
@@ -3943,6 +4919,54 @@
     addresses:
       ps5-1.00:
         va: "0x002546E0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-jump-patch-set-target-0300-255507
+  name: call_sceAgcJumpPatchSetTarget_0300_255507
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002546E0"
+    id: fn.finalize-renderer-context-pending-work
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00255507"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-nop-25565b
+  name: call_sceAgcCbNop_25565b
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002546E0"
+    id: fn.finalize-renderer-context-pending-work
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0025565B"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-rewind-25566c
+  name: call_sceAgcDcbRewind_25566c
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002546E0"
+    id: fn.finalize-renderer-context-pending-work
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0025566C"
   evidence:
     level: unreviewed
 - id: fn.wait-for-renderer-stamp
@@ -4199,6 +5223,22 @@
         va: "0x0026A945"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-dma-data-26af83
+  name: call_sceAgcDcbDmaData_26af83
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0026A900"
+    id: fn.renderer-copy-region
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0026AF83"
+  evidence:
+    level: unreviewed
 - id: site.read-copy-destination-texture-subresource-selector
   name: ReadCopyDestinationTextureSubresourceSelector
   kind: site
@@ -4400,6 +5440,22 @@
         va: "0x002DD29A"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-2de5e2
+  name: call_sceAgcCbDispatch_2de5e2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002DD270"
+    id: fn.draw-visibility-buffer-scheduled-part
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002DE5E2"
+  evidence:
+    level: unreviewed
 - id: fn.draw-meshlet-indirect-loop-2-e0580
   name: DrawMeshletIndirectLoop_2E0580
   kind: function
@@ -4595,6 +5651,54 @@
     addresses:
       ps5-1.00:
         va: "0x002E2040"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-sh-registers-indirect-2e44b2
+  name: call_sceAgcDcbSetShRegistersIndirect_2e44b2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002E2040"
+    id: fn.run-pass-draw-indirect-and-dispatch-2-e2040
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002E44B2"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-002-e6-fa8
+  name: f_table_slot_descriptor_read_002E6FA8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002E2040"
+    id: fn.run-pass-draw-indirect-and-dispatch-2-e2040
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002E6FA8"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-2e7cd3
+  name: call_sceAgcCbDispatch_2e7cd3
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002E2040"
+    id: fn.run-pass-draw-indirect-and-dispatch-2-e2040
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002E7CD3"
   evidence:
     level: unreviewed
 - id: fn.process-drawable-model-virtual-operation
@@ -5668,6 +6772,38 @@
         va: "0x002F791F"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-nop-2f8686
+  name: call_sceAgcCbNop_2f8686
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002F7270"
+    id: fn.close-and-submit-tls-shared-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002F8686"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-rewind-2f8696
+  name: call_sceAgcDcbRewind_2f8696
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002F7270"
+    id: fn.close-and-submit-tls-shared-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002F8696"
+  evidence:
+    level: unreviewed
 - id: site.submit-tls-shared-batch-closed-dcb-span
   name: SubmitTlsSharedBatchClosedDcbSpan
   kind: site
@@ -5682,6 +6818,38 @@
     addresses:
       ps5-1.00:
         va: "0x002F87E2"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-cond-exec-2f8b06
+  name: call_sceAgcDcbCondExec_2f8b06
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002F7270"
+    id: fn.close-and-submit-tls-shared-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002F8B06"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-2f90d5
+  name: call_sceAgcAcbCondExec_2f90d5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002F7270"
+    id: fn.close-and-submit-tls-shared-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002F90D5"
   evidence:
     level: unreviewed
 - id: fn.draw-mesh-record-no-phase
@@ -6330,6 +7498,22 @@
         va: "0x00301C5F"
   evidence:
     level: unreviewed
+- id: site.f-table-slot-descriptor-read-003042-a8
+  name: f_table_slot_descriptor_read_003042A8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00301320"
+    id: fn.run-pass-draw-indirect-and-dispatch-301320
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x003042A8"
+  evidence:
+    level: unreviewed
 - id: site.clear-selected-model-item
   name: ClearSelectedModelItem
   aliases:
@@ -6438,6 +7622,38 @@
         va: "0x0030646F"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-3067e3
+  name: call_sceAgcCbDispatch_3067e3
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00301320"
+    id: fn.run-pass-draw-indirect-and-dispatch-301320
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x003067E3"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-sh-registers-indirect-3070db
+  name: call_sceAgcDcbSetShRegistersIndirect_3070db
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00301320"
+    id: fn.run-pass-draw-indirect-and-dispatch-301320
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x003070DB"
+  evidence:
+    level: unreviewed
 - id: site.call-model-mesh-tier-fallback
   name: CallModelMeshTierFallback
   aliases:
@@ -6518,6 +7734,22 @@
     addresses:
       ps5-1.00:
         va: "0x00307508"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-get-data-packet-payload-address-0090-30792c
+  name: call_sceAgcGetDataPacketPayloadAddress_0090_30792c
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00301320"
+    id: fn.run-pass-draw-indirect-and-dispatch-301320
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0030792C"
   evidence:
     level: unreviewed
 - id: fn.draw-scene-batch-before-model-geometry-run
@@ -7343,6 +8575,38 @@
     addresses:
       ps5-1.00:
         va: "0x00313BD7"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-base-indirect-args-315249
+  name: call_sceAgcDcbSetBaseIndirectArgs_315249
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00313920"
+    id: fn.draw-model-geometry-ranges
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00315249"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-draw-indirect-315268
+  name: call_sceAgcDcbDrawIndirect_315268
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00313920"
+    id: fn.draw-model-geometry-ranges
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00315268"
   evidence:
     level: unreviewed
 - id: site.select-instanced-material-technique
@@ -8808,6 +10072,38 @@
         va: "0x003EDA30"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-3eddb4
+  name: call_sceAgcAcbCondExec_3eddb4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x003EDA30"
+    id: fn.publish-transient-shader-constant-record-acb
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x003EDDB4"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-jump-3ede02
+  name: call_sceAgcAcbJump_3ede02
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x003EDA30"
+    id: fn.publish-transient-shader-constant-record-acb
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x003EDE02"
+  evidence:
+    level: unreviewed
 - id: fn.build-and-publish-particle-prerender-light-view-block
   name: BuildAndPublishParticlePrerenderLightViewBlock
   kind: function
@@ -8819,6 +10115,38 @@
     addresses:
       ps5-1.00:
         va: "0x00820AE0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-82296a
+  name: call_sceAgcAcbCondExec_82296a
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00820AE0"
+    id: fn.build-and-publish-particle-prerender-light-view-block
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0082296A"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-jump-8234cb
+  name: call_sceAgcAcbJump_8234cb
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00820AE0"
+    id: fn.build-and-publish-particle-prerender-light-view-block
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x008234CB"
   evidence:
     level: unreviewed
 - id: fn.gfx-context-wrapper-set-acb-sh-user-data3
@@ -11905,6 +13233,134 @@
         va: "0x00B724D0"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-set-sh-register-range-direct-b733ff
+  name: call_sceAgcCbSetShRegisterRangeDirect_b733ff
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B724D0"
+    id: fn.record-scene-reconstruction-row-pass-acb-dispatch-inlined-b724-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B733FF"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-b734f1
+  name: call_sceAgcAcbDispatchIndirect_b734f1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B724D0"
+    id: fn.record-scene-reconstruction-row-pass-acb-dispatch-inlined-b724-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B734F1"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-nop-get-size-b739f0
+  name: call_sceAgcCbNopGetSize_b739f0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B724D0"
+    id: fn.record-scene-reconstruction-row-pass-acb-dispatch-inlined-b724-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B739F0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-b73abc
+  name: call_sceAgcAcbCondExec_b73abc
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B724D0"
+    id: fn.record-scene-reconstruction-row-pass-acb-dispatch-inlined-b724-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B73ABC"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-jump-b74adb
+  name: call_sceAgcAcbJump_b74adb
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B724D0"
+    id: fn.record-scene-reconstruction-row-pass-acb-dispatch-inlined-b724-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B74ADB"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-jump-patch-set-target-0300-b75064
+  name: call_sceAgcJumpPatchSetTarget_0300_b75064
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B724D0"
+    id: fn.record-scene-reconstruction-row-pass-acb-dispatch-inlined-b724-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B75064"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-async-cond-exec-patch-set-end-b76033
+  name: call_sceAgcAsyncCondExecPatchSetEnd_b76033
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B724D0"
+    id: fn.record-scene-reconstruction-row-pass-acb-dispatch-inlined-b724-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B76033"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-set-nop-b7603d
+  name: call_sceAgcSetNop_b7603d
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B724D0"
+    id: fn.record-scene-reconstruction-row-pass-acb-dispatch-inlined-b724-d0
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B7603D"
+  evidence:
+    level: unreviewed
 - id: fn.acb-cond-exec-helper-b76890
   name: AcbCondExecHelper_B76890
   aliases:
@@ -11918,6 +13374,22 @@
     addresses:
       ps5-1.00:
         va: "0x00B76890"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-set-sh-registers-direct-b76937
+  name: call_sceAgcCbSetShRegistersDirect_b76937
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B76890"
+    id: fn.acb-cond-exec-helper-b76890
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B76937"
   evidence:
     level: unreviewed
 - id: site.store-ctx-acb-flags1-e240
@@ -11934,6 +13406,134 @@
     addresses:
       ps5-1.00:
         va: "0x00B7694E"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-nop-get-size-b76eb3
+  name: call_sceAgcCbNopGetSize_b76eb3
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B76890"
+    id: fn.acb-cond-exec-helper-b76890
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B76EB3"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-b76f81
+  name: call_sceAgcAcbCondExec_b76f81
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B76890"
+    id: fn.acb-cond-exec-helper-b76890
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B76F81"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-jump-b770ca
+  name: call_sceAgcAcbJump_b770ca
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B76890"
+    id: fn.acb-cond-exec-helper-b76890
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B770CA"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-jump-patch-set-target-0300-b77309
+  name: call_sceAgcJumpPatchSetTarget_0300_b77309
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B76890"
+    id: fn.acb-cond-exec-helper-b76890
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B77309"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-async-cond-exec-patch-set-end-b773eb
+  name: call_sceAgcAsyncCondExecPatchSetEnd_b773eb
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B76890"
+    id: fn.acb-cond-exec-helper-b76890
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B773EB"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-set-nop-b773f2
+  name: call_sceAgcSetNop_b773f2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B76890"
+    id: fn.acb-cond-exec-helper-b76890
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B773F2"
+  evidence:
+    level: unreviewed
+- id: site.f-table-slot-descriptor-read-00-b77651
+  name: f_table_slot_descriptor_read_00B77651
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B76890"
+    id: fn.acb-cond-exec-helper-b76890
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B77651"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-get-data-packet-payload-address-0090-b77ab8
+  name: call_sceAgcGetDataPacketPayloadAddress_0090_b77ab8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B76890"
+    id: fn.acb-cond-exec-helper-b76890
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B77AB8"
   evidence:
     level: unreviewed
 - id: fn.record-ptx-prerender-emitter-acb-bind-and-dispatch-inlined-b7-de20
@@ -12125,6 +13725,22 @@
         va: "0x00B8016D"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-b8023b
+  name: call_sceAgcAcbDispatchIndirect_b8023b
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B7DE20"
+    id: fn.record-ptx-prerender-emitter-acb-bind-and-dispatch-inlined-b7-de20
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B8023B"
+  evidence:
+    level: unreviewed
 - id: site.select-particle-direct-dispatch
   name: SelectParticleDirectDispatch
   kind: site
@@ -12141,6 +13757,54 @@
         va: "0x00B8035A"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-b80421
+  name: call_sceAgcCbDispatch_b80421
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B7DE20"
+    id: fn.record-ptx-prerender-emitter-acb-bind-and-dispatch-inlined-b7-de20
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B80421"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-b80795
+  name: call_sceAgcAcbCondExec_b80795
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B7DE20"
+    id: fn.record-ptx-prerender-emitter-acb-bind-and-dispatch-inlined-b7-de20
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B80795"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-b80efb
+  name: call_sceAgcAcbCondExec_b80efb
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B7DE20"
+    id: fn.record-ptx-prerender-emitter-acb-bind-and-dispatch-inlined-b7-de20
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B80EFB"
+  evidence:
+    level: unreviewed
 - id: site.select-particle-orientation-transform
   name: SelectParticleOrientationTransform
   kind: site
@@ -12155,6 +13819,38 @@
     addresses:
       ps5-1.00:
         va: "0x00B81719"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-jump-b81e5f
+  name: call_sceAgcAcbJump_b81e5f
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B7DE20"
+    id: fn.record-ptx-prerender-emitter-acb-bind-and-dispatch-inlined-b7-de20
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B81E5F"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-jump-b8216e
+  name: call_sceAgcAcbJump_b8216e
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00B7DE20"
+    id: fn.record-ptx-prerender-emitter-acb-bind-and-dispatch-inlined-b7-de20
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00B8216E"
   evidence:
     level: unreviewed
 - id: fn.bind-particle-emitter-shared-inputs
@@ -12258,6 +13954,38 @@
     addresses:
       ps5-1.00:
         va: "0x00BD5FD0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-cond-exec-bd8167
+  name: call_sceAgcAcbCondExec_bd8167
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00BD5FD0"
+    id: fn.execute-draw-item-acb-default
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00BD8167"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-jump-bd8f67
+  name: call_sceAgcAcbJump_bd8f67
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00BD5FD0"
+    id: fn.execute-draw-item-acb-default
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00BD8F67"
   evidence:
     level: unreviewed
 - id: fn.update-frame-trigonometric-constants
@@ -12616,6 +14344,198 @@
     addresses:
       ps5-1.00:
         va: "0x0286E940"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-286f5aa
+  name: call_sceAgcAcbDispatchIndirect_286f5aa
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0286E940"
+    id: fn.record-psr-acb-build-and-refit-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0286F5AA"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-286f618
+  name: call_sceAgcAcbEventWrite_286f618
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0286E940"
+    id: fn.record-psr-acb-build-and-refit-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0286F618"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-286f62f
+  name: call_sceAgcAcbAcquireMem_286f62f
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0286E940"
+    id: fn.record-psr-acb-build-and-refit-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0286F62F"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-286f845
+  name: call_sceAgcAcbDispatchIndirect_286f845
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0286E940"
+    id: fn.record-psr-acb-build-and-refit-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0286F845"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-286fc75
+  name: call_sceAgcAcbEventWrite_286fc75
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0286E940"
+    id: fn.record-psr-acb-build-and-refit-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0286FC75"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-286fc8c
+  name: call_sceAgcAcbAcquireMem_286fc8c
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0286E940"
+    id: fn.record-psr-acb-build-and-refit-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0286FC8C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-287015c
+  name: call_sceAgcAcbDispatchIndirect_287015c
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0286E940"
+    id: fn.record-psr-acb-build-and-refit-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0287015C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-28703a7
+  name: call_sceAgcAcbEventWrite_28703a7
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0286E940"
+    id: fn.record-psr-acb-build-and-refit-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x028703A7"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-28703be
+  name: call_sceAgcAcbAcquireMem_28703be
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0286E940"
+    id: fn.record-psr-acb-build-and-refit-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x028703BE"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-28705c5
+  name: call_sceAgcAcbDispatchIndirect_28705c5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0286E940"
+    id: fn.record-psr-acb-build-and-refit-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x028705C5"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-28705ec
+  name: call_sceAgcAcbEventWrite_28705ec
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0286E940"
+    id: fn.record-psr-acb-build-and-refit-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x028705EC"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-2870603
+  name: call_sceAgcAcbAcquireMem_2870603
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0286E940"
+    id: fn.record-psr-acb-build-and-refit-batch
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02870603"
   evidence:
     level: unreviewed
 - id: fn.build-pass-draw-item-indirect-args
@@ -13751,6 +15671,486 @@
         va: "0x02B9048D"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-event-write-2b90766
+  name: call_sceAgcAcbEventWrite_2b90766
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B90766"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-2b9077d
+  name: call_sceAgcAcbAcquireMem_2b9077d
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B9077D"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-2b90939
+  name: call_sceAgcAcbDispatchIndirect_2b90939
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B90939"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-2b9095f
+  name: call_sceAgcAcbEventWrite_2b9095f
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B9095F"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-2b90976
+  name: call_sceAgcAcbAcquireMem_2b90976
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B90976"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-2b90b66
+  name: call_sceAgcAcbEventWrite_2b90b66
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B90B66"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-2b90b7d
+  name: call_sceAgcAcbAcquireMem_2b90b7d
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B90B7D"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-2b90d36
+  name: call_sceAgcAcbDispatchIndirect_2b90d36
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B90D36"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-2b90d5c
+  name: call_sceAgcAcbEventWrite_2b90d5c
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B90D5C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-2b90d73
+  name: call_sceAgcAcbAcquireMem_2b90d73
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B90D73"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-2b90f2f
+  name: call_sceAgcAcbDispatchIndirect_2b90f2f
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B90F2F"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-2b90f55
+  name: call_sceAgcAcbEventWrite_2b90f55
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B90F55"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-2b90f6c
+  name: call_sceAgcAcbAcquireMem_2b90f6c
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B90F6C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-2b913dd
+  name: call_sceAgcAcbEventWrite_2b913dd
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B913DD"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-2b913f4
+  name: call_sceAgcAcbAcquireMem_2b913f4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B913F4"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-2b915b0
+  name: call_sceAgcAcbDispatchIndirect_2b915b0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B915B0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-2b915d6
+  name: call_sceAgcAcbEventWrite_2b915d6
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B915D6"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-2b915ed
+  name: call_sceAgcAcbAcquireMem_2b915ed
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B915ED"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-2b917a9
+  name: call_sceAgcAcbDispatchIndirect_2b917a9
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B917A9"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-2b917cf
+  name: call_sceAgcAcbEventWrite_2b917cf
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B917CF"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-2b917e6
+  name: call_sceAgcAcbAcquireMem_2b917e6
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B917E6"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-2b919a2
+  name: call_sceAgcAcbDispatchIndirect_2b919a2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B919A2"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-2b91b6e
+  name: call_sceAgcAcbDispatchIndirect_2b91b6e
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B91B6E"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-2b91b94
+  name: call_sceAgcAcbEventWrite_2b91b94
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B91B94"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-2b91bab
+  name: call_sceAgcAcbAcquireMem_2b91bab
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B91BAB"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-dispatch-indirect-2b91d64
+  name: call_sceAgcAcbDispatchIndirect_2b91d64
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B91D64"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-2b91d8a
+  name: call_sceAgcAcbEventWrite_2b91d8a
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B91D8A"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-2b91da1
+  name: call_sceAgcAcbAcquireMem_2b91da1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B91DA1"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-2b91f8e
+  name: call_sceAgcAcbEventWrite_2b91f8e
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B91F8E"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-acquire-mem-2b91fa5
+  name: call_sceAgcAcbAcquireMem_2b91fa5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02B90380"
+    id: fn.finalize-psr-acb-build-headers
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02B91FA5"
+  evidence:
+    level: unreviewed
 - id: fn.build-regular-context-constant-payloads
   name: BuildRegularContextConstantPayloads
   aliases:
@@ -13982,6 +16382,54 @@
     addresses:
       ps5-1.00:
         va: "0x02E335E7"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-set-sh-registers-indirect-2e33938
+  name: call_sceAgcDcbSetShRegistersIndirect_2e33938
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02E33470"
+    id: fn.render-job-phase65-end-of-phase-meshlet-culling-and-composite-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02E33938"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-2e356b5
+  name: call_sceAgcCbDispatch_2e356b5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02E33470"
+    id: fn.render-job-phase65-end-of-phase-meshlet-culling-and-composite-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02E356B5"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-get-data-packet-payload-address-0090-2e357bb
+  name: call_sceAgcGetDataPacketPayloadAddress_0090_2e357bb
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02E33470"
+    id: fn.render-job-phase65-end-of-phase-meshlet-culling-and-composite-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02E357BB"
   evidence:
     level: unreviewed
 - id: site.test-job65-scissor-reset-config
@@ -14529,6 +16977,22 @@
     addresses:
       ps5-1.00:
         va: "0x030F5C43"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-release-mem-30f5ed2
+  name: call_sceAgcCbReleaseMem_30f5ed2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x030F2970"
+    id: fn.hair-compute-phase58-dispatch-strand-and-skin-passes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x030F5ED2"
   evidence:
     level: unreviewed
 - id: fn.dispatch-toolkit-compute-with-buffer-view
@@ -15261,6 +17725,22 @@
         va: "0x036BED7C"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-acb-wait-reg-mem-36bedb5
+  name: call_sceAgcAcbWaitRegMem_36bedb5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036BEDB5"
+  evidence:
+    level: unreviewed
 - id: fn.initialize-child-aggregate-lane-record
   name: InitializeChildAggregateLaneRecord
   kind: function
@@ -15562,6 +18042,22 @@
         va: "0x03E47C10"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-stall-command-buffer-parser-get-size-3e47c4c
+  name: call_sceAgcDcbStallCommandBufferParserGetSize_3e47c4c
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x03E47C10"
+    id: fn.cache-dcb-event-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E47C4C"
+  evidence:
+    level: unreviewed
 - id: fn.cache-dcb-packet-sizes
   name: CacheDcbPacketSizes
   kind: function
@@ -15573,6 +18069,102 @@
     addresses:
       ps5-1.00:
         va: "0x03E47C60"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-atomic-mem-get-size-3e47c64
+  name: call_sceAgcDcbAtomicMemGetSize_3e47c64
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x03E47C60"
+    id: fn.cache-dcb-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E47C64"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-acquire-mem-get-size-3e47c69
+  name: call_sceAgcDcbAcquireMemGetSize_3e47c69
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x03E47C60"
+    id: fn.cache-dcb-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E47C69"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-cond-exec-get-size-3e47c75
+  name: call_sceAgcDcbCondExecGetSize_3e47c75
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x03E47C60"
+    id: fn.cache-dcb-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E47C75"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-jump-get-size-3e47c81
+  name: call_sceAgcDcbJumpGetSize_3e47c81
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x03E47C60"
+    id: fn.cache-dcb-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E47C81"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-cb-queue-end-of-pipe-action-get-size-3e47c8d
+  name: call_sceAgcCbQueueEndOfPipeActionGetSize_3e47c8d
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x03E47C60"
+    id: fn.cache-dcb-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E47C8D"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-rewind-get-size-3e47c99
+  name: call_sceAgcDcbRewindGetSize_3e47c99
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x03E47C60"
+    id: fn.cache-dcb-packet-sizes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E47C99"
   evidence:
     level: unreviewed
 - id: fn.init-indirect-diffuse-lighting-effect

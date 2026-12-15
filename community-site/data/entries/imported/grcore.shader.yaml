@@ -29,6 +29,22 @@
         va: "0x0000135B"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-driver-register-owner-1f76
+  name: call_sceAgcDriverRegisterOwner_1f76
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.shader
+  parent:
+    va: "0x00001340"
+    id: fn.init-agc-toolkit-program-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00001F76"
+  evidence:
+    level: unreviewed
 - id: site.skip-toolkit-registrations-when-unavailable
   name: SkipToolkitRegistrationsWhenUnavailable
   kind: site

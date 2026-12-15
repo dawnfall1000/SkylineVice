@@ -43,6 +43,41 @@ for (const file of entryFiles) {
   for (const row of rows) entries.push({ ...row, file });
 }
 
+const proof = JSON.parse(readFileSync(join(root, 'data/anchors.json'), 'utf8'));
+const renderer = JSON.parse(readFileSync(join(root, 'data/renderer.json'), 'utf8'));
+if (proof.staged_sha256 !== renderer.staged || renderer.build !== 'ps5-1.00')
+  throw Error('Hook and renderer snapshots disagree. Run npm run refresh.');
+const hooks = new Map(proof.hooks.map(h => [h.va, h]));
+if (hooks.size !== proof.hooks.length) throw Error('Duplicate installed hook address');
+const byAddress = new Map();
+for (const {va, ...anchor} of proof.anchors) {
+  if (!['constant', 'import-call'].includes(anchor.type)) throw Error('Unknown automatic anchor');
+  if (!byAddress.has(va)) byAddress.set(va, []);
+  byAddress.get(va).push(anchor);
+}
+let verified = 0;
+for (const e of entries) {
+  if (!['function', 'site'].includes(e.kind)) continue;
+  const va = Number(e.locate?.addresses?.[renderer.build]?.va);
+  if (!Number.isInteger(va)) continue;
+  const anchors = [...(e.locate.anchors ?? [])];
+  const hook = hooks.get(va);
+  if (hook) {
+    if (!['call', 'jump'].includes(hook.kind) || !Number.isSafeInteger(hook.target) || hook.target <= 0)
+      throw Error('Invalid installed hook at ' + e.id);
+    const rva = v => '0x' + v.toString(16).padStart(8, '0').toUpperCase();
+    anchors.unshift({type: 'installed-hook', steps: [
+      `Compare the baseline and staged PE at RVA ${rva(va + 0x10000)}.`,
+      `Follow the installed ${hook.kind} to .svtext at RVA ${rva(hook.target)}.`,
+    ], expect: `Staged PE SHA-256 ${proof.staged_sha256}`});
+    verified++;
+    hooks.delete(va);
+  }
+  for (const a of byAddress.get(va) ?? []) if (!anchors.some(existing => existing.type === a.type)) anchors.push(a);
+  e.locate.anchors = anchors;
+}
+if (hooks.size) throw Error(`${hooks.size} installed hooks missing from the Engine Map. Run npm run refresh.`);
+console.log(`${verified} entries with verified installed hooks`);
 const ids = new Set();
 const names = new Set();
 for (const e of entries) {

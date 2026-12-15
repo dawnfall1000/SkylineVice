@@ -79,5 +79,9 @@ from the edge file modification time. Normal site builds need no local scan.
 
 ## Maintainer refresh
 
+The map accepts an installed hook as a verified anchor on the pinned build. Select **Hook verified on pinned build** to browse these entries. The check compares the exact named instruction in the baseline and staged PE and follows a changed direct call or jump into executable `.svtext`. A nearby patch or a hook-like name does not qualify. This verifies installation. Runtime execution and review of the engine role have separate evidence.
+
+`data/anchors.json` contains the PE hashes, branch destinations, scheduler registration recipes and unique AGC import signatures. The refresh promotes matching labels from the generated tables into searchable entries. It requires the pinned ELF, Python Capstone, the module dump and `target/rdecomp/agc-callsites.tsv`. The public build checks that every installed hook has a map entry and that the renderer snapshot matches the staged hash.
+
 From community-site in the Windows workspace after staging a renderer and exporting IDA, run `npm run refresh` followed by `npm run build`. The refresh reruns the boundary census, checks both PE hashes, imports renderer coverage and the engine map, and validates entries. To name the receipt directory use `npm run refresh -- ../target/city1-coverage`. Commit the generated data with the corresponding renderer changes. The public builder only needs the checked-in snapshots.
 

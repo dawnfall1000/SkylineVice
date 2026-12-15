@@ -266,6 +266,22 @@
         va: "0x0315F5FB"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-dispatch-315f798
+  name: call_sceAgcCbDispatch_315f798
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.sky
+  parent:
+    va: "0x0315CB80"
+    id: fn.render-frame-lighting-and-weathering-tail
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0315F798"
+  evidence:
+    level: unreviewed
 - id: site.select-job82-render-camera
   name: SelectJob82RenderCamera
   kind: site

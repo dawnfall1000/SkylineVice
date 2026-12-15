@@ -2888,6 +2888,22 @@
         va: "0x019891B0"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-jump-19891d6
+  name: call_sceAgcDcbJump_19891d6
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019889D0"
+    id: fn.begin-renderer-frame-recording
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019891D6"
+  evidence:
+    level: unreviewed
 - id: site.publish-first-legacy-range-jump
   name: PublishFirstLegacyRangeJump
   kind: site
@@ -2936,6 +2952,22 @@
         va: "0x01989273"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-cb-release-mem-19892a0
+  name: call_sceAgcCbReleaseMem_19892a0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019889D0"
+    id: fn.begin-renderer-frame-recording
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019892A0"
+  evidence:
+    level: unreviewed
 - id: site.load-default-frame-pending-rectangle
   name: load_default_frame_pending_rectangle
   kind: site
@@ -2966,6 +2998,22 @@
     addresses:
       ps5-1.00:
         va: "0x0198938D"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-dcb-acquire-mem-19893ad
+  name: call_sceAgcDcbAcquireMem_19893ad
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.phase
+  parent:
+    va: "0x019889D0"
+    id: fn.begin-renderer-frame-recording
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x019893AD"
   evidence:
     level: unreviewed
 - id: site.frame-begin-transient-mode-lock-sweep

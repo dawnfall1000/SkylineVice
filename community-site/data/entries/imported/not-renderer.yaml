@@ -1925,6 +1925,22 @@
         va: "0x008B8330"
   evidence:
     level: unreviewed
+- id: site.call-sce-pad-set-vibration-8b8356
+  name: call_scePadSetVibration_8b8356
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x008B8330"
+    id: fn.pad-stop-vibration-virtual
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x008B8356"
+  evidence:
+    level: unreviewed
 - id: fn.update-player-pad-snapshots-and-gates
   name: UpdatePlayerPadSnapshotsAndGates
   aliases:
@@ -7706,6 +7722,22 @@
         va: "0x033CAC80"
   evidence:
     level: unreviewed
+- id: site.call-sce-user-service-get-initial-user-352b2a2
+  name: call_sceUserServiceGetInitialUser_352b2a2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x0352B280"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0352B2A2"
+  evidence:
+    level: unreviewed
 - id: fn.flat-hash-map-u32-get-or-insert-aefb8-b0
   name: FlatHashMapU32GetOrInsert_AEFB8B0
   kind: function
@@ -10355,6 +10387,54 @@
     addresses:
       ps5-1.00:
         va: "0x04166FA0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-user-service-initialize-419892e
+  name: call_sceUserServiceInitialize_419892e
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x041987F0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0419892E"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-user-service-get-initial-user-419893a
+  name: call_sceUserServiceGetInitialUser_419893a
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x041987F0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0419893A"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-user-service-get-login-user-id-list-419894f
+  name: call_sceUserServiceGetLoginUserIdList_419894f
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x041987F0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0419894F"
   evidence:
     level: unreviewed
 - id: fn.title-audio-ring-and-audio-out2-root
@@ -13741,6 +13821,54 @@
         va: "0x0840F780"
   evidence:
     level: unreviewed
+- id: site.call-sce-ime-update-840f7db
+  name: call_sceImeUpdate_840f7db
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x0840F780"
+    id: fn.poll-input-and-emit-pad-edges
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0840F7DB"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-ime-keyboard-open-840f951
+  name: call_sceImeKeyboardOpen_840f951
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x0840F780"
+    id: fn.poll-input-and-emit-pad-edges
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0840F951"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-ime-keyboard-close-840f9cf
+  name: call_sceImeKeyboardClose_840f9cf
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x0840F780"
+    id: fn.poll-input-and-emit-pad-edges
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0840F9CF"
+  evidence:
+    level: unreviewed
 - id: fn.dispatch-input-listeners
   name: DispatchInputListeners
   aliases:
@@ -13831,6 +13959,22 @@
         va: "0x084123B0"
   evidence:
     level: unreviewed
+- id: site.call-sce-pad-read-state-84123fd
+  name: call_scePadReadState_84123fd
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x084123B0"
+    id: fn.poll-physical-pad-record
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x084123FD"
+  evidence:
+    level: unreviewed
 - id: site.title-pad-read-return-site
   name: TitlePadReadReturnSite
   kind: site
@@ -13863,6 +14007,38 @@
     addresses:
       ps5-1.00:
         va: "0x08412509"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-get-controller-information-84125f5
+  name: call_scePadGetControllerInformation_84125f5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x084123B0"
+    id: fn.poll-physical-pad-record
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x084125F5"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-is-remote-controller-841260b
+  name: call_scePadIsRemoteController_841260b
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x084123B0"
+    id: fn.poll-physical-pad-record
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0841260B"
   evidence:
     level: unreviewed
 - id: site.publish-pad-button-mask
@@ -13901,6 +14077,38 @@
         va: "0x08412660"
   evidence:
     level: unreviewed
+- id: site.call-sce-pad-get-trigger-effect-state-8412885
+  name: call_scePadGetTriggerEffectState_8412885
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x084123B0"
+    id: fn.poll-physical-pad-record
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08412885"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-get-trigger-effect-state-8412893
+  name: call_scePadGetTriggerEffectState_8412893
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x084123B0"
+    id: fn.poll-physical-pad-record
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08412893"
+  evidence:
+    level: unreviewed
 - id: site.read-pad-button-mask-for-expansion
   name: ReadPadButtonMaskForExpansion
   aliases:
@@ -13917,6 +14125,54 @@
     addresses:
       ps5-1.00:
         va: "0x08412E04"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-set-light-bar-8412ee0
+  name: call_scePadSetLightBar_8412ee0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x084123B0"
+    id: fn.poll-physical-pad-record
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08412EE0"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-set-trigger-effect-8412f02
+  name: call_scePadSetTriggerEffect_8412f02
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x084123B0"
+    id: fn.poll-physical-pad-record
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08412F02"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-set-vibration-8412ff8
+  name: call_scePadSetVibration_8412ff8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x084123B0"
+    id: fn.poll-physical-pad-record
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08412FF8"
   evidence:
     level: unreviewed
 - id: fn.get-pad-code-value
@@ -14433,6 +14689,22 @@
         va: "0x085AEF50"
   evidence:
     level: unreviewed
+- id: site.call-sce-user-service-get-event-85aefd2
+  name: call_sceUserServiceGetEvent_85aefd2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x085AEF50"
+    id: fn.run-local-user-and-np-event-thread
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x085AEFD2"
+  evidence:
+    level: unreviewed
 - id: fn.poll-selected-common-dialog
   name: PollSelectedCommonDialog
   aliases:
@@ -14491,6 +14763,22 @@
     addresses:
       ps5-1.00:
         va: "0x085C1050"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-user-service-get-initial-user-85c5938
+  name: call_sceUserServiceGetInitialUser_85c5938
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x085C5880"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x085C5938"
   evidence:
     level: unreviewed
 - id: fn.select-and-initialize-common-dialog-kind
@@ -15130,6 +15418,22 @@
     addresses:
       ps5-1.00:
         va: "0x08AAF360"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-kernel-reserve-virtual-range-8aaf3b5
+  name: call_sceKernelReserveVirtualRange_8aaf3b5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x08AAF360"
+    id: fn.initialize-fixed-cpu-resource-arena
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08AAF3B5"
   evidence:
     level: unreviewed
 - id: site.resume-fixed-cpu-arena-page-setup

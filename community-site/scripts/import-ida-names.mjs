@@ -18,7 +18,9 @@ const TEXT_END = 0x08f692dc; // end of .text including import stubs, for this bu
 const hex = (n) => '0x' + n.toString(16).toUpperCase().padStart(8, '0');
 const lines = (p) => readFileSync(p, 'utf8').split(/\r?\n/).filter(Boolean);
 
-// Labels that follow a mechanical rule are published as tables, not as entries.
+// Promote mechanical labels with concrete anchor evidence to searchable entries.
+const proof = JSON.parse(readFileSync(join(root, 'data/anchors.json'), 'utf8'));
+const located = new Set([...proof.hooks, ...proof.anchors].map(a => a.va));
 const GENERATED = [
   { rule: 'agc-shader-blob', re: /^agc_(header|code|sample|query)_/, description: 'Embedded shader headers and code blobs, named from the registration tables.' },
   { rule: 'import-call-site', re: /^(call|tail_jump|plt|reference)_/, description: 'Call sites of platform imports, named after the import.' },
@@ -75,7 +77,7 @@ const stats = { total: names.length, generated: 0, curated: 0, renamed: 0, nameC
 const out = [];
 for (const { va, name, kind: canonicalKind } of names) {
   const gi = GENERATED.findIndex((g) => g.re.test(name));
-  if (gi >= 0) { tables[gi].rows.push([hex(va), name]); stats.generated++; continue; }
+  if (gi >= 0 && !located.has(va)) { tables[gi].rows.push([hex(va), name]); stats.generated++; continue; }
   if (curatedVa.has(va)) { stats.curated++; continue; }
 
   let kind, parentVa = null, moduleId = 'unclassified';

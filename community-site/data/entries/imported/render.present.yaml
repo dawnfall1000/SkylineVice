@@ -318,6 +318,38 @@
         va: "0x0411B0F0"
   evidence:
     level: unreviewed
+- id: site.call-sce-video-out-latency-control-wait-before-input-411b3a9
+  name: call_sceVideoOutLatencyControlWaitBeforeInput_411b3a9
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.present
+  parent:
+    va: "0x0411B0F0"
+    id: fn.video-out-latency-predicate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0411B3A9"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-video-out-latency-measure-set-start-point-411b3bd
+  name: call_sceVideoOutLatencyMeasureSetStartPoint_411b3bd
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.present
+  parent:
+    va: "0x0411B0F0"
+    id: fn.video-out-latency-predicate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0411B3BD"
+  evidence:
+    level: unreviewed
 - id: fn.create-and-register-display-probe
   name: CreateAndRegisterDisplayProbe
   kind: function
@@ -416,6 +448,38 @@
         va: "0x0417C020"
   evidence:
     level: unreviewed
+- id: site.call-sce-video-out-open-417c050
+  name: call_sceVideoOutOpen_417c050
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.present
+  parent:
+    va: "0x0417C020"
+    id: fn.populate-display-capabilities
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0417C050"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-video-out-get-output-status-417c090
+  name: call_sceVideoOutGetOutputStatus_417c090
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.present
+  parent:
+    va: "0x0417C020"
+    id: fn.populate-display-capabilities
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0417C090"
+  evidence:
+    level: unreviewed
 - id: site.display-probe-enumerate-engine-modes
   name: display_probe_enumerate_engine_modes
   kind: site
@@ -430,5 +494,21 @@
     addresses:
       ps5-1.00:
         va: "0x0417C114"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-video-out-close-417c785
+  name: call_sceVideoOutClose_417c785
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.present
+  parent:
+    va: "0x0417C020"
+    id: fn.populate-display-capabilities
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0417C785"
   evidence:
     level: unreviewed

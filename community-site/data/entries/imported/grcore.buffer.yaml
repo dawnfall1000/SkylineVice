@@ -533,6 +533,22 @@
         va: "0x05C74B0D"
   evidence:
     level: unreviewed
+- id: site.call-memcpy-5c74b2a
+  name: call_memcpy_5c74b2a
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.buffer
+  parent:
+    va: "0x05C74AD0"
+    id: fn.refresh-startup-slot-table-lane
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05C74B2A"
+  evidence:
+    level: unreviewed
 - id: fn.bind-optional-compute-workspace-pair
   name: BindOptionalComputeWorkspacePair
   kind: function

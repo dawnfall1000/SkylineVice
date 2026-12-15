@@ -61,13 +61,16 @@ export function groupDescription(kind: GroupKind, id: string) {
 export const membersOf = (kind: GroupKind, id: string) => data.entries.filter((e) => groupKey(e, kind) === id);
 export const callNote = (c: Call) => c.note ?? (c.kind === 'reaches' ? 'reaches, hops not yet named' : 'static call');
 export const isDraft = (e: Entry) => e.anchors.length === 0;
+/** Installation on the pinned build is independent of name, role review and runtime evidence. */
+export const hasVerifiedHook = (e: Entry) => e.anchors.some((a) => a.type === 'installed-hook');
 
 /** Named sites inside each function. */
 export const childrenOf = new Map<string, Entry[]>();
 for (const e of data.entries) if (e.parent?.id) childrenOf.set(e.parent.id, [...(childrenOf.get(e.parent.id) ?? []), e]);
 
-/** Open work, derived from the entries themselves. Each key is a filter on the browse page. */
+/** Browse filters, including open work and verified installations. */
 export const TODO: Record<string, { label: string; test: (e: Entry) => boolean }> = {
+  'verified-hook': { label: 'Hook verified on pinned build', test: hasVerifiedHook },
   unreviewed: { label: 'Imported, not reviewed', test: (e) => e.evidence.level === 'unreviewed' },
   'no-anchor': { label: 'No anchor, address only', test: isDraft },
   'no-role': { label: 'No description', test: (e) => !e.use.role },

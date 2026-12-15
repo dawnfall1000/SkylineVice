@@ -6963,6 +6963,54 @@
         va: "0x08F24EB0"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-set-cx-registers-indirect-8f24f00
+  name: call_sceAgcDcbSetCxRegistersIndirect_8f24f00
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x08F24EB0"
+    id: fn.flush-cx-reg-indirect-patch-block
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F24F00"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-set-cx-reg-indirect-patch-set-address-8f24fbd
+  name: call_sceAgcSetCxRegIndirectPatchSetAddress_8f24fbd
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x08F24EB0"
+    id: fn.flush-cx-reg-indirect-patch-block
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F24FBD"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-set-cx-reg-indirect-patch-add-registers-8f24ff4
+  name: call_sceAgcSetCxRegIndirectPatchAddRegisters_8f24ff4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x08F24EB0"
+    id: fn.flush-cx-reg-indirect-patch-block
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F24FF4"
+  evidence:
+    level: unreviewed
 - id: fn.flush-uc-reg-indirect-patch-block
   name: FlushUcRegIndirectPatchBlock
   kind: function
@@ -6976,6 +7024,54 @@
         va: "0x08F25010"
   evidence:
     level: unreviewed
+- id: site.call-sce-agc-dcb-set-uc-registers-indirect-8f25060
+  name: call_sceAgcDcbSetUcRegistersIndirect_8f25060
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x08F25010"
+    id: fn.flush-uc-reg-indirect-patch-block
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F25060"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-set-uc-reg-indirect-patch-set-address-8f2511d
+  name: call_sceAgcSetUcRegIndirectPatchSetAddress_8f2511d
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x08F25010"
+    id: fn.flush-uc-reg-indirect-patch-block
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F2511D"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-set-uc-reg-indirect-patch-add-registers-8f25154
+  name: call_sceAgcSetUcRegIndirectPatchAddRegisters_8f25154
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x08F25010"
+    id: fn.flush-uc-reg-indirect-patch-block
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F25154"
+  evidence:
+    level: unreviewed
 - id: fn.acb-wait-idle-and-invalidate-caches
   name: AcbWaitIdleAndInvalidateCaches
   kind: function
@@ -6987,6 +7083,22 @@
     addresses:
       ps5-1.00:
         va: "0x08F25170"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-agc-acb-event-write-8f25184
+  name: call_sceAgcAcbEventWrite_8f25184
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x08F25170"
+    id: fn.acb-wait-idle-and-invalidate-caches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F25184"
   evidence:
     level: unreviewed
 - id: fn.encode-console-image-descriptor

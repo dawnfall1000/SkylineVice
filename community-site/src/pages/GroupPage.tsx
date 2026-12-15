@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { useBuild } from '../App';
-import { data, downloadGhidraScript, downloadIdaScript, downloadJson, entryById, EVIDENCE_TEXT, groupDescription, groupKey, groupName, isDraft, libById, membersOf, modById, SOURCE_TEXT, UNASSIGNED, type GroupKind } from '../data';
+import { data, downloadGhidraScript, downloadIdaScript, downloadJson, entryById, EVIDENCE_TEXT, groupDescription, groupKey, groupName, hasVerifiedHook, isDraft, libById, membersOf, modById, SOURCE_TEXT, UNASSIGNED, type GroupKind } from '../data';
 
 export function GroupPage() {
   const { kind: rawKind = '', id = '' } = useParams();
@@ -46,7 +46,7 @@ export function GroupPage() {
           {members.length > 300 && <p className="muted">Showing the first 300 of {members.length}. The exports include all of them.</p>}
           {members.length ? (
             <table>
-              <thead><tr><th>Name</th><th>Address</th><th>{kind === 'lib' ? 'Module' : 'Library'}</th>{kind === 'lib' && <th>Assigned by</th>}<th>Evidence</th><th>State</th></tr></thead>
+              <thead><tr><th>Name</th><th>Address</th><th>{kind === 'lib' ? 'Module' : 'Library'}</th>{kind === 'lib' && <th>Assigned by</th>}<th>Role evidence</th><th>Anchor</th></tr></thead>
               <tbody>
                 {members.slice(0, 300).map((e) => (
                   <tr key={e.id}>
@@ -55,7 +55,9 @@ export function GroupPage() {
                     <td><Link to={`/group/${other}/${groupKey(e, other)}`}>{groupName(other, groupKey(e, other))}</Link></td>
                     {kind === 'lib' && <td>{SOURCE_TEXT[e.library.source]}</td>}
                     <td>{EVIDENCE_TEXT[e.evidence.level]}</td>
-                    <td>{isDraft(e) ? <span className="warn">draft, no anchor</span> : 'anchored'}</td>
+                    <td>{hasVerifiedHook(e)
+                      ? <span className="strong">Hook verified{build !== 'ps5-1.00' && ' on ps5-1.00'}</span>
+                      : isDraft(e) ? <span className="warn">draft, no anchor</span> : 'anchored'}</td>
                   </tr>
                 ))}
               </tbody>

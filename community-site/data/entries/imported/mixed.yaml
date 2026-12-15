@@ -897,6 +897,22 @@
         va: "0x03F71D00"
   evidence:
     level: unreviewed
+- id: site.call-sce-user-service-get-initial-user-3f71dea
+  name: call_sceUserServiceGetInitialUser_3f71dea
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x03F71D00"
+    id: fn.apply-console-and-os-game-preset
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03F71DEA"
+  evidence:
+    level: unreviewed
 - id: site.check-user-game-presets-result
   name: CheckUserGamePresetsResult
   aliases:
@@ -1958,6 +1974,22 @@
         va: "0x06574290"
   evidence:
     level: unreviewed
+- id: site.call-sce-user-service-get-initial-user-65742ca
+  name: call_sceUserServiceGetInitialUser_65742ca
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: mixed
+  parent:
+    va: "0x06574290"
+    id: fn.poll-selected-save-data-read
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x065742CA"
+  evidence:
+    level: unreviewed
 - id: fn.run-boot-save-enumeration-job
   name: RunBootSaveEnumerationJob
   aliases:
@@ -2192,6 +2224,22 @@
         va: "0x06E2FDE0"
   evidence:
     level: unreviewed
+- id: site.call-sce-kernel-munmap-6e324db
+  name: call_sceKernelMunmap_6e324db
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06E2FDE0"
+    id: fn.shutdown-application-and-fixed-cpu-arena
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06E324DB"
+  evidence:
+    level: unreviewed
 - id: site.clear-fixed-cpu-arena-teardown-state
   name: ClearFixedCpuArenaTeardownState
   aliases:
@@ -2353,6 +2401,86 @@
         va: "0x06F525F0"
   evidence:
     level: unreviewed
+- id: site.call-sce-pad-init-6f52773
+  name: call_scePadInit_6f52773
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F525F0"
+    id: fn.run-mode-two-startup-streaming
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F52773"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-open-6f527e9
+  name: call_scePadOpen_6f527e9
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F525F0"
+    id: fn.run-mode-two-startup-streaming
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F527E9"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-read-state-6f52802
+  name: call_scePadReadState_6f52802
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F525F0"
+    id: fn.run-mode-two-startup-streaming
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F52802"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-get-controller-information-6f5285c
+  name: call_scePadGetControllerInformation_6f5285c
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F525F0"
+    id: fn.run-mode-two-startup-streaming
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F5285C"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-is-remote-controller-6f5286b
+  name: call_scePadIsRemoteController_6f5286b
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F525F0"
+    id: fn.run-mode-two-startup-streaming
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F5286B"
+  evidence:
+    level: unreviewed
 - id: site.call-mode-two-startup-streaming-resource-setup
   name: CallModeTwoStartupStreamingResourceSetup
   aliases:
@@ -2384,6 +2512,86 @@
     addresses:
       ps5-1.00:
         va: "0x06F54410"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-close-6f545d1
+  name: call_scePadClose_6f545d1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F54410"
+    id: fn.tear-down-input
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F545D1"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-close-6f545e8
+  name: call_scePadClose_6f545e8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F54410"
+    id: fn.tear-down-input
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F545E8"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-close-6f545ff
+  name: call_scePadClose_6f545ff
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F54410"
+    id: fn.tear-down-input
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F545FF"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-pad-close-6f54616
+  name: call_scePadClose_6f54616
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F54410"
+    id: fn.tear-down-input
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F54616"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-ime-keyboard-close-6f54f5c
+  name: call_sceImeKeyboardClose_6f54f5c
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F54410"
+    id: fn.tear-down-input
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F54F5C"
   evidence:
     level: unreviewed
 - id: fn.run-startup-streaming-job260-f14-aa
@@ -3319,6 +3527,22 @@
     addresses:
       ps5-1.00:
         va: "0x06F658B3"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-user-service-get-initial-user-6f65b83
+  name: call_sceUserServiceGetInitialUser_6f65b83
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F65AA0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F65B83"
   evidence:
     level: unreviewed
 - id: site.startup-continue-without-app-parameter
@@ -5565,6 +5789,22 @@
         va: "0x06F70AE0"
   evidence:
     level: unreviewed
+- id: site.call-set-regular-finish-mode-third-copy
+  name: call_SetRegularFinishMode_third_copy
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F705E0"
+    id: fn.run-scheduler-frame-callback-third
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F70AF5"
+  evidence:
+    level: unreviewed
 - id: site.load-cleanup-root-first-third-copy
   name: load_cleanup_root_first_third_copy
   kind: site
@@ -5595,6 +5835,24 @@
     addresses:
       ps5-1.00:
         va: "0x06F70B2E"
+  evidence:
+    level: unreviewed
+- id: site.call-finish-frame-end-third-copy
+  name: call_FinishFrameEnd_third_copy
+  aliases:
+    - call_FinishRetailFrameEnd_third_copy
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F705E0"
+    id: fn.run-scheduler-frame-callback-third
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F70B41"
   evidence:
     level: unreviewed
 - id: site.third-finish-weak-taken
@@ -7351,6 +7609,2190 @@
     addresses:
       ps5-1.00:
         va: "0x08246FC0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-voice-delete-port-8f666e0
+  name: plt_sceVoiceDeletePort_8f666e0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F666E0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-voice-start-8f66760
+  name: plt_sceVoiceStart_8f66760
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66760"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-voice-get-bit-rate-8f66a90
+  name: plt_sceVoiceGetBitRate_8f66a90
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66A90"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-module-register-8f66d90
+  name: plt_sceAjmModuleRegister_8f66d90
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66D90"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-module-unregister-8f66da0
+  name: plt_sceAjmModuleUnregister_8f66da0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66DA0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-instance-create-8f66db0
+  name: plt_sceAjmInstanceCreate_8f66db0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66DB0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-instance-destroy-8f66dc0
+  name: plt_sceAjmInstanceDestroy_8f66dc0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66DC0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-batch-job-decode-8f66dd0
+  name: plt_sceAjmBatchJobDecode_8f66dd0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66DD0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-batch-job-initialize-8f66de0
+  name: plt_sceAjmBatchJobInitialize_8f66de0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66DE0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-batch-job-clear-context-8f66df0
+  name: plt_sceAjmBatchJobClearContext_8f66df0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66DF0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-batch-job-decode-split-8f66e00
+  name: plt_sceAjmBatchJobDecodeSplit_8f66e00
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66E00"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-acm-fft-8f66e10
+  name: plt_sceAcm_FFT_8f66e10
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66E10"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-acm-context-create-8f66e20
+  name: plt_sceAcmContextCreate_8f66e20
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66E20"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-acm-context-destroy-8f66e30
+  name: plt_sceAcmContextDestroy_8f66e30
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66E30"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-acm-batch-wait-8f66e40
+  name: plt_sceAcmBatchWait_8f66e40
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66E40"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-batch-initialize-8f66e50
+  name: plt_sceAjmBatchInitialize_8f66e50
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66E50"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-batch-start-8f66e60
+  name: plt_sceAjmBatchStart_8f66e60
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66E60"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-batch-wait-8f66e70
+  name: plt_sceAjmBatchWait_8f66e70
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66E70"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-initialize-8f66e80
+  name: plt_sceAjmInitialize_8f66e80
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66E80"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ajm-finalize-8f66e90
+  name: plt_sceAjmFinalize_8f66e90
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66E90"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out-open-8f66ea0
+  name: plt_sceAudioOutOpen_8f66ea0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66EA0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out-output-8f66eb0
+  name: plt_sceAudioOutOutput_8f66eb0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66EB0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out-close-8f66ec0
+  name: plt_sceAudioOutClose_8f66ec0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66EC0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out-set-volume-8f66ed0
+  name: plt_sceAudioOutSetVolume_8f66ed0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66ED0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out-set-mix-level-pad-spk-8f66ee0
+  name: plt_sceAudioOutSetMixLevelPadSpk_8f66ee0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66EE0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-port-create-8f66ef0
+  name: plt_sceAudioOut2PortCreate_8f66ef0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66EF0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-port-get-state-8f66f00
+  name: plt_sceAudioOut2PortGetState_8f66f00
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66F00"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-port-set-attributes-8f66f10
+  name: plt_sceAudioOut2PortSetAttributes_8f66f10
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66F10"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-initialize-8f66f20
+  name: plt_sceAudioOut2Initialize_8f66f20
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66F20"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-context-reset-param-8f66f30
+  name: plt_sceAudioOut2ContextResetParam_8f66f30
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66F30"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-context-query-memory-8f66f40
+  name: plt_sceAudioOut2ContextQueryMemory_8f66f40
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66F40"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-context-create-8f66f50
+  name: plt_sceAudioOut2ContextCreate_8f66f50
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66F50"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-context-set-attributes-8f66f60
+  name: plt_sceAudioOut2ContextSetAttributes_8f66f60
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66F60"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-user-create-8f66f70
+  name: plt_sceAudioOut2UserCreate_8f66f70
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66F70"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-set3-d-latency-8f66f80
+  name: plt_sceAudioOut2Set3DLatency_8f66f80
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66F80"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-get-speaker-array-memory-size-8f66f90
+  name: plt_sceAudioOut2GetSpeakerArrayMemorySize_8f66f90
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66F90"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-speaker-array-create-8f66fa0
+  name: plt_sceAudioOut2SpeakerArrayCreate_8f66fa0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66FA0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-user-destroy-8f66fb0
+  name: plt_sceAudioOut2UserDestroy_8f66fb0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66FB0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-context-destroy-8f66fc0
+  name: plt_sceAudioOut2ContextDestroy_8f66fc0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66FC0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-speaker-array-destroy-8f66fd0
+  name: plt_sceAudioOut2SpeakerArrayDestroy_8f66fd0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66FD0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-context-advance-8f66fe0
+  name: plt_sceAudioOut2ContextAdvance_8f66fe0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66FE0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-context-push-8f66ff0
+  name: plt_sceAudioOut2ContextPush_8f66ff0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F66FF0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-get-speaker-info-8f67000
+  name: plt_sceAudioOut2GetSpeakerInfo_8f67000
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F67000"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-acm-batch-start-buffers-8f67010
+  name: plt_sceAcmBatchStartBuffers_8f67010
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F67010"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-acm-conv-reverb-shared-input-8f67020
+  name: plt_sceAcm_ConvReverb_SharedInput_8f67020
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F67020"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-audio-out2-port-destroy-8f67030
+  name: plt_sceAudioOut2PortDestroy_8f67030
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F67030"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-init-ex-8f68640
+  name: plt_sceAvPlayerInitEx_8f68640
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68640"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-post-init-8f68650
+  name: plt_sceAvPlayerPostInit_8f68650
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68650"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-stream-count-8f68680
+  name: plt_sceAvPlayerStreamCount_8f68680
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68680"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-get-stream-info-8f68690
+  name: plt_sceAvPlayerGetStreamInfo_8f68690
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68690"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-enable-stream-8f686a0
+  name: plt_sceAvPlayerEnableStream_8f686a0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F686A0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-start-8f686b0
+  name: plt_sceAvPlayerStart_8f686b0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F686B0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-stop-8f686c0
+  name: plt_sceAvPlayerStop_8f686c0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F686C0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-close-8f686d0
+  name: plt_sceAvPlayerClose_8f686d0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F686D0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-get-audio-data-8f686e0
+  name: plt_sceAvPlayerGetAudioData_8f686e0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F686E0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-add-source-8f686f0
+  name: plt_sceAvPlayerAddSource_8f686f0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F686F0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-is-active-8f68700
+  name: plt_sceAvPlayerIsActive_8f68700
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68700"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-jump-to-time-8f68710
+  name: plt_sceAvPlayerJumpToTime_8f68710
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68710"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-get-video-data-ex-8f68720
+  name: plt_sceAvPlayerGetVideoDataEx_8f68720
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68720"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-pause-8f68730
+  name: plt_sceAvPlayerPause_8f68730
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68730"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-av-player-resume-8f68740
+  name: plt_sceAvPlayerResume_8f68740
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68740"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-kernel-apr-submit-command-buffer-8f68ab0
+  name: plt_sceKernelAprSubmitCommandBuffer_8f68ab0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68AB0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-kernel-apr-submit-command-buffer-and-get-result-8f68ac0
+  name: plt_sceKernelAprSubmitCommandBufferAndGetResult_8f68ac0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68AC0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-kernel-apr-wait-command-buffer-8f68ad0
+  name: plt_sceKernelAprWaitCommandBuffer_8f68ad0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68AD0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-command-buffer-constructor-8f68b70
+  name: plt_sceAmprCommandBufferConstructor_8f68b70
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68B70"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-command-buffer-destructor-8f68b80
+  name: plt_sceAmprCommandBufferDestructor_8f68b80
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68B80"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-command-buffer-reset-8f68b90
+  name: plt_sceAmprCommandBufferReset_8f68b90
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68B90"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-command-buffer-set-buffer-8f68ba0
+  name: plt_sceAmprCommandBufferSetBuffer_8f68ba0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68BA0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-command-buffer-get-buffer-base-address-8f68bb0
+  name: plt_sceAmprCommandBufferGetBufferBaseAddress_8f68bb0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68BB0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-command-buffer-get-current-offset-8f68bc0
+  name: plt_sceAmprCommandBufferGetCurrentOffset_8f68bc0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68BC0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-command-buffer-wait-on-counter-04-00-8f68bd0
+  name: plt_sceAmprCommandBufferWaitOnCounter_04_00_8f68bd0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68BD0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-command-buffer-write-address-04-00-8f68be0
+  name: plt_sceAmprCommandBufferWriteAddress_04_00_8f68be0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68BE0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-command-buffer-write-counter-04-00-8f68bf0
+  name: plt_sceAmprCommandBufferWriteCounter_04_00_8f68bf0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68BF0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-apr-command-buffer-constructor-8f68c00
+  name: plt_sceAmprAprCommandBufferConstructor_8f68c00
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68C00"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-apr-command-buffer-destructor-8f68c10
+  name: plt_sceAmprAprCommandBufferDestructor_8f68c10
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68C10"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-apr-command-buffer-read-file-8f68c20
+  name: plt_sceAmprAprCommandBufferReadFile_8f68c20
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68C20"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-amm-command-buffer-constructor-8f68c30
+  name: plt_sceAmprAmmCommandBufferConstructor_8f68c30
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68C30"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-amm-command-buffer-destructor-8f68c40
+  name: plt_sceAmprAmmCommandBufferDestructor_8f68c40
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68C40"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-amm-command-buffer-map-as-prt-8f68c50
+  name: plt_sceAmprAmmCommandBufferMapAsPrt_8f68c50
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68C50"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-amm-command-buffer-allocate-pa-for-prt-8f68c60
+  name: plt_sceAmprAmmCommandBufferAllocatePaForPrt_8f68c60
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68C60"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-amm-command-buffer-unmap-to-prt-8f68c70
+  name: plt_sceAmprAmmCommandBufferUnmapToPrt_8f68c70
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68C70"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-amm-get-virtual-address-ranges-8f68c80
+  name: plt_sceAmprAmmGetVirtualAddressRanges_8f68c80
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68C80"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-amm-give-direct-memory-8f68c90
+  name: plt_sceAmprAmmGiveDirectMemory_8f68c90
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68C90"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-ampr-amm-submit-command-buffer-8f68ca0
+  name: plt_sceAmprAmmSubmitCommandBuffer_8f68ca0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68CA0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-get-register-defaults2-8f68d50
+  name: plt_sceAgcGetRegisterDefaults2_8f68d50
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68D50"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-init-0090-8f68d60
+  name: plt_sceAgcInit_0090_8f68d60
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68D60"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-get-register-defaults2-internal-8f68d70
+  name: plt_sceAgcGetRegisterDefaults2Internal_8f68d70
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68D70"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-get-is-trinity-mode-8f68d80
+  name: plt_sceAgcGetIsTrinityMode_8f68d80
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68D80"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-driver-submit-dcb-8f68d90
+  name: plt_sceAgcDriverSubmitDcb_8f68d90
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68D90"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-driver-submit-acb-8f68da0
+  name: plt_sceAgcDriverSubmitAcb_8f68da0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68DA0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-suspend-point-8f68db0
+  name: plt_sceAgcSuspendPoint_8f68db0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68DB0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-jump-patch-set-target-0300-8f68dc0
+  name: plt_sceAgcJumpPatchSetTarget_0300_8f68dc0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68DC0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-set-cx-reg-indirect-patch-set-address-8f68dd0
+  name: plt_sceAgcSetCxRegIndirectPatchSetAddress_8f68dd0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68DD0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-set-cx-reg-indirect-patch-add-registers-8f68de0
+  name: plt_sceAgcSetCxRegIndirectPatchAddRegisters_8f68de0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68DE0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-set-uc-reg-indirect-patch-set-address-8f68df0
+  name: plt_sceAgcSetUcRegIndirectPatchSetAddress_8f68df0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68DF0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-set-uc-reg-indirect-patch-add-registers-8f68e00
+  name: plt_sceAgcSetUcRegIndirectPatchAddRegisters_8f68e00
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68E00"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-cond-exec-patch-set-end-8f68e10
+  name: plt_sceAgcCondExecPatchSetEnd_8f68e10
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68E10"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-async-cond-exec-patch-set-end-8f68e20
+  name: plt_sceAgcAsyncCondExecPatchSetEnd_8f68e20
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68E20"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-rewind-patch-set-rewind-state-8f68e30
+  name: plt_sceAgcRewindPatchSetRewindState_8f68e30
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68E30"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-set-nop-8f68e40
+  name: plt_sceAgcSetNop_8f68e40
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68E40"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-get-data-packet-payload-address-0090-8f68e50
+  name: plt_sceAgcGetDataPacketPayloadAddress_0090_8f68e50
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68E50"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-queue-end-of-pipe-action-patch-address-8f68e60
+  name: plt_sceAgcQueueEndOfPipeActionPatchAddress_8f68e60
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68E60"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-queue-end-of-pipe-action-patch-data-8f68e70
+  name: plt_sceAgcQueueEndOfPipeActionPatchData_8f68e70
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68E70"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acquire-mem-set-engine-8f68e80
+  name: plt_sceAgcAcquireMemSetEngine_8f68e80
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68E80"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-driver-register-owner-8f68e90
+  name: plt_sceAgcDriverRegisterOwner_8f68e90
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68E90"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-driver-register-resource-8f68ea0
+  name: plt_sceAgcDriverRegisterResource_8f68ea0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68EA0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-driver-set-tf-ring-8f68eb0
+  name: plt_sceAgcDriverSetTFRing_8f68eb0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68EB0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-driver-set-hs-offchip-param-8f68ec0
+  name: plt_sceAgcDriverSetHsOffchipParam_8f68ec0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68EC0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-debug-raise-exception-8f68ed0
+  name: plt_sceAgcDebugRaiseException_8f68ed0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68ED0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-create-shader-8f68ee0
+  name: plt_sceAgcCreateShader_8f68ee0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68EE0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-get-fused-shader-size-0080-8f68ef0
+  name: plt_sceAgcGetFusedShaderSize_0080_8f68ef0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68EF0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-fuse-shader-halves-0200-8f68f00
+  name: plt_sceAgcFuseShaderHalves_0200_8f68f00
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68F00"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-create-interpolant-mapping-10000-8f68f10
+  name: plt_sceAgcCreateInterpolantMapping_10000_8f68f10
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68F10"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-create-prim-state-8f68f20
+  name: plt_sceAgcCreatePrimState_8f68f20
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68F20"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-cb-dispatch-8f68f30
+  name: plt_sceAgcCbDispatch_8f68f30
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68F30"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-cb-release-mem-8f68f40
+  name: plt_sceAgcCbReleaseMem_8f68f40
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68F40"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-cb-nop-8f68f50
+  name: plt_sceAgcCbNop_8f68f50
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68F50"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-cb-set-sh-register-range-direct-8f68f60
+  name: plt_sceAgcCbSetShRegisterRangeDirect_8f68f60
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68F60"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-cb-set-sh-registers-direct-8f68f70
+  name: plt_sceAgcCbSetShRegistersDirect_8f68f70
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68F70"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-cb-nop-get-size-8f68f80
+  name: plt_sceAgcCbNopGetSize_8f68f80
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68F80"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-cb-queue-end-of-pipe-action-get-size-8f68f90
+  name: plt_sceAgcCbQueueEndOfPipeActionGetSize_8f68f90
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68F90"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-acquire-mem-8f68fa0
+  name: plt_sceAgcAcbAcquireMem_8f68fa0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68FA0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-cond-exec-8f68fb0
+  name: plt_sceAgcAcbCondExec_8f68fb0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68FB0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-dispatch-indirect-8f68fc0
+  name: plt_sceAgcAcbDispatchIndirect_8f68fc0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68FC0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-event-write-8f68fd0
+  name: plt_sceAgcAcbEventWrite_8f68fd0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68FD0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-jump-8f68fe0
+  name: plt_sceAgcAcbJump_8f68fe0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68FE0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-write-data-8f68ff0
+  name: plt_sceAgcAcbWriteData_8f68ff0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F68FF0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-wait-reg-mem-8f69000
+  name: plt_sceAgcAcbWaitRegMem_8f69000
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69000"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-acquire-mem-get-size-8f69010
+  name: plt_sceAgcAcbAcquireMemGetSize_8f69010
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69010"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-atomic-mem-get-size-8f69020
+  name: plt_sceAgcAcbAtomicMemGetSize_8f69020
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69020"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-cond-exec-get-size-8f69030
+  name: plt_sceAgcAcbCondExecGetSize_8f69030
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69030"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-jump-get-size-8f69040
+  name: plt_sceAgcAcbJumpGetSize_8f69040
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69040"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-event-write-get-size-8f69050
+  name: plt_sceAgcAcbEventWriteGetSize_8f69050
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69050"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-acb-rewind-get-size-8f69060
+  name: plt_sceAgcAcbRewindGetSize_8f69060
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69060"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-acquire-mem-8f69070
+  name: plt_sceAgcDcbAcquireMem_8f69070
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69070"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-context-state-op-0100-8f69080
+  name: plt_sceAgcDcbContextStateOp_0100_8f69080
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69080"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-cond-exec-8f69090
+  name: plt_sceAgcDcbCondExec_8f69090
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69090"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-jump-8f690a0
+  name: plt_sceAgcDcbJump_8f690a0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F690A0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-dma-data-8f690b0
+  name: plt_sceAgcDcbDmaData_8f690b0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F690B0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-write-data-8f690c0
+  name: plt_sceAgcDcbWriteData_8f690c0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F690C0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-set-sh-registers-indirect-8f690d0
+  name: plt_sceAgcDcbSetShRegistersIndirect_8f690d0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F690D0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-set-cx-registers-indirect-8f690e0
+  name: plt_sceAgcDcbSetCxRegistersIndirect_8f690e0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F690E0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-set-uc-registers-indirect-8f690f0
+  name: plt_sceAgcDcbSetUcRegistersIndirect_8f690f0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F690F0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-set-uc-register-direct-8f69100
+  name: plt_sceAgcDcbSetUcRegisterDirect_8f69100
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69100"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-set-cx-register-direct-8f69110
+  name: plt_sceAgcDcbSetCxRegisterDirect_8f69110
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69110"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-dispatch-indirect-8f69120
+  name: plt_sceAgcDcbDispatchIndirect_8f69120
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69120"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-draw-index-auto-8f69130
+  name: plt_sceAgcDcbDrawIndexAuto_8f69130
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69130"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-draw-index-8f69140
+  name: plt_sceAgcDcbDrawIndex_8f69140
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69140"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-draw-indirect-8f69150
+  name: plt_sceAgcDcbDrawIndirect_8f69150
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69150"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-draw-index-indirect-8f69160
+  name: plt_sceAgcDcbDrawIndexIndirect_8f69160
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69160"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-event-write-8f69170
+  name: plt_sceAgcDcbEventWrite_8f69170
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69170"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-set-base-indirect-args-8f69180
+  name: plt_sceAgcDcbSetBaseIndirectArgs_8f69180
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69180"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-set-index-size-0600-8f69190
+  name: plt_sceAgcDcbSetIndexSize_0600_8f69190
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69190"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-set-index-buffer-8f691a0
+  name: plt_sceAgcDcbSetIndexBuffer_8f691a0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F691A0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-set-index-count-8f691b0
+  name: plt_sceAgcDcbSetIndexCount_8f691b0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F691B0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-set-num-instances-8f691c0
+  name: plt_sceAgcDcbSetNumInstances_8f691c0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F691C0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-stall-command-buffer-parser-8f691d0
+  name: plt_sceAgcDcbStallCommandBufferParser_8f691d0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F691D0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-wait-reg-mem-8f691e0
+  name: plt_sceAgcDcbWaitRegMem_8f691e0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F691E0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-rewind-8f691f0
+  name: plt_sceAgcDcbRewind_8f691f0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F691F0"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-wait-until-safe-for-rendering-8f69200
+  name: plt_sceAgcDcbWaitUntilSafeForRendering_8f69200
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69200"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-set-flip-8f69210
+  name: plt_sceAgcDcbSetFlip_8f69210
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69210"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-acquire-mem-get-size-8f69220
+  name: plt_sceAgcDcbAcquireMemGetSize_8f69220
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69220"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-atomic-mem-get-size-8f69230
+  name: plt_sceAgcDcbAtomicMemGetSize_8f69230
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69230"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-cond-exec-get-size-8f69240
+  name: plt_sceAgcDcbCondExecGetSize_8f69240
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69240"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-jump-get-size-8f69250
+  name: plt_sceAgcDcbJumpGetSize_8f69250
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69250"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-event-write-get-size-8f69260
+  name: plt_sceAgcDcbEventWriteGetSize_8f69260
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69260"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-stall-command-buffer-parser-get-size-8f69270
+  name: plt_sceAgcDcbStallCommandBufferParserGetSize_8f69270
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69270"
+  evidence:
+    level: unreviewed
+- id: fn.plt-sce-agc-dcb-rewind-get-size-8f69280
+  name: plt_sceAgcDcbRewindGetSize_8f69280
+  kind: function
+  library:
+    id: null
+    source: none
+  module: mixed
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08F69280"
   evidence:
     level: unreviewed
 - id: site.executable-load-last-byte

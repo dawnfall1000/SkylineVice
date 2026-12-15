@@ -9,9 +9,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [cityroutes](tools/ida/batches/cityroutes/README.md) pin 277c6ba0. Four labels and comments verified on reopen. Eight query copies refreshed, 32 pseudo-C bodies and two header fallbacks, Zword revision 104.
-- **Latest boot** city1 reached world jobs. MV-15 recorded its cull and passed stride validation, then omitted the horizon draw on the inline exposure record. Job 15 refused PO-16 row 94 missing LUT layers. Epoch 1386 PNG is black.
+- **Latest boot** city2 recorded MV-15 horizon P10 at epoch 1391. PO-16 selected mounted CS952 but lacks the fallback volume. Device loss surfaced at geometry rotation before the screenshot. No GPU completion or portal retest established.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 2,796/5,116 (54.65%) PE isolation on city1. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The verified site refresh is ea1661264.
+- **Coverage** 2,796/5,116 (54.65%) PE isolation on city2. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Verify the current exposure owner and LUT sampled inputs, connect the selected LUT compute dispatch and validate its next consumer. Compare warm AnyKyty city throughput with tracing disabled.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - city2 and pinned-build Engine Map
+Staged 7597f882c with diagnostic caster skip. 450 movie frames, 429 effects. MV-15 horizon P10 recorded. Device loss reported at geometry rotation with zero queue checkpoints. Enable SKYLINEVICE_GPU_FAULT_INFO=1 for the next diagnosis. See target/ps5-kyty-city2.log.err.
+PO-16 row 94 resolves pass 21 CS952, but O+20 fallback 10a160f3a90 view 10a160f3af0 lacks reader, texfamily and transient ownership. Row leases now held through the report (14 tests). Dispatch still pending.
+Independent PE disassembly matched all 1,217 jumps and 58 calls into .svtext. Site refresh validates 14,044 entries, 1,525 anchored, 11,528 edges. Installation does not establish runtime execution.
 
 ### 2026-12-15 - city1 terminal stop and reference baseline
 City1 stopped at MV08 row 36 (062FB4BA). Portal VS161/PS345 hit reformat 0xe4 at VS load 0x7c during reflection before fetch preparation. The shader regression reproduces the raw failure and passes after preparation.

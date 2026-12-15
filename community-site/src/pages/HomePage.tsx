@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useBuild } from '../App';
-import { data, entryById, EVIDENCE_TEXT, groupKey, groupName, membersOf, TODO, UNASSIGNED, type GroupKind } from '../data';
+import { data, entryById, EVIDENCE_TEXT, groupKey, groupName, hasVerifiedHook, membersOf, TODO, UNASSIGNED, type GroupKind } from '../data';
 
 const LIMIT = 200;
 const KINDS = ['function', 'site', 'data', 'vtable', 'table'];
@@ -58,10 +58,11 @@ export function HomePage() {
       <main className="page">
         <h1 className="plain">Browse entries</h1>
         <p className="lead">
-          Each entry tells you how to find a site in your own copy of the binary and how to work with it. Nothing from the game is hosted here.
+          Find sites in your own copy of the binary. <b>Hook verified</b> means the hook is installed on the pinned build.
+          Runtime observations and role reviews appear under role evidence.
         </p>
 
-        <h4>Open work</h4>
+        <h4>Map filters</h4>
         <div className="todo">
           {Object.entries(TODO).map(([k, t]) => (
             <button key={k} type="button" aria-pressed={todo === k} onClick={() => setTodo(k)}>
@@ -84,14 +85,17 @@ export function HomePage() {
 
         <table>
           <thead>
-            <tr><th>Name</th><th>Kind</th><th>Address</th><th>Library</th><th>Module</th><th>Evidence</th></tr>
+            <tr><th>Name</th><th>Kind</th><th>Address</th><th>Library</th><th>Module</th><th>Role evidence</th></tr>
           </thead>
           <tbody>
             {shown.slice(0, LIMIT).map((e) => (
               <tr key={e.id}>
                 <td className="mono"><Link to={`/entry/${e.id}`}>{e.name}</Link></td>
                 <td>{e.kind}</td>
-                <td className="mono">{e.addresses[build]?.va ?? <span className="warn">not resolved</span>}</td>
+                <td>
+                  <span className="mono">{e.addresses[build]?.va ?? <span className="warn">not resolved</span>}</span>
+                  {hasVerifiedHook(e) && <div className="strong">Hook verified{build !== 'ps5-1.00' && ' on ps5-1.00'}</div>}
+                </td>
                 <td><Link to={`/group/lib/${groupKey(e, 'lib')}`}>{groupName('lib', groupKey(e, 'lib'))}</Link></td>
                 <td><Link to={`/group/mod/${e.module}`}>{groupName('mod', e.module)}</Link></td>
                 <td className={e.evidence.level === 'unreviewed' ? 'warn' : ''}>{EVIDENCE_TEXT[e.evidence.level]}</td>

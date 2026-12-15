@@ -5886,6 +5886,22 @@
         va: "0x044A2E60"
   evidence:
     level: unreviewed
+- id: site.call-sce-video-out-get-flip-status-44a2f30
+  name: call_sceVideoOutGetFlipStatus_44a2f30
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x044A2E60"
+    id: fn.recreate-display-output-slot-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x044A2F30"
+  evidence:
+    level: unreviewed
 - id: site.output-recreation-load-primary-companion-view-array
   name: output_recreation_load_primary_companion_view_array
   kind: site
@@ -5918,6 +5934,22 @@
         va: "0x044A2FC1"
   evidence:
     level: unreviewed
+- id: site.call-sce-video-out-clear-flip-master-44a309a
+  name: call_sceVideoOutClearFlipMaster_44a309a
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x044A2E60"
+    id: fn.recreate-display-output-slot-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x044A309A"
+  evidence:
+    level: unreviewed
 - id: site.recreate-output-slots-after-view-teardown
   name: recreate_output_slots_after_view_teardown
   kind: site
@@ -5932,6 +5964,22 @@
     addresses:
       ps5-1.00:
         va: "0x044A31F8"
+  evidence:
+    level: unreviewed
+- id: site.call-sce-video-out-set-flip-rate-44a330c
+  name: call_sceVideoOutSetFlipRate_44a330c
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x044A2E60"
+    id: fn.recreate-display-output-slot-banks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x044A330C"
   evidence:
     level: unreviewed
 - id: site.load-frame-bank-epochs-in-first-wait-consumer
