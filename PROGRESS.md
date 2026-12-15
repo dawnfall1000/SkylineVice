@@ -8,11 +8,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [tilelights](tools/ida/batches/tilelights/README.md) pin 257764c1. Eleven comments and ten names verified on reopen, eight pool copies refreshed, six bodies and one header-only fallback, Zword revision 108.
-- **Latest boot** City31b reached 1353 with diagnostic caster omissions. Loading art at 1300. MV-14 resolved 180 recipes, three attachments and the argument buffer. The writer and draws remain unverified. AnyKyTy showed a city on a different save.
+- **Canonical IDA** [tileviews](tools/ida/batches/tileviews/README.md) pin 53982e8b. Fourteen names and comments verified on reopen. Eight query copies refreshed, Zword revision 110.
+- **Latest boot** City32b recorded the MV-08 material argument reset. 36 RT frames retired through epoch 1274. Loading art at 1263. CS2705 masks, CS2706 reduction and the dependent lighting draws remain open.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,124/5,116 (61.06%) PE isolation on City31b. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,617 documented installed hooks across 14,448 anchored entries.
-- **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
+- **Coverage** 3,124/5,116 (61.06%) PE isolation on City32b. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,617 documented installed hooks across 14,472 anchored entries.
+- **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Follow the PO-13 scene tuple through its by-reference calls and swaps. Verify projection, previous frame, motion conventions, exposure and output identity before RSF evaluation. Check the LUT reader, CS1447, rollover replay and keyed buffers.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City32b material tile reset and alternate save
+- [Native reset and reference failure](docs/design/ps5-upscaler-boundary.md#city32b-material-tile-arguments). City32 mistook dynamic rendering capability for an active scope. City32b fixed that check and sampled wrapper resolution. Staging and census passed, 15 focused tests passed including GPU readback.
+- Native epoch 1239 recorded 120 commands of 720 vertices with zero instances. The 175-second boot ended on its timer. Local evidence in target/ps5-kyty-city32b.log.err and target/city32b-frame.png.
+- [Reset](tools/ida/batches/tilereset/README.md) and [views](tools/ida/batches/tileviews/README.md) verified in canonical IDA. Engine Map rebuilt with 14,472 anchors and 1,617 documented installed hooks.
 
 ### 2026-12-15 - City31 tiled lighting and Engine Map
 [Input audit and fresh reference](docs/design/ps5-upscaler-boundary.md#city31-tiled-scene-inputs-and-reference-comparison). Eight tests passed. City31 hit the frame watchdog at epoch 1319. City31b retired 70/70 RT submissions through 1353. City30late showed eight black scene conversions through 2401.

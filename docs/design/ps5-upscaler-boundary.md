@@ -1,5 +1,48 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City32b material tile arguments
+
+MV-08 row 93 at 036A699A selects tiled_lighting variation 0 through B9AAAF2.
+The [reset analysis](../../tools/ida/batches/tilereset/README.md) identifies CS2703.
+The native job reads the mip extent from B9AABB8 and the triangle mode from B9AAEA1.
+It replaces the deterministic shader writes with a 1,920-byte Vulkan buffer update
+to BF6DFB0, retained for the frame generation. Barriers cover storage accesses and
+indirect reads. The reset currently follows the registered MV-08 batch. Split the
+batch at row 93 before adding a later operation that consumes the arguments.
+
+The first run confused device support for dynamic rendering with an active scope.
+The reset runs outside the completed scoped passes. At 036A7743/47 and 036A7799/9D
+the sampled descriptors follow wrapper +8 to backing +0x28. The storage paths at
+036A786F and 036A78A9 use the record directly. City32b resolved both 160 by 90
+R32_UINT and R8_UINT source views and the matching 20 by 12 destinations.
+The CS2706 USER2 offsets for source mask, source group, reduced mask, reduced
+group and arguments were 0x20, 0, 0x50, 0x70 and 0x40. USER0[1288] resolved to F11
+dword 593. These observations require SKYLINEVICE_DIAG_RSF_INPUTS=1.
+
+[Initial material dispatch](../../tools/ida/batches/tileviews/README.md) CS2705
+must first populate B9AABB0 and B9AABD8. B9AAAB8 binds the 16-word indirect
+diffuse argument view B3F0408 there. CS2706 uses that semantic for B9AABC8,
+the separate 120-command lighting view. Keep the bindings local to each dispatch.
+The reduced lighting masks and active instance counts remain unproduced.
+
+At epoch 1239, slot 0 generation 413, the reset recorded 120 records of
+[720, 0, 0, 0]. The same frame submitted and retired RT serial 1. All 36 RT
+submissions retired through 1274. A separate GPU test overwrote poisoned records
+at two offsets and verified both vertex modes and surrounding guards. The title
+capture at 1263 still showed loading art. Live indirect consumption and RSF
+gameplay dispatch remain unverified.
+
+### AnyKyTy alternate save
+
+City-ref31 displayed the city at present 5372. Presents 5310 through 5359
+averaged 0.995 FPS, 6,518 draws and 2,484 dispatches per frame. External label
+time averaged 790 ms and execute idle 436 ms. These intervals can overlap.
+The last partial present was 5539. Windows logged nvlddmkm event 153 at
+16:39:52 and masterSemaphore.cpp reported VK_ERROR_DEVICE_LOST at 16:39:53.
+The wait at line 352 and counter read at 280 identify detection points.
+No GPU breadcrumbs were enabled to isolate a faulting operation.
+The save change prevents a controlled comparison with the previous black frame.
+
 ## City31 tiled scene inputs and reference comparison
 
 The longer City30late diagnostic used the same raw scene presentation as City30.

@@ -247,7 +247,7 @@ fn texel_view(device: &Device, root: &Backing, format: vk::Format) -> Result<Tex
 fn buffer_usage(recipe: Recipe) -> vk::BufferUsageFlags {
     let mut usage = vk::BufferUsageFlags::STORAGE_BUFFER;
     if recipe.indirect {
-        usage |= vk::BufferUsageFlags::INDIRECT_BUFFER;
+        usage |= vk::BufferUsageFlags::INDIRECT_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
     }
     if recipe.format.is_some() {
         usage |= vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
@@ -678,6 +678,7 @@ mod tests {
             let Some(recipe) = recipe else { continue };
             let usage = buffer_usage(*recipe);
             assert!(usage.contains(Usage::STORAGE_BUFFER));
+            assert_eq!(usage.contains(Usage::TRANSFER_DST), index == TILED_ARGUMENT_ROOT);
             assert_eq!(usage.contains(Usage::INDIRECT_BUFFER), index == TILED_ARGUMENT_ROOT);
             assert_eq!(
                 usage.contains(Usage::STORAGE_TEXEL_BUFFER | Usage::UNIFORM_TEXEL_BUFFER),

@@ -714,6 +714,10 @@ impl MainViewJob {
                         ctx.select_range(pass.range())?;
                         sv_frame::frame_graph::record_scoped(&**pass, ctx).with_context(|| format!("native pass {} ({:?}) at row {seq}", id.0, registered.source))?;
                     }
+                    if id == PassId("MV-08") {
+                        ctx.select_range(70)?;
+                        super::tile_reset::record(run.env.image, run.recording.context("material reset frame")?)?;
+                    }
                 }
                 Step::Unowned { seq } => {
                     if select && seq == 234 { super::tile_lighting::observe(run.env.image); }
