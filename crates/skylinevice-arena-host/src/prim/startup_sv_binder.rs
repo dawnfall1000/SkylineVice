@@ -494,8 +494,8 @@ pub(crate) struct BindPlan {
     ui_vertex_rows: Option<[u8; 64]>,
     /// Set only after the native provider supplied every typed inline descriptor for this draw.
     inline_bound: bool,
-    /// Explicit WMG writer only. Keys are relocated bindings, lengths include the sentinel.
-    water_arrays: BTreeMap<u32, u32>,
+    /// Explicit water and tiled lighting writers only. Keys are relocated bindings, lengths include the sentinel.
+    raster_arrays: BTreeMap<u32, u32>,
 }
 
 fn is_global_sampler_path(user: &PassUserData, d: &Descriptor) -> bool {
@@ -569,7 +569,7 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
             }
         }
     }
-    let mut out = BindPlan { bindings: vec![], slots: vec![], stages: vec![], owner_claims: vec![], value_dwords: vec![], title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None, inline_bound: false, water_arrays: BTreeMap::new() };
+    let mut out = BindPlan { bindings: vec![], slots: vec![], stages: vec![], owner_claims: vec![], value_dwords: vec![], title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None, inline_bound: false, raster_arrays: BTreeMap::new() };
     let mut by_slot: BTreeMap<(u8, u8, u16, u16), usize> = BTreeMap::new();
     let mut push_offset = 0u32;
     for stage in stages {
@@ -877,7 +877,7 @@ pub(crate) fn water_bank_plan(
     use sv_shader::{Comp, ImageDim, Stage};
     use vk::ShaderStageFlags as Flags;
     ensure!(capacity >= 1, "WMG image bank needs a sentinel");
-    ensure!(programs.len() == 2 && plan.stages.len() == 2 && plan.water_arrays.is_empty()
+    ensure!(programs.len() == 2 && plan.stages.len() == 2 && plan.raster_arrays.is_empty()
         && !plan.has_inline_buffers(),
         "WMG needs a fresh VS/PS plan without inline buffers");
     let pair = (programs[0].lowered.key.ordinal, programs[1].lowered.key.ordinal);
@@ -922,7 +922,7 @@ pub(crate) fn water_bank_plan(
             match (&d.kind, d.detail) {
                 (DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float },
                     BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::D2 }) => {
-                    ensure!(array.replace(local).is_none() && out.water_arrays.insert(relocated, capacity).is_none(),
+                    ensure!(array.replace(local).is_none() && out.raster_arrays.insert(relocated, capacity).is_none(),
                         "duplicate WMG image bank at {}", l.key);
                 }
                 (DescKind::StorageBuffer, BindingDetail::RuntimeSampledImageCount { array_binding }) => {
@@ -954,6 +954,48 @@ pub(crate) fn water_bank_plan(
     Ok(out)
 }
 
+/// MV-14 PS6175. The mounted pass owner verifies the USER0+10h T32 paths
+/// and passes relocated (images, count) pairs in 2D and cube order. The
+/// count's reflected array reference still uses the local fragment binding.
+pub(crate) fn tiled_lighting_arrays(plan: &BindPlan, slots: [(u32, u32); 2], capacity: u32) -> Result<BindPlan> {
+    use sv_shader::ImageDim;
+    use vk::ShaderStageFlags as Flags;
+
+    // At most two indices per active light and one shared zero sentinel.
+    ensure!((1..=384 * 2 + 1).contains(&capacity), "invalid tiled image capacity {capacity}");
+    ensure!(plan.raster_arrays.is_empty(), "tiled image arrays already assigned");
+    let mut fragments = plan.stages.iter().filter(|s| s.flags == Flags::FRAGMENT);
+    let ps = fragments.next().context("missing tiled fragment remap")?;
+    ensure!(fragments.next().is_none(), "multiple tiled fragment remaps");
+    let mut out = plan.clone();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut claim = |binding: u32, kind: DescKind, detail: BindingDetail| -> Result<u32> {
+        ensure!(seen.insert(binding), "duplicate tiled binding {binding}");
+        let b = plan.bindings.get(binding as usize).context("missing relocated tiled binding")?;
+        ensure!(b.binding == binding && b.stages == Flags::FRAGMENT && b.slot.is_none() && b.immutable.is_none()
+            && b.ty == descriptor_type(&kind) && b.kind == kind && b.detail == detail,
+            "unexpected tiled descriptor {binding}: {b:?}");
+        let Source::Owner(what) = &b.source else { bail!("tiled binding {binding} already served") };
+        let mut locals = ps.remap.iter().filter(|&&(_, relocated)| relocated == binding);
+        let &(local, _) = locals.next().context("unmapped tiled fragment binding")?;
+        ensure!(locals.next().is_none() && ps.remap.iter().filter(|&&(n, _)| n == local).count() == 1,
+            "ambiguous tiled fragment binding {local} -> {binding}");
+        let expected = (Flags::FRAGMENT, format!("binding {local}: {what}"));
+        let at = out.owner_claims.iter().position(|c| c == &expected)
+            .with_context(|| format!("missing tiled owner claim {expected:?}"))?;
+        out.owner_claims.swap_remove(at);
+        Ok(local)
+    };
+    for ((images, count), dim) in slots.into_iter().zip([ImageDim::D2, ImageDim::Cube]) {
+        let local = claim(images, DescKind::SampledImage { dim, arrayed: false, ms: false, comp: Comp::Float },
+            BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim })?;
+        claim(count, DescKind::StorageBuffer, BindingDetail::RuntimeSampledImageCount { array_binding: local })?;
+        out.raster_arrays.insert(images, capacity);
+    }
+    ensure!(out.owner_claims.is_empty(), "unserved tiled claims {:?}", out.owner_claims);
+    Ok(out)
+}
+
 /// `buffer_stride_<slot>` as emitted by sv-shader for an idxen MUBUF descriptor.
 fn is_stride_field(name: &str) -> bool {
     name.strip_prefix("buffer_stride_").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
@@ -969,16 +1011,16 @@ impl BindPlan {
         owner_claims: Vec<(vk::ShaderStageFlags, String)>,
         value_dwords: Vec<(vk::ShaderStageFlags, u16)>,
     ) -> Self {
-        Self { bindings, slots, stages, owner_claims, value_dwords, title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None, inline_bound: false, water_arrays: BTreeMap::new() }
+        Self { bindings, slots, stages, owner_claims, value_dwords, title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None, inline_bound: false, raster_arrays: BTreeMap::new() }
     }
 }
 
 impl BindPlan {
     pub(crate) fn water_array_count(&self) -> usize {
-        self.water_arrays.len()
+        self.raster_arrays.len()
     }
     pub(crate) fn descriptor_count(&self, b: &PlannedBinding) -> u32 {
-        self.water_arrays.get(&b.binding).copied().unwrap_or_else(|| b.descriptor_count())
+        self.raster_arrays.get(&b.binding).copied().unwrap_or_else(|| b.descriptor_count())
     }
 
     pub(crate) fn has_inline_buffers(&self) -> bool {
@@ -1076,7 +1118,7 @@ impl BindPlan {
     }
 
     fn require_automatic_images(&self) -> Result<()> {
-        ensure!(self.water_arrays.is_empty() && !self.bindings.iter().any(PlannedBinding::explicit_image_bank),
+        ensure!(self.raster_arrays.is_empty() && !self.bindings.iter().any(PlannedBinding::explicit_image_bank),
             "material image bank requires explicit descriptor writes");
         Ok(())
     }
@@ -1859,7 +1901,7 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
 unsafe fn create_layouts_with_limit(device: &Device, plan: &BindPlan, enabled_limit: Option<f32>) -> Result<Layouts> {
     ensure!(plan.owner_claims.is_empty(), "sv-shader layout has unserved {:?}", plan.owner_claims);
     plan.require_inline_bound()?;
-    let material = !plan.water_arrays.is_empty() || plan.bindings.iter().any(PlannedBinding::explicit_image_bank);
+    let material = !plan.raster_arrays.is_empty() || plan.bindings.iter().any(PlannedBinding::explicit_image_bank);
     if material {
         crate::vk_device::with_startup_device(|instance, physical, owner| {
             ensure!(owner.handle() == device.handle(), "material bank has a different Vulkan owner");
@@ -2574,6 +2616,74 @@ mod tests {
             vertex_fetches: vec![], inputs: vec![], outputs: vec![], uses_lds_dwords: 0, fingerprint: 0,
             notes: vec![], single_sample_contract: false, requires_fragment_quad_control: false,
         }
+    }
+
+    #[test]
+    fn tiled_lighting_preserves_vertex_values_and_pairs_local_image_counts() -> Result<()> {
+        use sv_shader::{ImageDim, PushField, Stage, StageKey};
+        use vk::ShaderStageFlags as Flags;
+        let mut vs = sampler_bank_stage();
+        vs.stage = Stage::Vertex;
+        vs.key = StageKey { family: 0, ordinal: 6348 };
+        vs.descriptors.clear();
+        vs.push.dwords = 8;
+        vs.push.fields.push(PushField { name: "user".into(), at: 0, dwords: 8 });
+        let mut ps = sampler_bank_stage();
+        ps.key = StageKey { family: 1, ordinal: 6175 };
+        ps.descriptors.clear();
+        for (local, count, dim) in [(5, 15, ImageDim::D2), (7, 17, ImageDim::Cube)] {
+            let mut array = desc(local, DescKind::SampledImage {
+                dim, arrayed: false, ms: false, comp: Comp::Float,
+            }, 0, vec![(0x10, true)], 0);
+            array.source.dynamic = true;
+            array.detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim };
+            ps.descriptors.push(Descriptor { binding: count, kind: DescKind::StorageBuffer,
+                detail: BindingDetail::RuntimeSampledImageCount { array_binding: local }, ..array.clone() });
+            ps.descriptors.push(array);
+        }
+        let programs = [
+            StageProgram { flags: Flags::VERTEX, lowered: &vs, vertex_tables: vec![2, 4], user_end: 8 },
+            StageProgram { flags: Flags::FRAGMENT, lowered: &ps, vertex_tables: vec![], user_end: 2 },
+        ];
+        let user = PassUserData { global: Some(0), ..Default::default() };
+        let generic = plan(&user, &[], &programs)?;
+        let original = generic.clone();
+        let slots = [(1, 0), (3, 2)];
+        let bound = tiled_lighting_arrays(&generic, slots, 769)?;
+        assert_eq!(generic, original);
+        assert!(bound.owner_claims.is_empty());
+        assert_eq!(bound.value_dwords, [(Flags::VERTEX, 6), (Flags::VERTEX, 7)]);
+        assert_eq!(bound.bindings, generic.bindings);
+        assert_eq!(bound.stages, generic.stages);
+        assert!(bound.require_automatic_images().is_err());
+        assert_eq!(signature(&bound).0.iter().map(|b| b.2).collect::<Vec<_>>(), [1, 769, 1, 769]);
+        let mut limits = vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: 1538, max_per_stage_descriptor_sampled_images: 1538,
+            ..Default::default()
+        };
+        check_material_image_limits(&bound, &limits)?;
+        limits.max_per_stage_descriptor_sampled_images -= 1;
+        assert!(check_material_image_limits(&bound, &limits).is_err());
+        assert!(tiled_lighting_arrays(&generic, slots, 1)?.require_automatic_images().is_err());
+        assert!(tiled_lighting_arrays(&bound, slots, 1).is_err());
+        for capacity in [0, 770] {
+            assert!(tiled_lighting_arrays(&generic, slots, capacity).is_err());
+        }
+        for bad in [[(3, 2), (1, 0)], [(1, 2), (3, 0)], [(1, 0), (3, 0)], [(1, 0), (3, 4)]] {
+            assert!(tiled_lighting_arrays(&generic, bad, 1).is_err());
+        }
+        let refuses = |edit: fn(&mut BindPlan)| {
+            let mut bad = generic.clone();
+            edit(&mut bad);
+            assert!(tiled_lighting_arrays(&bad, slots, 1).is_err());
+        };
+        refuses(|p| p.bindings[0].detail = BindingDetail::RuntimeSampledImageCount { array_binding: 1 });
+        refuses(|p| p.bindings[1].stages = Flags::VERTEX);
+        refuses(|p| p.bindings[2].ty = vk::DescriptorType::UNIFORM_BUFFER);
+        refuses(|p| p.stages[1].remap.push((5, 3)));
+        refuses(|p| p.owner_claims[0].1.push('!'));
+        refuses(|p| p.owner_claims.push((Flags::VERTEX, "unrelated".into())));
+        Ok(())
     }
 
     #[test]

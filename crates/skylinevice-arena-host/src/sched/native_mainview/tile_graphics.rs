@@ -256,16 +256,16 @@ fn mounted_lighting_pairs() -> Result<()> {
     // all 240, pin each previously working pair and fail on ANY link error.
     let baseline: [&[usize]; 4] = [
         &[
-            0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 23, 24, 28, 29, 30, 31,
-            32, 33, 34, 35, 36, 37, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 53, 54, 58, 59,
+            0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 23, 24, 28, 29, 30,
+            31, 32, 33, 34, 35, 36, 37, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 53, 54, 58, 59,
         ],
         &[
             0, 1, 2, 3, 4, 5, 11, 12, 13, 14, 15, 16, 24, 28, 30, 31, 33, 34, 35, 41, 42, 43, 44,
             45, 46, 54, 58, 59,
         ],
         &[
-            0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 18, 23, 24, 28, 29, 30, 31, 32, 33,
-            35, 36, 37, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 53, 54, 58, 59,
+            0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 23, 24, 28, 29, 30, 31, 32,
+            33, 35, 36, 37, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 53, 54, 58, 59,
         ],
         &[],
     ];
@@ -304,6 +304,25 @@ fn mounted_lighting_pairs() -> Result<()> {
                             4
                         );
                         assert_eq!(pair.program.plan.owner_claims.len(), 4);
+                        let layout = super::tile_descriptors::layout(&pair, 7)?;
+                        assert!(layout.owner_claims.is_empty());
+                        for bank in pair.banks {
+                            assert_eq!(
+                                layout.descriptor_count(&layout.bindings[bank.images as usize]),
+                                7
+                            );
+                            assert_eq!(
+                                layout.descriptor_count(&layout.bindings[bank.count as usize]),
+                                1
+                            );
+                        }
+                        if g == 0 && variant == 0 && tile == 0 {
+                            let binding = super::tile_descriptors::light_slot(&pair)?;
+                            assert_eq!(
+                                layout.bindings[binding as usize].ty,
+                                vk::DescriptorType::STORAGE_BUFFER
+                            );
+                        }
                         count += 1;
                     }
                     Err(e)

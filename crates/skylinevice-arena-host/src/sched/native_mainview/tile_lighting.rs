@@ -72,9 +72,17 @@ fn inspect(image: usize, frame: Option<sv_frame::FrameGeneration>) -> Result<Str
                 lights = match frame
                     .context("no recording")
                     .and_then(|f| tile_graphics::light_inputs(&recipe, f))
-                {
-                    Ok(inputs) => format!(
-                        "PS6175 rows={} textures={}",
+                    .and_then(|inputs| {
+                        let (_, features) = crate::vk_device::try_shader_device()
+                            .context("missing lighting device")?;
+                        let arrays = super::tile_descriptors::light_views(
+                            &inputs,
+                            features.null_descriptor(),
+                        )?;
+                        Ok((inputs, arrays[0].len()))
+                    }) {
+                    Ok((inputs, capacity)) => format!(
+                        "PS6175 rows={} textures={} array_capacity={capacity}",
                         inputs.records.len() / 512,
                         inputs.textures.len()
                     ),

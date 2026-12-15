@@ -66,14 +66,27 @@ why the original refusals were too broad. Offsets below are shader PCs.
 
 ### Sorted light inputs for PS6175
 
-The [City60 pair census](../../crates/sv-shader/evidence/tiled-lighting/city60.tsv)
+The [City66 pair census](../../crates/sv-shader/evidence/tiled-lighting/city66.tsv)
 records all 240 mounted recipes. The hashes identify the two linked SPIR-V
 modules before descriptor relocation, obtained with default lowering options
-and unsigned vertex masks. All 113 pairs with hashes passed Vulkan 1.3
+and unsigned vertex masks. All 115 pairs with hashes passed Vulkan 1.3
 spirv-val. The remaining rows identify the first refused shader PC. They
-split into 63 quad exchanges inside varying branches, 34 unproven uniform
-values, 18 possibly live reduction temporaries, eight unbounded code-table
-loads and four lane reads. Later failures can still be hidden by these.
+split into 67 quad exchanges inside varying branches, 32 unproven uniform
+values, 18 possibly live reduction temporaries and eight unbounded code-table
+loads. Later failures can still be hidden by these.
+
+Relative to [City60](../../crates/sv-shader/evidence/tiled-lighting/city60.tsv),
+the restored EXEC split now admits PS6195 and PS6255. Wave32 compares write
+one mask word. In PS6119 the compare at 0560 preserves s107 for the OR at
+0574 and the select at 0580. Four glint variants now reach a quad exchange.
+None of the glint pairs links yet.
+
+The PS6175 packet builder reserves index zero and keeps both sampled arrays
+in the sorted light index space. Each view populates only its matching
+dimension. The holes require nullDescriptor. The two counts share an upload.
+The packet retains the pipeline, sets, uploads and light leases together.
+The descriptor tests check the mounted pairs before recording. They do
+not establish submission or the contents of the lighting targets.
 
 PS6295 reads a uniform value from v0 into s107 at 27D8. The active lanes
 copy those same bits back at 2820. The inactive lanes retain the original

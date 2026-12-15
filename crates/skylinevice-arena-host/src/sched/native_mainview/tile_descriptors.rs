@@ -1,0 +1,314 @@
+//! One shared index space for PS6175. Both arrays have slot zero and
+//! the same length. Only the matching dimension receives each sampled
+//! view. An unoccupied slot is legal only with nullDescriptor enabled.
+use super::{
+    tile_graphics::{Linked, Selection},
+    water_raster_resources::Inputs,
+    water_raster_sets::{self, Sets},
+};
+use crate::{
+    native_lighting::{record::Access, tile_bank},
+    startup_reader_chokes::{ImageRole, NativeBinding},
+    startup_reader_draws as draws,
+    startup_sv_pixel_binding::binder::{self, BindPlan},
+};
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk;
+use std::collections::BTreeMap;
+use sv_prim::startup_prim_texfamily::PLACEHOLDER_OWNER;
+
+type Arrays = [Vec<vk::DescriptorImageInfo>; 2];
+
+fn arrays<'a>(
+    samples: impl Iterator<Item = (&'a NativeBinding, vk::ImageViewType)>,
+    null: bool,
+) -> Result<Arrays> {
+    ensure!(null, "PS6175 sparse light banks require nullDescriptor");
+    let empty =
+        vk::DescriptorImageInfo::default().image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+    let mut result = [vec![empty], vec![empty]];
+    for (sample, shape) in samples {
+        let NativeBinding::Image {
+            owner,
+            role: ImageRole::Sampled,
+            image,
+            view,
+            usage,
+            range,
+            format,
+            extent,
+            ..
+        } = sample
+        else {
+            bail!("light texture is not a sampled view")
+        };
+        let (index, layers) = match shape {
+            vk::ImageViewType::TYPE_2D => (0, 1),
+            vk::ImageViewType::CUBE => (1, 6),
+            _ => bail!("invalid light view shape {shape:?}"),
+        };
+        ensure!(
+            *owner != PLACEHOLDER_OWNER
+                && *image != vk::Image::null()
+                && *view != vk::ImageView::null()
+                && usage.contains(vk::ImageUsageFlags::SAMPLED)
+                && range.level_count > 0
+                && range.layer_count == layers
+                && range.aspect_mask == vk::ImageAspectFlags::COLOR
+                && extent.depth == 1
+                && extent.width != 0
+                && extent.height != 0
+                && (index == 0 || extent.width == extent.height)
+                && *format != vk::Format::UNDEFINED
+                && binder::format_component(*format) == sv_shader::Comp::Float,
+            "invalid PS6175 {shape:?} light texture at ordinal {}",
+            result[0].len()
+        );
+        result[index].push(empty.image_view(*view));
+        result[1 - index].push(empty);
+    }
+    Ok(result)
+}
+
+pub(super) fn light_views(inputs: &tile_bank::Inputs, null: bool) -> Result<Arrays> {
+    let views = inputs
+        .textures
+        .iter()
+        .map(|(access, shape)| {
+            let Access::Image { binding, .. } = access else {
+                bail!("PS6175 non-image light input")
+            };
+            Ok((binding, *shape))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    arrays(views.into_iter(), null)
+}
+
+pub(super) fn light_slot(link: &Linked) -> Result<u32> {
+    let flags = vk::ShaderStageFlags::FRAGMENT;
+    let ps = &link
+        .program
+        .stages
+        .iter()
+        .find(|s| s.flags == flags)
+        .context("missing PS")?
+        .lowered;
+    ensure!(
+        ps.key.family == 1 && ps.key.ordinal == 6175,
+        "unverified light reader"
+    );
+    let mut rows = ps
+        .descriptors
+        .iter()
+        .filter(|d| d.source == sv_shader::ResourcePath::user(2, 0x1b0));
+    let row = rows.next().context("missing PS6175 light buffer")?;
+    ensure!(
+        rows.next().is_none()
+            && row.kind == sv_shader::DescKind::StorageBuffer
+            && !row.writable
+            && row.set == 0,
+        "unexpected PS6175 light descriptor"
+    );
+    let stage = link
+        .program
+        .plan
+        .stages
+        .iter()
+        .find(|s| s.flags == flags)
+        .context("missing PS relocation")?;
+    let &(_, binding) = stage
+        .remap
+        .iter()
+        .find(|&&(local, _)| local == row.binding)
+        .context("unmapped light buffer")?;
+    let b = link
+        .program
+        .plan
+        .bindings
+        .get(binding as usize)
+        .context("light slot outside set")?;
+    ensure!(
+        b.binding == binding && b.ty == vk::DescriptorType::STORAGE_BUFFER && b.slot.is_some(),
+        "invalid light slot"
+    );
+    Ok(binding)
+}
+
+pub(super) fn layout(link: &Linked, capacity: u32) -> Result<BindPlan> {
+    binder::tiled_lighting_arrays(
+        &link.program.plan,
+        link.banks.map(|a| (a.images, a.count)),
+        capacity,
+    )
+}
+
+// The layout and pipeline must use this exact plan (including capacity).
+pub(super) struct Prepared {
+    plan: BindPlan,
+    stages: Vec<binder::LoweredStage>,
+    enabled: crate::vk_device::EnabledShaderFeatures,
+    pub(super) light_binding: u32,
+    views: Arrays,
+    lights: tile_bank::Inputs,
+    device: vk::Device,
+    image: usize,
+    scalar: [u32; 2],
+}
+
+impl Selection {
+    pub(super) fn prepare_lights(
+        &self,
+        image: usize,
+        key: sv_frame::FrameGeneration,
+    ) -> Result<Prepared> {
+        let (device, enabled) =
+            crate::vk_device::try_shader_device().context("MV-14 device unavailable")?;
+        let lights = super::tile_graphics::light_inputs(&self.recipe, key)?;
+        let views = light_views(&lights, enabled.null_descriptor())?;
+        let link = self.program(image, enabled)?;
+        let light_binding = light_slot(&link)?;
+        let plan = layout(&link, u32::try_from(views[0].len())?)?;
+        Ok(Prepared {
+            stages: link.program.stages,
+            enabled,
+            plan,
+            light_binding,
+            views,
+            lights,
+            device,
+            image,
+            scalar: self.draw.scalar,
+        })
+    }
+}
+
+pub(super) struct Packet {
+    pub(super) sets: Sets,
+    pub(super) pipeline: binder::SvPipeline,
+    pub(super) inputs: Inputs,
+    pub(super) lights: tile_bank::Inputs,
+    pub(super) push: Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>,
+}
+
+impl Prepared {
+    pub(super) fn write(
+        self,
+        device: &ash::Device,
+        fixed: &binder::FixedGraphics<'_>,
+        mut native: BTreeMap<u32, NativeBinding>,
+    ) -> Result<Packet> {
+        ensure!(
+            device.handle() == self.device && !native.contains_key(&self.light_binding),
+            "MV-14 device or light slot changed"
+        );
+        let upload = draws::upload(
+            self.image,
+            &self.lights.records,
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+        )?;
+        ensure!(
+            upload.range == self.lights.records.len() as u64,
+            "PS6175 light upload range changed"
+        );
+        native.insert(
+            self.light_binding,
+            NativeBinding::Buffer {
+                owner: "MV-14 sorted lights",
+                buffer: upload.buffer,
+                offset: upload.offset,
+                range: upload.range,
+                shader_offset: 0,
+                element_stride: Some(512),
+                format: None,
+                lease: upload.lease,
+            },
+        );
+        let push = binder::tiled_lighting_push(&self.plan, &native, self.scalar)?;
+        // SAFETY: this is the same enabled renderer device that supplied
+        // the program. Build and populate a single capacity-specific layout.
+        let pipeline = unsafe {
+            binder::build_graphics(device, &self.plan, &self.stages, fixed, self.enabled)
+        }?;
+        let inputs = Inputs::direct(native);
+        let sets = water_raster_sets::write_tiled(
+            device,
+            self.image,
+            pipeline.layouts.set_layout,
+            &self.plan,
+            &inputs,
+            &self.views,
+        )?;
+        Ok(Packet {
+            sets,
+            pipeline,
+            inputs,
+            lights: self.lights,
+            push,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ash::vk::Handle;
+
+    fn sample(view: u64, layers: u32) -> NativeBinding {
+        NativeBinding::Image {
+            owner: "light test",
+            role: ImageRole::Sampled,
+            image: vk::Image::from_raw(view + 100),
+            view: vk::ImageView::from_raw(view),
+            format: vk::Format::R8G8B8A8_UNORM,
+            extent: vk::Extent3D {
+                width: 8,
+                height: 8,
+                depth: 1,
+            },
+            usage: vk::ImageUsageFlags::SAMPLED,
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                .level_count(1)
+                .layer_count(layers),
+            dimensions: (1, layers),
+            clear: None,
+            lease: std::sync::Arc::new(()),
+        }
+    }
+
+    #[test]
+    fn both_dimensions_share_the_light_order() -> Result<()> {
+        let d = sample(19, 1);
+        let c = sample(21, 6);
+        let entries = [
+            (&d, vk::ImageViewType::TYPE_2D),
+            (&c, vk::ImageViewType::CUBE),
+            (&d, vk::ImageViewType::TYPE_2D),
+        ];
+        let pair = arrays(entries.into_iter(), true)?;
+        assert_eq!(
+            pair.map(|a| a.iter().map(|i| i.image_view.as_raw()).collect::<Vec<_>>()),
+            [vec![0, 19, 0, 19], vec![0, 0, 21, 0]]
+        );
+        assert!(arrays(entries.into_iter(), false).is_err());
+        let absent = arrays(std::iter::empty(), true)?;
+        assert!(
+            absent
+                .iter()
+                .all(|a| a.len() == 1 && a[0].image_view == vk::ImageView::null())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_view_is_never_an_empty_slot() {
+        for (sample, shape) in [
+            (sample(1, 1), vk::ImageViewType::CUBE),
+            (sample(1, 6), vk::ImageViewType::TYPE_2D),
+            (sample(0, 1), vk::ImageViewType::TYPE_2D),
+            (sample(1, 1), vk::ImageViewType::TYPE_2D_ARRAY),
+        ] {
+            assert!(arrays([(&sample, shape)].into_iter(), true).is_err());
+        }
+    }
+}

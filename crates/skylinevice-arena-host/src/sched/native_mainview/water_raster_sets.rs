@@ -34,7 +34,7 @@ enum Payload {
     Image(vk::DescriptorImageInfo),
     Buffer(vk::DescriptorBufferInfo),
     Texel(vk::BufferView),
-    Bank,
+    Bank(usize),
     Count,
 }
 
@@ -206,6 +206,34 @@ pub(crate) fn write(
     plan: &BindPlan,
     inputs: &Inputs,
 ) -> Result<Sets> {
+    write_inner(device, image, layout, plan, inputs, None)
+}
+
+// Both PS6175 arrays use the same one-based ordinals, including the
+// absent slot at index zero. One retained count buffer serves both reads.
+pub(super) fn write_tiled(
+    device: &ash::Device,
+    image: usize,
+    layout: vk::DescriptorSetLayout,
+    plan: &BindPlan,
+    inputs: &Inputs,
+    arrays: &[Vec<vk::DescriptorImageInfo>; 2],
+) -> Result<Sets> {
+    ensure!(
+        inputs.bank.is_none() && !arrays[0].is_empty() && arrays[0].len() == arrays[1].len(),
+        "MV-14 requires two equally sized image arrays"
+    );
+    write_inner(device, image, layout, plan, inputs, Some(arrays))
+}
+
+fn write_inner(
+    device: &ash::Device,
+    image: usize,
+    layout: vk::DescriptorSetLayout,
+    plan: &BindPlan,
+    inputs: &Inputs,
+    tiled: Option<&[Vec<vk::DescriptorImageInfo>; 2]>,
+) -> Result<Sets> {
     ensure!(
         (layout == vk::DescriptorSetLayout::null()) == plan.bindings.is_empty(),
         "raster set layout and plan disagree"
@@ -217,18 +245,29 @@ pub(crate) fn write(
     );
     ensure!(
         plan.owner_claims.is_empty()
-            && (plan.value_dwords.is_empty()
-                || plan.value_dwords == [(vk::ShaderStageFlags::VERTEX, 6)]),
+            && if tiled.is_some() {
+                let v = vk::ShaderStageFlags::VERTEX;
+                plan.value_dwords.len() == 2
+                    && [6, 7].iter().all(|i| plan.value_dwords.contains(&(v, *i)))
+            } else {
+                plan.value_dwords.is_empty()
+                    || plan.value_dwords == [(vk::ShaderStageFlags::VERTEX, 6)]
+            },
         "unresolved water plan {:?} {:?}",
         plan.owner_claims,
         plan.value_dwords
     );
-    let images = if inputs.bank.is_some() {
+    let water = if inputs.bank.is_some() {
         bank_images(inputs)?
     } else {
         Vec::new()
     };
-    let capacity = u32::try_from(images.len())?;
+    let images: [&[vk::DescriptorImageInfo]; 2] = match tiled {
+        Some(pair) => [&pair[0], &pair[1]],
+        None => [&water, &[]],
+    };
+    let capacity = u32::try_from(images[0].len())?;
+    let mut dimensions = [0usize; 2];
     let mut totals = BTreeMap::<i32, u32>::new();
     let mut seen = BTreeSet::new();
     let mut payloads = Vec::new();
@@ -254,15 +293,21 @@ pub(crate) fn write(
         let payload = match b.detail {
             BindingDetail::RuntimeSampledImageArray {
                 entry_bytes: 32,
-                dim: ImageDim::D2,
+                dim,
             } => {
+                let index = match dim {
+                    ImageDim::D2 => 0,
+                    ImageDim::Cube if tiled.is_some() => 1,
+                    _ => bail!("unexpected raster array {dim:?}"),
+                };
+                dimensions[index] += 1;
                 ensure!(
                     b.ty == Ty::SAMPLED_IMAGE && n == capacity,
                     "water bank {} layout {n}, acquired {capacity}",
                     b.binding
                 );
                 arrays += 1;
-                Payload::Bank
+                Payload::Bank(index)
             }
             BindingDetail::RuntimeSampledImageCount { .. } => {
                 ensure!(
@@ -283,7 +328,8 @@ pub(crate) fn write(
         payloads.push((b, payload));
     }
     ensure!(
-        (arrays != 0) == inputs.bank.is_some()
+        (arrays != 0) == (inputs.bank.is_some() || tiled.is_some())
+            && (tiled.is_none() || dimensions == [1, 1])
             && arrays == plan.water_array_count()
             && counts == arrays,
         "water bank has {arrays} arrays and {counts} counts"
@@ -358,7 +404,7 @@ pub(crate) fn write(
                 Payload::Image(info) => w.image_info(std::slice::from_ref(info)),
                 Payload::Buffer(info) => w.buffer_info(std::slice::from_ref(info)),
                 Payload::Texel(view) => w.texel_buffer_view(std::slice::from_ref(view)),
-                Payload::Bank => w.image_info(&images),
+                Payload::Bank(index) => w.image_info(images[*index]),
                 Payload::Count => w.buffer_info(count_info.as_slice()),
             }
         })
