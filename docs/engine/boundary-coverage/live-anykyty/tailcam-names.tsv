@@ -1,0 +1,5 @@
+va	name	kind	comment
+05308D65	ActivateAlternateOutputSelectedCamera	code	05308C40 invokes 00136AE0 with mode 1. Context array index is TLS[-3F8] + (previous active pointer at TLS[-20] != 0) + TLS[-144]. Recomputing after activation can select a different camera.
+053093D5	TestAlternateOutputHdrAfterOrderedUi	code	Checks HDR byte 0E7BBBB4 after the ordered UI walk and bound flag cleanup. Ordinary stock output targets the primary directly. Native K7 offscreen composition returns here. City4 refused before this continuation during camera validation.
+02F5F347	ComputeCompositeCameraSlotFromPriorActive	code	CMP R12,1 and SBB R13D,-1 add the prior active camera presence bit to TLS[-3F8]. Add TLS[-144] and compare the selected RendererStartupContextArray slot with the saved active camera at 02F5F363.
+02DA797B	CompositeOrderedUiTailIntoSelectedOutput	code	Job 30 after ordered UI scope close. Saved nonnull source and zero secondary byte select 02F5F0C0 with null explicit destination. City5 scene 7 sampled view and active primary resolved at epoch 1264. Descriptor resolution alone does not establish a recorded draw.
