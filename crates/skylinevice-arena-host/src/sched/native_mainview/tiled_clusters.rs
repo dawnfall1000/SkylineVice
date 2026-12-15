@@ -73,8 +73,16 @@ pub(crate) fn record(m: &dyn TitleMemory, image: usize, extent: vk::Extent2D) ->
             let NativeBinding::Image { format, .. } = &n else {
                 bail!("cluster buffer")
             };
-            if *format == vk::Format::R32_UINT {
-                hints.comp_hints.insert(path.key(), Comp::Uint);
+            // Component type and typed storage format follow the bound native view (AA3b
+            // helpers): the cluster mask is R8_UINT, the cluster lists R32_UINT.
+            let comp = crate::startup_sv_pixel_binding::binder::format_component(*format);
+            if comp != Comp::Float {
+                hints.comp_hints.insert(path.key(), comp);
+                if cell != 0xbf1a470 {
+                    if let Some(storage) = crate::startup_sv_pixel_binding::binder::storage_image_format(*format) {
+                        hints.storage_formats.insert(path.key(), storage);
+                    }
+                }
             }
             Ok((path, n, cell))
         })();

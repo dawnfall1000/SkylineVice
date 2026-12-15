@@ -380,6 +380,12 @@ fn check_core_feature_capability(cap: u32, enabled: &vk::PhysicalDeviceFeatures)
             enabled.shader_storage_image_write_without_format != 0,
             "tiled stage needs shaderStorageImageWriteWithoutFormat"
         ),
+        // StorageImageExtendedFormats: typed storage images of R8/R16/RG formats (MV-08 proxy
+        // binding 14 USER[2]+0x70 as R8_UINT after the AA3b component variant).
+        49 => ensure!(
+            enabled.shader_storage_image_extended_formats != 0,
+            "tiled stage declares StorageImageExtendedFormats (49) and needs enabled shaderStorageImageExtendedFormats"
+        ),
         cap => bail!("capability {cap} has no core feature gate"),
     }
     Ok(())
@@ -413,7 +419,7 @@ fn check_device(
                 "tiled stage needs sampleRateShading (VUID-VkShaderModuleCreateInfo-pCode-08740)"
             ),
             1 | 43 | 46 | 47 | 50 => {} // Shader, SampledBuffer, ImageBuffer, ImageQuery.
-            25 | 55 | 56 => check_core_feature_capability(stage.spirv[i + 1], enabled)?,
+            25 | 49 | 55 | 56 => check_core_feature_capability(stage.spirv[i + 1], enabled)?,
             61 => subgroup_ops |= vk::SubgroupFeatureFlags::BASIC,
             64 => subgroup_ops |= vk::SubgroupFeatureFlags::BALLOT,
             // FastMipMaps two-level variants exchange results between lanes.
