@@ -38859,6 +38859,38 @@
         va: "0x0649288C"
   evidence:
     level: unreviewed
+- id: site.post-fx-lut-load-writable-slot
+  name: PostFxLutLoadWritableSlot
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x06492830"
+    id: fn.record-post-fx-lut-bake
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064928E5"
+  evidence:
+    level: unreviewed
+- id: site.post-fx-lut-load-layer-slot
+  name: PostFxLutLoadLayerSlot
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x06492830"
+    id: fn.record-post-fx-lut-bake
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06492D84"
+  evidence:
+    level: unreviewed
 - id: site.record-post-fx-lut-bake-record-fill
   name: RecordPostFxLutBakeRecordFill
   kind: site
@@ -38873,6 +38905,38 @@
     addresses:
       ps5-1.00:
         va: "0x06492DF8"
+  evidence:
+    level: unreviewed
+- id: site.post-fx-lut-rebind-base-texture
+  name: PostFxLutRebindBaseTexture
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x06492830"
+    id: fn.record-post-fx-lut-bake
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06492F86"
+  evidence:
+    level: unreviewed
+- id: site.post-fx-lut-load-record-slot
+  name: PostFxLutLoadRecordSlot
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x06492830"
+    id: fn.record-post-fx-lut-bake
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06493233"
   evidence:
     level: unreviewed
 - id: site.record-post-fx-lut-bake-compute-dispatch

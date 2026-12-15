@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+064928E5	PostFxLutLoadWritableSlot	064928E5	ELF_BYTES_MATCH	PASS
+06492D84	PostFxLutLoadLayerSlot	06492D84	ELF_BYTES_MATCH	PASS
+06492F86	PostFxLutRebindBaseTexture	06492F86	ELF_BYTES_MATCH	PASS
+06493233	PostFxLutLoadRecordSlot	06493233	ELF_BYTES_MATCH	PASS

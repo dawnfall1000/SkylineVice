@@ -171035,8 +171035,12 @@ va	name	kind
 06492830	RecordPostFxLutBake	function
 06492844	reference___stack_chk_guard_6492844	code
 0649288C	ReadRetailPostfxLutBakeTargetView	code
+064928E5	PostFxLutLoadWritableSlot	code
+06492D84	PostFxLutLoadLayerSlot	code
 06492DF8	RecordPostFxLutBakeRecordFill	code
+06492F86	PostFxLutRebindBaseTexture	code
 06493145	call_exp2f_6493145	code
+06493233	PostFxLutLoadRecordSlot	code
 06493827	RecordPostFxLutBakeComputeDispatch	code
 06493877	reference___stack_chk_guard_6493877	code
 0649393D	reference___stack_chk_guard_649393d	code

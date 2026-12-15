@@ -236431,8 +236431,12 @@ va	kind	text
 06492439	line_rpt	r27: 06492410 computes the four live dimensions and passes receiver+9858 to 0386AA00; continuation 0649243E, LUT callback 06492441 and tail 0649244F -> 029A0700. Nonzero transient mode still needs a native bank replacement. Static r27-t10 evidence; keep any meaningful existing name. [ida-queue-r27-t10.json]
 06492844	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0649288C	line_rpt	r27: 06492858 copies input RDX to R14; 0649288C loads view+8. The existing native bank validates writable aliases published via 0398B28C/297. Native bank aliases must not replay the descriptor consumer by missing a primary-wrapper-only guard. Static r27-t10 evidence; keep any meaningful existing name. [ida-queue-r27-t10.json]
+064928E5	line_rpt	lutslots [618af06a535c:2] | Reads u16 receiver+991E. Zero skips the bind. 06492902 shifts by two to index context+39C0. City4 PO16 prepared CS952, CS955 and CS957 require writable D350. Dispatch remains pending.
+06492D84	line_rpt	lutslots [618af06a535c:3] | Reads u16 receiver+98CE+2*j. 06492DA8 shifts by two before the compare and store at context+40+8*index. Last write wins for the same index regardless of dirty bits.
 06492DF8	line_rpt	live1names [4da57ce53cdf:96] | [AS2-lutbake] AS2: start of the 2704 B (0xA90) record fill at rbp-0xAC0 (ends 06493224; published at 06493267 to class-3 slot u16[O+9922]). Ported in native_post/lut_bake.rs fill_record; gaps 0x728/0x780/0x7E0/0x840..0x860/0x8B0/0x910/0x970..0x990 are never written by stock.
+06492F86	line_rpt	lutslots [618af06a535c:4] | Reads receiver+98EC, the slot shared with layer 15. Nonzero selects index raw>>2 for base texture view at texture+28. City4 CS952 requires B846,B854,B847,B848,B849 in reflection order.
 06493145	line_rpt	call libc/libc exp2f, NID wuAQt-j+p4o, target ELF VA 0x8f68890
+06493233	line_rpt	lutslots [618af06a535c:5] | Reads u16 receiver+9922. If nonzero, selects index raw>>2 and publishes the 0xA90-byte record from rbp-AC0 via 00090520. City4 reflected read-only storage buffer F134 on CS952, CS955 and CS957.
 06493827	line_rpt	live1names [4da57ce53cdf:97] | [AS2-lutbake] AS2: RecordScheduledItemComputeDispatch(ctx, (a5+7)>>3, (a5+7)>>3, a5) = 5x5x33 at edge 33.
 06493877	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0649393D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
