@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [depthcrop](tools/ida/batches/depthcrop/README.md) pin 465c617c. Six sites verified after reopen, eight pool copies refreshed, two bodies regenerated, Zword revision 106.
-- **Latest boot** City23 retired both scenes through epoch 2202. Epoch 2203 stopped after job 65 lacked a depth scissor. Four black captures after the artwork. Post still stops at PO-16 row 94. Shadow caster stages 1–6423 were skipped for diagnosis.
+- **Latest boot** City24 took the explicit depth crop and retired both scenes beyond epoch 2203. Captures at 1651 and 2206 were black. Shadow caster stages 1–6423 were skipped for diagnosis. City25 adds the PO-16 row 94 compute path.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,124/5,116 (61.06%) PE isolation on City21b. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,279 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -31,8 +31,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - City24 crop verification and City25 LUT integration
+At epoch 2129 the job 65 crop selected 2560×1440. CS639 and CS621 recorded on the same frame and both scenes retired. Through epoch 2282 all 1,807 RT submissions retired, including 844 two-scene frames.
+City25 connects the [nine LUT calls](docs/engine/boundary-coverage/live-anykyty/lut-dispatch.md) to native compute. 240 post tests and 14 tracker and texture tests passed. Live dispatch and downstream output still require verification.
+
 ### 2026-12-15 - City24 depth scissor
-Job 65 now uses the explicit screen crop at 02E36387 when selected and otherwise requires the matching worker frame. Six depth raster tests and staging passed. Epoch 1255 recorded 941 depth draws without omissions. Explicit crop verification is pending.
+Job 65 now uses the explicit screen crop at 02E36387 when selected and otherwise requires the matching worker frame. Six depth raster tests and staging passed. Epoch 1255 recorded 941 depth draws without omissions. The explicit branch ran at epoch 2129.
 The rebuilt Engine Map has 14,078 anchored entries, zero validation errors and 1,279 verified hooks. All 5,116 classifications match City23 (3,124 covered).
 
 ### 2026-12-15 - City23 final receipts and City24 LUT record preparation

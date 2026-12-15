@@ -3286,13 +3286,21 @@ impl ComputeProgram {
         unsafe { self.record_admitted(rec, input, Some(cache)) }
     }
 
-    /// Shared body of [`Self::record`] / [`Self::record_temporal`] (same safety contract).
-    unsafe fn record_admitted(
-        self: &Arc<Self>,
-        rec: &mut Recording<'_>,
-        input: &DispatchInput,
-        temporal_cache_sha256: Option<String>,
-    ) -> Result<DispatchReceipt> {
+    pub(crate) fn storage_write_only(&self, key: SlotKey) -> bool {
+        self.contract.required.iter().any(|r| r.key == key
+            && r.planned.ty == vk::DescriptorType::STORAGE_IMAGE
+            && r.writable && !r.storage_reads)
+    }
+
+    /// Check every dispatch in an ordered batch before encoding its first command.
+    pub(crate) fn preflight_dispatch(&self, rec: &Recording<'_>, input: &DispatchInput) -> Result<()> {
+        ensure!(self.temporal.is_none(), "temporal program requires a selected temporal recipe");
+        self.check_dispatch(rec, input).map(|_| ())
+    }
+
+    fn check_dispatch(&self, rec: &Recording<'_>, input: &DispatchInput)
+        -> Result<(FrameGeneration, Admitted, Vec<u8>, String)>
+    {
         let what = format!(
             "{} technique {} recipe {}",
             self.identity.effect, self.identity.technique_ordinal, self.identity.relative_pass
@@ -3338,6 +3346,18 @@ impl ComputeProgram {
             "{what}: {written} descriptors served of {}",
             self.plan.bindings.len()
         );
+
+        Ok((key, admitted, push, what))
+    }
+
+    /// Shared body of [`Self::record`] / [`Self::record_temporal`] (same safety contract).
+    unsafe fn record_admitted(
+        self: &Arc<Self>,
+        rec: &mut Recording<'_>,
+        input: &DispatchInput,
+        temporal_cache_sha256: Option<String>,
+    ) -> Result<DispatchReceipt> {
+        let (key, admitted, push, what) = self.check_dispatch(rec, input)?;
 
         // Descriptor pool: retained with the program and every lease before any command uses it.
         let mut leases: Vec<Lease> = admitted

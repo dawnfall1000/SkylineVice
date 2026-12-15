@@ -145,7 +145,45 @@ struct NativeView<V> {
     // Derived views die with the dictionary's view. Declared before `resource`
     // so they drop (and destroy their Vulkan views) before the image's owner.
     derived: Mutex<HashMap<DerivedKey, Arc<EagerDerivedView>>>,
+    // Drop the tracker before destroying the image, even after dictionary retirement.
+    volume: Mutex<Option<TrackedVolume>>,
     resource: V,
+}
+
+struct TrackedVolume {
+    image_base: usize,
+    image: vk::Image,
+}
+
+impl Drop for TrackedVolume {
+    fn drop(&mut self) {
+        crate::startup_reader_chokes::release_lease_image(self.image);
+    }
+}
+
+impl<V> NativeView<V> {
+    fn track_volume(&self, image_base: usize, image: vk::Image, usage: vk::ImageUsageFlags) -> Result<()> {
+        use crate::startup_reader_chokes as tracking;
+        let desc = self.description;
+        desc.validate()?;
+        ensure!(image_base != 0 && image != vk::Image::null(), "missing TXD volume identity");
+        ensure!(
+            desc.view_type == vk::ImageViewType::TYPE_3D
+                && desc.range.base_mip_level == 0
+                && desc.range.level_count == desc.mip_levels
+                && usage == (vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED),
+            "expected complete immutable sampled TXD volume"
+        );
+        let mut guard = self.volume.lock().map_err(|_| registry_poisoned())?;
+        if let Some(owner) = guard.as_ref() {
+            ensure!(owner.image_base == image_base && owner.image == image, "TXD volume owner changed");
+            return Ok(());
+        }
+        tracking::adopt_completed_sampled_if_absent(image_base, image)?;
+        tracking::mark_lease_owned(image);
+        *guard = Some(TrackedVolume { image_base, image });
+        Ok(())
+    }
 }
 
 /// One cached derived view per (view type, mip range, layer range) of a native view; the
@@ -206,6 +244,16 @@ impl<V> TxdSampledLease<V> {
 /// Keep this lease through the last GPU submission that uses the view. The
 /// resource owns both Vulkan objects and carries the upload dependency.
 pub struct TxdViewLease<V>(Arc<NativeView<V>>);
+
+impl TxdViewLease<EagerTexture> {
+    /// Call after verifying completion of this resource's exact upload point.
+    /// Eager realization transitions every mip to shader read-only. Further
+    /// consumers must observe the live tracker instead of replaying the upload.
+    pub fn track_completed_volume(&self, image_base: usize) -> Result<()> {
+        ensure!(self.view() == self.resource().view(), "TXD default view changed");
+        self.0.track_volume(image_base, self.resource().image(), self.resource().usage())
+    }
+}
 
 impl<V> TxdViewLease<V> {
     pub fn view(&self) -> vk::ImageView {
@@ -295,6 +343,7 @@ impl<V> TxdViewRegistry<V> {
                 description,
                 view,
                 derived: Mutex::new(HashMap::new()),
+                volume: Mutex::new(None),
                 resource,
             }))
         });
@@ -628,6 +677,53 @@ mod sampled_2d_tests {
     fn range(mip: u32, levels: u32, layer: u32, count: u32) -> vk::ImageSubresourceRange {
         vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR)
             .base_mip_level(mip).level_count(levels).base_array_layer(layer).layer_count(count)
+    }
+
+    fn test_view(description: TxdViewDescription) -> Arc<NativeView<()>> {
+        Arc::new(NativeView {
+            description,
+            view: vk::Handle::from_raw(0x9_7561),
+            derived: Mutex::new(HashMap::new()),
+            volume: Mutex::new(None),
+            resource: (),
+        })
+    }
+
+    #[test]
+    fn completed_volume_tracks_once_until_last_view_lease() -> Result<()> {
+        use crate::startup_reader_chokes as tracking;
+        let base = 0x7_7700_fc00;
+        let image: vk::Image = vk::Handle::from_raw(0x9_7562);
+        let usage = vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED;
+        let owner = test_view(desc(vk::ImageViewType::TYPE_3D, 64, 1, range(0, 7, 0, 1)));
+        let lease = TxdViewLease(Arc::clone(&owner));
+        owner.track_volume(base, image, usage)?;
+        assert!(tracking::is_lease_owned(image));
+        assert_eq!(tracking::tracked_upload_layout(base, image)?, Some(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL));
+        assert!(owner.track_volume(base + 1, image, usage).is_err());
+        tracking::adopt_layout(base, image, vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE)?;
+        owner.track_volume(base, image, usage)?;
+        drop(owner);
+        tracking::forget_vk_image(base, image)?;
+        assert_eq!(tracking::tracked_upload_layout(base, image)?, Some(vk::ImageLayout::TRANSFER_DST_OPTIMAL));
+        drop(lease);
+        assert!(!tracking::is_lease_owned(image));
+        assert_eq!(tracking::tracked_upload_layout(base, image)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn completed_volume_rejects_partial_or_mutable_resources() {
+        let image: vk::Image = vk::Handle::from_raw(0x9_7563);
+        let usage = vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED;
+        let partial = test_view(desc(vk::ImageViewType::TYPE_3D, 64, 1, range(1, 6, 0, 1)));
+        let flat = test_view(desc(vk::ImageViewType::TYPE_2D, 1, 1, range(0, 7, 0, 1)));
+        let full = test_view(desc(vk::ImageViewType::TYPE_3D, 64, 1, range(0, 7, 0, 1)));
+        assert!(partial.track_volume(1, image, usage).is_err());
+        assert!(flat.track_volume(1, image, usage).is_err());
+        assert!(full.track_volume(1, image, usage | vk::ImageUsageFlags::STORAGE).is_err());
+        assert!(!crate::startup_reader_chokes::is_lease_owned(image));
     }
 
     #[test]

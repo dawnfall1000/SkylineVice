@@ -51,6 +51,21 @@ pub(crate) mod lut_slots;
 
 #[path = "lut_record.rs"]
 mod lut_record;
+#[path = "lut_images.rs"]
+mod lut_images;
+#[path = "lut_dispatch.rs"]
+pub(super) mod lut_dispatch;
+
+#[derive(Debug)]
+pub(super) struct LutRecordingFailure(pub String);
+
+impl std::fmt::Display for LutRecordingFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "LUT recording failed: {}", self.0)
+    }
+}
+
+impl std::error::Error for LutRecordingFailure {}
 
 /// The special-layer marker (`06492992..06492CA9`).
 pub(crate) const SPECIAL_LAYER: u32 = 0x97AB_D93F;

@@ -238,6 +238,7 @@ fn record_segment(
                 if let Some(site) = sites.get(seq) {
                     match (site.record_site(ctx, frame, seq), def.missing) {
                         (Ok(wrote), _) => recorded |= wrote,
+                        (Err(error), _) if error.is::<super::lut_bake::LutRecordingFailure>() => return Err(error),
                         // A site checks every input before it records (rec_blur `raw_pass`), so
                         // a refusal leaves nothing half-recorded. In a `Skip` PO (no output
                         // colour) the refused row and the rest of the PO are omitted by name and

@@ -1940,6 +1940,22 @@ pub fn adopt_layout(image_base: usize, vk_image: vk::Image, layout: vk::ImageLay
     })
 }
 
+/// Seed a completed, whole eager upload exactly once. Its submission
+/// predates this recording and survives an abort. Never overwrite a later
+/// transition, a partial upload, or an explicitly unknown tracker.
+pub(crate) fn adopt_completed_sampled_if_absent(image_base: usize, handle: vk::Image) -> Result<()> {
+    with_state(|s| {
+        let key = (image_base, vk::Handle::as_raw(handle));
+        if !s.partial_uploads.contains(&key) && !s.images.contains_key(&key) {
+            s.images.entry(key).or_default().set_all(Some(Tracked {
+                layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                stage: vk::PipelineStageFlags2::ALL_COMMANDS,
+                access: vk::AccessFlags2::SHADER_SAMPLED_READ,
+            }));
+        }
+    })
+}
+
 /// Eager uploads may update subresources independently. Do not invent a whole-image layout.
 pub fn adopt_partial_upload(image_base: usize, vk_image: vk::Image) -> Result<()> {
     with_state(|s| {
@@ -2554,6 +2570,22 @@ mod lease_tracker_tests {
     use super::*;
 
     const BASE: usize = 0x7_7700_0000;
+
+    #[test]
+    fn completed_upload_never_replaces_later_access_or_partial_state() -> Result<()> {
+        let base = BASE + 0x4560;
+        let handle = vk::Handle::from_raw(0x9_4560);
+        adopt_completed_sampled_if_absent(base, handle)?;
+        assert_eq!(tracked_upload_layout(base, handle)?, Some(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL));
+        adopt_layout(base, handle, vk::ImageLayout::GENERAL,
+            vk::PipelineStageFlags2::COMPUTE_SHADER, vk::AccessFlags2::SHADER_STORAGE_WRITE)?;
+        adopt_completed_sampled_if_absent(base, handle)?;
+        assert_eq!(tracked_upload_layout(base, handle)?, Some(vk::ImageLayout::GENERAL));
+        adopt_partial_upload(base, handle)?;
+        adopt_completed_sampled_if_absent(base, handle)?;
+        assert!(tracked_whole_access(base, handle)?.is_none());
+        forget_vk_image(base, handle)
+    }
 
     #[test]
     fn lp9_forget_runs_on_lease_drop_not_on_unpublish() {

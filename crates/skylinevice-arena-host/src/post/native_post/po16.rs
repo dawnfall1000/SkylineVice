@@ -713,7 +713,7 @@ fn lut_bake_row(mem: &mut dyn TitleMemory, seq: u16) -> Result<bool> {
 /// Pass range of row 94 (range 156, `0x9C`).
 const LUT_RANGE: u16 = 156;
 
-fn lut_blend_row(mem: &dyn TitleMemory, frame: &mut PostFrame, owners: &dyn LutOwners, seq: u16) -> Result<bool> {
+fn lut_blend_row(live: Option<(&mut JobCtx<'_>, usize)>, mem: &dyn TitleMemory, frame: &mut PostFrame, owners: &dyn LutOwners, seq: u16) -> Result<bool> {
     let o = receiver(mem, seq)?;
     let b = bank(mem)?;
     let mut calls = Vec::with_capacity(LUT_CALLS.len());
@@ -750,6 +750,14 @@ fn lut_blend_row(mem: &dyn TitleMemory, frame: &mut PostFrame, owners: &dyn LutO
                 report.binding_summary())
         },
     );
+    if let Some((ctx, image)) = live {
+        match lut_bake::lut_dispatch::dispatch(ctx, image, frame.frame, &report) {
+            Ok(()) => return Ok(true),
+            Err(error) if error.is::<lut_bake::LutRecordingFailure>() => return Err(error),
+            Err(error) => return Err(refusal(seq, LUT_CALLS[0].0, "RecordPostFxLutBake 06492830",
+                "dispatch preflight", format!("{error:#} | {}", report.lines.join(" | ")))),
+        }
+    }
     // Stock records GPU work on every call (no early return in 06492830): the compute arm
     // dispatches 5x5x33 at 06493827, the raster arm draws 3 at 0649356A.
     Err(refusal(seq, LUT_CALLS[0].0, "RecordPostFxLutBake 06492830", "reached unconditionally in range 156", report.lines.join(" | ")))
@@ -857,7 +865,7 @@ pub(crate) fn record_row_with(
         91 => tonemap_row(mem, frame, seq, site::TONEMAP_152).map(|()| false),
         92 => phase_row(mem, guest_tls, seq),
         93 => lut_bake_row(mem, seq),
-        94 => lut_blend_row(mem, frame, owners, seq),
+        94 => lut_blend_row(None, mem, frame, owners, seq),
         95 => footage_row(mem, seq),
         96 => turbulent_row(mem, seq),
         97 => {
@@ -906,11 +914,14 @@ impl TitleMemory for JobImage {
 pub(crate) struct Po16Sites;
 
 impl SiteRecorder for Po16Sites {
-    fn record_site(&self, _ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<bool> {
+    fn record_site(&self, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<bool> {
         let env = crate::native_mainview::services::job_env()
             .map_err(|error| refusal(seq, 0, "PO-16 site", "no native render job", format!("MissingPublication: {error:#}")))?;
         let mut mem = JobImage { image: env.image };
         let owners = lut_bake::LiveOwners { image: env.image };
+        if seq == 94 {
+            return lut_blend_row(Some((ctx, env.image)), &mem, frame, &owners, seq);
+        }
         record_row_with(&mut mem, (env.tls != 0).then_some(env.tls), frame, &owners, seq)
     }
 }
