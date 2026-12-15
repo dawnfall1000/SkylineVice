@@ -235980,6 +235980,11 @@ va	kind	text
 0643A4D9	line_rpt	live1names [4da57ce53cdf:101] | [P1-payload] P1: camera +0x714 != 1 arm: ortho-style rows +0x80..0xBF from +0x550..+0x55C, +0x6D0/+0x6D4, +0x6F8/+0x6FC; copied to +0x2C0..+0x2FF.
 0643A621	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0643AA41	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0643AAC9	line_rpt	classifierlock [f4b60a4e0310:2] | Stores twice the TLS-selected serial plus one at shell+40h+4*writeLane before 0133CA50 selects the CPU cursor. An age stamp alone cannot certify GPU retirement.
+0643AACE	line_rpt	classifierlock [f4b60a4e0310:3] | Tests shell+54h bit 3. Set enters 0643AC7A which writes ctx+12124h and calls 08534EA0. Clear goes directly to the CPU lock request without using ctx.
+0643AB00	line_rpt	classifierlock [f4b60a4e0310:4] | Calls 0133CA50 on owner+B0h with a stack request. A false result selects mode 4 and bit 1. Direct mapped roots return root+18h through 0133D28C.
+0643AB19	line_rpt	classifierlock [f4b60a4e0310:5] | Loads a float from the locked record. The prior threshold comes from aux+1B4h indexed by byte aux+18Fh. The comparison with 0.25 controls the visibility bit.
+0643AB51	line_rpt	classifierlock [f4b60a4e0310:6] | Stores the successful lock sample in owner+12Ch. The later handle queries gate the mode and visibility bit separately. An unsuccessful lock skips this store.
 0643AC38	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0643B3B8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0643B92C	line_rpt	ReadHairTileExtentBackingForState. Static inference from stock code. +30 selection depends on mask/fallback; guards dependent 0643B983, not evidence that a command was sent. Source: target/handoff-hairA2.md.

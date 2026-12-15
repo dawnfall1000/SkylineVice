@@ -1,0 +1,112 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "21b438cafc26a6be437be2a2962a6194e584801f",
+  "sources": {
+    "f4b60a4e0310": [
+      "docs/engine/boundary-coverage/live-anykyty/classifierlock-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0643AAC9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105114313,
+      "stock": "4189448c4041f6442454080f85a00100",
+      "requests": [
+        {
+          "name": "StampShadowClassifierFeedbackLane",
+          "comment": "Stores twice the TLS-selected serial plus one at shell+40h+4*writeLane before 0133CA50 selects the CPU cursor. An age stamp alone cannot certify GPU retirement.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f4b60a4e0310:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643AACE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105114318,
+      "stock": "41f6442454080f85a0010000488d7590",
+      "requests": [
+        {
+          "name": "TestShadowClassifierFeedbackWait",
+          "comment": "Tests shell+54h bit 3. Set enters 0643AC7A which writes ctx+12124h and calls 08534EA0. Clear goes directly to the CPU lock request without using ctx.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f4b60a4e0310:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643AB00",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105114368,
+      "stock": "e84b1ff0fa84c00f8481000000488b45",
+      "requests": [
+        {
+          "name": "LockShadowClassifierFeedbackForCpu",
+          "comment": "Calls 0133CA50 on owner+B0h with a stack request. A false result selects mode 4 and bit 1. Direct mapped roots return root+18h through 0133D28C.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f4b60a4e0310:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643AB19",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105114393,
+      "stock": "c5fa1018740fc5fa115d8ce8d754bcf9",
+      "requests": [
+        {
+          "name": "ReadShadowClassifierFeedbackScalar",
+          "comment": "Loads a float from the locked record. The prior threshold comes from aux+1B4h indexed by byte aux+18Fh. The comparison with 0.25 controls the visibility bit.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f4b60a4e0310:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643AB51",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105114449,
+      "stock": "c5fa119b2c010000c5f25dc8c5f8c2c2",
+      "requests": [
+        {
+          "name": "PublishShadowClassifierFeedbackScalar",
+          "comment": "Stores the successful lock sample in owner+12Ch. The later handle queries gate the mode and visibility bit separately. An unsuccessful lock skips this store.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f4b60a4e0310:6"
+          ]
+        }
+      ]
+    }
+  ]
+}

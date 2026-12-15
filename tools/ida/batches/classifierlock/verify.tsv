@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0643AAC9	StampShadowClassifierFeedbackLane	0643AAC9	ELF_BYTES_MATCH	PASS
+0643AACE	TestShadowClassifierFeedbackWait	0643AACE	ELF_BYTES_MATCH	PASS
+0643AB00	LockShadowClassifierFeedbackForCpu	0643AB00	ELF_BYTES_MATCH	PASS
+0643AB19	ReadShadowClassifierFeedbackScalar	0643AB19	ELF_BYTES_MATCH	PASS
+0643AB51	PublishShadowClassifierFeedbackScalar	0643AB51	ELF_BYTES_MATCH	PASS
