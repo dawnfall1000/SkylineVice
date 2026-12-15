@@ -402,6 +402,26 @@ fn row(m: &Mem, calls: &[LutCall], owners: &dyn LutOwners) -> RowReport {
 }
 
 #[test]
+fn mixed_row_retains_resolved_leases_in_call_order() {
+    let mut m = receiver();
+    m.put(L, &layer(0, 0));
+    let missing = LutCall { pass: 0x9D, ..call(T, false) };
+    let calls = [call(0, false), call(T, false), missing];
+    let report = row(&m, &calls, &Owners { sampled: vec![TEX + 0x1000], target: true });
+    assert_eq!(report.resolved.len(), calls.len());
+    assert!(report.lines[0].contains("raster arm") && report.resolved[0].is_none());
+    assert!(report.lines[1].contains(DISPATCH_FRONTIER));
+    assert!(report.lines[2].contains("MissingPublication") && report.resolved[2].is_none());
+    let images = report.resolved[1].as_ref().unwrap();
+    assert_eq!(images.layers.len(), LAYERS);
+    let target = Arc::downgrade(&images.target.lease);
+    let layer = Arc::downgrade(&images.layers[0].2.lease);
+    assert!(target.upgrade().is_some() && layer.upgrade().is_some());
+    drop(report);
+    assert!(target.upgrade().is_none() && layer.upgrade().is_none());
+}
+
+#[test]
 fn pass_disagreement_keeps_all_image_diagnostics() {
     struct Mismatch;
     impl LutOwners for Mismatch {

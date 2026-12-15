@@ -710,6 +710,8 @@ pub(crate) const DISPATCH_FRONTIER: &str = "SelectedShaderUnavailable: postfx_lu
 /// The outcome of the calls of one row: per call its evaluation and why it was not dispatched.
 pub(crate) struct RowReport {
     pub bakes: Vec<LutBake>,
+    /// Aligned with bakes. Keep target and layer leases alive for dispatch assembly.
+    pub resolved: Vec<Option<ResolvedBake>>,
     pub lines: Vec<String>,
 }
 
@@ -720,17 +722,17 @@ pub(crate) fn run_row(mem: &Reader<'_>, receiver: usize, calls: &[LutCall], owne
     for &call in calls {
         bakes.push(evaluate(mem, receiver, call).with_context(|| format!("RecordPostFxLutBake 06492830 at {:08X}", call.site))?);
     }
-    let lines = bakes
+    let (lines, resolved) = bakes
         .iter_mut()
         .map(|bake| {
             if !bake.selection.compute {
-                return format!(
+                return (format!(
                     "{}: raster arm (T null: zero colour attachments, null depth, draw 3 at 0649356A) has no native owner",
                     bake.describe()
-                );
+                ), None);
             }
             if config_stage(bake.selection.index).is_none() {
-                return format!("{}: configuration index past the constructor rows (no stage)", bake.describe());
+                return (format!("{}: configuration index past the constructor rows (no stage)", bake.describe()), None);
             }
             let selection = owners.mounted_pass(receiver, bake).map(|mounted| bake.mounted = mounted);
             match (selection, resolve(bake, owners)) {
@@ -739,19 +741,22 @@ pub(crate) fn run_row(mem: &Reader<'_>, receiver: usize, calls: &[LutCall], owne
                     if let Err(missing) = images {
                         misses.push(format!("MissingPublication: {}", missing.join("; ")));
                     }
-                    format!("{}: {}", bake.describe(), misses.join("; "))
+                    (format!("{}: {}", bake.describe(), misses.join("; ")), None)
                 }
-                (Ok(()), Err(misses)) => format!("{}: MissingPublication: {}", bake.describe(), misses.join("; ")),
-                (Ok(()), Ok(resolved)) => format!(
-                    "{}: T {} and {} bound layer images resolved; {DISPATCH_FRONTIER}",
-                    bake.describe(),
-                    resolved.target.owner,
-                    resolved.layers.len()
+                (Ok(()), Err(misses)) => (format!("{}: MissingPublication: {}", bake.describe(), misses.join("; ")), None),
+                (Ok(()), Ok(images)) => (
+                    format!(
+                        "{}: T {} and {} bound layer images resolved; {DISPATCH_FRONTIER}",
+                        bake.describe(),
+                        images.target.owner,
+                        images.layers.len()
+                    ),
+                    Some(images),
                 ),
             }
         })
-        .collect();
-    Ok(RowReport { bakes, lines })
+        .unzip();
+    Ok(RowReport { bakes, resolved, lines })
 }
 
 #[cfg(test)]
