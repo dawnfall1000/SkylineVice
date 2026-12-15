@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [particleviews](tools/ida/batches/particleviews/README.md) pin 797879f3. Twelve sites verified after reopen, eight pool copies refreshed, five bodies regenerated, Zword revision 106.
-- **Latest boot** City20 retired 119 scene submissions through epoch 1460. Job 82 stopped on missing trail and viewport dispatches after model recording at 1614. City18b remains the furthest two-scene checkpoint at 2186. Gameplay and the ocean fix remain unverified.
+- **Latest boot** City22 reached scene 0 retirement with caster stages 1–6423 skipped for diagnosis. City18b remains the furthest two-scene checkpoint at 2186. Gameplay and the ocean fix remain unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,124/5,116 (61.06%) PE isolation on City21b. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,279 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City22 particle viewport grid lease
+City21b recorded 17 sprites and five trails but all ten viewport requests lacked USER[0]+20h. [Grid ownership checks](docs/engine/boundary-coverage/live-anykyty/particle-viewport-bindings.md#city21b-sampled-input) now pair the embedded sampled view with the primary writer.
+27 focused particle tests and staging gates passed. City22 retired scene 0 serial 17 at epoch 1327. Mixed viewport recording and completion still need runtime evidence.
+The community build passed with 14,073 anchors. Four comparison tests passed and the City21b to City22 comparison showed no transitions across 5,116 sites.
 
 ### 2026-12-15 - AnyKyTy external label waits
 [0013 and measurement notes](tools/anykyty/README.md#external-label-polling-on-windows) separate host polling from notification waits. Windows build passed and 36 Python tests passed.

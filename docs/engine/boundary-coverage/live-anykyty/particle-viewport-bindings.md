@@ -6,6 +6,20 @@ and five CS1128 dispatches for view 0. The log reported successful pipeline
 creation only for these viewport passes. It did not establish the identity
 of each pair across the walks, command submission or output.
 
+## City21b sampled input
+
+The mixed job recorded 17 CS1125 and five CS1126 operations. All ten
+viewport requests resolved seven of eight inputs. USER[0]+20h selected
+101C26E3C0 for view 1 and 101C26EF00 for view 0. Both records had a null
+descriptor at +18h. No viewport dispatch was recorded for this job.
+
+For an embedded sampled view, follow root+28h to root+40h and check the
+back pointer at view+8. Pair it with the first walk's writable view at
+0E774B20 or ring+40h+8×index. The native grid lease is usable only when
+both views agree on root, generation, buffer and the full window of A4h
+records with zero bias. Explicit views continue through the existing
+buffer resolver. A matching lease alone does not prove GPU completion.
+
 ## What the two walks share
 
 At `0821119B`, before either walk, `01360270` publishes **F4BEF167**.
