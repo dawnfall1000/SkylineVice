@@ -598,6 +598,27 @@ mod tests {
     }
 
     #[test]
+    fn selected_b248_follows_override_without_replacing_inherited_records() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let key = draws::SlotKey { slot: 248, stage: 0, dword: 224, table: draws::Table::B };
+        mem.write(mem.g(0x0C03_6AEC), &((248u16 << 2) | 3).to_le_bytes())?;
+        mem.put_u64(mem.g(0x0C03_6AF8), 0x40000)?;
+        mem.put_u64(mem.g(0x0C03_6B48), 0x41000)?;
+        mem.put_u64(0x40028, 0x50000)?;
+        mem.put_u64(0x41028, 0x51000)?;
+        let lookup = |texture, ty| {
+            assert_eq!(ty, vk::ImageViewType::TYPE_2D);
+            Ok(texture)
+        };
+        assert_eq!(with_bound_texture(&mem, key, &PLANE, 0x50000, lookup)?, None);
+        assert_eq!(with_bound_texture(&mem, key, &PLANE, 0x51000, lookup)?, Some(0x41000));
+        mem.put_u64(mem.g(0x0C03_6B48), 0)?;
+        assert_eq!(with_bound_texture(&mem, key, &PLANE, 0x51000, lookup)?, None);
+        assert_eq!(with_bound_texture(&mem, key, &PLANE, 0x50000, lookup)?, Some(0x40000));
+        Ok(())
+    }
+
+    #[test]
     fn bound_texture_requires_current_record_before_native_lookup() -> Result<()> {
         for (slot, semantic, root, kind, expected) in [
             (168u16, FRAME_ID, FRAME_TEXTURE, ARRAY, vk::ImageViewType::TYPE_2D_ARRAY),

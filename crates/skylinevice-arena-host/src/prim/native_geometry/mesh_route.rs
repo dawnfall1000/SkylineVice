@@ -39,6 +39,7 @@ pub(crate) use mesh_shared_buffer::resolve_bound_temporal;
 mod mesh_shared_texture;
 pub(crate) use mesh_shared_texture::publish_top_down_frame;
 pub(super) use mesh_shared_texture::{ShadowPair, resolve as shared_sampled_image};
+pub(super) use mesh_shared_texture::resolve_bound as selected_sampled_image;
 #[path = "mesh_ripple.rs"]
 mod mesh_ripple;
 #[path = "four_layer.rs"]

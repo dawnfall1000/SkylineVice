@@ -504,6 +504,15 @@ fn mounted_shadow_tessellation_5146() -> Result<()> {
     let relocated = |original| {
         linked.remap.iter().find(|(src, _)| *src == original).unwrap().1
     };
+    let scene = plan.bindings.iter().find(|row| row.binding == relocated(11))
+        .context("missing VS5146 scene texture")?;
+    let slot = scene.slot.context("missing scene texture semantic")?;
+    assert_eq!((slot.stage, slot.table, slot.dword, slot.slot),
+        (0, Table::B, 0x4e0 / 8, ids[&(0, 0xbc85_1c9b)] >> 2));
+    assert_eq!(scene.ty, ash::vk::DescriptorType::SAMPLED_IMAGE);
+    assert_eq!(scene.kind, sv_shader::DescKind::SampledImage {
+        dim: sv_shader::ImageDim::D2, arrayed: false, ms: false, comp: sv_shader::Comp::Uint,
+    });
     let mut expected = [(20, 64), (21, 67), (24, 66)].map(|(src, slot)| {
         let desc = stage.lowered.descriptors.iter().find(|d| d.binding == src).unwrap();
         (relocated(src), slot, desc.detail == sv_shader::BindingDetail::ComparisonSampler)

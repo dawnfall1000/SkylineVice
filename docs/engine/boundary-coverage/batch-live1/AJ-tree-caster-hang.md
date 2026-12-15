@@ -60,6 +60,12 @@ The separate standard_uber_4lyr_dpm_dfm_dm_hbb pass 23 refused VS5146
 binding 11 at USER[2]+4E0h, semantic BC851C9B. Its live B199 image was
 R16_UINT while reflection declared Float. Bindings 17 and 19 selected
 records for B248 and B249 which the generic resolver left as Stock.
+The follow-up uses an unsigned component hint for the pinned 0-5146
+direct shadow variant and requires that type in the scene reader. The
+fixed texture reader follows the engine override at 0094054F and the
+selected texture at 009406B1. It must match the worker's existing view
+before looking up the mounted backing. Mounted pass validation confirmed
+the relocated unsigned descriptor. Runtime draw verification is pending.
 
 ## City99 selected ripple records
 

@@ -315,14 +315,27 @@ pub(super) fn shared_bound(
                 bail!("graphics table Stock")
             };
             let record = selected.get();
-            let object = crate::native_mainview::selected_ripple_texture(mem, key.slot, record)?
-                .with_context(|| format!("graphics table Stock B{} selected={record:#x}", key.slot))?;
-            let view = cascade_roots::ripple_image(mem, image, b, object, record)?;
-            sv_core::startup_guard_log::observe_once(
-                "cascade selected ripple", u64::from(key.slot),
-                || format!("B{} texture={object:#x} record={record:#x} {view:?}", key.slot),
-            );
-            view
+            if matches!(key.slot, 248..=250) {
+                // VS5146 reads the same fixed publications as the model path.
+                // In particular B248 can point at the override, not the base.
+                let Some(SlotView::Native(view)) =
+                    crate::native_geometry::mesh_route::selected_sampled_image(
+                        mem, image, key, &b.kind, record,
+                    )?
+                else {
+                    bail!("graphics table Stock B{} selected={record:#x}", key.slot)
+                };
+                view
+            } else {
+                let object = crate::native_mainview::selected_ripple_texture(mem, key.slot, record)?
+                    .with_context(|| format!("graphics table Stock B{} selected={record:#x}", key.slot))?;
+                let view = cascade_roots::ripple_image(mem, image, b, object, record)?;
+                sv_core::startup_guard_log::observe_once(
+                    "cascade selected ripple", u64::from(key.slot),
+                    || format!("B{} texture={object:#x} record={record:#x} {view:?}", key.slot),
+                );
+                view
+            }
         }
         empty @ (Resolution::Null | Resolution::DefaultAddress)
             if matches!(key.table, Table::A | Table::F | Table::B) =>

@@ -31,6 +31,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 — VS5146 after City100
+- Corrected BC851C9B reflection and the consumer's required type on the pinned shadow stage. Reused the selected fixed texture resolver for B248 through B250, with exact record identity and B248 override checks.
+- 37 release tests passed including mounted pass 23 and B248 replacement. Binding 11 now reflects Uint. Local evidence in target/city101-final.log. No integrated boot of these follow-up changes yet. Verify both selected images and the actual VS5146 draw in the next batch.
+
 ### 2026-12-15 — City100 [paired trunk completion](docs/engine/boundary-coverage/batch-live1/AJ-tree-caster-hang.md#city100-paired-completion)
 - 150 focused host tests passed, 994 imports resolved. All five compared coverage files matched City97 reviewed. The refreshed site reports 3,243/5,116 isolated calls and 14,582 anchored entries.
 - Both completion words arrived for the five and six group draws. Neither lane buffer changed. Do not infer a production fix. VS5146 still refused B199, B248 and B249. The 39 distinct MV-14 input gaps remained across the same 145 draws as City97.

@@ -377,7 +377,8 @@ pub(crate) fn lower_mesh_variant_with(
         && sv_shader::fnv1a64(input.code) == 0xe2e0_84eb_a232_af10;
     if shadow_banks {
         // Effect 684 pass 23 relocates the CS674 metadata and pool inputs.
-        for path in ["USER[2]+0x100", "USER[2]+0xb20"] {
+        // Binding 11 reads the BC851C9B scene image (B199, R16_UINT) at +4E0.
+        for path in ["USER[2]+0x100", "USER[2]+0x4e0", "USER[2]+0xb20"] {
             reflection.comp_hints.insert(path.into(), sv_shader::Comp::Uint);
         }
     } else if selection == Selection::ModelBaseCube {

@@ -56,7 +56,7 @@ impl Input {
                     dim: ImageDim::D2,
                     arrayed: false,
                     ms: false,
-                    comp: Comp::Float,
+                    comp: Comp::Uint,
                 },
             ),
             _ => (
