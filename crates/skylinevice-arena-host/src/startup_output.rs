@@ -6330,6 +6330,39 @@ pub(crate) fn stock_camera_index(sel_3f8: u8, active: usize, sel_144: u8) -> usi
     usize::from(sel_3f8) + usize::from(active != 0) + usize::from(sel_144)
 }
 
+/// 01959330 saves the active camera at temporary activation and passes that
+/// pointer back at restore. The alternate output callback can enter on slot 0
+/// even though the non-null selector now picks slot 1 for the temporary camera.
+/// Return (selected slot, previous slot) without modifying either owner.
+fn regular_projection_slots(
+    operation: u32,
+    camera: NonZeroUsize,
+    title_old: Option<NonZeroUsize>,
+    active: Option<NonZeroUsize>,
+    prepared: &[Option<NonZeroUsize>; 6],
+    title_slot: impl Fn(usize) -> usize,
+) -> Result<(usize, usize)> {
+    let old = title_old.context("regular projection has no prior TLS camera")?;
+    ensure!(active == Some(old), "regular projection TLS camera {old:#x} disagrees with active {active:?}");
+    let matches = |index: usize, ptr: NonZeroUsize| {
+        prepared[index] == Some(ptr) && title_slot(index) == ptr.get()
+    };
+    let saved_slot = |ptr| {
+        (0..prepared.len()).find(|&index| matches(index, ptr))
+            .with_context(|| format!("regular projection saved camera {ptr:#x} has no matching prepared title slot"))
+    };
+    let previous = match operation {
+        1 => saved_slot(old)?,
+        2 | 3 => {
+            ensure!(matches(1, old), "regular projection expected the temporary camera in slot 1, got {old:#x}");
+            1
+        }
+        _ => anyhow::bail!("unexpected regular projection operation {operation}"),
+    };
+    let selected = if operation == 3 { saved_slot(camera)? } else { 1 };
+    Ok((selected, previous))
+}
+
 /// # Safety
 /// The byte-guarded worker call passes the same original camera selected from
 /// the title slot table and the pinned TLS region of the current thread.
@@ -6475,19 +6508,20 @@ pub unsafe extern "sysv64" fn skylinevice_activate_post_primary_camera(
                 let cameras = context.camera_preparation.as_mut().context("missing camera owner")?;
                 let regular = active.key().epoch() != 0;
                 ensure!(regular || camera_callback == 0, "startup camera callback is already active");
+                let title_old = NonZeroUsize::new(unsafe { tls.sub(0x20).cast::<usize>().read_unaligned() });
+                let title_slot = |index: usize| qword(sv_core::sym!("RendererStartupContextArray") + 0x10000 + index * 8);
                 let (index, prior_index, prior_step) = if regular {
                     ensure!(frame.mode == Some(0xbb) && operation != 0,
                         "regular camera update is outside the finish prefix");
-                    // D1EE selected the context's second CPU camera. The
-                    // projection helper temporarily selects the same slot on
-                    // this ordinary branch, then restores the saved owner.
-                    (1, Some(1), if operation == 1 { Some(CameraStep::Restored) } else { prior_step })
+                    let (selected, previous) = regular_projection_slots(
+                        operation, camera, title_old, cameras.active, &cameras.prepared, title_slot,
+                    )?;
+                    (selected, Some(previous), if operation == 1 { Some(CameraStep::Restored) } else { prior_step })
                 } else {
                     (index, prior_index, prior_step)
                 };
                 let expected_old = prior_index.and_then(|i| cameras.prepared[i]);
-                let title_old = NonZeroUsize::new(unsafe { tls.sub(0x20).cast::<usize>().read_unaligned() });
-                let slot = qword(sv_core::sym!("RendererStartupContextArray") + 0x10000 + index * 8);
+                let slot = title_slot(index);
                 let checks = [
                     frame.owner == owner,
                     frame.camera.as_ref().map(|camera| camera.step) == prior_step,
@@ -6977,6 +7011,41 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn regular_projection_restores_the_saved_camera_from_either_output_route() -> Result<()> {
+        let slots = [0x1000, 0x2000, 0, 0, 0, 0];
+        let prepared = slots.map(NonZeroUsize::new);
+        let temporary = prepared[1].unwrap();
+        for saved_slot in [0, 1] {
+            let saved = prepared[saved_slot].unwrap();
+            for (operation, camera, old, expected) in [
+                (1, temporary, saved, (1, saved_slot)),
+                (2, temporary, temporary, (1, 1)),
+                (3, saved, temporary, (saved_slot, 1)),
+            ] {
+                assert_eq!(
+                    regular_projection_slots(operation, camera, Some(old), Some(old), &prepared, |i| slots[i])?,
+                    expected,
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn regular_projection_rejects_mismatched_camera_owners() {
+        let slots = [0x1000, 0x2000, 0, 0, 0, 0];
+        let prepared = slots.map(NonZeroUsize::new);
+        let saved = prepared[0].unwrap();
+        let temporary = prepared[1].unwrap();
+        let title = |i: usize| slots[i];
+        assert!(regular_projection_slots(1, temporary, Some(saved), Some(temporary), &prepared, title).is_err());
+        assert!(regular_projection_slots(1, temporary, Some(saved), Some(saved), &prepared, |_| 0).is_err());
+        assert!(regular_projection_slots(2, temporary, Some(saved), Some(saved), &prepared, title).is_err());
+        assert!(regular_projection_slots(3, saved, Some(temporary), Some(temporary), &prepared,
+            |i| if i == 0 { 0 } else { slots[i] }).is_err());
+    }
 
     #[test]
     fn auxiliary_camera_semantic_publishes_only_the_fourth_id_as_a_word() {

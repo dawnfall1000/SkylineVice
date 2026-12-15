@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [spanjoin](tools/ida/batches/spanjoin/README.md) pin baa5371e. Verified 000B4853 on reopen. Eight query copies refreshed, one Hex-Rays body, Zword revision 105.
-- **Latest boot** City11 reached sampled presentation at generation 1210 and saved loading artwork at epoch 1227 with the wind probe enabled. Gameplay, native 3D output and uninterrupted audio remain unverified.
+- **Latest boot** City12 reached sampled presentation at generation 1284 and saved full-color loading artwork at epoch 1304. Gameplay, native 3D output and uninterrupted audio remain unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 2,796/5,116 (54.65%) PE isolation on city12. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City12 sampled textures and alternate camera
+
+- [City12](docs/engine/boundary-coverage/batch-live1/city12-camera.md) recovered B168, B249 and B26. Both A4 publications still failed. City11 had stopped at 019593C4 on the alternate K7 route.
+- [Wind readback](docs/engine/boundary-coverage/batch-live1/AJ-tree-caster-hang.md#city12-retired-probe-results) observed 832 exit rows in four draws. The 680 observed bounds were at most two.
+- City13 preserves the saved camera on restore and follows explicitly selected A4 records to either verified leased row. Fifteen camera, exposure and binder tests passed. Live verification pending.
 
 ### 2026-12-15 - City11 selected mesh records
 

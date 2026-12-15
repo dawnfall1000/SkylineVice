@@ -1194,6 +1194,22 @@ pub(crate) fn read_only_frame_buffer(plan: &BindPlan, programs: &[StageProgram<'
         .then_some(SlotTarget::ReadOnlyFrameRoot { binding: b.binding, ty: b.ty })
 }
 
+/// A selected exposure root has no element stride. Check every alias,
+/// including uniform views of the same read-only frame publication.
+pub(crate) fn read_only_exposure_buffer(plan: &BindPlan, programs: &[StageProgram<'_>], key: SlotKey) -> bool {
+    let mut matched = false;
+    for b in plan.bindings.iter().filter(|b| b.slot == Some(key)) {
+        if b.detail != BindingDetail::Single
+            || !matches!(b.ty, vk::DescriptorType::STORAGE_BUFFER | vk::DescriptorType::UNIFORM_BUFFER)
+            || !reflected_buffer_reads(plan, programs, b.binding, false)
+        {
+            return false;
+        }
+        matched = true;
+    }
+    matched
+}
+
 /// The storage owner supplies the element stride. Every alias must still
 /// consume the same read-only storage view, including aliases in other stages.
 pub(crate) fn read_only_storage_buffer(plan: &BindPlan, programs: &[StageProgram<'_>], key: SlotKey) -> bool {
@@ -3252,7 +3268,9 @@ mod tests {
                 StageProgram { flags: vk::ShaderStageFlags::FRAGMENT, lowered: alias, vertex_tables: vec![], user_end: 2 },
             ];
             let mut joined = plan(&user, &[key], &programs)?;
+            assert_eq!(read_only_exposure_buffer(&joined, &programs, key), expected);
             joined.stages[0].strides.push(("buffer_stride_8".into(), 12));
+            assert!(!read_only_exposure_buffer(&joined, &programs, key));
             assert_eq!(read_only_frame_buffer(&joined, &programs, key), None);
             assert_eq!(read_only_storage_buffer(&joined, &programs, key), expected);
             assert!(!read_only_storage_buffer(&joined, &programs[..1], key));

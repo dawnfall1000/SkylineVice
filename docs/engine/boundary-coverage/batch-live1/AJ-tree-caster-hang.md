@@ -36,3 +36,9 @@ Run `py -3.12 -B tools/boot/wind_lanes.py target/ps5-kyty-city11.log.err` after 
 ### Retired draw evidence
 
 City11 advanced past generation 427 without the earlier immediate loss. The loss-only dump therefore gave no lane data at this checkpoint. The next build also prints the first four changed buffers when their recording leases retire. Capture uses the same decoder. An abandoned recording with unchanged words consumes no report budget. A retirement line by itself does not prove a specific draw reached the display. Compare its frame key with the submitted and acquired output. The bounded readback registry now evicts from a deque without shifting 8,191 retained records per insertion.
+
+### City12 retired probe results
+
+The first four changed buffers came from trunk_wind pass 37 at frame generation 427. Group zero recorded 512 bounds and group one recorded 168. All 680 low-byte checks passed. The highest bounds were 1 and 2 respectively. All 832 changed rows showed exit, including 152 rows without observed bound data. This sample gives no evidence of a long loop at PC 19C8h. It cannot exclude a different workload or another shader. Fifteen group-one indices were at least 85. The 550h range came from City10 and the 16-byte stride remains hypothetical. Neither proves an out-of-range fetch on these City12 draws.
+
+The run kept the 1-6423 diagnostic omission. Do not attribute the lack of an early device loss to the probe. The intervening build changed shader code, scheduling and the draw mix.

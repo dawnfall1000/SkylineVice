@@ -1001,8 +1001,8 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                         let recovery = (|| -> Result<Option<SlotView>> {
                             if let Some((record, binding)) = failed_temporal_input(
                                 *key, live_record, model_draw || rows.is_some(),
-                                || binder::read_only_storage_buffer(&plan, &programs, *key),
-                                |record| resolve_bound_temporal(image, *key, record),
+                                || binder::read_only_exposure_buffer(&plan, &programs, *key),
+                                |record| mesh_shared_buffer::resolve_selected_exposure(image, *key, record),
                             )? {
                                 selected_record = Some(record);
                                 sv_core::startup_guard_log::observe_once("mesh inline exposure", u64::from(key.slot), ||

@@ -33,6 +33,13 @@ fn source(mem: &dyn TitleMemory, key: draws::SlotKey) -> Result<Option<Selection
     select(mem, key, true)
 }
 
+fn exposure_pair(mem: &dyn TitleMemory) -> Result<[usize; 2]> {
+    Ok([
+        mem.global_ptr(TEMPORAL_TABLE + 0x38)?,
+        mem.global_ptr(TEMPORAL_TABLE + 0x40)?,
+    ])
+}
+
 fn select(mem: &dyn TitleMemory, key: draws::SlotKey, allow_grid: bool) -> Result<Option<Selection>> {
     if key.table != draws::Table::A {
         return Ok(None);
@@ -43,10 +50,7 @@ fn select(mem: &dyn TitleMemory, key: draws::SlotKey, allow_grid: bool) -> Resul
         // constants caller requires both backing pointers before the call.
         let index = mem.u32_at(mem.global(RING_INDEX))?;
         ensure!(index < 2, "DAAF2AC8 ring index {index:#x} outside the pair");
-        let rows = [
-            mem.global_ptr(TEMPORAL_TABLE + 0x38)?,
-            mem.global_ptr(TEMPORAL_TABLE + 0x40)?,
-        ];
+        let rows = exposure_pair(mem)?;
         if rows.contains(&0) {
             return Ok(None);
         }
@@ -159,6 +163,59 @@ pub(crate) fn resolve_bound_temporal(
     record: usize,
 ) -> Result<Option<chokes::NativeBinding>> {
     bound_temporal(&ImageMemory::live()?, key, record, |backing| resolve_root(image, backing))
+}
+
+/// A queued mesh job carries its own A4 record. The current row can rotate
+/// before recording, so use only the row that still publishes this inline view.
+fn selected_exposure(
+    mem: &dyn TitleMemory,
+    key: draws::SlotKey,
+    record: usize,
+    root: impl FnOnce(usize) -> Result<Option<RootBacking>>,
+) -> Result<Option<chokes::NativeBinding>> {
+    if key.table != draws::Table::A || record == 0 {
+        return Ok(None);
+    }
+    let id = mem.u16_at(mem.global(TEMPORAL_ID))?;
+    if id == 0 || id >> 2 != key.slot {
+        return Ok(None);
+    }
+    let rows = exposure_pair(mem)?;
+    if rows.contains(&0) {
+        return Ok(None);
+    }
+    let Some(selected) = rows.iter().position(|row| row.checked_add(0x40) == Some(record)) else {
+        return Ok(None);
+    };
+    let backing = rows[selected];
+    // The checked +40 above also bounds the +28 pointer read.
+    if mem.u64_at(backing + 0x28)? as usize != record {
+        return Ok(None);
+    }
+    let current = mem.u32_at(mem.global(RING_INDEX))?;
+    let Some(native) = root(backing)? else {
+        return Ok(None);
+    };
+    let generation = native.generation;
+    let binding = root_binding(native);
+    validate(&binding, 16).with_context(|| format!("mesh exposure A{} record={record:#x}", key.slot))?;
+    sv_core::startup_guard_log::observe_once(
+        "mesh selected exposure",
+        (u64::from(id) << 33) | ((selected as u64) << 32) | u64::from(current),
+        || format!(
+            "slot=A{} selected={selected} current={current} backing={backing:#x} record={record:#x} generation={generation} binding={binding:?}",
+            key.slot
+        ),
+    );
+    Ok(Some(binding))
+}
+
+pub(super) fn resolve_selected_exposure(
+    image: usize,
+    key: draws::SlotKey,
+    record: usize,
+) -> Result<Option<chokes::NativeBinding>> {
+    selected_exposure(&ImageMemory::live()?, key, record, |backing| resolve_root(image, backing))
 }
 
 fn lookup(
@@ -442,6 +499,56 @@ mod tests {
         mem.put_u64(0x20028, 0x20040)?;
         mem.put_u64(mem.g(TEMPORAL_TABLE) + 0x40, 0)?;
         assert!(bound_temporal(&mem, CURRENT, 0x20040, |_| panic!("missing pair"))?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn mesh_exposure_uses_the_selected_lease_across_ring_rotation() -> Result<()> {
+        let mut mem = fixture()?;
+        let key = draws::SlotKey { stage: 0, dword: 82, ..CURRENT };
+        let held: chokes::Lease = std::sync::Arc::new(());
+        for backing in [0x20000usize, 0x30000] {
+            let record = backing + 0x40;
+            mem.put_u64(backing + 0x28, record as u64)?;
+            for current in [0, 1] {
+                mem.put_u32(mem.g(RING_INDEX), current)?;
+                let root = |size| RootBacking {
+                    buffer: vk::Buffer::from_raw(1),
+                    base: 0x200,
+                    size,
+                    generation: 18,
+                    lease: held.clone(),
+                };
+                let binding = selected_exposure(&mem, key, record, |row| {
+                    assert_eq!(row, backing);
+                    Ok(Some(root(16)))
+                })?;
+                let Some(chokes::NativeBinding::Buffer { offset, range, lease, .. }) = binding else {
+                    panic!("expected selected mesh exposure buffer")
+                };
+                assert_eq!((offset, range), (0x200, 16));
+                assert!(std::sync::Arc::ptr_eq(&lease, &held));
+                assert!(selected_exposure(&mem, key, record, |_| Ok(Some(root(8)))).is_err());
+                assert!(selected_exposure(&mem, key, record, |_| Ok(None))?.is_none());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn mesh_exposure_rejects_overrides_and_incomplete_pairs_before_acquiring() -> Result<()> {
+        let mut mem = fixture()?;
+        mem.put_u32(mem.g(RING_INDEX), 0)?;
+        let no_lookup = |_: usize| -> Result<Option<RootBacking>> { panic!("unexpected root lookup") };
+        for record in [0, 0x20040, 0xA0000, 0x30040, 0xB0000] {
+            assert!(selected_exposure(&mem, CURRENT, record, no_lookup)?.is_none());
+        }
+        mem.put_u64(0x20028, 0x20040)?;
+        for key in [GRID, draws::SlotKey { table: draws::Table::B, ..CURRENT }] {
+            assert!(selected_exposure(&mem, key, 0x20040, no_lookup)?.is_none());
+        }
+        mem.put_u64(mem.g(TEMPORAL_TABLE) + 0x40, 0)?;
+        assert!(selected_exposure(&mem, CURRENT, 0x20040, no_lookup)?.is_none());
         Ok(())
     }
 
