@@ -1,0 +1,11 @@
+va	name	kind	comment
+0092E7F0	BindPrimaryTexture861C93F6	function	Reads semantic word 0C036ACE and texture 0C036B58. The active primary view at +28 corresponds to City100 MV-14 B173. Other slots remain dynamic.
+0092E804	ReadPrimarySemantic861C93F6	code	Reads 0C036ACE before selecting the primary view. Mounted hash 861C93F6 at byte 7A0 in the tiled reader.
+0092E80B	LoadPrimaryTexture861C93F6	code	Direct texture pointer from 0C036B58. Follow +28 for the view record, without a wrapper hop.
+00931CA4	TestPrimarySemantic3E8038DB	code	A zero word at 0C036B04 skips this bind. City100 B195 maps to 3E8038DB at byte 8C0.
+00931CB0	LoadPrimaryTexture3E8038DB	code	Non-null 0C036B08 supplies +28 to the 00929C60 call at 00931CC3.
+0092810E	LoadSceneWrapper410A2FC7	code	Reads wrapper at 0BF1A518. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369DC selects City100 MV-14 B192 for 410A2FC7.
+0092841E	LoadSceneWrapper38DC0F51	code	Reads wrapper at 0BF1A528. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E0 selects City100 MV-14 B193 for 38DC0F51.
+0092A98E	LoadSceneWrapperF10E2D76	code	Reads wrapper at 0BF1A538. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E4 selects City100 MV-14 B194 for F10E2D76.
+00930C2E	LoadSceneWrapperFB389415	code	Reads wrapper at 0BF1A530. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E2 selects City100 MV-14 B198 for FB389415.
+0164E76E	LoadSceneWrapperBB02FEF2	code	Reads wrapper at 0C042D10. Follow +8 to backing and +28 to sampled record. Semantic word 0C036AAE selects City100 MV-14 B428 for BB02FEF2.
