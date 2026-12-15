@@ -237,8 +237,47 @@ pub(crate) fn prove_same_epoch_sel(prog: &Program, at: usize, select: bool) -> R
     // Keep the entire reciprocal slice inside the epoch. Only an immutable
     // scalar field extracted before a proven mask-preserving loop may cross it.
     let epoch = Epoch { start: floor, invariant: invariant::divisor(prog, floor, at) };
-    uniform_sel(prog, epoch, at, src - 256, 0, &mut BTreeSet::new(), select)
-        .map_err(|e| format!("{e} (same-epoch slice from {:#x})", prog.ins.get(floor).map_or(0, |x| x.pc)))
+    let result = uniform_sel(prog, epoch, at, src - 256, 0, &mut BTreeSet::new(), select);
+    if result.is_err() && select && uniform_forward_join(prog, floor, at, src - 256) {
+        return Ok(());
+    }
+    result.map_err(|e| format!("{e} (same-epoch slice from {:#x})", prog.ins.get(floor).map_or(0, |x| x.pc)))
+}
+
+/// PS6184 2620..26C4. One forward SCC branch can skip a scalar-only
+/// replacement of a previously uniform value. SCC chooses one path for
+/// the whole original wave. Prove each definition independently and
+/// exclude any other edge into the replacement or join. The caller still
+/// requires all reaching invocations active and excludes waterfall heads.
+fn uniform_forward_join(prog: &Program, join: usize, at: usize, reg: u32) -> bool {
+    if join == 0 || prog.ins[join..at].iter().any(|i| vgpr_writes(i).is_none_or(|w| covers(&w, reg))) {
+        return false;
+    }
+    let mut branch = None;
+    let mut start = 0;
+    for (j, i) in prog.ins.iter().enumerate() {
+        if i.enc == Enc::SOPP && (i.name.starts_with("s_cbranch") || i.name == "s_branch") {
+            let Some(target) = prog.index_of(i.branch_target()) else { return false };
+            if target == join {
+                if j >= join || !matches!(i.name, "s_cbranch_scc0" | "s_cbranch_scc1") || branch.replace(j).is_some() {
+                    return false;
+                }
+            } else {
+                if target < join {
+                    start = start.max(target);
+                }
+                if j < join {
+                    start = start.max(j + 1);
+                }
+            }
+        }
+        if j < join && (matches!(i.name, "s_setpc_b64" | "s_swappc_b64") || exec_effect(i) != ExecEffect::None) {
+            start = start.max(j + 1);
+        }
+    }
+    let Some(j) = branch.filter(|&j| j > start) else { return false };
+    let prove = |start, end| uniform_sel(prog, Epoch { start, invariant: None }, end, reg, 0, &mut BTreeSet::new(), false).is_ok();
+    prove(start, j) && prove(j + 1, join)
 }
 
 /// Prove that `v_readfirstlane_b32` at `at` reads a wave-uniform value that every invocation holds. `Err` is
@@ -274,6 +313,26 @@ mod tests {
 
     pub(super) fn prog(words: &[u32]) -> Program {
         decode_program_general(&words.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>()).unwrap()
+    }
+
+    #[test]
+    fn scalar_replacement_across_forward_scc_join() {
+        let read = 0x7e00_0501;
+        let end = 0xbf81_0000;
+        // v1 = s0, branch over v1 = s1, readfirstlane s0, v1.
+        let mut words = [0x7e02_0200, 0xbf85_0001, 0x7e02_0201, read, end];
+        let prove = |words: &[u32]| prove_same_epoch_sel(&prog(words), 3, true);
+        assert!(prove(&words).is_ok());
+        assert!(prove_same_epoch(&prog(&words), 3).is_err());
+        for pos in [0, 2] {
+            let mut varying = words;
+            varying[pos] = 0x7e02_0302; // v1 = v2
+            assert!(prove(&varying).is_err());
+        }
+        words[2] = 0xbefe_036a; // change EXEC on one path
+        assert!(prove(&words).is_err());
+        let extra = [0xbf85_0002, 0x7e02_0200, 0xbf85_0001, 0x7e02_0201, read, end];
+        assert!(prove_same_epoch_sel(&prog(&extra), 4, true).is_err());
     }
 
     #[test]

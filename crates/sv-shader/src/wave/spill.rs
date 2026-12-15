@@ -11,7 +11,8 @@
 //! * the vector view tracks whether an active lane may hold a spill value: a spill write taints it, a full
 //!   ordinary write cleans the active lanes, an EXEC write that is not a pure narrowing re-taints (lanes that
 //!   were inactive at the cleaning write may still hold spills). An ordinary read must not see a taint, and
-//!   no cross-lane instruction may read the bank at all.
+//!   a cross-lane read is refused unless a block-local rewrite and same-epoch uniformity prove a plain
+//!   readfirstlane is equivalent to an ordinary active-lane read.
 //!
 //! Anything the model does not know (unknown register access, indexed VGPR moves) refuses every bank.
 #[path = "spill_relative.rs"]
@@ -386,10 +387,32 @@ fn prove_bank(prog: &Program, cfg: &Cfg, bank: u32, ops: &BTreeMap<usize, (u32, 
     let mut steps: Vec<Vec<(usize, Step)>> = Vec::with_capacity(nb);
     for b in &cfg.blocks {
         let mut v = vec![];
+        let mut rewritten = false;
         for idx in b.first..=b.last {
-            let mut step = classify(&prog.ins[idx], bank, ops, idx).map_err(|e| (idx, e))?;
+            let i = &prog.ins[idx];
+            let mut step = classify(i, bank, ops, idx).map_err(|e| (idx, e))?;
             if let (Step::Other { reads, .. }, Some(sources)) = (&mut step, relative_sources.get(&idx)) {
                 *reads = sources.contains(&bank);
+            }
+            // PS6184: after restoring EXEC at 4F58, v_mul_f32 at 4F78 redefines v15 for all
+            // active lanes before 4F94 reads the first one. Keep the ordinary taint check and
+            // the EXEC planner's independent first-lane obligations. Never carry this witness
+            // across a block boundary or even a narrowing of EXEC.
+            match &mut step {
+                Step::SpillWrite(_) => rewritten = false,
+                Step::SpillRead(_) => {}
+                Step::Other { cross, full_write, may_write, exec, .. } => {
+                    if *cross && rewritten && i.enc == Enc::VOP1 && i.nw == 1 && i.name == "v_readfirstlane_b32"
+                        && i.w[0] & 0x1ff == 256 + bank && super::uniform::prove_same_epoch(prog, idx).is_ok()
+                    {
+                        *cross = false;
+                    }
+                    if *exec != ExecEffect::None {
+                        rewritten = false;
+                    } else if *may_write {
+                        rewritten = *full_write;
+                    }
+                }
             }
             v.push((idx, step));
         }
@@ -546,6 +569,40 @@ mod tests {
         // an ordinary write between spill write and reload may clobber the slot
         let pl = plan(&[WRITE_V48_L32_S1[0], WRITE_V48_L32_S1[1], 0x7e60_0280, READ_S2_V48_L32[0], READ_S2_V48_L32[1], END]);
         assert!(pl.banks.is_empty());
+    }
+
+    #[test]
+    fn firstlane_after_same_epoch_uniform_bank_rewrite() {
+        let pl = plan(&[
+            WRITE_V48_L32_S1[0], WRITE_V48_L32_S1[1], READ_S2_V48_L32[0], READ_S2_V48_L32[1],
+            0xbefe_0404, // s_mov_b64 exec, s[4:5]
+            0x7e0c_0c09, // v_cvt_f32_u32 v6, s9
+            0x1060_0cff, 0x4f7f_fffe, // v_mul_f32 v48, 0x4f7ffffe, v6
+            0xbf80_0000, // s_nop
+            0x7e0e_0530, // v_readfirstlane_b32 s7, v48
+            END,
+        ]);
+        assert!(pl.banks.contains(&48) && pl.ops.len() == 2, "{:?}", pl.refused);
+    }
+
+    #[test]
+    fn firstlane_refuses_stale_or_nonuniform_bank_values() {
+        const REWRITE: u32 = 0x7e60_0280; // v_mov_b32 v48, 0
+        let cases: &[&[u32]] = &[
+            &[],
+            &[0x7e60_0300], // v_mov_b32 v48, v0 (lane input)
+            &[REWRITE, 0x87fe_7e6a], // narrow EXEC
+            &[REWRITE, 0xbefe_0404], // restore EXEC
+            &[REWRITE, 0xbf82_0000], // next basic block
+            &[REWRITE, WRITE_V48_L32_S1[0], WRITE_V48_L32_S1[1]],
+        ];
+        for &middle in cases {
+            let mut words = WRITE_V48_L32_S1.to_vec();
+            words.extend_from_slice(middle);
+            words.extend([0x7e0e_0530, END]);
+            let pl = plan(&words);
+            assert!(pl.refused.get(&48).is_some_and(|(_, why)| why.contains("across lanes")), "{words:x?} {:?}", pl.refused);
+        }
     }
 
     #[test]
