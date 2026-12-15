@@ -189,10 +189,45 @@ pub fn depth() -> usize {
 }
 
 fn push(scope: RecordingScope) -> ScopeToken {
-    STACK.with_borrow_mut(|stack| {
+    let token = STACK.with_borrow_mut(|stack| {
         stack.push(scope);
         ScopeToken { depth: stack.len(), producer_invocation: scope.producer_invocation }
-    })
+    });
+    breadcrumb(&scope, sv_vkcore::vk_diag::Phase::Enter);
+    token
+}
+
+/// GPU breadcrumb (`SKYLINEVICE_GPU_BREADCRUMBS=1`) at scope enter/exit on the thread's open
+/// frame recording. Scopes bound to another frame, or with no open recording, mark nothing.
+fn breadcrumb(scope: &RecordingScope, phase: sv_vkcore::vk_diag::Phase) {
+    if !sv_vkcore::vk_diag::active() {
+        return;
+    }
+    let Some(open) = crate::startup_frame_commands::current_recording() else { return };
+    if scope.frame.is_some_and(|bound| bound != open) {
+        return;
+    }
+    let Some(command) = crate::startup_frame_commands::breadcrumb_command(open) else { return };
+    let (label, va) = match scope.producer {
+        Producer::Job { fn_va, .. } => ("job", fn_va),
+        Producer::StockJob { fn_va, .. } => ("stock job", fn_va),
+        Producer::Pass(name) => (name, 0),
+        Producer::Region(va) => ("region", va),
+    };
+    // SAFETY: `command` is the open recording of this thread's frame (the recording owner
+    // serializes recorders); the family is graphics+compute.
+    unsafe {
+        sv_vkcore::vk_diag::mark(
+            command,
+            sv_vkcore::vk_diag::Crumb {
+                label,
+                va,
+                invocation: scope.producer_invocation,
+                frame_generation: open.generation(),
+                phase,
+            },
+        );
+    }
 }
 
 /// Pop down to and including `token`'s scope. Returns the popped owner scopes (closed in pop
@@ -210,6 +245,9 @@ fn pop(token: ScopeToken) -> Result<()> {
     let Some(exact) = exact else {
         bail!("recording scope {} is not on this thread's stack", token.producer_invocation)
     };
+    for scope in &popped {
+        breadcrumb(scope, sv_vkcore::vk_diag::Phase::Exit);
+    }
     for scope in &popped {
         if scope.owner_generation == scope.producer_invocation {
             run_close_hooks(scope);
