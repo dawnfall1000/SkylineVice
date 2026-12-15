@@ -672,22 +672,32 @@ pub(crate) fn dispatch_item(cx: &ItemCx, groups: [u32; 3]) -> Result<()> {
 
 const HORIZON_FRAME: SlotKey = SlotKey { stage: 0, table: crate::startup_reader_draws::Table::A, slot: 150, dword: 80 };
 const HORIZON_BYTES: u16 = 0x120;
+const HORIZON_PROJECTION: SlotKey = SlotKey { stage: 1, table: crate::startup_reader_draws::Table::F, slot: 17, dword: 8 };
+const PROJECTION_BYTES: u16 = 0x1e0;
+
+struct HorizonInputs {
+    block: Arc<[u8]>,
+    projection: Arc<[u8]>,
+}
 
 /// CS340 loads the frame descriptor at USER[2]+0x280, then reads two dwords
 /// at s7+0x114. The producer rebases s7 to zero for this owned frame block.
-pub(crate) fn dispatch_horizon(cx: &ItemCx, groups: [u32; 3], block: Arc<[u8]>) -> Result<()> {
-    dispatch_with_groups(cx, DispatchGroups::Direct(groups), Some(block))
+/// PC 0x30 loads the camera P pointer at USER[4]+0x40 for reads at 0, 0x40 and 0xd0.
+pub(crate) fn dispatch_horizon(cx: &ItemCx, groups: [u32; 3], block: Arc<[u8]>, projection: Arc<[u8]>) -> Result<()> {
+    dispatch_with_groups(cx, DispatchGroups::Direct(groups), Some(HorizonInputs { block, projection }))
 }
 
-fn horizon_tables(tables: &BindTables, block: Arc<[u8]>) -> Result<BindTables> {
+fn horizon_tables(tables: &BindTables, block: Arc<[u8]>, projection: Arc<[u8]>) -> Result<BindTables> {
     ensure!(block.len() == usize::from(HORIZON_BYTES), "CS340 frame block has {} bytes, expected 0x120", block.len());
+    ensure!(projection.len() == usize::from(PROJECTION_BYTES), "CS340 projection block has {} bytes, expected 0x1e0", projection.len());
     let mut local = tables.clone();
     let compute = local.compute.as_mut().context("CS340 needs the job compute domain")?;
     compute.bind_owned_cpu(SlotClass::C0, (HORIZON_FRAME.slot << 2) | 1, block, HORIZON_BYTES)?;
+    compute.bind_owned_cpu(SlotClass::C3, (HORIZON_PROJECTION.slot << 2) | 1, projection, PROJECTION_BYTES)?;
     Ok(local)
 }
 
-fn dispatch_with_groups(cx: &ItemCx, groups: DispatchGroups, horizon: Option<Arc<[u8]>>) -> Result<()> {
+fn dispatch_with_groups(cx: &ItemCx, groups: DispatchGroups, horizon: Option<HorizonInputs>) -> Result<()> {
     // t_9035cb1c finding 2: state found stale at entry was dropped; refuse by name first.
     if cx.stale().is_some() {
         cx.check_recording()?;
@@ -705,11 +715,15 @@ fn dispatch_with_groups(cx: &ItemCx, groups: DispatchGroups, horizon: Option<Arc
         ensure!(matches!(cx.tables, ItemTables::Job { .. }), "CS340 frame block needs job bind tables");
         ensure!(
             selected.name == "DistantObjects" && selected.source.technique == 6 && selected.source.variation == 0
-                && selected.stage == (StageId { family: 5, ordinal: 340 })
-                && route.keys.contains(&HORIZON_FRAME)
-                && route.plan.slots.iter().any(|(key, _)| *key == HORIZON_FRAME),
-            "unexpected horizon program or missing CS340 A150 dword 80: {selected:?}"
+                && selected.stage == (StageId { family: 5, ordinal: 340 }),
+            "unexpected horizon program: {selected:?}"
         );
+        for expected in [HORIZON_FRAME, HORIZON_PROJECTION] {
+            ensure!(
+                route.keys.contains(&expected) && route.plan.slots.iter().any(|(key, _)| *key == expected),
+                "CS340 missing horizon input {expected:?}"
+            );
+        }
     }
     if groups.empty() {
         // 00920B80 with an empty grid emits nothing.
@@ -730,8 +744,8 @@ fn dispatch_with_groups(cx: &ItemCx, groups: DispatchGroups, horizon: Option<Arc
         // queue, after every publication queued before this dispatch (t_9035cb1c finding 4).
         ItemTables::Job { .. } => cx.read_tables(move |tables| {
             // Snapshot only at FIFO drain so preceding job publications are visible.
-            // The relocated A150 must never replace a sibling dispatch's frame input.
-            let local = horizon.map(|block| horizon_tables(tables, block)).transpose()?;
+            // Relocated A150 and F17 belong only to this dispatch.
+            let local = horizon.map(|inputs| horizon_tables(tables, inputs.block, inputs.projection)).transpose()?;
             let tables = local.as_ref().unwrap_or(tables);
             let binds = crate::startup_reader_draws::compute_descriptors_in(image, tables, &route.keys, &route.plan.slots)?;
             record_item(image, &route, binds, &item, groups, active)
@@ -1209,16 +1223,21 @@ mod tests {
         let mut job = BindTables::new(true);
         let saved: Arc<[u8]> = vec![3; 16].into();
         job.compute.as_mut().unwrap().bind_owned_cpu(SlotClass::C0, (150 << 2) | 1, saved.clone(), 16)?;
+        job.compute.as_mut().unwrap().bind_owned_cpu(SlotClass::C3, (17 << 2) | 1, saved.clone(), 16)?;
         let block: Arc<[u8]> = vec![7; 0x120].into();
-        let local = horizon_tables(&job, block.clone())?;
-        for (tables, expected) in [(&job, &saved), (&local, &block)] {
+        let projection: Arc<[u8]> = vec![9; 0x1e0].into();
+        let local = horizon_tables(&job, block.clone(), projection.clone())?;
+        for (tables, frame, camera) in [(&job, &saved, &saved), (&local, &block, &projection)] {
             let domain = tables.compute.as_ref().unwrap();
-            assert!(matches!(domain.get(SlotClass::C0, 150), Some(Bound::OwnedCpu { bytes, .. }) if Arc::ptr_eq(bytes, expected)));
-            assert_eq!(domain.pending_len(SlotClass::C0, 150), Some(expected.len() as u16));
-            assert!(tables.gfx.get(SlotClass::C0, 150).unwrap().is_null());
+            for (class, slot, expected) in [(SlotClass::C0, 150, frame), (SlotClass::C3, 17, camera)] {
+                assert!(matches!(domain.get(class, slot), Some(Bound::OwnedCpu { bytes, .. }) if Arc::ptr_eq(bytes, expected)));
+                assert_eq!(domain.pending_len(class, slot), Some(expected.len() as u16));
+                assert!(tables.gfx.get(class, slot).unwrap().is_null());
+            }
         }
-        assert!(horizon_tables(&job, saved).is_err());
-        assert!(horizon_tables(&BindTables::new(false), block).is_err());
+        assert!(horizon_tables(&job, saved.clone(), projection.clone()).is_err());
+        assert!(horizon_tables(&job, block.clone(), saved).is_err());
+        assert!(horizon_tables(&BindTables::new(false), block, projection).is_err());
         Ok(())
     }
 

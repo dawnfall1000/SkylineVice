@@ -61,11 +61,13 @@
 
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
-use std::sync::Arc;
+use std::{cell::Cell, rc::Rc, sync::Arc};
 use sv_frame::frame_graph::JobCtx;
 
 use super::range81_raster::{self as raster, Kind};
 use super::title::{Addr, TitleRead};
+use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
+use crate::native_mainview::camera;
 use crate::native_mainview::job::{log_once, services};
 
 /// `dword 0BF0BFC0 == 1` disables the prelude (036B7B3C).
@@ -431,8 +433,42 @@ fn visible_storage(visible: &crate::startup_reader_draws::BufferSlice, capacity:
     )
 }
 
+/// CS340 PC 0x30 reads the projection pointer at USER[4]+0x40 (F17).
+/// Resolve the same active camera as the following im records, before FIFO drain.
+fn capture_cs340_projection(mem: &dyn TitleMemory, tls: usize, id: u16) -> Result<Arc<[u8]>> {
+    ensure!(id >> 2 == 17, "CS340 F17 requires camera P, class 3 semantic id {id:#x}");
+    let active_cell = tls.checked_sub(0x20).context("CS340 F17 missing job TLS")?;
+    let active = usize::try_from(mem.u64_at(active_cell)?)?;
+    ensure!(active != 0, "CS340 F17 missing active camera at TLS[-0x20]");
+    let mut raw = [0; camera::SNAPSHOT_BYTES];
+    mem.read(active, &mut raw)?;
+    let (_, projection) = camera::transform_and_projection(&camera::CameraSnapshot::from_bytes(&raw)?);
+    Ok(Arc::from(projection))
+}
+
+/// This is a recording receipt for one FIFO batch. GPU visibility still depends
+/// on the dispatch's storage barriers and the indirect draw's input barriers.
+#[derive(Default)]
+struct CullReceipt(Rc<Cell<bool>>);
+
+impl CullReceipt {
+    fn after_dispatch(&self) -> impl FnOnce(&mut sv_prim::bind_tables::BindTables) -> Result<()> + 'static {
+        let recorded = Rc::clone(&self.0);
+        move |_| {
+            recorded.set(true);
+            Ok(())
+        }
+    }
+
+    fn omission(&self) -> Option<HorizonOutcome> {
+        (!self.0.get()).then(|| HorizonOutcome::Omitted {
+            reasons: vec!["P6 cull dispatch did not record at FIFO drain, omitting P10 indirect draw".into()],
+        })
+    }
+}
+
 /// P1..P6 on the scheduled compute item of the job's recording scope.
-fn record_cull(image: usize, request: &HorizonRequest, ops: &[HorizonOp], buffers: &FrameBuffers) -> Result<()> {
+fn record_cull(image: usize, request: &HorizonRequest, ops: &[HorizonOp], buffers: &FrameBuffers) -> Result<CullReceipt> {
     let inputs = crate::startup_output::startup_distant_objects::distant_objects_inputs(image)?;
     let ready = Arc::clone(&inputs.readiness);
     let effect = ready.effect(EFFECT_NAME).context("DistantObjects left the mounted readiness")?;
@@ -455,6 +491,8 @@ fn record_cull(image: usize, request: &HorizonRequest, ops: &[HorizonOp], buffer
     };
     let layout = crate::startup_native_pass_slots::compute_stage_layout(image, &ready, EFFECT_NAME, stage)?;
     crate::startup_compute_item::run_entry(image, PRELUDE_VA, crate::startup_compute_item::Admission::Consume, |cx| {
+        let receipt = CullReceipt::default();
+        let mut queued = false;
         for op in ops {
             match *op {
                 // P1: BindRetailCpuStructuredBuffer(ctx, id, [0B423438], n << 5, 0x20): the bytes
@@ -487,6 +525,7 @@ fn record_cull(image: usize, request: &HorizonRequest, ops: &[HorizonOp], buffer
                     }
                     cx.set_user_dwords(usize::from(first), &values[..fit])?;
                 }
+                HorizonOp::Dispatch { groups } if groups.contains(&0) => {}
                 HorizonOp::Dispatch { groups } if request.cull_selector == 6 => {
                     let window = crate::startup_native_pass_slots::linked_scalar_window(&layout);
                     ensure!(
@@ -494,17 +533,29 @@ fn record_cull(image: usize, request: &HorizonRequest, ops: &[HorizonOp], buffer
                         "MV-15 horizon cannot relocate A150 for stage {stage:?} scalar window {window:?}"
                     );
                     let block = request.cs340_block.as_ref().context("missing CS340 A150 frame snapshot")?;
+                    let tls = crate::native_mainview::services::job_env()?.tls;
+                    let id = crate::startup_native_pass_slots::engine_semantic_id(image, 3, camera::P_KEY);
+                    let projection = capture_cs340_projection(&ImageMemory::live()?, tls, id)?;
                     cx.set_user_dwords(7, &[0])?;
-                    let dispatched = crate::startup_compute_items::dispatch_horizon(cx, groups, Arc::clone(block));
+                    let dispatched = crate::startup_compute_items::dispatch_horizon(cx, groups, Arc::clone(block), projection);
                     let restored = cx.set_user_dwords(7, &[request.frame.value]);
                     dispatched?;
                     restored?;
+                    queued = true;
                 }
-                HorizonOp::Dispatch { groups } => cx.dispatch(groups)?,
+                HorizonOp::Dispatch { groups } => {
+                    cx.dispatch(groups)?;
+                    queued = true;
+                }
                 _ => {}
             }
         }
-        Ok(())
+        // apply_batch stops on the first failure. Only the last operation can
+        // confirm that the dispatch actually recorded during sync_deferred.
+        if queued {
+            cx.read_tables(receipt.after_dispatch())?;
+        }
+        Ok(receipt)
     })
 }
 
@@ -609,10 +660,14 @@ impl HorizonRecorder for LiveRecorder {
         };
         let s = request.slots;
         // P1..P6: one compute item; its table writes and dispatch drain on the job's FIFO queue.
-        if let Err(e) = record_cull(image, request, ops, &buffers) {
-            return Ok(HorizonOutcome::Omitted { reasons: vec![format!("P1-P6 cull: {e:#}")] });
-        }
+        let receipt = match record_cull(image, request, ops, &buffers) {
+            Ok(receipt) => receipt,
+            Err(e) => return Ok(HorizonOutcome::Omitted { reasons: vec![format!("P1-P6 cull: {e:#}")] }),
+        };
         ctx.sync_deferred();
+        if let Some(omitted) = receipt.omission() {
+            return Ok(omitted);
+        }
         if ops.iter().any(|op| matches!(op, HorizonOp::SyncArgs | HorizonOp::SyncVisible)) {
             log_once("mv15-horizon-p7", || format!("MV-15 horizon: {P7_UNMAPPED}"));
         }
@@ -750,6 +805,46 @@ mod tests {
         let mut no_root = title(1, 1);
         no_root.put_u64(Addr::Global(FRAME_ROOT_CELL), 0);
         assert!(frame_scalar(&no_root).is_err());
+    }
+
+    #[test]
+    fn cs340_projection_owns_the_active_cameras_f17_ranges() -> Result<()> {
+        let mut mem = crate::native_geometry::title_mem::FakeMemory::default();
+        let tls = 0x1_0001_0000;
+        let active = 0x1_0002_0000;
+        let id = (17 << 2) | 1;
+        assert!(capture_cs340_projection(&mem, 0, id).is_err());
+        assert!(capture_cs340_projection(&mem, tls, id).is_err());
+        mem.put_u64(tls - 0x20, active as u64)?;
+        assert!(capture_cs340_projection(&mem, tls, 18 << 2).is_err());
+        let span = active + camera::SPAN_OFFSET;
+        mem.write(span + 0x40, &[1; 0x40])?;
+        mem.write(span + 0x80, &[2; 0x20])?;
+        mem.write(span + 0x1c0, &[3; 0x10])?;
+        let p = capture_cs340_projection(&mem, tls, id)?;
+        mem.write(span, &[0; camera::SPAN_BYTES])?;
+        assert_eq!(p.len(), camera::P_BYTES);
+        assert_eq!(&p[..0x40], &[1; 0x40]);
+        assert_eq!(&p[0x40..0x60], &[2; 0x20]);
+        assert_eq!(&p[0xd0..0xe0], &[3; 0x10]);
+        Ok(())
+    }
+
+    #[test]
+    fn p10_requires_the_same_requests_p6_fifo_receipt() -> Result<()> {
+        let recorded = CullReceipt::default();
+        let discarded = CullReceipt::default();
+        let mark = recorded.after_dispatch();
+        let skipped = discarded.after_dispatch();
+        assert!(recorded.omission().is_some());
+        drop(skipped);
+        mark(&mut sv_prim::bind_tables::BindTables::new(true))?;
+        assert!(recorded.omission().is_none());
+        assert!(matches!(
+            discarded.omission(),
+            Some(HorizonOutcome::Omitted { reasons }) if reasons[0].contains("P6") && reasons[0].contains("P10")
+        ));
+        Ok(())
     }
 
     #[test]
