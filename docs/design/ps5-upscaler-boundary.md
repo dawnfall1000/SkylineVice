@@ -1,5 +1,13 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City29 scene colour
+
+The [scene pair batch](../../tools/ida/batches/scenepairs/README.md) follows the initial seven-field record from 038389B7. At range 137 the primary A and storage companion B are leased together from one native scene publication, with a unique allocation generation independent of output resize. The same step saves the identities of D and E. At range 143 the keyed owner supplies D and the placement owner resolves E as a storage view of that allocation. E retains both leases. A missing E leaves the sampled D available for independent inspection.
+
+At epoch 1404 of City29b, view 15, the PO-13 G/A selection resolved A. No native PO-12 draw had published the rotation at 03841647. The sampled image was RGBA16F at 2560×1440. The Vulkan reader tracker reported colour and motion in COLOR_ATTACHMENT_OPTIMAL and depth in DEPTH_STENCIL_READ_ONLY_OPTIMAL at mip and layer zero. These observations identify native resources. They do not prove which branches ran in the original renderer or that the native chain completed the corresponding writes.
+
+Before evaluation, account for the omitted PO-05 through PO-12 effects, verify the motion convention and depth writer, establish previous-frame history, and transition the leased images on the evaluation command buffer. The output must go to the engine-selected destination with its downstream readers and lifetime. Keep RSF evaluation disabled while those dependencies are incomplete.
+
 ## City28 camera and sampling
 
 At PO-13, view 15, epoch 1335 the TAA2 receiver reported 2560×1440 at both +44/+48 and +4C/+50. The 3840×2160 global request belongs to a different stage. Preserve both sizes until the full-resolution consumer is identified.

@@ -8,10 +8,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [rsfinputs](tools/ida/batches/rsfinputs/README.md) pin fab70da7. Ten sites verified after reopen, eight pool copies refreshed, one body and one header-only fallback, Zword revision 106.
-- **Latest boot** City28 verified view 15 projection and TAA2 extents at epoch 1335. All five captures show identical loading artwork. Shadow caster stages 1–6423 were skipped for diagnosis. Visible gameplay remains unverified.
+- **Canonical IDA** [scenepairs](tools/ida/batches/scenepairs/README.md) pin f5ce96e9. Eight sites verified after reopen, eight pool copies refreshed, five bodies and one header-only fallback, Zword revision 107.
+- **Latest boot** City29b verified all four scene views at ranges 137 and 143, then the native G/A selection at epoch 1404. The primary still showed loading artwork. Caster stages 1–6423 were skipped for diagnosis. Visible gameplay remains unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,124/5,116 (61.06%) PE isolation on City28. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,280 entries with verified installed hooks.
+- **Coverage** 3,124/5,116 (61.06%) PE isolation on City29. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,280 entries with verified installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Follow the PO-13 scene tuple through its by-reference calls and swaps. Verify projection, previous frame, motion conventions, exposure and output identity before RSF evaluation. Check the LUT reader, CS1447, rollover replay and keyed buffers.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City29 post scene publications
+[Native scene pairs](docs/design/ps5-upscaler-boundary.md#city29-scene-colour) resolved at rows 9 and 54. PO-13 selected A, 2560×1440 RGBA16F. Motion and colour still had attachment layouts. No RSF evaluation. Camera inverse check failed at 1405.
+The initial log missed the first 20 RT submissions during disk pressure. City29b retired 64/64 RT submissions through 1467 in 220 seconds. Four captures showed identical artwork. See target/ps5-kyty-city29b.log.err.
+272 tests passed including same-output scene replacement on Vulkan. Community build validated 14,101 anchors with no errors and 1,992 uncovered PE sites.
 
 ### 2026-12-15 - City28 RSF sampling and camera validation
 [View 15](docs/design/ps5-upscaler-boundary.md#city28-camera-and-sampling) reported 2560×1440 render and reconstruction, 0.83645 rad vertical FOV, forward projection at 1335. The inverse check failed at 1337. Selected colour remains unpublished. No SR evaluation. The 360-second run retired 106/106 scene 0 RT submissions through 1440.
