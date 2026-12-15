@@ -1,6 +1,7 @@
 //! Opt-in debug view (`SKYLINEVICE_DEBUG_VIEW`): blit one scene target onto the
 //! frame's primary right before it is handed to presentation, so the window and
 //! the title PNG show it. Unset (the default) the frame is untouched.
+//! `scene` shows the raw scene colour at presentation, without tone mapping.
 //!
 //! Vulkan rules relied on: `vkCmdBlitImage` needs BLIT_SRC on the source and
 //! BLIT_DST on the destination format features (optimal tiling), TRANSFER_SRC /
@@ -20,6 +21,7 @@ const ENV: &str = "SKYLINEVICE_DEBUG_VIEW";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum DebugView {
+    Scene,
     GBuffer0,
     GBuffer1,
     GBuffer2,
@@ -31,6 +33,7 @@ pub(super) enum DebugView {
 impl DebugView {
     pub(super) fn name(self) -> &'static str {
         match self {
+            Self::Scene => "scene",
             Self::GBuffer0 => "gbuffer0",
             Self::GBuffer1 => "gbuffer1",
             Self::GBuffer2 => "gbuffer2",
@@ -40,10 +43,10 @@ impl DebugView {
         }
     }
 
-    /// Title cell (ELF VA) that holds the live view record address of the
-    /// opaque scene target set (E10 / task diagnosis).
+    /// Title cell (ELF VA) holding the live view identity.
     pub(super) fn cell(self) -> usize {
         match self {
+            Self::Scene => 0x0BF1_A3A0,
             Self::GBuffer0 => 0x0D6F_ABC0,
             Self::GBuffer1 => 0x0D6F_ABC8,
             Self::GBuffer2 => 0x0D6F_ABD0,
@@ -58,6 +61,7 @@ impl DebugView {
 pub(super) fn parse(value: Option<&str>) -> Result<Option<DebugView>, String> {
     Ok(Some(match value {
         None => return Ok(None),
+        Some("scene") => DebugView::Scene,
         Some("gbuffer0") => DebugView::GBuffer0,
         Some("gbuffer1") => DebugView::GBuffer1,
         Some("gbuffer2") => DebugView::GBuffer2,
@@ -77,7 +81,7 @@ pub(super) fn selected() -> Option<DebugView> {
             Ok(view) => view,
             Err(value) => {
                 eprintln!(
-                    "SkylineVice debug view: {ENV}={value:?} is not one of gbuffer0..gbuffer3, motion0, motion1; ignored"
+                    "SkylineVice debug view ignored {ENV}={value:?}. Choose scene, gbuffer0..gbuffer3, motion0 or motion1."
                 );
                 None
             }
@@ -201,6 +205,15 @@ pub(super) unsafe fn record(
     }
 }
 
+// SceneColorTarget exposes only mip 0 of layer 0. Check the tracker before
+// use_image can transition the source from an undefined first-use layout.
+fn scene_tracked(runs: &[(u32, u32, u32, u32, Option<vk::ImageLayout>)]) -> bool {
+    runs.iter().any(|&(mip, levels, layer, layers, layout)| {
+        mip == 0 && levels > 0 && layer == 0 && layers > 0
+            && layout.is_some_and(|l| l != vk::ImageLayout::UNDEFINED)
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 unsafe fn record_inner(
     device: &Device,
@@ -219,13 +232,27 @@ unsafe fn record_inner(
     if record == 0 {
         bail!("title cell {:#x} is null", view.cell());
     }
-    let Some(binding) = crate::startup_reader_chokes::resolve_attachment(base, record) else {
+    // BF1A3A0 is an opaque native token. Never probe it as a guest wrapper.
+    let resolved = match view {
+        DebugView::Scene => crate::native_mainview::range81_targets::scene_color_binding(record),
+        _ => crate::startup_reader_chokes::resolve_attachment(base, record),
+    };
+    let Some(binding) = resolved else {
         bail!("view record {record:#x} (cell {:#x}) does not resolve to a native attachment", view.cell());
     };
-    let NativeBinding::Image { image, format, extent, range, .. } = &binding else {
+    let NativeBinding::Image { image, format, extent, range, usage, .. } = &binding else {
         bail!("view record {record:#x} resolved to a buffer");
     };
     let (src_image, src_format, src_extent, src_range) = (*image, *format, *extent, *range);
+    if src_image == primary.image {
+        bail!("debug source aliases the primary image");
+    }
+    if !usage.contains(vk::ImageUsageFlags::TRANSFER_SRC) {
+        bail!("debug source lacks TRANSFER_SRC");
+    }
+    if view == DebugView::Scene && !scene_tracked(&crate::startup_reader_chokes::tracked_runs(base, src_image)?) {
+        bail!("scene colour has no defined layout at mip 0 layer 0");
+    }
     if src_range.aspect_mask != vk::ImageAspectFlags::COLOR {
         bail!("view record {record:#x} is not a colour view ({:?})", src_range.aspect_mask);
     }
@@ -330,6 +357,7 @@ mod tests {
     fn parse_unset_names_and_unknown() {
         assert_eq!(parse(None), Ok(None));
         for (name, view) in [
+            ("scene", DebugView::Scene),
             ("gbuffer0", DebugView::GBuffer0),
             ("gbuffer1", DebugView::GBuffer1),
             ("gbuffer2", DebugView::GBuffer2),
@@ -347,12 +375,23 @@ mod tests {
 
     #[test]
     fn cell_addresses() {
+        assert_eq!(DebugView::Scene.cell(), 0x0BF1A3A0);
         assert_eq!(DebugView::GBuffer0.cell(), 0x0D6FABC0);
         assert_eq!(DebugView::GBuffer1.cell(), 0x0D6FABC8);
         assert_eq!(DebugView::GBuffer2.cell(), 0x0D6FABD0);
         assert_eq!(DebugView::GBuffer3.cell(), 0x0D6FABD8);
         assert_eq!(DebugView::Motion0.cell(), 0x0D6FABE0);
         assert_eq!(DebugView::Motion1.cell(), 0x0D6FABE8);
+    }
+
+    #[test]
+    fn scene_requires_defined_base_subresource() {
+        let ready = Some(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
+        assert!(!scene_tracked(&[]));
+        assert!(!scene_tracked(&[(0, 1, 0, 1, None), (1, 1, 0, 1, ready), (0, 1, 1, 1, ready)]));
+        assert!(!scene_tracked(&[(0, 1, 0, 1, Some(vk::ImageLayout::UNDEFINED))]));
+        assert!(!scene_tracked(&[(0, 0, 0, 1, ready), (0, 1, 0, 0, ready)]));
+        assert!(scene_tracked(&[(0, 1, 0, 1, ready)]));
     }
 
     #[test]

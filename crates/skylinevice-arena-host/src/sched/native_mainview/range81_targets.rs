@@ -118,7 +118,7 @@ pub(crate) fn targets(ctx: &JobCtx<'_>, image: usize) -> Result<Range81Targets> 
 /// object). Resolve it by identity with the lease that keeps the image alive through the
 /// recording; any other record (and the companion) falls through to the reader choke.
 /// The creation clear is not carried: range 81 draws over existing scene colour.
-fn scene_color_binding(record: usize) -> Option<NativeBinding> {
+pub(crate) fn scene_color_binding(record: usize) -> Option<NativeBinding> {
     let lease = sv_frame::startup_scene_registry::lookup_scene_color(record).ok().flatten()?;
     Some(NativeBinding::Image {
         owner: "scene-color",
