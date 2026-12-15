@@ -8,7 +8,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [tilebind](tools/ida/batches/tilebind/README.md) pin 12e24799. Eleven names and comments verified on reopen. Eight query copies refreshed, Zword revision 113.
+- **Canonical IDA** [gridinputs](tools/ida/batches/gridinputs/README.md) pin b56a0f45. Ten names and comments verified on reopen. Eight query copies refreshed, Zword revision 113.
 - **Latest boot** City38 built CS2705 and CS2706 pipelines and acquired 18/19 inherited inputs. 27 RT frames retired through epoch 1375. Loading art at 125 seconds. Scene 26, both material dispatches and PO-18 bindings changed since then. No newer game run. MV-14 lighting, PO-17 and PO-13 remain open.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,124/5,116 (61.06%) PE isolation on City38. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,617 documented installed hooks across 14,495 anchored entries.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - Range 157 exposure recorders, offline
+- [PO-17](docs/design/ps5-upscaler-boundary.md#exposure-dependencies) now binds CS57 and VS523/PS608 independently. PO-18 checks the current draw and both allocation generations.
+- 148 focused tests passed in target/city46-gpu.log including mounted linking and lowering. The four sampled source paths still need producer evidence. No title boot or PO-17 GPU completion claimed.
+- Engine Map rebuilt with 14,516 anchored entries, 1,617 documented installed hooks and ten new static site contracts. PE isolation remains 3,124/5,116 on City38.
 
 ### 2026-12-15 - Material dispatch and luminance bindings, offline
 - [MV-08 and PO-18](docs/design/ps5-upscaler-boundary.md#material-dispatch-and-exposure-after-city38) now record the paired classification and reduction when inputs are ready and acquire native luminance and tap leases for separable blur.
