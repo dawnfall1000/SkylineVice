@@ -560,8 +560,7 @@ pub(crate) fn lower_selected_variant(
                     .comp_hints
                     .insert(ResourcePath::user(2, 0x20).key(), Comp::Uint);
             }
-            let decoded = sv_shader::decode::decode_program_general(input.code)?;
-            let reflected = sv_shader::reflect::reflect(&decoded, &input, &hints)?;
+            let reflected = sv_shader::fetch::reflect_prepared(&input, &hints)?;
             ensure!(
                 reflected
                     .bindings

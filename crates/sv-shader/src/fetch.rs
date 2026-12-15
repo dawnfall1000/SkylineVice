@@ -536,6 +536,17 @@ pub(crate) fn prepare(input: &StageInput<'_>, mut prog: Program) -> Result<(Prog
     Ok((prog, fetches))
 }
 
+/// Reflect descriptors for owner preflight after the same vertex fetch
+/// preparation used by lowering. Proven vertex inputs no longer consume V#s.
+pub fn reflect_prepared(
+    input: &StageInput<'_>,
+    hints: &crate::reflect::ReflectOptions,
+) -> Result<crate::reflect::Reflection> {
+    let decoded = crate::decode::decode_program_general(input.code)?;
+    let (prepared, _) = prepare(input, decoded).context("vertex fetch prepare")?;
+    Ok(crate::reflect::reflect(&prepared, input, hints)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -675,10 +686,23 @@ mod tests {
         assert_eq!(fetches, vec![expected]);
         let load = prepared.index_of(0xe4).unwrap();
         assert!(is_component(&prepared.ins[load]));
-        // Reflection of the prepared program must not reach the V# reformat
-        // refusal at the original load.
-        if let Err(error) = crate::reflect::reflect(&prepared, &input, &Default::default()) {
-            assert!(!error.to_string().contains("reformats V#"), "{error}");
-        }
+    }
+
+    #[test]
+    fn portal_vs161_preflight_reflects_after_fetch_preparation() {
+        let input = vs161_input();
+        let hints = crate::reflect::ReflectOptions::default();
+        let raw = crate::decode::decode_program_general(input.code).unwrap();
+        let error = crate::reflect::reflect(&raw, &input, &hints).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                crate::reflect::ReflectError::Unsupported { pc: 0xe4, ref what }
+                    if what.contains("reformats V# from load at 0x7c")
+            ),
+            "{error}"
+        );
+        let reflected = reflect_prepared(&input, &hints).unwrap();
+        assert!(!reflected.sites.contains_key(&0xe4));
     }
 }
