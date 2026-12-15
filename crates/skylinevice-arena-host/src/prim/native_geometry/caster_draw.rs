@@ -165,6 +165,11 @@ pub(super) fn record(
             rec.device.cmd_set_viewport(command, 0, &[viewport]);
             rec.device.cmd_set_scissor(command, 0, &[scissor]);
             for (index, ((draw, set), &row)) in plans.into_iter().zip(commands).enumerate() {
+                // Diagnostic bisect only (`SKYLINEVICE_DIAG_SKIP_CASTER_STAGES`, comma list of
+                // lowered stage keys such as `1-6423`): omit those caster draws, logged once.
+                if diag_skipped(&packets[index]) {
+                    continue;
+                }
                 // GPU breadcrumbs (AE): one checkpoint per caster draw, naming its row source.
                 if sv_vkcore::vk_diag::active() {
                     let (label, word) = match row {
@@ -293,4 +298,24 @@ unsafe fn readback_rows(
         );
     }
     Ok(())
+}
+
+fn diag_skipped(packet: &Packet) -> bool {
+    static KEYS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let keys = KEYS.get_or_init(|| {
+        std::env::var("SKYLINEVICE_DIAG_SKIP_CASTER_STAGES")
+            .map(|v| v.split(',').map(|k| k.trim().to_string()).filter(|k| !k.is_empty()).collect())
+            .unwrap_or_default()
+    });
+    if keys.is_empty() {
+        return false;
+    }
+    let Some(program) = packet.program.as_ref() else { return false };
+    let hit = program.pass.stages.iter().any(|s| keys.iter().any(|k| *k == s.lowered.key.to_string()));
+    if hit {
+        sv_core::startup_guard_log::observe_once("diag skipped caster draw", packet.item.material as u64, || {
+            format!("SKYLINEVICE_DIAG_SKIP_CASTER_STAGES omitted {}", program.describe())
+        });
+    }
+    hit
 }
