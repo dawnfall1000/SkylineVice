@@ -1,0 +1,47 @@
+caller	call_site	callee	disposition	reason
+03837D00	03838857	012DE9B0	omitted	native_post/chain.rs record_segment Missing::Skip PO-02 row 7 has no recorder. ApplyPostfxPassFixedState has no separate site
+03837D00	038389B2	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-04 row 9 has no recorder. Dictionary semantic BF940E94 has no separate site
+03837D00	038398BB	012DE9B0	omitted	native_post/chain.rs record_segment Missing::Skip PO-06 row 13 has no recorder. ApplyPostfxPassFixedState has no separate site
+03837D00	0383BA2B	012DE9B0	omitted	native_post/chain.rs record_segment Missing::Skip PO-08 row 22 has no recorder. ApplyPostfxPassFixedState has no separate site
+03837D00	03840DE8	012DE9B0	omitted	native_post/chain.rs record_segment Missing::Skip PO-11 row 61 has no recorder. ApplyPostfxPassFixedState has no separate site
+03837D00	03840E1C	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-11 row 61 has no recorder. Dictionary semantic D5B8A0FD has no separate site
+03837D00	0384375D	012DDEE0	omitted	native_post/chain.rs record_segment Missing::Skip PO-13 row 69 has no recorder. Unmapped sub_12DDEE0 stack +6E0/+870/+8B0, R8=0 after byte gate at 0384371D, effects unresolved
+03837D00	03846286	012DDEE0	omitted	native_post/chain.rs record_segment Missing::Skip PO-14 row 79 has no recorder. Unmapped sub_12DDEE0 stack +6E0/+870/+8B0, R8=0 after range 148, effects unresolved
+03837D00	0384628B	012DE9B0	omitted	native_post/chain.rs record_segment Missing::Skip PO-14 row 79 has no recorder. ApplyPostfxPassFixedState has no separate site
+03837D00	03846498	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-14 row 81 has no recorder. Dictionary semantic 8457CDE9 has no separate site
+03837D00	038476BE	012DE9B0	omitted	native_post/chain.rs record_segment Missing::Skip PO-14 row 84 has no recorder. ApplyPostfxPassFixedState has no separate site
+03837D00	038479DC	012DDEE0	omitted	native_post/chain.rs record_segment Missing::Skip PO-14 row 87 has no recorder. Unmapped sub_12DDEE0 stack +6E0/+870/+8B0, RCX=R14 with R8 from global, effects unresolved
+03837D00	038479E1	012DE9B0	omitted	native_post/chain.rs record_segment Missing::Skip PO-14 row 87 has no recorder. ApplyPostfxPassFixedState has no separate site
+03837D00	038491CC	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 103 has no recorder. Dictionary semantic ADFA3735 has no separate site
+03837D00	03849268	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 103 has no recorder. Dictionary semantic EAACA5DF has no separate site
+03837D00	038492FC	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 103 has no recorder. Dictionary semantic E8676FC2 has no separate site
+03837D00	03849386	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 103 has no recorder. Dictionary semantic D5B8A0FD has no separate site
+03837D00	0384954C	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 104 has no recorder. Dictionary semantic E2184FED has no separate site
+03837D00	038496DB	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 104 has no recorder. Dictionary semantic 16880484 has no separate site
+03837D00	0384999A	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic 7D7406A6 has no separate site
+03837D00	03849A01	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic 8457CDE9 has no separate site
+03837D00	03849A5C	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic 8457CDE9 has no separate site
+03837D00	03849A9D	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic E2184FED has no separate site
+03837D00	03849B40	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic 87E044C1 has no separate site
+03837D00	03849B61	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic 87E044C1 has no separate site
+03837D00	03849B86	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic E84C85A0 has no separate site
+03837D00	03849BBA	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic 18F666F3 has no separate site
+03837D00	03849BD8	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic 8457CDE9 has no separate site
+03837D00	03849BF9	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic C90A574D has no separate site
+03837D00	03849C25	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic 18F666F3 has no separate site
+03837D00	03849C3E	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic 8457CDE9 has no separate site
+03837D00	03849C5A	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic C90A574D has no separate site
+03837D00	03849C7F	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. Dictionary semantic 77B734A8 has no separate site
+03837D00	0384A737	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-19 row 108 has no recorder. Dictionary semantic A7B35B24 has no separate site
+03837D00	0384A7A1	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-19 row 108 has no recorder. Dictionary semantic A7B35B24 has no separate site
+03837D00	0384A809	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-19 row 108 has no recorder. Dictionary semantic D5B8A0FD has no separate site
+03837D00	0384AA1F	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-19 row 109 has no recorder. Dictionary semantic E8676FC2 has no separate site
+03837D00	0384AAAF	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-19 row 109 has no recorder. Dictionary semantic 8C7DCC95 has no separate site
+03837D00	0384AADB	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-19 row 109 has no recorder. Dictionary semantic 8C7DCC95 has no separate site
+03837D00	0384AB92	012DE9B0	omitted	native_post/chain.rs record_segment Missing::Skip PO-19 row 109 has no recorder. ApplyPostfxPassFixedState has no separate site
+03837D00	0384D532	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-21 row 134 has no recorder. Dictionary semantic E2184FED has no separate site
+03837D00	038564E0	012DE9B0	refused	native_post/po20_27.rs plan_194 -> record_postfx, StockStateIds::postfx_pass resolved only with destination. Direct scaled 0197AF70 lacks scale support and refuses before prepare
+03837D00	03856567	012DE4A0	refused	native_post/po20_27.rs plan_194 -> record_postfx, E2184FED 0385652E fallthrough selects staging current. Direct scaled 0197AF70 lacks scale support and refuses before prepare
+03837D00	03856636	012DE4A0	refused	native_post/po20_27.rs plan_194 -> record_postfx, E2184FED 0385652E taken path selects staging current. Direct scaled 0197AF70 lacks scale support and refuses before prepare
+03837D00	03856657	012DE4A0	refused	native_post/po20_27.rs plan_194 -> record_postfx, D5B8A0FD black slot follows both input paths. Direct scaled 0197AF70 lacks scale support and refuses before prepare
+03837D00	03858D32	012DE4A0	omitted	native_post/chain.rs record_segment Missing::Skip PO-18 row 106 has no recorder. E2184FED cold arm rejoins at 03849FF1 before draw 0384A51A, outside row 213

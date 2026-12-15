@@ -1,0 +1,54 @@
+caller	call_site	callee	disposition	reason
+0369E590	036A022B	000FC310	untouched	native_mainview/plan.rs plan skips row 37 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks transient vertex reservation for the rectangle.
+0369E590	036A0379	00074A50	untouched	native_mainview/plan.rs plan skips row 38 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks rectangle state and draw.
+0369E590	036A0966	00929050	untouched	native_mainview/plan.rs plan skips row 39 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks first 12A7C75B frame array bind (F15).
+0369E590	036A096B	04016B60	untouched	native_mainview/plan.rs plan skips row 40 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks first 04016B60 after the frame array bind.
+0369E590	036A0970	04044160	untouched	native_mainview/plan.rs plan skips row 41 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks first 04044160 after 04016B60.
+0369E590	036A0A5D	00929050	untouched	native_mainview/plan.rs plan skips row 42 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks second 12A7C75B frame array bind (F15).
+0369E590	036A0A62	04016B60	untouched	native_mainview/plan.rs plan skips row 43 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks second 04016B60 after the frame array bind.
+0369E590	036A0A67	04044160	untouched	native_mainview/plan.rs plan skips row 44 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks second 04044160 after 04016B60.
+0369E590	036A0E34	011FC9A0	untouched	native_mainview/plan.rs plan skips row 45 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks first conditional phase sampled inputs.
+0369E590	036A0E39	06519E20	untouched	native_mainview/plan.rs plan skips row 46 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks first 06519E20 following sampled input declaration.
+0369E590	036A0FBF	064AAB50	untouched	native_mainview/plan.rs plan skips row 48 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks 064AAB50 after the row 47 camera bracket.
+0369E590	036A1384	0026A900	untouched	native_mainview/plan.rs plan skips row 50 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks copy between the row 49 and 51 calls.
+0369E590	036A15BC	011FC9A0	untouched	native_mainview/plan.rs plan skips row 51 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks second conditional phase sampled inputs.
+0369E590	036A15C1	06519E20	untouched	native_mainview/plan.rs plan skips row 52 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks second 06519E20 following sampled input declaration.
+0369E590	036A18BF	00920B80	untouched	native_mainview/plan.rs plan skips row 53 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks scheduled dispatch before indirect light probes.
+0369E590	036A198E	06321EC0	untouched	native_mainview/plan.rs plan skips row 54 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks indirect light probes gated by 0B3F2F53 (F03, integration_tests.rs ignored GI regression).
+0369E590	036A2074	00920B80	untouched	native_mainview/plan.rs plan skips row 55 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks scheduled dispatch after indirect light probes.
+0369E590	036A272E	001FCD50	untouched	native_mainview/plan.rs plan skips row 56 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks 001FCD50 before the ray bin gate.
+0369E590	036A2790	063051F0	untouched	native_mainview/plan.rs plan skips row 57 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks ray bins and screen probe inputs gated by 0B3EFE0C and 0B3EFEC0 (F01).
+0369E590	036A2797	0632D750	untouched	native_mainview/plan.rs plan skips row 58 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks view 0 SR compute sequence (F02).
+0369E590	036A279C	06335820	untouched	native_mainview/plan.rs plan skips row 59 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks view 0 conditional SR trace (F02).
+0369E590	036A2921	0092EC40	untouched	native_mainview/plan.rs plan skips row 60 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks 0092EC40 after the SR trace.
+0369E590	036A2A19	06458AE0	untouched	native_mainview/plan.rs plan skips row 61 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks first 06458AE0 before RT register writes.
+0369E590	036A2BE5	0853D5F0	untouched	native_mainview/plan.rs plan skips row 62 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks first RT compute register batch (F02).
+0369E590	036A2D5D	00923CB0	untouched	native_mainview/plan.rs plan skips row 63 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks indirect dispatch after the first RT register batch.
+0369E590	036A2DB1	009335C0	untouched	native_mainview/plan.rs plan skips row 64 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks 009335C0 after indirect dispatch.
+0369E590	036A305F	00920B80	untouched	native_mainview/plan.rs plan skips row 65 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks scheduled dispatch before ray scene binding.
+0369E590	036A35EA	0091CF40	untouched	native_mainview/plan.rs plan skips row 66 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks selected ray scene resource binding.
+0369E590	036A3793	06458AE0	untouched	native_mainview/plan.rs plan skips row 67 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks second 06458AE0 before the auto draw.
+0369E590	036A3C3D	0006E830	untouched	native_mainview/plan.rs plan skips row 68 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks auto draw before the T0 row 69 camera restore.
+0369E590	036A3DA6	00937800	untouched	native_mainview/plan.rs plan skips row 70 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks 00937800 after the T0 row 69 camera restore.
+0369E590	036A3DBA	0853D5F0	untouched	native_mainview/plan.rs plan skips row 72 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks second RT compute register batch (F02).
+0369E590	036A3DE0	00920B80	untouched	native_mainview/plan.rs plan skips row 73 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks scheduled dispatch after the second RT register batch.
+0369E590	036A3E63	00923CB0	untouched	native_mainview/plan.rs plan skips row 74 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks indirect dispatch following row 73.
+0369E590	036A3EC1	011F3D80	untouched	native_mainview/plan.rs plan skips row 75 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks 011F3D80 between indirect and scheduled dispatches.
+0369E590	036A4296	00920B80	untouched	native_mainview/plan.rs plan skips row 76 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks scheduled dispatch after 011F3D80.
+0369E590	036A43EB	0026A4F0	untouched	native_mainview/plan.rs plan skips row 78 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks 0026A4F0 before rotating lane selection.
+0369E590	036A4910	0026A4F0	untouched	native_mainview/plan.rs plan skips row 81 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks 0026A4F0 after rotating lane selection.
+0369E590	036A491D	0091CCA0	untouched	native_mainview/plan.rs plan skips row 82 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks 0091CCA0 following row 81.
+0369E590	036A50AE	00920B80	untouched	native_mainview/plan.rs plan skips row 84 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks scheduled dispatch preceding 011F3BF0.
+0369E590	036A5115	011F3BF0	untouched	native_mainview/plan.rs plan skips row 85 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks 011F3BF0 before tiled lighting.
+0369E590	036A512C	062F6D30	native	native_lighting/passes.rs TiledFrame calls light_live.rs record for selected lights, masks, portal and proxy draws. live3o refused VS161 at 062FB4BA on the portal arm.
+0369E590	036A518B	0644AFF0	native	native_lighting/passes.rs CascadeTiles calls cascade_live.rs record for gated minmax, classifier and processing. live3o recorded seven steps and omitted separate rows 88/89/99.
+0369E590	036A5F03	00923CB0	untouched	native_mainview/plan.rs plan skips row 91 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks indirect dispatch between classifier rows 89 and 99.
+0369E590	036A6712	0026A900	untouched	native_mainview/plan.rs plan skips row 92 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks copy between classifier rows 89 and 99.
+0369E590	036A699A	00920B80	untouched	native_mainview/plan.rs plan skips row 93 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks scheduled dispatch after the classifier interval copy.
+0369E590	036A6A1D	00937800	untouched	native_mainview/plan.rs plan skips row 94 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks 00937800 between classifier rows 89 and 99.
+0369E590	036A70FE	00920B80	untouched	native_mainview/plan.rs plan skips row 96 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks first scheduled dispatch in the row 96 triple.
+0369E590	036A7605	00920B80	untouched	native_mainview/plan.rs plan skips row 96 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks second scheduled dispatch in the row 96 triple.
+0369E590	036A7AA6	00920B80	untouched	native_mainview/plan.rs plan skips row 96 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks third scheduled dispatch in the row 96 triple.
+0369E590	036A7AF7	063D4560	untouched	native_mainview/plan.rs plan skips row 97 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks first 063D4560 after the three scheduled sites.
+0369E590	036A7B13	063D4560	untouched	native_mainview/plan.rs plan skips row 98 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks conditional 063D4560 before classifier row 99.
+0369E590	036A7F3D	063144E0	untouched	native_mainview/plan.rs plan skips row 102 under MV-08 registration. native_lighting/passes.rs lighting_passes lacks probe setup chain gated by 0B3F2F53 (F03).

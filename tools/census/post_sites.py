@@ -30,6 +30,7 @@ REFUSALS = {
     177: "late composite lacks 96 B and 1392 B records",
     178: "rec_postfx_ops.rs turbulent pass receives lookup=None",
     179: "footage layers",
+    194: "record_postfx rejects direct_scaled display scale a8/a9",
     196: "exposure dispatch",
     197: "capture footage",
 }

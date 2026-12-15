@@ -3,12 +3,26 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .join_boundary import join
+    from .join_boundary import join, with_briefs
 else:
-    from join_boundary import join
+    from join_boundary import join, with_briefs
 
 
 class JoinBoundaryTest(unittest.TestCase):
+    def test_owner_evidence_is_separate_from_trace(self):
+        root = self.root / "briefs"
+        root.mkdir()
+        entry = dict(entry="10", evidence="executing")
+        with self.assertRaises(ValueError):
+            with_briefs([entry], root)
+        tsv = "entry\tproducer\tstatus\tevidence\tbrief\n10\tAA\tpartial\tselector\tdraw\n"
+        (root / "one.tsv").write_text(tsv, encoding="utf-8")
+        row, = with_briefs([entry], root)
+        self.assertEqual((row["evidence"], row["owner_evidence"]), ("executing", "selector"))
+        (root / "two.tsv").write_text(tsv, encoding="utf-8")
+        with self.assertRaises(ValueError):
+            with_briefs([entry], root)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

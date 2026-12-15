@@ -36,6 +36,8 @@ def dispatch(sites, plan):
             status, reason = "registered", f"plan.rs MOVED T0Op::{op} at host row under camera gate"
         elif placement != "MainLine":
             status, reason = "untouched", f"plan.rs Step::NotMainLine ({placement})"
+        elif op == "DefaultStateStackCamera":
+            status, reason = "omitted", "job.rs DefaultStateStackCamera logs and skips unresolved stack camera"
         elif op:
             owner = "job.rs phase boundary" if op in {"Begin", "End"} else "plan.rs Step::T0"
             status, reason = "registered", f"{owner} T0Op::{op}"

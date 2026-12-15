@@ -1,0 +1,67 @@
+caller	call_site	callee	disposition	reason
+0369E590	0369F13E	009308D0	untouched	native_geometry/range67.rs weather_draw passes indirect args only. Weatherparticle constant D42B178 at slot D42B1B8 lacks a native bind here.
+0369E590	036A09C5	009308D0	untouched	native_lighting/passes.rs DeferredTiledFrameLighting and CascadeShadowTileClassification start later in MV-08. No early BDAF880 constant replacement.
+0369E590	036A0A2E	009308D0	untouched	native_lighting/passes.rs DeferredTiledFrameLighting and CascadeShadowTileClassification start later in MV-08. No early BDB0110 constant replacement.
+0369E590	036A0AB7	009308D0	untouched	native_lighting/passes.rs DeferredTiledFrameLighting and CascadeShadowTileClassification start later in MV-08. No early BDAF880 constant replacement.
+0369E590	036A0B1B	009308D0	untouched	native_lighting/passes.rs DeferredTiledFrameLighting and CascadeShadowTileClassification start later in MV-08. No early BDB0110 constant replacement.
+0369E590	036A107F	00090520	untouched	native_lighting/passes.rs DeferredTiledFrameLighting starts at row 86. Early MV-08 16 B publish (BF0C680) and slot update at +0xE lack an owner.
+0369E590	036A11D6	00090520	untouched	native_lighting/passes.rs DeferredTiledFrameLighting starts at row 86. Early MV-08 48 B publish (BF0C682) and slot update at +0xE lack an owner.
+0369E590	036A159A	00090520	untouched	native_lighting/passes.rs DeferredTiledFrameLighting starts at row 86. Early MV-08 128 B publish (SP+160) and slot update at +0xE lack an owner.
+0369E590	036A28B5	009308D0	untouched	native_lighting/passes.rs DeferredTiledFrameLighting and CascadeShadowTileClassification start later in MV-08. No early B3F2D08 constant replacement.
+0369E590	036A33CE	009308D0	untouched	native_lighting/passes.rs DeferredTiledFrameLighting and CascadeShadowTileClassification start later in MV-08. No early B3F0440 constant replacement.
+0369E590	036A8E09	009308D0	untouched	native_lighting/passes.rs CascadeShadowComposite only plans 036ABC5A. MV-09 B3F2D08 rebind after row 126 has no equivalent.
+0369E590	036A9836	009308D0	untouched	native_lighting/passes.rs CascadeShadowComposite only plans 036ABC5A. MV-09 B3F2D08 rebind before row 131 has no equivalent.
+0369E590	036AA461	00090520	untouched	native_lighting/passes.rs CascadeShadowComposite only plans 036ABC5A. MV-09 4 B upload before row 136 has no equivalent.
+0369E590	036AA8A5	00090520	untouched	native_lighting/passes.rs CascadeShadowComposite only plans 036ABC5A. MV-09 4 B upload before row 139 has no equivalent.
+0369E590	036AD8DF	009308D0	omitted	native_mainview/plan.rs Step::Unowned skips MV-10 row 171 when selected. No separate owner for preceding B3F2D08 constant rebind.
+0369E590	036AE7E3	009308D0	omitted	native_mainview/plan.rs Step::Unowned skips MV-10 row 172 when selected. No separate owner for preceding B3F2D08 constant rebind.
+0369E590	036AF218	009308D0	omitted	native_mainview/plan.rs Step::Unowned skips MV-10 row 176 when selected. No separate owner for preceding B3F2D08 constant rebind.
+0369E590	036AF85C	009308D0	omitted	native_mainview/plan.rs Step::Unowned skips MV-10 row 177 when selected. No separate owner for preceding B3F2D08 constant rebind.
+0369E590	036B269E	009308D0	omitted	native_mainview/plan.rs Step::Unowned skips MV-10 row 195 when selected. No separate owner for preceding BDB7D10 slot clear.
+0369E590	036B5304	00090520	omitted	native_mainview/plan.rs Step::Unowned skips MV-14 row 226 when selected. No separate owner for preceding 12 B from CC56808 at CC56922.
+0369E590	036B8B27	009308D0	native	native_lighting/im_records.rs ImStep::World box branch 036B82B6 to 036B8AF1. set_camera_world queues camera.rs publish_tp for 480 B class 3 P before raster::acquire with recording services.
+03837D00	038382FC	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-02 row 3. No site recorder for preceding 48 B constant publish and slot update at +0xE.
+03837D00	03838E9D	009308D0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-05 row 11. No site recorder for B3D17C8 constant rebind using B3D181A.
+03837D00	03839284	009308D0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-05 row 12. No site recorder for B3D17C8 constant rebind using B3D181A.
+03837D00	0383AEEF	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-07 row 19. No site recorder for preceding 256 B constant publish and slot update at +0xE.
+03837D00	0383CF93	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 35. No site recorder for preceding 32 B constant publish and slot update at +0xE.
+03837D00	0383D1C6	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 36. No site recorder for selector BF0DD48 variation 0 pass and recipe resolution.
+03837D00	0383D1EE	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 36. No site recorder for selector BF0DD48 variation 0 pass and recipe resolution.
+03837D00	0383D54D	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 37. No site recorder for preceding 112 B constant publish and slot update at +0xE.
+03837D00	0383D673	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 38. No site recorder for selector BF0DD49 variation 0 pass and recipe resolution.
+03837D00	0383DB5C	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 45. No site recorder for selector BF0DD4A variation 0 pass and recipe resolution.
+03837D00	0383E1E5	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 52. No site recorder for selector BF0DD4B variation 0 pass and recipe resolution.
+03837D00	0383E20D	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 52. No site recorder for selector BF0DD4B variation 0 pass and recipe resolution.
+03837D00	0383EE86	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 53. No site recorder for preceding 240 B constant publish and slot update at +0xE.
+03837D00	0383EEDC	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 53. No site recorder for selector +98C0 variation 0 pass and recipe resolution.
+03837D00	0383EF05	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 53. No site recorder for selector +98C0 variation 0 pass and recipe resolution.
+03837D00	0383F5E4	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 53. No site recorder for preceding 240 B constant publish and slot update at +0xE.
+03837D00	0383F65C	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 53. No site recorder for selector +98C0 variation EBX pass and recipe resolution.
+03837D00	0383F685	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 53. No site recorder for selector +98C0 variation EBX pass and recipe resolution.
+03837D00	0383FD53	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 53. No site recorder for preceding 240 B constant publish and slot update at +0xE.
+03837D00	0383FDAC	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 53. No site recorder for selector +98C0 variation 4 pass and recipe resolution.
+03837D00	0383FDD8	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 53. No site recorder for selector +98C0 variation 4 pass and recipe resolution.
+03837D00	03840281	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 53. No site recorder for preceding 240 B constant publish and slot update at +0xE.
+03837D00	038402DA	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 53. No site recorder for selector +98C0 variation 5 pass and recipe resolution.
+03837D00	03840306	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-09 row 53. No site recorder for selector +98C0 variation 5 pass and recipe resolution.
+03837D00	038409E1	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-11 row 59. No site recorder for preceding 240 B constant publish and slot update at +0xE.
+03837D00	03840B49	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-11 row 60. No site recorder for selector BF037C0 variation 21 pass and recipe resolution.
+03837D00	0384124F	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-12 row 62. No site recorder for preceding 16 B constant publish and slot update at +0xE.
+03837D00	03841735	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-12 row 63. No site recorder for preceding 16 B constant publish and slot update at +0xE.
+03837D00	03842AA5	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-13 row 67. No site recorder for preceding 208 B constant publish and slot update at +0xE.
+03837D00	03843D76	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-13 row 69. No site recorder for preceding 416 B constant publish and slot update at +0xE.
+03837D00	038486F0	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-17 row 99. No site recorder for preceding 256 B constant publish and slot update at +0xE.
+03837D00	0384A314	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-18 row 106. No site recorder for preceding 32 B constant publish and slot update at +0xE.
+03837D00	0384A3DC	011DE090	omitted	native_post/chain.rs record_segment Missing::Skip for PO-18 row 106. No site recorder for selector +98C1 variation 0 pass and recipe resolution.
+03837D00	0384B213	00090520	refused	native_post/po20_27.rs depth_upscale_dispatch builds row 113 constants but Action::Refuse blocks the 16 B upload and CS935 on unequal extents. No writable R32F plane.
+03837D00	0384DFC3	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 row 140. No site recorder for preceding 16 B constant publish and slot update at +0xE.
+03837D00	0384E5F7	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 row 141. No site recorder for preceding 16 B constant publish and slot update at +0xE.
+03837D00	0384ECAD	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 row 143. No site recorder for preceding 16 B constant publish and slot update at +0xE.
+03837D00	0384FE40	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-23 row 153. No site recorder for preceding 64 B constant publish and slot update at +0xE.
+03837D00	03850EA7	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-23 row 155. No site recorder for preceding 16 B constant publish and slot update at +0xE.
+03837D00	038516AC	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-23 row 157. No site recorder for preceding 16 B constant publish and slot update at +0xE.
+03837D00	03852106	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-23 row 159. No site recorder for preceding 16 B constant publish and slot update at +0xE.
+03837D00	03854585	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-26 row 183. No site recorder for preceding 144 B constant publish and slot update at +0xE.
+03837D00	038551BD	00090520	omitted	native_post/chain.rs record_segment Missing::Skip for PO-26 row 185. No site recorder for preceding 4096 B constant publish and slot update at +0xE.
+03837D00	03856A6C	00090520	refused	native_post/po20_27.rs row 196 Action::Refuse after exposure_variant. BF03728 gates the 240 B automatic exposure upload. No pack or ExposureOwner.
+03837D00	0385881B	00090520	refused	native_post/po20_27.rs row 196 ExposureVariant::Explicit refuses the 240 B exposure upload for cold row 213 CS51 (AO3), outside the row 212 blur route.

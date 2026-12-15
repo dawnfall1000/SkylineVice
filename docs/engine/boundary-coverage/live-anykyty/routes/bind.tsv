@@ -1,0 +1,57 @@
+caller	call_site	callee	disposition	reason
+0369E590	0369F0B4	01989580	omitted	native_geometry/range67.rs weather_draw passes only args to submit. submission.rs draw_call rejects indirect, note_skip drops weatherparticle including mask 0xF target prep.
+0369E590	0369F17B	0197A7F0	omitted	native_geometry/range67.rs weather_draw passes only args to submit. submission.rs draw_call rejects indirect, note_skip drops weatherparticle recipe 0D42B1F8 variant 2.
+0369E590	0369FB3B	01989580	untouched	native_lighting/passes.rs MV-08 DeferredTiledFrameLighting and CascadeShadowTileClassification cover rows 86/87 only. No target prep mask 0xFF before row 36.
+0369E590	036A0172	0197A7F0	untouched	native_lighting/passes.rs MV-08 DeferredTiledFrameLighting and CascadeShadowTileClassification cover rows 86/87 only. No recipe 0E383CB0 before row 37.
+0369E590	036A3B70	0197A7F0	untouched	native_lighting/passes.rs MV-08 DeferredTiledFrameLighting and CascadeShadowTileClassification cover rows 86/87 only. No recipe 0BF0C698 variation 1 for row 68.
+0369E590	036B4ADF	0197A7F0	omitted	native_mainview/plan.rs Step::Unowned omits MV-13 row 217 block. MOVED camera row 274 does not bind DistantObjects recipe 0B9A4908.
+0369E590	036B75AF	0197A7F0	untouched	native_lighting/passes.rs DeferredLightingContextBlock covers horizon and IM. native_mainview/job.rs CameraSite::DistantObjects handles camera only, no row 245/246 recipe table 0B9A4900.
+0369E590	036B9C55	0197A7F0	untouched	native_lighting/passes.rs MV-16 ShadowRevealTiles handles 036BABDB compute only. No depth-only row 269 recipe 0BF0C690.
+0369E590	036B9C91	0197A7F0	untouched	native_lighting/passes.rs MV-16 ShadowRevealTiles handles 036BABDB compute only. No depth-only row 269 recipe 0BF0C690.
+0369E590	036BB37D	0197A7F0	native	native_lighting/horizon_lights.rs LiveRecorder::record calls draw_pipeline for HorizonPrelude P9. Checks 0B4234D8 recipe against selector 0A9123B7, overrides primitive to strip, requires range 81 targets.
+0369E590	036BC642	0197A7F0	untouched	native_lighting/passes.rs MV-16 ShadowRevealTiles handles 036BABDB compute only. No row 299 recipe 0BF0C6B0.
+0369E590	036BC67E	0197A7F0	untouched	native_lighting/passes.rs MV-16 ShadowRevealTiles handles 036BABDB compute only. No row 299 recipe 0BF0C6B0.
+0369E590	036BCA28	0197A7F0	untouched	native_lighting/passes.rs MV-16 ShadowRevealTiles handles 036BABDB compute only. No row 300 recipe 0BF0C6B8 variation 1.
+0369E590	036BCA57	0197A7F0	untouched	native_lighting/passes.rs MV-16 ShadowRevealTiles handles 036BABDB compute only. No row 300 recipe 0BF0C6B8 variation 1.
+0369E590	036BD24B	01989580	untouched	native_lighting/passes.rs MV-16 ShadowRevealTiles handles 036BABDB compute only. No target prep mask 0xFF between rows 302 and 303.
+0369E590	036BD2BD	01989580	untouched	native_lighting/passes.rs MV-16 ShadowRevealTiles handles 036BABDB compute only. No target prep mask 0xFF between rows 302 and 303.
+0369E590	036BD8BA	0197A7F0	untouched	native_lighting/passes.rs MV-16 ShadowRevealTiles handles 036BABDB compute only. No row 303 recipe 0BF6DEC0.
+0369E590	036BD8F6	0197A7F0	untouched	native_lighting/passes.rs MV-16 ShadowRevealTiles handles 036BABDB compute only. No row 303 recipe 0BF6DEC0.
+03837D00	03838DFA	01989580	omitted	native_post/chain.rs record_segment Missing::Skip for PO-05 (row 11 unregistered). No separate owner for target prep 0xFF before taa_utilities.
+03837D00	0383B00C	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-07 (row 19 unregistered). No separate owner for HeatHaze recipe 0BF0DCB8.
+03837D00	0383B3B8	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-07 (row 20 unregistered). No separate owner for HeatHaze recipe 0BF0DCC0.
+03837D00	0383B77E	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-07 (row 21 unregistered). No separate owner for HeatHaze recipe 0BF0DCC8.
+03837D00	0384087B	01989580	omitted	native_post/chain.rs record_segment Missing::Skip for PO-11 (row 58 unregistered). No separate owner for target prep 0xFF before Bink rectangle.
+03837D00	038413E4	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-12 (row 62 unregistered). No separate owner for recipe 0BF0F070.
+03837D00	03841D67	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-12 (row 64 unregistered). No separate owner for recipe 0B3CEDD8.
+03837D00	03841DA3	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-12 (row 64 unregistered). No separate owner for recipe 0B3CEDD8.
+03837D00	038450FC	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-13 (row 71 unregistered). No separate owner for selector 0BF0E2D8.
+03837D00	038455F7	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-13 (row 72 unregistered). No separate owner for selector 0BF0E2D8.
+03837D00	03846B49	01989580	omitted	native_post/chain.rs record_segment Missing::Skip for PO-14 (row 81 unregistered). No separate owner for target prep 0xFF before motion blur tiles.
+03837D00	03846EE4	01989580	omitted	native_post/chain.rs record_segment Missing::Skip for PO-14 (row 82 unregistered). No separate owner for target prep 0xFF between motion blur calls.
+03837D00	03846F82	01989580	omitted	native_post/chain.rs record_segment Missing::Skip for PO-14 (row 82 unregistered). No separate owner for target prep 0xFF between motion blur calls.
+03837D00	03846FE1	01989580	omitted	native_post/chain.rs record_segment Missing::Skip for PO-14 (row 82 unregistered). No separate owner for target prep 0xFF between motion blur calls.
+03837D00	03848CEE	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-17 (row 100 unregistered). No separate owner for selector lookup 9C7F5BB2.
+03837D00	0384C70F	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-21 (row 125 unregistered). No separate owner for selector 0BF0E2D8.
+03837D00	0384DBDB	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 (row 139 unregistered). No separate owner for recipe 0BF0EFD8.
+03837D00	0384DC17	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 (row 139 unregistered). No separate owner for recipe 0BF0EFD8.
+03837D00	0384E10D	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 (row 140 unregistered). No separate owner for recipe 0BF0EFD0.
+03837D00	0384E149	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 (row 140 unregistered). No separate owner for recipe 0BF0EFD0.
+03837D00	0384E65B	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 (row 141 unregistered). No separate owner for recipe 0BF0EFD8.
+03837D00	0384E697	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 (row 141 unregistered). No separate owner for recipe 0BF0EFD8.
+03837D00	0384ED11	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 (row 143 unregistered). No separate owner for recipe 0BF0EFD8.
+03837D00	0384ED4D	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 (row 143 unregistered). No separate owner for recipe 0BF0EFD8.
+03837D00	0384F760	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 (row 150 unregistered). No separate owner for recipe 0BF0EFD8.
+03837D00	0384F79C	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-22 (row 150 unregistered). No separate owner for recipe 0BF0EFD8.
+03837D00	0385052F	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-23 (row 153 unregistered). No separate owner for recipe 0D749188.
+03837D00	038508B2	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-23 (row 153 unregistered). No separate owner for recipe 0D749188.
+03837D00	03850F0B	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-23 (row 155 unregistered). No separate owner for recipe 0D749178.
+03837D00	03850F47	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-23 (row 155 unregistered). No separate owner for recipe 0D749178.
+03837D00	03851710	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-23 (row 157 unregistered). No separate owner for recipe 0D749190.
+03837D00	0385174C	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-23 (row 157 unregistered). No separate owner for recipe 0D749190.
+03837D00	038521D9	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-23 (row 159 unregistered). No separate owner for recipe 0D7491B0.
+03837D00	03852215	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-23 (row 159 unregistered). No separate owner for recipe 0D7491B0.
+03837D00	03853995	01989580	omitted	native_post/chain.rs record_segment Missing::Skip for PO-26 (row 181 unregistered). No separate owner for depth prep mask 0 before camera evaluation.
+03837D00	0385528A	0197A7F0	omitted	native_post/chain.rs record_segment Missing::Skip for PO-26 (row 185 unregistered). No separate owner for radar selector 0D519C00.
+03837D00	03857510	01989580	untouched	native_post/po20_27.rs row 197 FootageGate refuses footage only on payload. Neither capture path implements preceding target prep 0xFF.
+03837D00	0385757C	01989580	untouched	native_post/po20_27.rs row 197 FootageGate refuses footage only on payload. Neither capture path implements preceding target prep 0xFF.

@@ -70,14 +70,34 @@ def join(current, reference=REFERENCE):
                    producer_leads=" | ".join(sorted(leads[entry])))
 
 
+def with_briefs(entries, directory):
+    briefs = {}
+    for path in sorted(directory.glob("*.tsv")):
+        for row in rows(path, "entry producer status evidence brief".split()):
+            key = row.pop("entry")
+            if (key in briefs or row["status"] not in {"owned", "partial", "open", "stock"}
+                    or not all(v.strip() for v in row.values())):
+                raise ValueError(f"{path}: invalid or duplicate brief {key}")
+            row["owner_evidence"] = row.pop("evidence")
+            briefs[key] = row
+    expected = {entry["entry"] for entry in entries}
+    if expected != briefs.keys():
+        raise ValueError(f"executing entries and briefs differ: {sorted(expected ^ briefs.keys())}")
+    return [dict(entry, **briefs[entry["entry"]]) for entry in entries]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("current", type=Path, help="TSV stdout from boundary_coverage.py")
     parser.add_argument("--reference", type=Path, default=REFERENCE)
+    parser.add_argument("--briefs", action="store_true", help="append the reviewed live3o ownership map")
     args = parser.parse_args()
     result = list(join(args.current, args.reference))
     fields = ENTRY_FIELDS + ["remaining_sites", "new_sites", "remaining_live_sites",
                              "remaining_site_samples", "producer_leads"]
+    if args.briefs:
+        result = with_briefs(result, args.reference / "briefs")
+        fields.extend("producer status owner_evidence brief".split())
     writer = csv.DictWriter(sys.stdout, fields, delimiter="\t", lineterminator="\n")
     writer.writeheader()
     writer.writerows(result)

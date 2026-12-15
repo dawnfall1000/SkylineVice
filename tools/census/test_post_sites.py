@@ -23,8 +23,8 @@ class PostSites(unittest.TestCase):
         self.assertEqual(passes[94], ("PO-16", "RefuseOutput"))
         self.assertEqual({s for s, name in owners.items() if name == "rec_blur"}, {101, 212, 214})
         for state, seqs in (("omitted", [54, 117, 166, 175, 176]),
-                            ("registered", [90, 101, 122, 169, 194, 212, 214]),
-                            ("refused", [94, 118, 168, 172, 177, 178, 196])):
+                            ("registered", [90, 101, 122, 169, 212, 214]),
+                            ("refused", [94, 118, 168, 172, 177, 178, 194, 196])):
             for seq in seqs:
                 with self.subTest(seq=seq):
                     self.assertEqual(disposition(seq, passes[seq][1], owners.get(seq))[0], state)

@@ -1,0 +1,57 @@
+caller	call_site	callee	disposition	reason
+0369E590	036B95FD	02609760	untouched	native_mainview/plan.rs groups row 266. native_lighting/passes.rs ShadowRevealTiles has no step for row181 sphere record 0 with inherited MV-15 attachments.
+0369E590	036B9D6E	0006E830	untouched	native_mainview/plan.rs groups row 269. native_lighting/passes.rs ShadowRevealTiles has no step for depth-only DrawAuto to BF6DDA8.
+0369E590	036BA246	00920B80	untouched	native_mainview/plan.rs groups row 270. native_lighting/passes.rs ShadowRevealTiles has no step for scheduled compute after frame-constant flush.
+0369E590	036BA669	00920B80	untouched	native_mainview/plan.rs groups row 271. native_lighting/passes.rs ShadowRevealTiles has no step for scheduled compute after scalar arguments.
+0369E590	036BABDB	0643D350	refused	native_lighting/cascade_reveal_live.rs record checks CS137..154 inputs. live3o stderr reports missing CS123..130 classification and bindings, passes.rs logs shadow reveal OMITTED.
+0369E590	036BB930	016478C0	untouched	native_mainview/plan.rs groups row 284. native_lighting/passes.rs ShadowRevealTiles has no step for 016478C0 with EDI=0 before the 30 indexed calls.
+0369E590	036BB937	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=0.
+0369E590	036BB941	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=1.
+0369E590	036BB94B	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=2.
+0369E590	036BB955	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=3.
+0369E590	036BB95F	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=4.
+0369E590	036BB969	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=5.
+0369E590	036BB973	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=6.
+0369E590	036BB97D	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=7.
+0369E590	036BB987	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=8.
+0369E590	036BB991	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=9.
+0369E590	036BB99B	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=10.
+0369E590	036BB9A5	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=11.
+0369E590	036BB9AF	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=12.
+0369E590	036BB9B9	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=29.
+0369E590	036BB9C3	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=13.
+0369E590	036BB9CD	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=14.
+0369E590	036BB9D7	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=15.
+0369E590	036BB9E1	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=16.
+0369E590	036BB9EB	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=17.
+0369E590	036BB9F5	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=18.
+0369E590	036BB9FF	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=19.
+0369E590	036BBA09	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=20.
+0369E590	036BBA13	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=21.
+0369E590	036BBA1D	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=22.
+0369E590	036BBA27	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=23.
+0369E590	036BBA31	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=24.
+0369E590	036BBA3B	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=25.
+0369E590	036BBA45	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=26.
+0369E590	036BBA4F	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=27.
+0369E590	036BBA59	064ABB60	untouched	native_mainview/plan.rs groups row 285. native_lighting/passes.rs ShadowRevealTiles has no step for 064ABB60 EDI=28.
+0369E590	036BBB55	064ABF40	untouched	native_mainview/plan.rs groups row 286. native_lighting/passes.rs ShadowRevealTiles has no step for SSS 064ABF40 counter build and conditional indirect stage (F04).
+0369E590	036BBB66	064ACBD0	untouched	native_mainview/plan.rs groups row 287. native_lighting/passes.rs ShadowRevealTiles has no step for SSS 064ACBD0 dispatch pair (F04).
+0369E590	036BBB94	064AD440	untouched	native_mainview/plan.rs groups row 288. native_lighting/passes.rs ShadowRevealTiles has no step for 064AD440 following the SSS dispatch pair.
+0369E590	036BC1BD	0645C010	untouched	native_mainview/plan.rs groups row 291. native_lighting/passes.rs ShadowRevealTiles has no step for 0645C010 after rotating constant binds.
+0369E590	036BC204	000AF2A0	untouched	native_mainview/plan.rs groups row 292. native_lighting/passes.rs ShadowRevealTiles has no step for first AF2A0 compute dispatch.
+0369E590	036BC250	011FF620	untouched	native_mainview/plan.rs groups row 293. native_lighting/passes.rs ShadowRevealTiles has no step for finish for 036BC204.
+0369E590	036BC27F	000AF2A0	untouched	native_mainview/plan.rs groups row 294. native_lighting/passes.rs ShadowRevealTiles has no step for second AF2A0 compute dispatch.
+0369E590	036BC2CB	011FF620	untouched	native_mainview/plan.rs groups row 295. native_lighting/passes.rs ShadowRevealTiles has no step for finish for 036BC27F.
+0369E590	036BC30A	000AF2A0	untouched	native_mainview/plan.rs groups row 296. native_lighting/passes.rs ShadowRevealTiles has no step for third AF2A0 compute dispatch.
+0369E590	036BC356	011FF620	untouched	native_mainview/plan.rs groups row 297. native_lighting/passes.rs ShadowRevealTiles has no step for finish for 036BC30A.
+0369E590	036BC89B	0006E830	untouched	native_mainview/plan.rs groups row 299. native_lighting/passes.rs ShadowRevealTiles has no step for DrawAuto after color and depth selection.
+0369E590	036BCC74	0006E830	untouched	native_mainview/plan.rs groups row 300. native_lighting/passes.rs ShadowRevealTiles has no step for DrawAuto after configuration binds.
+0369E590	036BD06C	0816D650	untouched	native_mainview/plan.rs groups row 301. native_lighting/passes.rs ShadowRevealTiles has no step for first 0816D650 after color and depth selection.
+0369E590	036BD15A	0816D650	untouched	native_mainview/plan.rs groups row 302. native_lighting/passes.rs ShadowRevealTiles has no step for second 0816D650.
+0369E590	036BD9E7	0006E830	untouched	native_mainview/plan.rs groups row 303. native_lighting/passes.rs ShadowRevealTiles has no step for DrawAuto after target preparation.
+0369E590	036BDCE0	0647AF00	untouched	native_mainview/plan.rs groups row 304. native_lighting/passes.rs ShadowRevealTiles has no step for 0647AF00 compute and draw bundle (F04).
+0369E590	036BDDEC	00937800	untouched	native_mainview/plan.rs groups row 306. native_lighting/passes.rs ShadowRevealTiles has no step for 00937800 following the skipped stack-camera bind.
+0369E590	036BECC6	00259DA0	untouched	native_mainview/plan.rs groups row 308. native_lighting/passes.rs ShadowRevealTiles has no step for deferred flush and ticket signal at the range tail.
+0369E590	036BEF1D	00208620	untouched	native_mainview/plan.rs groups row 312. native_lighting/passes.rs ShadowRevealTiles has no step for 00208620 with first object.
+0369E590	036BEF4A	00208620	untouched	native_mainview/plan.rs groups row 312. native_lighting/passes.rs ShadowRevealTiles has no step for 00208620 with second object via +0x28.

@@ -1,0 +1,26 @@
+caller	call_site	callee	disposition	reason
+0369E590	036B698A	064ABF40	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan lacks row 237 subsurface counter build and gated indirect compute on BF1A418.
+0369E590	036B6994	064ACBD0	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan lacks row 238 subsurface compute with selector BF1FEE1.
+0369E590	036B69BB	064AD440	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan lacks row 239 subsurface raster into BF1A3A0 with writable BF6DFC8 depth.
+0369E590	036B6DE6	06557440	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan lacks row 240 projection patch. The moved camera activation and portal_draw.rs MV-08 publication are separate.
+0369E590	036B6F52	011F3950	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan lacks row 241 optional image and shadow auxiliary binding at B9A4426.
+0369E590	036B718C	011F3BF0	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan lacks row 243 shadow auxiliary composite after the row 242 loop.
+0369E590	036B77E6	00920E20	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan lacks row 247 DistantObjects draw scalar range. HorizonPrelude handles a separate cull.
+0369E590	036B77F7	00071980	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan lacks row 248 indexed indirect draw. HorizonPrelude P10 is non-indexed.
+0369E590	036B7871	00300190	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan lacks row 249 DistantObjects instanced indexed draw under the B9A4620 branch.
+0369E590	036B7D29	01984EA0	omitted	native_lighting/passes.rs NativeStep::GpuTimerBegin logs the block timer once and issues no native query.
+0369E590	036B7DB3	01984EA0	omitted	native_lighting/im_records.rs LiveExecutor::step logs ImStep::QueryBegin per-record timing by name without issuing a query.
+0369E590	036B83D9	0008DF30	native	native_lighting/im_records.rs LiveExecutor::draw selects the box mesh for shape 0 and records pass 93 via range81_raster.rs Kind::Indexed. Missing inputs skip the draw.
+0369E590	036B8564	011DE310	native	native_lighting/im_records.rs LiveExecutor::step applies shape 2 via native_renderer_context.rs set_camera_world with active-camera T/P and conditional K publication.
+0369E590	036B858D	01987310	native	native_lighting/im_records.rs LiveExecutor::draw maps shape 2 to mesh BF00F40 and pass 93 Kind::Indexed. Missing inputs skip the draw.
+0369E590	036B8670	011DE310	native	native_lighting/im_records.rs LiveExecutor::step applies shape 3 via native_renderer_context.rs set_camera_world before selecting mesh BF00F28.
+0369E590	036B874C	011DE310	native	native_lighting/im_records.rs LiveExecutor::step applies shape 1 via native_renderer_context.rs set_camera_world before selecting mesh BF00F38.
+0369E590	036B8771	01987310	native	native_lighting/im_records.rs LiveExecutor::draw maps shapes 1 and 3 to BF00F38 and BF00F28 for pass 93 Kind::Indexed. Missing inputs skip the draw.
+0369E590	036B8BA7	03664810	native	native_renderer_context.rs camera_world_publication uses camera.rs transform_and_projection for box T from C+240h and C+340h. ELF branch 036B80D4 rejoins at 036B82C3 before K.
+0369E590	036B9459	000AF2A0	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan ends with ImRecords and lacks the row 261 post-cleanup dispatch.
+0369E590	036B9598	00926570	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan has no row 262 call after the frame constant flushes.
+0369E590	036B95A4	0816D650	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan lacks the first range 81 tail call to 0816D650.
+0369E590	036B95BE	0816D650	untouched	native_lighting/passes.rs DeferredLightingContextBlock::plan lacks the second range 81 tail call under D1707DD == 1.
+0369E590	036BAC6D	00090C10	native	native_lighting/horizon_lights.rs record_cull publishes P2 constants from B423440 as a typed 0x54-byte view when B4234E2 is nonzero. LiveRecorder clears the graphics binding at P11.
+0369E590	036BB129	00920B80	native	native_lighting/horizon_lights.rs record_cull dispatches P6 via cx.dispatch with ceil(lights/64) groups and GPU args and visible-list storage. P7 identity remains inferred.
+0369E590	036BB481	002C73E0	native	native_lighting/horizon_lights.rs LiveRecorder::record sends P10 GPU args to range81_raster.rs Kind::Indirect for one 16-byte draw. Draw failure reports omission even after culling.

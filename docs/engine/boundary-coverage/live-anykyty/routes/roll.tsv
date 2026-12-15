@@ -1,0 +1,103 @@
+caller	call_site	callee	disposition	reason
+0369E590	0369F7F7	011F7180	omitted	Pressure after 0369F29F MV-05#18, resume 0369F2EE. native_geometry/submission.rs draw_call omits DrawIndirect and its rollover.
+0369E590	036A586D	011F7180	untouched	Pressure after 036A2074 MV-08#55, resume 036A20C3. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036A58A6	011F7180	untouched	Pressure after 036A0379 MV-08#38, resume 036A03C8. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036A58D5	011F7180	untouched	Pressure after 036A18BF MV-08#53, resume 036A190E. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036A5925	011F7180	untouched	Pressure after 036A305F MV-08#65, resume 036A30AE. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036A5955	011F7180	untouched	Pressure after 036A50AE MV-08#84, resume 036A5102. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036A5984	011F7180	untouched	Pressure after 036A3C3D MV-08#68, resume 036A3C8C. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036A59B3	011F7180	untouched	Pressure after 036A3DE0 MV-08#73 / 036A3E63 MV-08#74, resume 036A3EB2. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036A59EC	011F7180	untouched	Pressure after 036A4296 MV-08#76, resume 036A42E5. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036A5F77	011F7180	untouched	Pressure after 036A2D5D MV-08#63 / 036A5F03 MV-08#91, resume 036A2DAC. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036AA68A	011F7180	untouched	Pressure after 036AA608 MV-09#136, resume 036AA659. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036AAACB	011F7180	untouched	Pressure after 036AAA4C MV-09#139, resume 036AAA9D. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036B2636	011F7180	omitted	Pressure after 036B25C3 MV-10#194, resume 036B260D. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036B4F12	011F7180	omitted	Pressure after 036B4DC1 MV-13#219 / 036B4E59 MV-13#220, resume 036B4B6B. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036B7AFE	011F7180	untouched	Pressure after 036B77F7 MV-15#248 / 036B7871 MV-15#249, resume 036B78C6. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036B8BDF	011F7180	untouched	Pressure after 036B822E increments ctx+12188, resume 036B8285. native_mainview/job.rs walk lacks this retirement drain. abi/startup_command_span.rs rollover rejects pending retirements.
+0369E590	036B8C38	011F7180	partial	Pressure after 036B83D9 MV-15#253, resume 036B8430. native_lighting/range81_raster.rs record retains the indexed packet and leases. No matching deferred drain or prefix submit established.
+0369E590	036BE549	011F7180	untouched	Pressure after 036A699A MV-08#93, resume 036A69E9. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BE565	011F7180	untouched	Pressure after 036A70FE MV-08#96, resume 036A714D. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BE581	011F7180	untouched	Pressure after 036A7605 MV-08#96, resume 036A765B. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BE59D	011F7180	untouched	Pressure after 036A7AA6 MV-08#96, resume 036A7AF5. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BE5B9	011F7180	untouched	Pressure after 036A8A16 MV-09#123, resume 036A8A65. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BE5D5	011F7180	untouched	Pressure after 036A8D2F MV-09#125, resume 036A8D7E. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BE5F1	011F7180	untouched	Pressure after 036AC76D MV-09#152, resume 036AC7BC. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BE60D	011F7180	omitted	Pressure after 036B4234 MV-13#212, resume 036B4283. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE629	011F7180	omitted	Pressure after 036B4578 MV-13#212, resume 036B45C7. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE825	011F7180	untouched	Pressure after 036A9D3B MV-09#131, resume 036A9D8A. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BE841	011F7180	untouched	Pressure after 036AC24D MV-09#152, resume 036AC29C. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BE85D	011F7180	omitted	Pressure after 036AD1E3 MV-10#169, resume 036AD232. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE86F	011F7180	omitted	Pressure after 036AD4B7 MV-10#169, resume 036AD506. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE881	011F7180	omitted	Pressure after 036ADD2B MV-10#171, resume 036ADD7A. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE893	011F7180	omitted	Pressure after 036ADEE9 MV-10#171, resume 036ADF38. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE8A5	011F7180	omitted	Pressure after 036AE0A9 MV-10#171, resume 036AE0F8. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE8C1	011F7180	omitted	Pressure after 036AEBF1 MV-10#172, resume 036AEC40. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE8DD	011F7180	omitted	Pressure after 036AF6C2 MV-10#176, resume 036AF711. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE8EF	011F7180	omitted	Pressure after 036AF779 MV-10#176, resume 036AF7C8. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE901	011F7180	omitted	Pressure after 036AFD72 MV-10#177, resume 036AFDC1. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE91D	011F7180	omitted	Pressure after 036AFE29 MV-10#177, resume 036AFE78. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE939	011F7180	omitted	Pressure after 036B33AE MV-10#199, resume 036B33FD. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE94B	011F7180	omitted	Pressure after 036B37BD MV-10#199, resume 036B380C. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BE97A	011F7180	omitted	Pressure after 036B561E MV-14#226, resume 036B566D. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BEA21	011F7180	untouched	Pressure after 036A92B6 MV-09#129, resume 036A9305. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BEA3D	011F7180	untouched	Pressure after 036A96A3 MV-09#129, resume 036A96F2. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BEA59	011F7180	omitted	Pressure after 036B1DBB MV-10#188, resume 036B1E0A. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BEA6B	011F7180	omitted	Pressure after 036B2F9B MV-10#199, resume 036B2FEA. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BEA9A	011F7180	omitted	Pressure after 036B0089 MV-10#177, resume 036B00D8. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BEADA	011F7180	omitted	Pressure after 036AEFAF MV-10#173, resume 036AEFFE. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BEB10	011F7180	omitted	Pressure after 036B13C3 MV-10#182, resume 036B1412. native_mainview/job.rs walk skips the source via Step::Unowned, bypassing rollover.
+0369E590	036BEBDD	011F7180	untouched	Pressure after 036B9D6E MV-16#269, resume 036B9DBD. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BEBF9	011F7180	untouched	Pressure after 036BA246 MV-16#270, resume 036BA295. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BEC0B	011F7180	untouched	Pressure after 036BA669 MV-16#271, resume 036BA6BB. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BEC1D	011F7180	untouched	Pressure after 036BC89B MV-16#299, resume 036BC8EA. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BEC36	011F7180	untouched	Pressure after 036BCC74 MV-16#300, resume 036BCCC3. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BEC4F	011F7180	untouched	Pressure after 036BD9E7 MV-16#303, resume 036BDA3B. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+0369E590	036BF176	011F7180	partial	Pressure after 036BB129 MV-15#279, resume 036BB178. native_lighting/horizon_lights.rs record_cull dispatches with a consumer barrier. No matching deferred drain or prefix submit established.
+0369E590	036BF1A5	011F7180	partial	Pressure after 036BB481 MV-15#283, resume 036BB4D0. native_lighting/range81_raster.rs record retains indirect args and packet. No matching deferred drain or prefix submit established.
+0369E590	036BFB3E	011F7180	untouched	Pressure after 036A862C MV-09#121 / 036BFAB9 MV-17#319, resume 036A867B. native_mainview/job.rs walk has no corresponding source operation or deferred drain.
+03837D00	0383C1A4	011F7180	omitted	Pressure after 038391C1 PO-05#11, resume 03839211. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383C1B6	011F7180	omitted	Pressure after 03839817 PO-05#12, resume 03839867. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383C1C8	011F7180	omitted	Pressure after 0383A412 PO-05#16, resume 0383A462. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383C1F6	011F7180	omitted	Pressure after 03838647 PO-02#4, resume 03838697. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383C2C4	011F7180	omitted	Pressure after 0383B106 PO-07#19, resume 0383B156. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383C2E0	011F7180	omitted	Pressure after 0383B4B3 PO-07#20, resume 0383B503. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383C2F7	011F7180	omitted	Pressure after 0383B878 PO-07#21, resume 0383B8C8. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383C34B	011F7180	omitted	Pressure after 0383A776 PO-05#17, resume 0383A7C6. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383C367	011F7180	omitted	Pressure after 0383AA50 PO-05#18, resume 0383AAA0. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383E4A7	011F7180	omitted	Pressure after 0383D762 PO-09#39, resume 0383D7B5. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383E4D1	011F7180	omitted	Pressure after 0383D899 PO-09#41, resume 0383D8EC. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383E4FD	011F7180	omitted	Pressure after 0383D9DC PO-09#43, resume 0383DA30. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383E529	011F7180	omitted	Pressure after 0383DC44 PO-09#46, resume 0383DC98. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383E554	011F7180	omitted	Pressure after 0383DD7C PO-09#48, resume 0383DDCE. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383E57F	011F7180	omitted	Pressure after 0383DEB4 PO-09#50, resume 0383DF06. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383E5AA	011F7180	omitted	Pressure after 0383D2CB PO-09#36, resume 0383D31D. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383E62F	011F7180	omitted	Pressure after 0383E2EA PO-09#52, resume 0383E33C. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0383F999	011F7180	omitted	Pressure after 0383F7D2 PO-09#53, resume 0383F825. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	038400EC	011F7180	omitted	Pressure after 0383FF25 PO-09#53, resume 0383FF78. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0384061A	011F7180	omitted	Pressure after 03840453 PO-09#53, resume 038404A6. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	038419EB	011F7180	omitted	Pressure after 03840C6E PO-11#60, resume 03840CBE. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03841A19	011F7180	omitted	Pressure after 038414CA PO-12#62, resume 0384151A. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03841A51	011F7180	omitted	Pressure after 0383F04F PO-09#53, resume 0383F09F. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0384260F	011F7180	omitted	Pressure after 03841E80 PO-12#64, resume 03841ECF. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03845D56	011F7180	omitted	Pressure after 03844393 PO-13#69, resume 038443E3. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03845D6D	011F7180	omitted	Pressure after 03844E44 PO-13#70, resume 03844E94. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03845D89	011F7180	omitted	Pressure after 038451DD PO-13#71, resume 0384522D. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03845DA0	011F7180	omitted	Pressure after 038456D8 PO-13#72, resume 03845728. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03849E61	011F7180	omitted	Pressure after 03848DE9 PO-17#100, resume 03848E39. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03849E8F	011F7180	omitted	Pressure after 03848B30 PO-17#99, resume 03848B80. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0384B9BE	011F7180	refused	Pressure after 0384B53D PO-20#113, resume 0384B596. native_post/po20_27.rs refuses the selected dispatch before rollover.
+03837D00	0384B9EC	011F7180	omitted	Pressure after 0384A51A PO-18#106, resume 0384A56E. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	0385557E	011F7180	omitted	Pressure after 03855316 PO-26#185, resume 0385536A. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03857D11	011F7180	refused	Pressure after 03857016 PO-27#196, resume 03857065. native_post/po20_27.rs refuses the selected dispatch before rollover.
+03837D00	03857DD5	011F7180	omitted	Pressure after 0384DCF4 PO-22#139, resume 0384DD45. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03857DE7	011F7180	omitted	Pressure after 0384E226 PO-22#140, resume 0384E277. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03857DF9	011F7180	omitted	Pressure after 0384E774 PO-22#141, resume 0384E7C5. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03857E0B	011F7180	omitted	Pressure after 0384EE2A PO-22#143, resume 0384EE7B. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03857E22	011F7180	omitted	Pressure after 0384F879 PO-22#150, resume 0384F8CA. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03857E70	011F7180	omitted	Pressure after 03851024 PO-23#155, resume 03851075. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03857E82	011F7180	omitted	Pressure after 0385182E PO-23#157, resume 0385187F. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03857EE9	011F7180	omitted	Pressure after 038522F2 PO-23#159, resume 03852343. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03857F2A	011F7180	omitted	Pressure after 0384C80A PO-21#125, resume 0384C85A. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03857FFD	011F7180	omitted	Pressure after 0385098F PO-23#153, resume 038509E0. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
+03837D00	03859795	011F7180	omitted	Pressure after 03858E4E PO-28#213, resume 03858E9D. native_post/chain.rs record_segment skips the source via Missing::Skip, bypassing rollover.
