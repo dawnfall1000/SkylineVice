@@ -43,6 +43,24 @@ v73 at 19B0h using the four-dword fetch end v73 × stride + 16 at
 binding 17. Missing or ambiguous stride information gives an unknown
 extent. The check cannot validate accesses at other instructions.
 
+## City100 paired completion
+
+All four 00938B10 texture records resolved through mounted views for
+B228 through B231. No missing shared plane was reported. At generation
+422 both marker words reached C0576682h for the two trunk_wind pass-37
+draws with five and six groups. The drawable was 10904EA9F50, model
+10904EAF400, materials 10904EAF2C0 and 10904EAF300. Binding 17 had
+stride 80 and range 16,400 bytes in both. All probe rows stayed at
+the sentinel, leaving v73 and the fetch extent unknown. The four generic
+reports from generation 423 did contain lane observations. These are
+different draws. The split rendering scopes, GPU markers and modified
+shader change execution, so the City97 loss remains open.
+
+The separate standard_uber_4lyr_dpm_dfm_dm_hbb pass 23 refused VS5146
+binding 11 at USER[2]+4E0h, semantic BC851C9B. Its live B199 image was
+R16_UINT while reflection declared Float. Bindings 17 and 19 selected
+records for B248 and B249 which the generic resolver left as Stock.
+
 ## City99 selected ripple records
 
 The 140 s comparison reached generations 386 through 393. There were

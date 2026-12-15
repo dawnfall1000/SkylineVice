@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [planezero](tools/ida/batches/planezero/README.md) pin 0d6b20fb. Five sites verified on reopen. Eight query copies refreshed, Zword revision 115.
-- **Latest boot** City99 reached generation 393 with caster stage 1-6423 skipped. No device loss observed in 140 s. The selected trunk pass missed four ripple inputs. Loading art remained visible at 105 s.
+- **Latest boot** City100 reached generation 433 with caster stage 1-6423 skipped and per-draw wind markers. All four selected ripple views resolved. Both pass-37 draws completed in generation 422. Loading art at 105 s. No device loss observed in 140 s.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,243/5,116 (63.39%) PE isolation on the reviewed City97 pair, 1,873 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,582 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 — City100 [paired trunk completion](docs/engine/boundary-coverage/batch-live1/AJ-tree-caster-hang.md#city100-paired-completion)
+- 150 focused host tests passed, 994 imports resolved. All five compared coverage files matched City97 reviewed. The refreshed site reports 3,243/5,116 isolated calls and 14,582 anchored entries.
+- Both completion words arrived for the five and six group draws. Neither lane buffer changed. Do not infer a production fix. VS5146 still refused B199, B248 and B249. The 39 distinct MV-14 input gaps remained across the same 145 draws as City97.
+- Local evidence in target/ps5-kyty-city100.log.err, target/city100-frame.png, target/city100-groups.txt and target/city100-bindings.json.
 
 ### 2026-12-15 — City99 [selected ripple records](docs/engine/boundary-coverage/batch-live1/AJ-tree-caster-hang.md#city99-selected-ripple-records)
 - 146 mesh tests including the mounted archive, two Vulkan diagnostic tests and 14 reader tests passed. 994 imports resolved, 1,873 uncovered. The scan enumerated 1,253 init passes and 28,659 main passes.
