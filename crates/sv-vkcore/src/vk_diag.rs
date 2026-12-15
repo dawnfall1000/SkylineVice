@@ -173,26 +173,44 @@ fn describe(desc: &[c_char]) -> String {
 
 /// Print checkpoint data of the renderer queue and the device-fault info, once per process.
 pub fn report_device_lost() {
+    // Each line also goes, synced, to SKYLINEVICE_GPU_BREADCRUMBS_FILE (default
+    // `gpu-device-lost.txt` in the working directory): the stderr relay can lose the tail
+    // when the process dies after a device loss (live1y).
+    let path = std::env::var_os("SKYLINEVICE_GPU_BREADCRUMBS_FILE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("gpu-device-lost.txt"));
+    let file = std::sync::Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(&path).ok());
+    macro_rules! line {
+        ($($arg:tt)*) => {{
+            let text = format!($($arg)*);
+            eprintln!("{text}");
+            if let Some(f) = file.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                use std::io::Write;
+                let _ = writeln!(f, "{text}");
+                let _ = f.sync_all();
+            }
+        }};
+    }
     let Some(state) = STATE.get() else { return };
     if REPORTED.swap(true, Ordering::AcqRel) {
         return;
     }
-    eprintln!("SkylineVice GPU device lost: report (checkpoints {}, device fault {})", state.features.checkpoints, state.features.device_fault);
+    line!("SkylineVice GPU device lost: report (checkpoints {}, device fault {})", state.features.checkpoints, state.features.device_fault);
     if let Some(get) = state.queue_checkpoints2 {
         let mut count = 0u32;
         unsafe { get(state.queue, &mut count, std::ptr::null_mut()) };
         let mut data = vec![vk::CheckpointData2NV::default(); count as usize];
         unsafe { get(state.queue, &mut count, data.as_mut_ptr()) };
         data.truncate(count as usize);
-        eprintln!("SkylineVice GPU device lost: queue checkpoints {count}");
+        line!("SkylineVice GPU device lost: queue checkpoints {count}");
         for entry in &data {
             let marker = entry.p_checkpoint_marker as usize;
             match resolve(marker) {
-                Some(crumb) => eprintln!(
+                Some(crumb) => line!(
                     "SkylineVice GPU device lost: checkpoint stage {:?} marker {marker}: {:?} {} va {:#010x} invocation {} frame generation {}",
                     entry.stage, crumb.phase, crumb.label, crumb.va, crumb.invocation, crumb.frame_generation
                 ),
-                None => eprintln!(
+                None => line!(
                     "SkylineVice GPU device lost: checkpoint stage {:?} marker {marker}: unresolved (ring overwritten or foreign)",
                     entry.stage
                 ),
@@ -204,7 +222,7 @@ pub fn report_device_lost() {
             let mut counts = vk::DeviceFaultCountsEXT::default();
             let first = get(state.device, &mut counts, std::ptr::null_mut());
             if first != vk::Result::SUCCESS && first != vk::Result::INCOMPLETE {
-                eprintln!("SkylineVice GPU device lost: vkGetDeviceFaultInfoEXT counts failed: {first:?}");
+                line!("SkylineVice GPU device lost: vkGetDeviceFaultInfoEXT counts failed: {first:?}");
                 return;
             }
             let mut addresses = vec![vk::DeviceFaultAddressInfoEXT::default(); counts.address_info_count as usize];
@@ -214,20 +232,20 @@ pub fn report_device_lost() {
             info.p_vendor_infos = vendors.as_mut_ptr();
             // Vendor binary not requested: pVendorBinaryData stays null.
             let second = get(state.device, &mut counts, &mut info);
-            eprintln!(
+            line!(
                 "SkylineVice GPU device lost: fault info {second:?}: \"{}\" ({} address infos, {} vendor infos)",
                 describe(&info.description),
                 counts.address_info_count,
                 counts.vendor_info_count
             );
             for a in &addresses {
-                eprintln!(
+                line!(
                     "SkylineVice GPU device lost: fault address type {:?} reported {:#018x} precision {:#x}",
                     a.address_type, a.reported_address, a.address_precision
                 );
             }
             for v in &vendors {
-                eprintln!(
+                line!(
                     "SkylineVice GPU device lost: fault vendor \"{}\" code {:#x} data {:#x}",
                     describe(&v.description),
                     v.vendor_fault_code,

@@ -653,19 +653,51 @@ pub fn register_recorder(recorder: RecorderFn) -> Result<()> {
     Ok(())
 }
 
+#[track_caller]
 pub fn with_recording(image: usize, work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<()> {
     ensure!(try_with_recording(image, work)?, "no active native recording");
     Ok(())
 }
 
+/// GPU breadcrumbs (AE, `SKYLINEVICE_GPU_BREADCRUMBS=1`): a checkpoint before and after each
+/// recorder callback, labelled with the calling recorder's source location (`va` = line).
+fn breadcrumb(rec: &Recording<'_>, at: &'static std::panic::Location<'static>, phase: sv_vkcore::vk_diag::Phase) {
+    if !sv_vkcore::vk_diag::active() {
+        return;
+    }
+    unsafe {
+        sv_vkcore::vk_diag::mark(
+            rec.command,
+            sv_vkcore::vk_diag::Crumb {
+                label: at.file(),
+                va: at.line(),
+                invocation: 0,
+                frame_generation: rec.frame,
+                phase,
+            },
+        )
+    };
+}
+
 /// A producer with an idle-queue path may distinguish absence of a command
 /// buffer from a failure while recording. A failed callback is not retryable.
+#[track_caller]
 pub fn try_with_recording(image: usize, work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<bool> {
     let recorder = RECORDER
         .lock()
         .ok()
         .context("reader recorder lock poisoned")?;
-    recorder.map_or(Ok(false), |run| run(image, work))
+    if !sv_vkcore::vk_diag::active() {
+        return recorder.map_or(Ok(false), |run| run(image, work));
+    }
+    let at = std::panic::Location::caller();
+    let mut marked = |rec: &mut Recording<'_>| -> Result<()> {
+        breadcrumb(rec, at, sv_vkcore::vk_diag::Phase::Enter);
+        let result = work(rec);
+        breadcrumb(rec, at, sv_vkcore::vk_diag::Phase::Exit);
+        result
+    };
+    recorder.map_or(Ok(false), |run| run(image, &mut marked))
 }
 
 // -------------------------------------------------------- image state
