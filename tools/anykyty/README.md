@@ -6,11 +6,11 @@
 
 Apply patches 0003 through 0006 in order with `git apply` in the AnyKyty tree and rebuild with `build-win.cmd`. The reuse and replay diagnostics ran in city-ab1. The city-ab2 build includes the settings warning fix, label polling comparison and stamp failure counts.
 
-For city-ab2 use `KYTY_AB=30:KYTY_FAST_LABEL_POLL`, `KYTY_AB_START=1460`, `KYTY_AB_SETTLE=6` and `KYTY_DCC_REUSE_PROFILE=1` in measure mode. A uses the original 1 ms host retry interval and B uses 100 µs. Both arms still wait for the comparison to pass. The start present was chosen to exclude the workload transition near present 1340 in city-ab1. Confirm this on the new capture. Read `[kyty-dcc-stamp]` to distinguish failures constructing an alias stamp from failures reusing one.
+For city-ab2 use `KYTY_AB=30:KYTY_FAST_LABEL_POLL`, `KYTY_AB_START=1460`, `KYTY_AB_SETTLE=6` and `KYTY_DCC_REUSE_PROFILE=1` in measure mode. A uses the original 1 ms host retry interval and B uses 100 Âµs. Both arms still wait for the comparison to pass. The start present was chosen to exclude the workload transition near present 1340 in city-ab1. Confirm this on the new capture. Read `[kyty-dcc-stamp]` to distinguish failures constructing an alias stamp from failures reusing one.
 
 * Set `KYTY_DCC_REUSE_PROFILE=1` for per-thread summaries after 65,536 checks. Read retry and post-resolve counts separately. Clear failure reasons overlap the other counts.
 * Use `KYTY_AB=40:KYTY_REPLAY_GPU_PAGE_READS` and `KYTY_AB_SETTLE=8` in measure mode to alternate replay in the same process. Delay the comparison until gameplay with `KYTY_AB_START`. Replay defaults on. Check phase transitions and output before interpreting `tools/kyty_ab_report.py` from the external tree.
-* The unpatched trace-free baseline for city-measure1 frames 1900–1999 was 1.296 FPS with zero compiles. Match draw and dispatch counts before comparing separate runs.
+* The unpatched trace-free baseline for city-measure1 frames 1900â€“1999 was 1.296 FPS with zero compiles. Match draw and dispatch counts before comparing separate runs.
 
 Run `py -3.12 -B tools/anykyty/ab_windows.py RUN.log frames.jsonl` from the project root. For a settled interval between presents N and M the tool uses completed frames N+1 through M and checks their total time against the log. In city-ab1 all ten phases matched. Only the last pair had nearly identical work with no compiles (about 3,345 draws and 3,300 dispatches per frame). Replay on delivered 1.235 FPS and off 1.333 FPS in that pair. The earlier phases included a 35-second stall and a large scene change. Repeat on a steady scene and verify output before changing the default.
 
