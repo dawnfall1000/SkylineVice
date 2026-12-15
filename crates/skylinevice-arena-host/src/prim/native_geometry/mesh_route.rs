@@ -84,6 +84,22 @@ pub(crate) fn is_input_omission(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| cause.is::<DrawInputOmission>())
 }
 
+// The job overlay may select an inline exposure record while the block is empty.
+// Only the selected publication can prove the current 0091E330 row and its lease.
+fn failed_temporal_input(
+    key: draws::SlotKey,
+    record: Option<usize>,
+    model_or_proxy: bool,
+    read_only_storage: impl FnOnce() -> bool,
+    resolve: impl FnOnce(usize) -> Result<Option<NativeBinding>>,
+) -> Result<Option<(usize, NativeBinding)>> {
+    let Some(record) = record else { return Ok(None) };
+    if !model_or_proxy || key.table != Table::A || !read_only_storage() {
+        return Ok(None);
+    }
+    Ok(resolve(record)?.map(|binding| (record, binding)))
+}
+
 const HANDLED: u32 = 1; // attach_ps5_menu_emitters: return to the original caller.
 const CTX_WORK: usize = 0x12124;
 const TABLE_A: usize = 0x40;
@@ -910,11 +926,13 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         }
         let mut top_down = None;
         let instance_id = std::cell::OnceCell::new();
+        let mut missing_views = Vec::new();
         let mut views = Vec::with_capacity(keys.len());
         for key in &keys {
             let used = plan.slots.iter().any(|(slot, target)| slot == key && *target != SlotTarget::Unused);
             let mut selected_record = None;
             let view = if used {
+                let mut live_record = None;
                 let live = if key.table == Table::A && key.slot == mesh_slot {
                     Classified::View(SlotView::Native(mesh_binding.clone()))
                 } else if key.table == Table::F && binder::read_only_frame_buffer(&plan, &programs, *key).is_some() {
@@ -923,7 +941,9 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                     unsafe { draws::classify_with_frame_row(image, ctx, *key, ||
                         mesh_frame_row::resolve(&mem, env.tls, *key))? }
                 } else {
-                    unsafe { draws::classify_slot(image, ctx, *key) }
+                    let (view, record) = unsafe { draws::classify_slot_with_record(image, ctx, *key) };
+                    live_record = record;
+                    view
                 };
                 let live = if terrain.is_some() && matches!(live, Classified::View(SlotView::Null))
                     && let Some((record, view)) = super::meshlet_slots::scene_input(&mem, image, *key)?
@@ -931,6 +951,12 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                     selected_record = Some(record);
                     Classified::View(view)
                 } else { live };
+                let sampled_kind = || {
+                    let mut aliases = plan.bindings.iter().filter(|b| b.slot == Some(*key));
+                    let first = aliases.next()?;
+                    (first.ty == vk::DescriptorType::SAMPLED_IMAGE
+                        && aliases.all(|a| a.ty == first.ty && a.kind == first.kind)).then_some(&first.kind)
+                };
                 match live {
                     // 00924D63 and 009349A4 share one 48-byte instance array.
                     // Resolve before the proxy push reads element strides.
@@ -961,23 +987,46 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                     }
                     // Preserve live publications. Select shared inputs only for empty sampled slots.
                     Classified::View(SlotView::Null) if (model_draw || rows.is_some()) && key.table == Table::B => {
-                        let mut aliases = plan.bindings.iter().filter(|b| b.slot == Some(*key));
-                        let shared = match aliases.next() {
-                            Some(b) if b.ty == vk::DescriptorType::SAMPLED_IMAGE
-                                && aliases.all(|a| a.ty == b.ty && a.kind == b.kind) =>
-                                mesh_shared_texture::resolve(&mem, image, *key, &b.kind, &mut top_down)
-                                    .with_context(|| format!("mesh shared texture {key:?}"))?,
-                            _ => None,
+                        let shared = match sampled_kind() {
+                            Some(kind) => mesh_shared_texture::resolve(&mem, image, *key, kind, &mut top_down)
+                                .with_context(|| format!("mesh shared texture {key:?}"))?,
+                            None => None,
                         };
                         shared.unwrap_or(SlotView::Null)
                     }
                     Classified::View(view) => view,
                     // A read slot without a native view: the draw is omitted by name before any
                     // of its commands are recorded (AGENTS: independent world draws continue).
-                    Classified::Stock => return Err(DrawInputOmission(format!("{key:?} record={:#x}: stock console view",
-                        unsafe { draws::block_slot_record(ctx, *key) })).into()),
-                    Classified::Unresolved(why) => return Err(DrawInputOmission(format!("{key:?} record={:#x}: {why}",
-                        unsafe { draws::block_slot_record(ctx, *key) })).into()),
+                    failed @ (Classified::Stock | Classified::Unresolved(_)) => {
+                        let recovery = (|| -> Result<Option<SlotView>> {
+                            if let Some((record, binding)) = failed_temporal_input(
+                                *key, live_record, model_draw || rows.is_some(),
+                                || binder::read_only_storage_buffer(&plan, &programs, *key),
+                                |record| resolve_bound_temporal(image, *key, record),
+                            )? {
+                                selected_record = Some(record);
+                                sv_core::startup_guard_log::observe_once("mesh inline exposure", u64::from(key.slot), ||
+                                    format!("{key:?} selected={record:#x} binding={binding:?} frame={:?}", rec.key));
+                                return Ok(Some(SlotView::Native(binding)));
+                            }
+                            if (model_draw || rows.is_some()) && key.table == Table::B {
+                                if let (Some(record), Some(kind)) = (live_record, sampled_kind()) {
+                                    return mesh_shared_texture::resolve_bound(&mem, image, *key, kind, record);
+                                }
+                            }
+                            Ok(None)
+                        })();
+                        if let Ok(Some(view)) = recovery {
+                            view
+                        } else {
+                            let why = if let Classified::Unresolved(why) = &failed { why.as_str() } else { "stock console view" };
+                            let block = unsafe { draws::block_slot_record(ctx, *key) };
+                            let selected = live_record.map_or_else(|| "none".to_owned(), |p| format!("{p:#x}"));
+                            let detail = recovery.err().map(|e| format!(" (shared lookup: {e:#})")).unwrap_or_default();
+                            missing_views.push(format!("{key:?} selected={selected} block={block:#x}: {why}{detail}"));
+                            continue;
+                        }
+                    }
                 }
             } else {
                 SlotView::Null
@@ -987,6 +1036,10 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 if record != mesh_record { read_keys.push(record as u64); }
             }
             views.push((*key, view));
+        }
+        if !missing_views.is_empty() {
+            let resolved: Vec<_> = views.iter().filter(|(_, v)| !matches!(v, SlotView::Null)).map(|(k, _)| *k).collect();
+            return Err(DrawInputOmission(format!("{} resolved={resolved:?}", missing_views.join(" | "))).into());
         }
         ensure!(views.iter().any(|(key, view)| key.table == Table::A && key.slot == mesh_slot
             && matches!(view, SlotView::Native(NativeBinding::Buffer { .. }))
@@ -1195,6 +1248,29 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn failed_mesh_temporal_uses_only_the_selected_read_only_record() -> Result<()> {
+        let key = draws::SlotKey { stage: 0, table: Table::A, slot: 4, dword: 82 };
+        let record = 0x10173bb3e0;
+        for (slot, selected, shared, read) in [
+            (key, None, true, true),
+            (key, Some(record), false, true),
+            (key, Some(record), true, false),
+            (draws::SlotKey { table: Table::B, ..key }, Some(record), true, true),
+        ] {
+            assert!(failed_temporal_input(slot, selected, shared, || read, |_| panic!("unexpected lookup"))?.is_none());
+        }
+        let resolve = |selected| Ok((selected == record).then(|| NativeBinding::Buffer {
+            owner: "temporal", buffer: vk::Buffer::null(), offset: 0, range: 16,
+            shader_offset: 0, element_stride: None, format: None, lease: Arc::new(()),
+        }));
+        assert!(failed_temporal_input(key, Some(record + 0x60), true, || true, resolve)?.is_none());
+        let (source, binding) = failed_temporal_input(key, Some(record), true, || true, resolve)?.unwrap();
+        assert_eq!(source, record);
+        assert!(matches!(binding, NativeBinding::Buffer { range: 16, .. }));
+        Ok(())
+    }
+
     #[test]
     fn wind_shadow_queue_and_direct_stages_are_distinct() {
         assert_eq!(wind_depth_stage(33), Some((6680, 0x5169_2d65_7d10_28aa)));

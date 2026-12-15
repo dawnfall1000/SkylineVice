@@ -259,13 +259,24 @@ pub unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classifie
     unsafe { classify_slot_in(image, ctx, key, true) }
 }
 
+/// Return the graphics classification and the record selected by the same
+/// lookup. A job or native context can supply it even when the block is empty.
+/// Pending CPU constants and native tokens are not view records.
+///
+/// # Safety
+/// Same conditions as [`classify_slot`]. The address conveys no ownership.
+pub unsafe fn classify_slot_with_record(image: usize, ctx: usize, key: SlotKey) -> (Classified, Option<usize>) {
+    let (resolved, record) = unsafe { resolve_slot_in(image, ctx, key, true) };
+    (classified(resolved), record)
+}
+
 /// [`classify_slot`] with the job overlay made explicit. te3ff (c): inside a native job scope
 /// (`ctx` is the thread render state block) a draw's key first consults the running job's S3
 /// graphics domain ([`register_job_graphics_entry`]): natively published camera T/P/K blocks and
 /// frame-constant rows live only there. Compute dispatches (`graphics_overlay = false`) and every
 /// other `ctx` keep the previous lookup byte for byte.
 unsafe fn classify_slot_in(image: usize, ctx: usize, key: SlotKey, graphics_overlay: bool) -> Classified {
-    classified(unsafe { resolve_slot_in(image, ctx, key, graphics_overlay) })
+    classified(unsafe { resolve_slot_in(image, ctx, key, graphics_overlay) }.0)
 }
 
 /// Give an engine row producer a chance to supply an absent address binding.
@@ -278,7 +289,7 @@ pub unsafe fn classify_with_frame_row(
     image: usize, ctx: usize, key: SlotKey,
     row: impl FnOnce() -> Result<Option<SlotView>>,
 ) -> Result<Classified> {
-    let resolved = unsafe { resolve_slot_in(image, ctx, key, true) };
+    let (resolved, _) = unsafe { resolve_slot_in(image, ctx, key, true) };
     with_frame_row(resolved, row)
 }
 
@@ -291,7 +302,17 @@ fn with_frame_row(resolved: bind_tables::Resolution, row: impl FnOnce() -> Resul
     Ok(classified(resolved))
 }
 
-unsafe fn resolve_slot_in(image: usize, ctx: usize, key: SlotKey, graphics_overlay: bool) -> bind_tables::Resolution {
+fn selected_record(entry: Option<&bind_tables::SlotEntry>) -> Option<usize> {
+    let entry = entry?;
+    match &entry.bound {
+        bind_tables::Bound::Record(p) if entry.pending == 0 => Some(p.get()),
+        _ => None,
+    }
+}
+
+unsafe fn resolve_slot_in(
+    image: usize, ctx: usize, key: SlotKey, graphics_overlay: bool,
+) -> (bind_tables::Resolution, Option<usize>) {
     let block = in_block_scope(ctx);
     let job = if graphics_overlay && block { job_graphics_entry(key) } else { None };
     let native = if job.as_ref().is_some_and(entry_is_set) {
@@ -301,7 +322,7 @@ unsafe fn resolve_slot_in(image: usize, ctx: usize, key: SlotKey, graphics_overl
     };
     let (entry, title) = select_entry(block, job, native, || unsafe { title_entry(ctx, key) });
     let resolver = ReaderResolver { image, ctx, title };
-    bind_tables::resolve(&resolver, key, entry.as_ref())
+    (bind_tables::resolve(&resolver, key, entry.as_ref()), selected_record(entry.as_ref()))
 }
 
 /// Slot source precedence: a set entry of the running job's S3 graphics domain, then an
@@ -3004,6 +3025,30 @@ mod tests {
         // Outside the block the title closure is never consulted for precedence.
         let (e, _) = select_entry(false, Some(record(0x10)), None, || panic!("not consulted"));
         assert_eq!(word(&e), Some(0x10));
+    }
+
+    #[test]
+    fn selected_record_tracks_block_overlay_and_context_precedence() {
+        use bind_tables::{Bound, SlotEntry};
+        let record = |p| SlotEntry { bound: Bound::record(p), ..SlotEntry::null() };
+        let (entry, _) = select_entry(true, Some(record(0x10)), None, SlotEntry::null);
+        assert_eq!(selected_record(entry.as_ref()), Some(0x10));
+        let (entry, _) = select_entry(true, Some(record(0x10)), None, || record(0x30));
+        assert_eq!(selected_record(entry.as_ref()), Some(0x30));
+        let (entry, _) = select_entry(true, None, Some(Some(record(0x20))), SlotEntry::null);
+        assert_eq!(selected_record(entry.as_ref()), Some(0x20));
+    }
+
+    #[test]
+    fn selected_record_excludes_pending_sources_and_native_tokens() {
+        use bind_tables::{Bound, SlotEntry};
+        let pending = SlotEntry { bound: Bound::record(0x30), pending: 4, ..SlotEntry::null() };
+        let overlay = SlotEntry { bound: Bound::record(0x10), ..SlotEntry::null() };
+        let (entry, _) = select_entry(true, Some(overlay), None, || pending);
+        assert_eq!(selected_record(entry.as_ref()), None);
+        let token = Bound::NativeToken(std::num::NonZeroUsize::new(0x40).unwrap());
+        assert_eq!(selected_record(Some(&SlotEntry { bound: token, ..SlotEntry::null() })), None);
+        assert_eq!(selected_record(None), None);
     }
 
     /// Draw-enable decision: outside the block the stock gate bits decide (hook ignored); in the

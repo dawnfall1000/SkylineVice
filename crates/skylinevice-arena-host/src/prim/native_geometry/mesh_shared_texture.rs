@@ -1,4 +1,4 @@
-//! Shared frame, RDP and grass textures for empty model table B fields. The semantic
+//! Shared frame, RDP and grass textures for model table B fields. The semantic
 //! words select live slots, independently of a pass's USER[2] field offsets.
 use crate::native_geometry::title_mem::TitleMemory;
 use crate::startup_reader_chokes::{self as chokes, ImageRole, NativeBinding};
@@ -118,6 +118,52 @@ fn source(mem: &dyn TitleMemory, key: draws::SlotKey, kind: &DescKind) -> Result
 }
 
 pub(in crate::native_geometry) use top_down::Pair as ShadowPair;
+
+/// A populated job slot can hold the same mounted record as a shared
+/// publication. Never replace an override or an older publication by slot ID.
+pub(in crate::native_geometry) fn resolve_bound(
+    mem: &dyn TitleMemory,
+    image: usize,
+    key: draws::SlotKey,
+    kind: &DescKind,
+    selected: usize,
+) -> Result<Option<draws::SlotView>> {
+    with_bound_texture(mem, key, kind, selected, |texture, expected| {
+        let binding = super::super::depth_lists::fixed_sampled_as(
+            mem, image, texture, selected, expected,
+        ).with_context(|| format!("bound B{} texture={texture:#x} record={selected:#x}", key.slot))?;
+        sv_core::startup_guard_log::observe_once("mesh bound texture", u64::from(key.slot), ||
+            format!("B{} texture={texture:#x} record={selected:#x} {binding:?}", key.slot));
+        Ok(draws::SlotView::Native(binding))
+    })
+}
+
+fn with_bound_texture<T>(
+    mem: &dyn TitleMemory,
+    key: draws::SlotKey,
+    kind: &DescKind,
+    selected: usize,
+    lookup: impl FnOnce(usize, vk::ImageViewType) -> Result<T>,
+) -> Result<Option<T>> {
+    if selected == 0 || key.table != draws::Table::B {
+        return Ok(None);
+    }
+    if matches!(kind, DescKind::SampledImage {
+        dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float,
+    }) {
+        if let Some(texture) = super::super::depth_lists::shared_fixed_texture(mem, key.slot)? {
+            if cascade_record(mem, texture)? != selected {
+                return Ok(None);
+            }
+            return lookup(texture, vk::ImageViewType::TYPE_2D).map(Some);
+        }
+    }
+    let Some(input) = source(mem, key, kind)? else { return Ok(None) };
+    if input.record != selected {
+        return Ok(None);
+    }
+    lookup(input.texture, input.expected).map(Some)
+}
 
 pub(in crate::native_geometry) fn resolve(
     mem: &dyn TitleMemory,
@@ -549,6 +595,37 @@ mod tests {
             }
             assert!(!sampled_depth(&candidate, &lease), "invalid case {case}");
         }
+    }
+
+    #[test]
+    fn bound_texture_requires_current_record_before_native_lookup() -> Result<()> {
+        for (slot, semantic, root, kind, expected) in [
+            (168u16, FRAME_ID, FRAME_TEXTURE, ARRAY, vk::ImageViewType::TYPE_2D_ARRAY),
+            (249, 0x0C03_6B02, 0x0C03_6B50, PLANE, vk::ImageViewType::TYPE_2D),
+            (26, WATER_SAVED_ID, WATER_FRAME_OWNER, PLANE, vk::ImageViewType::TYPE_2D),
+        ] {
+            let mut mem = FakeMemory::default();
+            let key = draws::SlotKey { slot, stage: 0, ..KEY };
+            mem.write(mem.g(semantic), &(slot << 2).to_le_bytes())?;
+            if root == WATER_FRAME_OWNER {
+                mem.put_u64(mem.g(root), 0x30000)?;
+                mem.put_u64(0x300E8, 0x40000)?;
+            } else {
+                mem.put_u64(mem.g(root), 0x40000)?;
+            }
+            mem.put_u64(0x40028, 0x50000)?;
+            let reject = |_, _| -> Result<()> { panic!("unexpected native lookup") };
+            for record in [0, 0x40000, 0x50008] {
+                assert!(with_bound_texture(&mem, key, &kind, record, reject)?.is_none());
+            }
+            assert_eq!(
+                with_bound_texture(&mem, key, &kind, 0x50000, |texture, ty| Ok((texture, ty)))?,
+                Some((0x40000, expected))
+            );
+            mem.put_u64(0x40028, 0x60000)?;
+            assert!(with_bound_texture(&mem, key, &kind, 0x50000, reject)?.is_none());
+        }
+        Ok(())
     }
 
     #[test]
