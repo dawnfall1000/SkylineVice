@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+001ADD80	BranchShiftedSharedProxyList	001ADD80	ELF_BYTES_MATCH	PASS
+02E36387	CheckDepthJobScissorGate	02E36387	ELF_BYTES_MATCH	PASS
+02E363AE	SeedDepthJobScreenRect	02E363AE	ELF_BYTES_MATCH	PASS
+02E363DD	ComputeDepthJobVerticalInset	02E363DD	ELF_BYTES_MATCH	PASS
+02E36461	StoreDepthJobScissorRect	02E36461	ELF_BYTES_MATCH	PASS
+02E36475	PublishDepthJobPendingScissor	02E36475	ELF_BYTES_MATCH	PASS

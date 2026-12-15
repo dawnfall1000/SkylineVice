@@ -18,8 +18,59 @@ pub(super) fn inherited(
     frame: Option<FrameGeneration>,
 ) -> Option<ScissorRect> {
     let requested = frame?;
+    if job_crop_enabled(mem)? {
+        let rect = job65_crop(mem);
+        sv_core::startup_guard_log::observe_once("job65 depth crop", u64::from(rect.is_some()), || {
+            format!("frame={requested:?} rect={rect:?}")
+        });
+        return rect;
+    }
     let (active, rect) = worker_scissor()?;
-    pending(mem, requested, active, rect)
+    worker_rect(requested, active, rect)
+}
+
+fn job_crop_enabled(mem: &dyn TitleMemory) -> Option<bool> {
+    let flag = mem.u8_at(mem.global(0x0BF6_DF00)).ok()?;
+    if flag != 0 {
+        return Some(false);
+    }
+    let word = mem.u16_at(mem.global(0x0BF6_DF10)).ok()?;
+    Some(job_reset_default_scissor(flag, word))
+}
+
+// 02E363AE..02E36475 seeds the job rectangle before the depth lists.
+// The signed-zero mask on the horizontal lane always converts to x=0.
+fn job65_crop(mem: &dyn TitleMemory) -> Option<ScissorRect> {
+    let width = mem.u32_at(mem.global(0x0D6F_ABB0)).ok()? as i32;
+    let height = mem.u32_at(mem.global(0x0D6F_ABB4)).ok()? as i32;
+    let y = if mem.u8_at(mem.global(0x0BF6_DF1D)).ok()? == 1 {
+        let fraction = mem.f32_at(mem.global(0x0BF6_DF14)).ok()?;
+        crop_inset(height, fraction)
+    } else {
+        0
+    };
+    Some(ScissorRect {
+        x: 0,
+        y,
+        width,
+        height: height.wrapping_sub(y.wrapping_mul(2)),
+    })
+}
+
+fn crop_inset(height: i32, fraction: f32) -> i32 {
+    if fraction == 1.0 {
+        return 0;
+    }
+    let h = height as f32;
+    // VMINSS preserves a NaN second operand. VCVTTSS2SI returns the
+    // indefinite integer for NaNs and out-of-range values.
+    let scaled = (fraction + (-16.0 / h)).clamp(0.0, 1.0) * h;
+    let biased = scaled + if scaled < 0.0 { -0.5 } else { 0.5 };
+    if (-2147483648.0..2147483648.0).contains(&biased) {
+        biased as i32
+    } else {
+        i32::MIN
+    }
 }
 
 pub(super) fn worker_scissor() -> Option<(FrameGeneration, vk::Rect2D)> {
@@ -50,13 +101,20 @@ fn pending(
     active: FrameGeneration,
     rect: vk::Rect2D,
 ) -> Option<ScissorRect> {
-    if requested != active {
+    // The opaque job uses its own 011E1150 crop producer.
+    let rect = worker_rect(requested, active, rect)?;
+    if job_crop_enabled(mem)? {
         return None;
     }
-    // 011E1150 and 02E33470 can replace this rectangle with a job-local crop.
-    let flag = mem.u8_at(mem.global(0x0BF6_DF00)).ok()?;
-    let word = mem.u16_at(mem.global(0x0BF6_DF10)).ok()?;
-    if job_reset_default_scissor(flag, word) {
+    Some(rect)
+}
+
+fn worker_rect(
+    requested: FrameGeneration,
+    active: FrameGeneration,
+    rect: vk::Rect2D,
+) -> Option<ScissorRect> {
+    if requested != active {
         return None;
     }
     Some(ScissorRect {
@@ -190,6 +248,42 @@ mod tests {
     use crate::native_geometry::{
         title_mem::FakeMemory, world_list::ListStage, world_scissor::DEFAULT_RECT,
     };
+
+    #[test]
+    fn job65_crop_takes_priority_only_for_the_depth_job() -> Result<()> {
+        let frame = FrameGeneration::synthetic(1, 4);
+        let mut mem = FakeMemory::default();
+        mem.put_u32(mem.g(0x0BF6_DF10), 511)?;
+        mem.put_u32(mem.g(0x0D6F_ABB0), 1920)?;
+        mem.put_u32(mem.g(0x0D6F_ABB4), 1080)?;
+        mem.put_f32(mem.g(0x0BF6_DF14), 0.25)?;
+        let full = ScissorRect { x: 0, y: 0, width: 1920, height: 1080 };
+        assert_eq!(inherited(&mem, None), None);
+        assert_eq!(inherited(&mem, Some(frame)), Some(full));
+        mem.put_u8(mem.g(0x0BF6_DF1D), 1)?;
+        let cropped = ScissorRect { y: 254, height: 572, ..full };
+        assert_eq!(inherited(&mem, Some(frame)), Some(cropped));
+        assert_eq!(opaque_pending(&mem, Some(frame), (frame, vk::Rect2D::default())), None);
+        mem.put_u8(mem.g(0x0BF6_DF1D), 2)?;
+        assert_eq!(inherited(&mem, Some(frame)), Some(full));
+        mem.put_u8(mem.g(0x0BF6_DF00), 1)?;
+        assert_eq!(job_crop_enabled(&mem), Some(false));
+        mem.put_u8(mem.g(0x0BF6_DF00), 0)?;
+        mem.put_u32(mem.g(0x0BF6_DF10), 0x3ff)?;
+        assert_eq!(job_crop_enabled(&mem), Some(false));
+        Ok(())
+    }
+
+    #[test]
+    fn job65_crop_preserves_rounding_clamp_and_indefinite_conversion() {
+        assert_eq!(crop_inset(1024, 1.0), 0);
+        assert_eq!(crop_inset(1024, 16.5 / 1024.0), 1);
+        assert_eq!(crop_inset(1024, 0.001), 0);
+        assert_eq!(crop_inset(1024, 1.5), 1024);
+        assert_eq!(crop_inset(0, 0.25), 0);
+        assert_eq!(crop_inset(1024, f32::NAN), i32::MIN);
+        assert_eq!(crop_inset(i32::MAX, 2.0), i32::MIN);
+    }
 
     #[test]
     fn opaque_scope_without_frame_uses_active_worker_but_rejects_stale_key() -> Result<()> {

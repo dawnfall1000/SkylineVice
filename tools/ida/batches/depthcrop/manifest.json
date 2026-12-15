@@ -1,0 +1,132 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "51d7662ce3561d122ad8c8ac396c105c425d400e",
+  "sources": {
+    "cc977b2cf687": [
+      "docs/engine/boundary-coverage/live-anykyty/depthcrop-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "001ADD80",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 1777024,
+      "stock": "e9c703000048833d33c0230a007405e8",
+      "requests": [
+        {
+          "name": "BranchShiftedSharedProxyList",
+          "comment": "Nonzero shift from the shared header takes 001AE14C directly. City22 selected prop_batch_lod pass 24 row 30Ah shift 4. Mesh 2221 PC200 reads a direct count at row times four, not a nested queue.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cc977b2cf687:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02E36387",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 48472967,
+      "stock": "803d727b1309000f8518010000803d76",
+      "requests": [
+        {
+          "name": "CheckDepthJobScissorGate",
+          "comment": "After 011E6BB0 the depth job tests BF6DF00 zero, BF6DF11 one and BF6DF10 FFh. This explicit crop precedes the lists. City23 epoch 2203 saw unknown rectangles but did not log these bytes.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cc977b2cf687:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02E363AE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 48473006,
+      "stock": "8b0dfc478c0a8b05fa478c0a803d5c7b",
+      "requests": [
+        {
+          "name": "SeedDepthJobScreenRect",
+          "comment": "Use signed D6FABB0 and D6FABB4 dimensions at origin zero. BF6DF1D equal to one selects the vertical inset.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cc977b2cf687:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02E363DD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 48473053,
+      "stock": "c5fa10052f7b1309c5fa10154761e406",
+      "requests": [
+        {
+          "name": "ComputeDepthJobVerticalInset",
+          "comment": "Binary32 BF6DF14 equal to 1 selects zero. Otherwise add -16 divided by height, clamp to unit interval, scale by height and round with signed half bias.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cc977b2cf687:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02E36461",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 48473185,
+      "stock": "89558001d289758401f629d129f0894d",
+      "requests": [
+        {
+          "name": "StoreDepthJobScissorRect",
+          "comment": "Store x and y then subtract twice each inset from the screen extents. The horizontal lane masks to signed zero.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cc977b2cf687:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02E36475",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 48473205,
+      "stock": "48833d43385b07007405e87c9b1cfd64",
+      "requests": [
+        {
+          "name": "PublishDepthJobPendingScissor",
+          "comment": "After optional finish callback compare the job rectangle against pending TLS state before depth lists. The closing path later restores the default.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cc977b2cf687:6"
+          ]
+        }
+      ]
+    }
+  ]
+}

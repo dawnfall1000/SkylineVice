@@ -16656,6 +16656,86 @@
         va: "0x02E36382"
   evidence:
     level: unreviewed
+- id: site.check-depth-job-scissor-gate
+  name: CheckDepthJobScissorGate
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02E33470"
+    id: fn.render-job-phase65-end-of-phase-meshlet-culling-and-composite-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02E36387"
+  evidence:
+    level: unreviewed
+- id: site.seed-depth-job-screen-rect
+  name: SeedDepthJobScreenRect
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02E33470"
+    id: fn.render-job-phase65-end-of-phase-meshlet-culling-and-composite-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02E363AE"
+  evidence:
+    level: unreviewed
+- id: site.compute-depth-job-vertical-inset
+  name: ComputeDepthJobVerticalInset
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02E33470"
+    id: fn.render-job-phase65-end-of-phase-meshlet-culling-and-composite-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02E363DD"
+  evidence:
+    level: unreviewed
+- id: site.store-depth-job-scissor-rect
+  name: StoreDepthJobScissorRect
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02E33470"
+    id: fn.render-job-phase65-end-of-phase-meshlet-culling-and-composite-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02E36461"
+  evidence:
+    level: unreviewed
+- id: site.publish-depth-job-pending-scissor
+  name: PublishDepthJobPendingScissor
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02E33470"
+    id: fn.render-job-phase65-end-of-phase-meshlet-culling-and-composite-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02E36475"
+  evidence:
+    level: unreviewed
 - id: site.test-job65-world-lists
   name: TestJob65WorldLists
   kind: site

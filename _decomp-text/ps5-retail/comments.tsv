@@ -18015,7 +18015,7 @@ va	kind	text
 001ADD19	line_rpt	world63e [10aae1385b09:5] | Owner +80h table. world63er 10A0046BC50. Selection list at +50h or +78h. Indirect records at +38h.\nworld65z [b8b774253fbb:4] | Full table owner+80 at packet[0]. world65y shared phase 35 table 10A0046E090 with job 83.
 001ADD28	line_rpt	world72zct [d7d1161e3ed6:6] | Packet +14 offsets the group row by all preceding models. Add geometry ordinal +18 next. The result indexes the indirect argument table.
 001ADD34	line_rpt	world63e [10aae1385b09:6] | world63er header 00042C00028B0009. Low 15 bits nine take the non-one branch.
-001ADD80	line_rpt	world65z [b8b774253fbb:5] | Nonzero header-derived shift on shared records goes directly to 001AE14C.
+001ADD80	line_rpt	world65z [b8b774253fbb:5] | Nonzero header-derived shift on shared records goes directly to 001AE14C.\ndepthcrop [cc977b2cf687:7] | Nonzero shift from the shared header takes 001AE14C directly. City22 selected prop_batch_lod pass 24 row 30Ah shift 4. Mesh 2221 PC200 reads a direct count at row times four, not a nested queue.
 001AE127	line_rpt	world65z [b8b774253fbb:6] | Owner+A4 bit two selects direct setup instead of the shared selection gate for non-mode-one headers.
 001AE130	line_rpt	world65z [b8b774253fbb:7] | Owner+94 zero goes to 001AE178. Nonzero tests flags and table bit zero.
 001AE14C	line	world67c [98defae9b64e:2] | World67b job 69 pass 18 of prop_batch_slod_regiontint_cpv reached PS2489 local binding 12. Shader PCs 474h and 480h load the sampler bank then its entry at byte 420h. Ordinary sample at 510h is independent of the depth comparison at 1CCh.
@@ -123750,6 +123750,11 @@ va	kind	text
 02E35E5C	line_rpt	world65d [b602bbf2843f:9] | Load 09ABF440 only on the reset path, before the immediate geometry and crop setup.
 02E35EE7	line_rpt	world64n [f2e5a55cc3ad:7] | Second conditional activation of the phase thread camera by 011E6BB0.
 02E36382	line_rpt	world64n [f2e5a55cc3ad:8] | 011E6BB0 receives the thread camera before convergence at 02E364AC and selector setup at 02E364D8. Static branch.
+02E36387	line_rpt	depthcrop [cc977b2cf687:2] | After 011E6BB0 the depth job tests BF6DF00 zero, BF6DF11 one and BF6DF10 FFh. This explicit crop precedes the lists. City23 epoch 2203 saw unknown rectangles but did not log these bytes.
+02E363AE	line_rpt	depthcrop [cc977b2cf687:3] | Use signed D6FABB0 and D6FABB4 dimensions at origin zero. BF6DF1D equal to one selects the vertical inset.
+02E363DD	line_rpt	depthcrop [cc977b2cf687:4] | Binary32 BF6DF14 equal to 1 selects zero. Otherwise add -16 divided by height, clamp to unit interval, scale by height and round with signed half bias.
+02E36461	line_rpt	depthcrop [cc977b2cf687:5] | Store x and y then subtract twice each inset from the screen extents. The horizontal lane masks to signed zero.
+02E36475	line_rpt	depthcrop [cc977b2cf687:6] | After optional finish callback compare the job rectangle against pending TLS state before depth lists. The closing path later restores the default.
 02E364AC	line_rpt	world64f [c270e304a396:8] | Skip all lists if phase flags low three bits are zero, even when configuration selected earlier rectangle.
 02E364CE	line_rpt	world64o [6fc69e8d56d8:5] | TLS -A3Ch set to one before selector 3 at 02E364D8. Only on the world list branch.
 02E364D8	line_rpt	world64f [c270e304a396:9] | Sets TLS -12D0h to 3. AF2A0 traverses with additional pass bit 8 then the original mask.

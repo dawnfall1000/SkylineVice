@@ -77184,6 +77184,11 @@ va	name	kind
 02E35E5C	LoadJob65SpecialPathDefaultScissor	code
 02E35EE7	RebindJob65ThreadCamera	code
 02E36382	RestoreJob65CameraBeforeLists	code
+02E36387	CheckDepthJobScissorGate	code
+02E363AE	SeedDepthJobScreenRect	code
+02E363DD	ComputeDepthJobVerticalInset	code
+02E36461	StoreDepthJobScissorRect	code
+02E36475	PublishDepthJobPendingScissor	code
 02E364AC	TestJob65WorldLists	code
 02E364CE	EnterJob65MainViewLists	code
 02E364D8	BeginJob65SplitListSelection	code

@@ -1,0 +1,7 @@
+va	name	kind	comment
+02E36387	CheckDepthJobScissorGate	code	After 011E6BB0 the depth job tests BF6DF00 zero, BF6DF11 one and BF6DF10 FFh. This explicit crop precedes the lists. City23 epoch 2203 saw unknown rectangles but did not log these bytes.
+02E363AE	SeedDepthJobScreenRect	code	Use signed D6FABB0 and D6FABB4 dimensions at origin zero. BF6DF1D equal to one selects the vertical inset.
+02E363DD	ComputeDepthJobVerticalInset	code	Binary32 BF6DF14 equal to 1 selects zero. Otherwise add -16 divided by height, clamp to unit interval, scale by height and round with signed half bias.
+02E36461	StoreDepthJobScissorRect	code	Store x and y then subtract twice each inset from the screen extents. The horizontal lane masks to signed zero.
+02E36475	PublishDepthJobPendingScissor	code	After optional finish callback compare the job rectangle against pending TLS state before depth lists. The closing path later restores the default.
+001ADD80	BranchShiftedSharedProxyList	code	Nonzero shift from the shared header takes 001AE14C directly. City22 selected prop_batch_lod pass 24 row 30Ah shift 4. Mesh 2221 PC200 reads a direct count at row times four, not a nested queue.
