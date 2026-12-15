@@ -146,6 +146,13 @@ fn uniform_sel(prog: &Program, epoch: Epoch, at: usize, reg: u32, depth: u32, se
         if epoch.invariant == Some(reg) {
             return Ok(());
         }
+        // PS6185 2A6C: the multiply's v8 operand reaches the 2A4C join via
+        // either scalar path. Prove the missing operand at its use, leaving
+        // the multiply's other operands subject to their own checks. Both
+        // arms of uniform_forward_join disable select, so joins cannot nest.
+        if select && uniform_forward_join(prog, start, at, reg) {
+            return Ok(());
+        }
         if start > 0 {
             // r388 follow-up 5: the epoch floor stops at EXEC writes, branches and branch targets (a loop header)
             return Err(format!(
@@ -209,7 +216,8 @@ pub(crate) fn prove_same_epoch(prog: &Program, at: usize) -> Result<(), String> 
 }
 
 /// As [`prove_same_epoch`]; `select` (per-invocation scalar model only) also admits `v_cndmask_b32` whose lane
-/// mask is a compare of the same epoch over scalars/constants/uniform VGPRs (tl 0x438 / 0x454 / 0x458).
+/// mask is a compare of the same epoch over scalars/constants/uniform VGPRs (tl 0x438 / 0x454 / 0x458),
+/// and operands with a proven forward SCC join at the epoch boundary.
 pub(crate) fn prove_same_epoch_sel(prog: &Program, at: usize, select: bool) -> Result<(), String> {
     let i = &prog.ins[at];
     if i.name != "v_readfirstlane_b32" || i.enc != Enc::VOP1 || i.nw != 1 {
@@ -234,13 +242,9 @@ pub(crate) fn prove_same_epoch_sel(prog: &Program, at: usize, select: bool) -> R
             floor = floor.max(j + 1);
         }
     }
-    // Keep the entire reciprocal slice inside the epoch. Only an immutable
-    // scalar field extracted before a proven mask-preserving loop may cross it.
+    // The loop invariant and optional forward SCC join are checked at each missing definition.
     let epoch = Epoch { start: floor, invariant: invariant::divisor(prog, floor, at) };
     let result = uniform_sel(prog, epoch, at, src - 256, 0, &mut BTreeSet::new(), select);
-    if result.is_err() && select && uniform_forward_join(prog, floor, at, src - 256) {
-        return Ok(());
-    }
     result.map_err(|e| format!("{e} (same-epoch slice from {:#x})", prog.ins.get(floor).map_or(0, |x| x.pc)))
 }
 
@@ -333,6 +337,29 @@ mod tests {
         assert!(prove(&words).is_err());
         let extra = [0xbf85_0002, 0x7e02_0200, 0xbf85_0001, 0x7e02_0201, read, end];
         assert!(prove_same_epoch_sel(&prog(&extra), 4, true).is_err());
+    }
+
+    #[test]
+    fn forward_scc_join_can_supply_a_multiply_operand() {
+        let words = [
+            0x7e10_0200, // v8 = s0
+            0xbf84_0001, // s_cbranch_scc0 skips replacement
+            0x7e10_0201, // v8 = s1
+            0x7e02_0202, // v1 = s2
+            0x100c_1101, // v_mul_f32 v6, v1, v8
+            0x7eca_0506, // v_readfirstlane_b32 s101, v6
+            0xbf81_0000,
+        ];
+        let p = prog(&words);
+        assert_eq!(p.ins[4].name, "v_mul_f32");
+        assert_eq!(prove_same_epoch_sel(&p, 5, true), Ok(()));
+        assert!(prove_same_epoch(&p, 5).is_err());
+        // Neither incoming definition nor the sibling operand may depend on v2.
+        for (pos, varying) in [(0, 0x7e10_0302), (2, 0x7e10_0302), (3, 0x7e02_0302)] {
+            let mut bad = words;
+            bad[pos] = varying;
+            assert!(prove_same_epoch_sel(&prog(&bad), 5, true).is_err(), "varying definition at {pos}");
+        }
     }
 
     #[test]

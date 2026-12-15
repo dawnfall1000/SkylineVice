@@ -106,12 +106,20 @@ pub(crate) fn vgpr_writes(i: &Inst) -> Option<Vec<(u32, u32)>> {
         }
         Enc::DS => {
             let ret = ["read", "load", "_rtn", "swizzle", "permute", "append", "consume", "ordered_count"].iter().any(|p| n.contains(p));
-            if ret { vec![(w1 >> 24, 4)] } else { vec![] }
+            // PS6192 42B0..42C0 restores v0, v3 and v1 separately. The
+            // scalar conversion in v2 at 42AC still reaches the multiply.
+            if ret { vec![(w1 >> 24, load_dwords(i).unwrap_or(4))] } else { vec![] }
         }
         Enc::FLAT => {
             let glc = (w0 >> 16) & 1 == 1;
             let ret = n.contains("load") || (n.contains("atomic") && glc);
-            if ret { vec![(w1 >> 24, 4)] } else { vec![] }
+            // PS6186 0x5dc writes v38:39. A four-register bound also kills
+            // v40's spill slot 29 before the read at 0x2998.
+            let width = match n {
+                "flat_load_dword" | "flat_load_dwordx2" | "flat_load_dwordx3" | "flat_load_dwordx4" => load_dwords(i).unwrap_or(4),
+                _ => 4,
+            };
+            if ret { vec![(w1 >> 24, width)] } else { vec![] }
         }
     })
 }
@@ -527,6 +535,40 @@ mod tests {
         assert!(pl.banks.contains(&48) && pl.ops.len() == 2, "{:?}", pl.refused);
     }
 
+    #[test]
+    fn flat_dword_loads_write_only_the_decoded_destination_run() {
+        for (opcode, width) in [(0xdc30_8010, 1), (0xdc34_8010, 2), (0xdc3c_8010, 3), (0xdc38_8010, 4)] {
+            let p = prog(&[opcode, 0x266a_0000, END]);
+            assert_eq!(vgpr_writes(&p.ins[0]), Some(vec![(38, width)]));
+        }
+        let mut p = prog(&[0xdc34_8010, 0x266a_0000, END]);
+        let i = &mut p.ins[0];
+        i.name = "flat_load_unknown";
+        assert_eq!(vgpr_writes(i), Some(vec![(38, 4)]));
+        i.name = "flat_atomic_add";
+        assert_eq!(vgpr_writes(i), Some(vec![]));
+        i.w[0] |= 1 << 16;
+        assert_eq!(vgpr_writes(i), Some(vec![(38, 4)]));
+    }
+
+    #[test]
+    fn flat_load_pair_preserves_adjacent_spill_but_refuses_overlap() {
+        // PS6186 0x5dc and the same instruction shifted one register into v40.
+        let v40 = |dst| plan(&[0xd761_0028, 0x0001_3a01, 0xdc34_8010, dst, 0xd760_0002, 0x0001_3b28, END]);
+        let p = v40(0x266a_0000);
+        assert_eq!(p.ops.get(&0), Some(&(40, 29)), "{:?}", p.refused);
+        assert_eq!(p.ops.get(&2), Some(&(40, 29)));
+        let overlap = v40(0x276a_0000);
+        assert!(overlap.refused[&40].1.contains("ordinary vector write"));
+
+        let v48 = |dst| plan(&[
+            WRITE_V48_L32_S1[0], WRITE_V48_L32_S1[1], 0xdc34_8010, dst, READ_S2_V48_L32[0], READ_S2_V48_L32[1], END,
+        ]);
+        let p = v48(0x2e6a_0000);
+        assert!(p.banks.contains(&48) && p.ops.len() == 2, "{:?}", p.refused);
+        assert!(v48(0x2f6a_0000).refused[&48].1.contains("ordinary vector write"));
+    }
+
     /// r63-desc: `v_movrels_b32` writes only its fixed destination; its relative source window
     /// (`regs::access`: v0 and base..v255) is an ordinary read of every bank inside it.
     #[test]
@@ -569,6 +611,25 @@ mod tests {
         // an ordinary write between spill write and reload may clobber the slot
         let pl = plan(&[WRITE_V48_L32_S1[0], WRITE_V48_L32_S1[1], 0x7e60_0280, READ_S2_V48_L32[0], READ_S2_V48_L32[1], END]);
         assert!(pl.banks.is_empty());
+    }
+
+    #[test]
+    fn addtid_does_not_clobber_adjacent_scalar_conversion() {
+        let p = prog(&[
+            0x7e04_020b, // v2 = s11
+            0xdac4_0600, 0x0000_0000, // ds_read_addtid_b32 v0
+            0xdac4_0680, 0x0300_0000, // v3
+            0xdac4_0700, 0x0100_0000, // v1
+            0x1000_04ff, 0x3b80_8081, // v0 = literal * v2
+            0x7e00_0500, END,
+        ]);
+        for (i, dst) in p.ins[1..4].iter().zip([0, 3, 1]) {
+            assert_eq!(vgpr_writes(i), Some(vec![(dst, 1)]));
+        }
+        assert!(super::super::uniform::prove_same_epoch(&p, 5).is_ok());
+        let mut alias = p;
+        alias.ins[3].w[1] = 0x0200_0000;
+        assert!(super::super::uniform::prove_same_epoch(&alias, 5).is_err());
     }
 
     #[test]
