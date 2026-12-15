@@ -745,8 +745,9 @@ fn lut_blend_row(mem: &dyn TitleMemory, frame: &mut PostFrame, owners: &dyn LutO
                     None => format!("{} TXD receipts, renderer pool busy", points.len()),
                 })
             }).unwrap_or_else(|e| format!("TXD upload query failed: {e:#}"));
-            format!("PO-16 row 94: RecordPostFxLutBake 06492830 x9: {} | {uploads}",
-                report.bakes.iter().map(|b| b.describe()).collect::<Vec<_>>().join(" | "))
+            format!("PO-16 row 94: RecordPostFxLutBake 06492830 x9: {} | {uploads} | reflected bindings: {}",
+                report.bakes.iter().map(|b| b.describe()).collect::<Vec<_>>().join(" | "),
+                report.binding_summary())
         },
     );
     // Stock records GPU work on every call (no early return in 06492830): the compute arm

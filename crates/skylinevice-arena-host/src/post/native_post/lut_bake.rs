@@ -885,6 +885,63 @@ pub(crate) struct RowReport {
 }
 
 impl RowReport {
+    /// Row 94 observations only. A receipt identifies an upload, not its completion.
+    pub(crate) fn binding_summary(&self) -> String {
+        use lut_slots::Source;
+        use std::fmt::Write;
+
+        // Nine calls, each with at most sixteen layers, the base, target and record.
+        const CALLS: usize = 9;
+        const SLOTS: usize = LAYERS + 3;
+        let mut out = String::new();
+        for (i, bake) in self.bakes.iter().take(CALLS).enumerate() {
+            if i != 0 {
+                out.push_str(" | ");
+            }
+            let _ = write!(out, "{:08X}", bake.call.site);
+            let Some(images) = self.resolved.get(i).and_then(Option::as_ref) else {
+                out.push_str(" missing image join");
+                continue;
+            };
+            let Some(bindings) = images.bindings.as_ref().filter(|b| !b.is_empty()) else {
+                out.push_str(" missing slot join");
+                continue;
+            };
+            for &(key, source) in bindings.iter().take(SLOTS) {
+                let _ = write!(out, " {:?}{}={source:?}", key.table, key.slot);
+                let image = match source {
+                    Source::Record => {
+                        let _ = write!(out, " {}B", bake.record.bytes.len());
+                        continue;
+                    }
+                    Source::Target => &images.target,
+                    Source::Layer(index) => {
+                        let Some((j, _, image)) = images.layers.get(index) else {
+                            out.push_str(" missing layer join");
+                            continue;
+                        };
+                        let _ = write!(out, " j={j}");
+                        image
+                    }
+                };
+                let _ = write!(out, " owner=[{:.96}] txd_receipt={}", image.owner, image.txd_upload.is_some());
+                if let Some(f) = image.facts {
+                    let _ = write!(out, " facts={:?}/{:?} {}x{}x{} gen={}",
+                        f.view_type, f.view_format, f.extent.width, f.extent.height, f.extent.depth, f.allocation_generation);
+                } else {
+                    out.push_str(" facts=missing");
+                }
+            }
+            if bindings.len() > SLOTS {
+                out.push_str(" ... more slots");
+            }
+        }
+        if self.bakes.len() > CALLS {
+            out.push_str(" | ... more calls");
+        }
+        out
+    }
+
     /// Unique queue points in first-use order for successfully joined calls.
     /// Unresolved calls still require their own diagnosis. This neither polls
     /// the queue nor establishes a dependency for any recording.

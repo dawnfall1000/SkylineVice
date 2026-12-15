@@ -20,6 +20,14 @@ both views agree on root, generation, buffer and the full window of A4h
 records with zero bias. Explicit views continue through the existing
 buffer resolver. A matching lease alone does not prove GPU completion.
 
+## City22 runtime check
+
+With caster stages 1–6423 omitted, the mixed job recorded 17 CS1125,
+five CS1126, five CS1127 for view 1 and five CS1128 for view 0.
+The previous missing-input failure did not recur at this checkpoint.
+Both RT scenes retired at epoch 1657. The particle output still needs
+a downstream consumer check. The second capture showed the loading spinner.
+
 ## What the two walks share
 
 At `0821119B`, before either walk, `01360270` publishes **F4BEF167**.

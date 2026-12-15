@@ -525,13 +525,12 @@ fn row(m: &Mem, calls: &[LutCall], owners: &dyn LutOwners) -> RowReport {
     run_row(&Reader(&read), O, calls, owners).unwrap()
 }
 
-#[test]
-fn reflected_uploads_keep_descriptor_aliases_and_skip_unused_layers() -> Result<()> {
+fn reflected_row() -> (RowReport, Vec<lut_slots::Binding>) {
     use crate::startup_reader_draws::{SlotKey, Table};
     use lut_slots::Source;
     let mut m = receiver();
     m.put(L, &layer(0, 0));
-    let calls = [call(T, false), call(T, false)];
+    let calls = [call(T, false), LutCall { site: 0x0384_8194, ..call(T, false) }];
     let mut report = row(&m, &calls, &Owners { sampled: vec![TEX + 0x1000], target: true });
     let key = |slot, dword| SlotKey { stage: 1, table: Table::B, slot, dword };
     let bindings = vec![
@@ -548,6 +547,12 @@ fn reflected_uploads_keep_descriptor_aliases_and_skip_unused_layers() -> Result<
         images.layers[0].2.owner = "shared".into();
         images.layers[3].2.owner = "unused".into();
     }
+    (report, bindings)
+}
+
+#[test]
+fn reflected_uploads_keep_descriptor_aliases_and_skip_unused_layers() -> Result<()> {
+    let (mut report, bindings) = reflected_row();
     // UploadPoint is minted only by a real queue. Use synthetic point
     // identities to exercise the same projection without inventing a fence.
     let points = report.layer_dependencies(|image| (image.owner != "texfamily").then(|| image.owner.clone()))?;
@@ -556,9 +561,43 @@ fn reflected_uploads_keep_descriptor_aliases_and_skip_unused_layers() -> Result<
     for call in &report.resolved {
         assert_eq!(call.as_ref().unwrap().bindings.as_ref(), Some(&bindings));
     }
-    report.resolved[0].as_mut().unwrap().bindings = Some(vec![(key(846, 0), Source::Layer(99))]);
+    report.resolved[0].as_mut().unwrap().bindings = Some(vec![(bindings[0].0, lut_slots::Source::Layer(99))]);
     assert!(report.txd_upload_points().unwrap_err().to_string().contains("missing layer 99"));
     Ok(())
+}
+
+#[test]
+fn binding_summary_keeps_alias_slots_and_skips_unreferenced_owners() {
+    let (report, _) = reflected_row();
+    let summary = report.binding_summary();
+    let calls = summary.split(" | ").collect::<Vec<_>>();
+    assert_eq!(calls.len(), 2, "{summary}");
+    for (i, site) in ["03848176", "03848194"].into_iter().enumerate() {
+        let line = calls[i];
+        assert!(line.starts_with(site), "{line}");
+        assert!(line.contains("B846=Layer(1)") && line.contains("B847=Layer(0)"), "{line}");
+        assert_eq!(line.matches("owner=[shared] txd_receipt=false facts=missing").count(), 2, "{line}");
+        assert!(line.contains(&format!("owner=[base{i}]")), "{line}");
+        assert!(!line.contains("unused"), "{line}");
+    }
+}
+
+#[test]
+fn binding_summary_distinguishes_missing_images_slots_and_layers() {
+    let (mut report, bindings) = reflected_row();
+    report.resolved[0] = None;
+    report.resolved[1].as_mut().unwrap().bindings = None;
+    let summary = report.binding_summary();
+    assert!(summary.contains("03848176 missing image join"), "{summary}");
+    assert!(summary.contains("03848194 missing slot join"), "{summary}");
+
+    report.resolved[1].as_mut().unwrap().bindings = Some(vec![
+        (bindings[0].0, lut_slots::Source::Layer(99)),
+        bindings[1],
+    ]);
+    let summary = report.binding_summary();
+    assert!(summary.contains("B846=Layer(99) missing layer join"), "{summary}");
+    assert!(summary.contains("owner=[base1]"), "{summary}");
 }
 
 #[test]
