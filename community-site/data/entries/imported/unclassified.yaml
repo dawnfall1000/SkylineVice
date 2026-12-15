@@ -28511,6 +28511,19 @@
         va: "0x0B3D39D8"
   evidence:
     level: unreviewed
+- id: data.gated-frame-sample-semantic
+  name: GatedFrameSampleSemantic
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3D39E0"
+  evidence:
+    level: unreviewed
 - id: data.g-water-underwater-mask-mesh-helper-effect
   name: g_WaterUnderwaterMaskMeshHelperEffect
   kind: data
@@ -30579,6 +30592,19 @@
     addresses:
       ps5-1.00:
         va: "0x0BDB0150"
+  evidence:
+    level: unreviewed
+- id: data.seeded-frame-constant-semantic
+  name: SeededFrameConstantSemantic
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BDB0450"
   evidence:
     level: unreviewed
 - id: data.aggregate-compute-pass-object-family

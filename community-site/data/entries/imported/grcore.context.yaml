@@ -11960,6 +11960,70 @@
         va: "0x0093209D"
   evidence:
     level: unreviewed
+- id: site.load-gated-frame-sample-semantic
+  name: LoadGatedFrameSampleSemantic
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00931B10"
+    id: fn.publish-render-phase-scene-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00932153"
+  evidence:
+    level: unreviewed
+- id: site.choose-gated-frame-texture-source
+  name: ChooseGatedFrameTextureSource
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00931B10"
+    id: fn.publish-render-phase-scene-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0093217D"
+  evidence:
+    level: unreviewed
+- id: site.bind-gated-frame-sample-view
+  name: BindGatedFrameSampleView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00931B10"
+    id: fn.publish-render-phase-scene-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0093218E"
+  evidence:
+    level: unreviewed
+- id: site.select-seeded-frame-constant-shell
+  name: SelectSeededFrameConstantShell
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00931B10"
+    id: fn.publish-render-phase-scene-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00932245"
+  evidence:
+    level: unreviewed
 - id: fn.publish-scene-constants-and-lane-textures
   name: PublishSceneConstantsAndLaneTextures
   kind: function
@@ -17463,6 +17527,38 @@
     addresses:
       ps5-1.00:
         va: "0x0369F90C"
+  evidence:
+    level: unreviewed
+- id: site.select-main-view-seeded-constant-shell
+  name: SelectMainViewSeededConstantShell
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A09FD"
+  evidence:
+    level: unreviewed
+- id: site.dirty-main-view-seeded-constant-slot
+  name: DirtyMainViewSeededConstantSlot
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A0A2E"
   evidence:
     level: unreviewed
 - id: site.read-scene-full-resolution-r32-uint-writable-binding

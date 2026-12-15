@@ -466,6 +466,22 @@
         va: "0x02C1D1A0"
   evidence:
     level: unreviewed
+- id: site.store-seeded-frame-constant-semantic
+  name: StoreSeededFrameConstantSemantic
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grmodel
+  parent:
+    va: "0x02C1D030"
+    id: fn.init-post-drain-seeded-vertex-shell
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02C1D1AF"
+  evidence:
+    level: unreviewed
 - id: fn.rope-mesh-create-vertex-set
   name: RopeMesh_CreateVertexSet
   kind: function
