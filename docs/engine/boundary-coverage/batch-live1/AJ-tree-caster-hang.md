@@ -12,6 +12,20 @@ queue checkpoints. This bounds the next comparison to a two-draw batch
 without identifying a failing draw or proving a stage-wide failure.
 Local source in target/ps5-kyty-city97.log.err.
 
+City90, generation 438, has the same technique, stage and group counts
+between reached marker #161 and unreached #186. Its #163 through #185
+cover only the first material. Match by binding and role across runs,
+since the allocation addresses changed. Of 23 first-material records, 13
+match across runs in both description and sampled words. Binding 1
+(dword 2, field 116) changed range from 7120h to 7218h.
+
+Within City97 the two draws have 21 matching records out of 23. Binding 0
+(dword 4, field 8) has ranges E60h and 1150h, starting with 80000005h
+and 80000006h respectively. Binding 2 (inline dword 8) has ranges 3880h
+and 4BA4h. Follow these two resources separately when checking the
+mesh shader's per-draw reads. Equal sampled words cannot establish equal
+contents outside the copied prefix.
+
 ## Facts
 - Device loss (nvlddmkm event 153, GPU timeout) right after the first world present in most boots. GPU breadcrumbs (opt-in `SKYLINEVICE_GPU_BREADCRUMBS=1`, per caster batch indirect-row readback) put the stop inside the draws of one shadow caster batch: `trees_standard_wind` (effect 0x326, mesh stage 0-6471) / `trees_camera_facing_wind` (0x31e, 0-6401), pixel 1-6423 (live2l, live2n, live2r, same drawable/batch). Task counts sane (7, 1).
 - `SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423` (diagnostic bisect) removes the loss: live2s, live2u, live2w present 1..20 world frames without device loss.
