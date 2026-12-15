@@ -1,0 +1,5 @@
+va	name	kind	comment
+064928E5	PostFxLutLoadWritableSlot	code	Reads u16 receiver+991E. Zero skips the bind. 06492902 shifts by two to index context+39C0. City4 PO16 prepared CS952, CS955 and CS957 require writable D350. Dispatch remains pending.
+06492D84	PostFxLutLoadLayerSlot	code	Reads u16 receiver+98CE+2*j. 06492DA8 shifts by two before the compare and store at context+40+8*index. Last write wins for the same index regardless of dirty bits.
+06492F86	PostFxLutRebindBaseTexture	code	Reads receiver+98EC, the slot shared with layer 15. Nonzero selects index raw>>2 for base texture view at texture+28. City4 CS952 requires B846,B854,B847,B848,B849 in reflection order.
+06493233	PostFxLutLoadRecordSlot	code	Reads u16 receiver+9922. If nonzero, selects index raw>>2 and publishes the 0xA90-byte record from rbp-AC0 via 00090520. City4 reflected read-only storage buffer F134 on CS952, CS955 and CS957.
