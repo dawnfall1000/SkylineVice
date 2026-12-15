@@ -39,6 +39,9 @@
 //! console-side code whose state the title then waits on).
 #![allow(dead_code)]
 
+use super::frame_contract::{PostFrame, TargetRef};
+use super::live_env;
+use super::rec_postfx;
 use super::rec_postfx_ops::{self, FREEZE_FRAME_RECORD, FreezeFrameOwner, TURBULENT_RECORD};
 use anyhow::{Context, Result, bail, ensure};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -697,13 +700,71 @@ impl Title for LiveTitle<'_> {
     }
 }
 
-/// The live recorders: the ping-pong destination is the primary-output lease and `BF0E1D0`.
-struct LiveGpu;
+/// The live recorders (AL2): the ping-pong is the primary-output lease of job 30's post frame
+/// record and `BF0E1D0` from the keyed-target registry; every draw is prepared and recorded on
+/// the live environment (`live_env`) of job 30's step-8 scope.
+struct LiveGpu {
+    image: usize,
+}
 
-const LIVE_ENV_MISSING: &str = "MissingPublication: no live postfx recording environment exists for job 30 (rec_postfx PrepareEnv: \
-     ComputeDevice, TemporalMount, FrameRing, semantic lookup; owner readiness proofs; the IM position stream and the \
-     RetailDefaultBlackOpaque2dSlot TargetRef) and the working image BF0E1D0 has no TargetRef publication \
-     (PostFrame.state.working has no owner)";
+/// The two views of one ping-pong slot for one call.
+fn slot_target(image: usize, epoch: u64, frame: &PostFrame, slot: Slot) -> Result<live_env::AttestedTarget> {
+    let owner = match slot {
+        Slot::Primary => live_env::TargetOwner::Primary,
+        Slot::Working => live_env::WORKING_SLOT,
+    };
+    // SAFETY: the mapped retail image (run_live contract).
+    unsafe { live_env::attest_target(image, epoch, owner, frame) }
+}
+
+fn slot_name(slot: Slot) -> &'static str {
+    match slot {
+        Slot::Primary => "the primary-output lease (v20)",
+        Slot::Working => "NestedDisplayFullSizeSlot BF0E1D0",
+    }
+}
+
+/// Resolves every input of one draw, reporting all missing ones together.
+struct Inputs<'a> {
+    image: usize,
+    frame: &'a PostFrame,
+    misses: Vec<String>,
+}
+
+impl<'a> Inputs<'a> {
+    fn new(image: usize, frame: &'a PostFrame) -> Self {
+        Self { image, frame, misses: Vec::new() }
+    }
+    fn take<T>(&mut self, value: Result<T>) -> Option<T> {
+        value.map_err(|e| self.misses.push(format!("{e:#}"))).ok()
+    }
+    fn sampled(&mut self, slot: Slot) -> Option<TargetRef> {
+        let epoch = self.frame.frame.device_epoch;
+        let value = slot_target(self.image, epoch, self.frame, slot).and_then(|t| t.sampled(slot_name(slot)).cloned());
+        self.take(value)
+    }
+    fn attachment(&mut self, slot: Slot) -> Option<TargetRef> {
+        let epoch = self.frame.frame.device_epoch;
+        let value = slot_target(self.image, epoch, self.frame, slot).and_then(|t| t.attachment(slot_name(slot)).cloned());
+        self.take(value)
+    }
+    fn black(&mut self) -> Option<TargetRef> {
+        let epoch = self.frame.frame.device_epoch;
+        // SAFETY: the mapped retail image (run_live contract).
+        let value = unsafe { live_env::attest_target(self.image, epoch, live_env::black_slot(), self.frame) }
+            .and_then(|t| t.sampled("RetailDefaultBlackOpaque2dSlot").cloned());
+        self.take(value)
+    }
+    fn finish(self, what: &str) -> Result<()> {
+        ensure!(self.misses.is_empty(), "{what}: {}", self.misses.join("; "));
+        Ok(())
+    }
+}
+
+fn read_cell<T: Copy>(image: usize, va: usize) -> T {
+    // SAFETY: a fixed .data/.bss cell of the mapped retail image (run_live contract).
+    unsafe { ((image + SHIFT + va) as *const T).read_unaligned() }
+}
 
 impl Gpu for LiveGpu {
     fn destination_present(&self) -> bool {
@@ -711,21 +772,181 @@ impl Gpu for LiveGpu {
     }
     fn blur_pyramid(&mut self, site: u32, _source: Slot) -> Result<()> {
         bail!(
-            "SelectedShaderUnavailable: RecordBlurFiltersPyramid at {site:08X} (config B3D14D8, 4 levels): the rec_blur raster \
-             backend (BlurRaster) is not installed and this site is not wired; {LIVE_ENV_MISSING}"
+            "SelectedShaderUnavailable: RecordBlurFiltersPyramid at {site:08X} (config B3D14D8, 4 levels): the rec_blur general \
+             pyramid (PrepareBlurFiltersPyramidLevels bank levels and the 64 B 39C1323B level record) has no native owner; the \
+             BlurFilters raster backend is installed on the rec_postfx core but this site has no pyramid recorder"
         )
     }
-    fn mosaic(&mut self, site: u32, _record: &[u8; 16], _source: Slot, _destination: Slot) -> Result<()> {
-        bail!("Mosaic at {site:08X}: {LIVE_ENV_MISSING}")
+    fn mosaic(&mut self, site: u32, record: &[u8; 16], source: Slot, destination: Slot) -> Result<()> {
+        let image = self.image;
+        live_env::with_job_scope(|_, ring, frame| {
+            let mut inputs = Inputs::new(image, frame);
+            let (src, dst) = (inputs.sampled(source), inputs.attachment(destination));
+            let env = inputs.take(live_env::PostRecordEnv::new(image, frame));
+            let state = dst.as_ref().and_then(|dst| {
+                // SAFETY: the mapped retail image; 062B0DF0's configuration ids.
+                inputs.take(unsafe {
+                    rec_postfx::RasterStateFacts::resolve(
+                        image,
+                        rec_postfx::StockStateIds::configuration_preset2(image, rec_postfx_ops::cells::COLOR_MASK_ALL),
+                        None,
+                        dst,
+                    )
+                })
+            });
+            inputs.finish(&format!("Mosaic at {site:08X}"))?;
+            let (Some(src), Some(dst), Some(mut env), Some(state)) = (src, dst, env, state) else { unreachable!("finish") };
+            let prepared = env.prepare("Mosaic", ring, |penv| {
+                // SAFETY: live env of job 30's recording.
+                unsafe { rec_postfx_ops::mosaic_pass(rec_postfx_ops::MosaicCall { site, record, source: &src, destination: &dst }, state, penv) }
+            })?;
+            env.record(prepared, frame).map(|_| ())
+        })
     }
     fn postfx_pass(&mut self, call: PassCall) -> Result<[u8; 96]> {
-        bail!("postfx relative {} at {:08X}: {LIVE_ENV_MISSING}", call.relative, call.site)
+        let image = self.image;
+        live_env::with_job_scope(|_, ring, frame| {
+            let mut inputs = Inputs::new(image, frame);
+            let (src, dst, black) = (inputs.sampled(call.source), inputs.attachment(call.destination), inputs.black());
+            let position = inputs.take(live_env::position_stream());
+            let env = inputs.take(live_env::PostRecordEnv::new(image, frame));
+            let state = dst.as_ref().and_then(|dst| {
+                // SAFETY: the mapped retail image; 012DE9B0's fixed ids and blend constants.
+                inputs.take(unsafe {
+                    rec_postfx::RasterStateFacts::resolve(
+                        image,
+                        rec_postfx::StockStateIds::postfx_pass(image),
+                        Some(rec_postfx::POSTFX_BLEND_CONSTANTS),
+                        dst,
+                    )
+                })
+            });
+            inputs.finish(&format!("postfx relative {} at {:08X}", call.relative, call.site))?;
+            let (Some(src), Some(dst), Some(black), Some(position), Some(mut env), Some(state)) = (src, dst, black, position, env, state)
+            else {
+                unreachable!("finish")
+            };
+            let phase: u32 = read_cell(image, rec_postfx::CELL_POSTFX_PHASE);
+            let prepared = env.prepare("postfx", ring, |penv| {
+                // SAFETY: live env of job 30's recording.
+                unsafe {
+                    rec_postfx::postfx_pass(
+                        rec_postfx::PostfxPassCall {
+                            site: call.site,
+                            relative: call.relative,
+                            phase,
+                            record: &call.record,
+                            constants: &call.constants,
+                            destination: &dst,
+                            input: &src,
+                            black: &black,
+                            inherited: &[],
+                            position: &position,
+                        },
+                        state,
+                        penv,
+                    )
+                }
+            })?;
+            let after = *prepared.caller_constants().context("postfx pass returned no caller record")?;
+            env.record(prepared, frame)?;
+            Ok(after)
+        })
     }
-    fn turbulent(&mut self, site: u32, _record: &[u8; TURBULENT_RECORD], _source: Slot, _destination: Slot) -> Result<()> {
-        bail!("TurbulentDisplace at {site:08X}: {LIVE_ENV_MISSING}")
+    fn turbulent(&mut self, site: u32, record: &[u8; TURBULENT_RECORD], source: Slot, destination: Slot) -> Result<()> {
+        let image = self.image;
+        live_env::with_job_scope(|_, ring, frame| {
+            let mut inputs = Inputs::new(image, frame);
+            let (src, dst, black) = (inputs.sampled(source), inputs.attachment(destination), inputs.black());
+            let env = inputs.take(live_env::PostRecordEnv::new(image, frame));
+            let state = dst.as_ref().and_then(|dst| {
+                // SAFETY: the mapped retail image; the Row180InternAltImBind recipe ids.
+                inputs.take(unsafe {
+                    rec_postfx::RasterStateFacts::resolve(
+                        image,
+                        rec_postfx::StockStateIds::configuration_preset2(image, rec_postfx_ops::cells::COLOR_MASK_ALL),
+                        None,
+                        dst,
+                    )
+                })
+            });
+            inputs.finish(&format!("TurbulentDisplace at {site:08X}"))?;
+            let (Some(src), Some(dst), Some(black), Some(mut env), Some(state)) = (src, dst, black, env, state) else {
+                unreachable!("finish")
+            };
+            let second_depth_extent: i32 = read_cell(image, rec_postfx_ops::cells::SECOND_DEPTH_EXTENT);
+            let prepared = env.prepare("TurbulentDisplace", ring, |penv| {
+                // SAFETY: live env of job 30's recording.
+                unsafe {
+                    rec_postfx_ops::turbulent_displace_pass(
+                        rec_postfx_ops::TurbulentPassCall {
+                            site,
+                            record,
+                            source: &src,
+                            destination: &dst,
+                            second: None,
+                            black: &black,
+                            // RetailTurbulentDisplaceLegacyLookupBuffer 0CD28270 has no native buffer
+                            // owner: the recorder refuses by name.
+                            lookup: None,
+                            second_depth_extent,
+                        },
+                        state,
+                        penv,
+                    )
+                }
+            })?;
+            let prepared = prepared.context("TurbulentDisplace gate changed between the walk and the recorder")?;
+            env.record(prepared, frame).map(|_| ())
+        })
     }
-    fn freeze_frame(&mut self, site: u32, _record: &[u8; FREEZE_FRAME_RECORD], _destination: Slot) -> Result<()> {
-        bail!("FreezeFrame at {site:08X}: {LIVE_ENV_MISSING}")
+    fn freeze_frame(&mut self, site: u32, record: &[u8; FREEZE_FRAME_RECORD], destination: Slot) -> Result<()> {
+        let image = self.image;
+        live_env::with_job_scope(|_, ring, frame| {
+            let mut inputs = Inputs::new(image, frame);
+            let dst = inputs.attachment(destination);
+            let env = inputs.take(live_env::PostRecordEnv::new(image, frame));
+            let state = dst.as_ref().and_then(|dst| {
+                // SAFETY: the mapped retail image; the FreezeFrame owner configuration `+0x138` ids.
+                inputs.take(unsafe {
+                    rec_postfx::RasterStateFacts::resolve(
+                        image,
+                        rec_postfx::StockStateIds::configuration_preset2(image, rec_postfx_ops::cells::BLEND_PRESET_2),
+                        None,
+                        dst,
+                    )
+                })
+            });
+            inputs.finish(&format!("FreezeFrame at {site:08X}"))?;
+            let (Some(dst), Some(mut env), Some(state)) = (dst, env, state) else { unreachable!("finish") };
+            let owner_ptr: u64 = read_cell(image, cell::FREEZE_FRAME_OWNER as usize);
+            let at = |off: u64| owner_ptr + off;
+            // `062A8B7F..8BB8` on the title owner, as the walk read it.
+            let owner = FreezeFrameOwner {
+                effect_present: owner_ptr != 0 && unsafe { (at(0x118) as usize as *const u64).read_unaligned() } != 0,
+                armed: if owner_ptr != 0 { unsafe { (at(4) as usize as *const u8).read() } } else { 0 },
+            };
+            let prepared = env.prepare("FreezeFrame", ring, |penv| {
+                // SAFETY: live env of job 30's recording.
+                unsafe {
+                    rec_postfx_ops::freeze_frame_overlay(
+                        rec_postfx_ops::FreezeFrameCall {
+                            site,
+                            owner,
+                            record,
+                            // The captured image [C31D4A8+0x128] (keyed target of 064B0940) has no
+                            // native owner here: the recorder refuses by name.
+                            captured: None,
+                            destination: Some(&dst),
+                        },
+                        state,
+                        penv,
+                    )
+                }
+            })?;
+            let prepared = prepared.context("FreezeFrame gate changed between the walk and the recorder")?;
+            env.record(prepared, frame).map(|_| ())
+        })
     }
 }
 
@@ -740,7 +961,7 @@ pub(crate) unsafe fn run_live(image: *const u8, switch_range: &mut dyn FnMut(u32
     let bank = (cell::POST_BANK as usize + SHIFT).wrapping_add_signed(bank::STRIDE as isize * index as isize);
     let mut title = LiveTitle { image, bank, range: switch_range };
     let record = [title.qword(cell::ACTIVE_RENDER_CALLBACK_RECORD), title.qword(cell::ACTIVE_RENDER_CALLBACK_RECORD + 0x10)];
-    let report = run(&mut title, &mut LiveGpu)?;
+    let report = run(&mut title, &mut LiveGpu { image: image as usize })?;
     let key = u64::from(report.flags) | u64::from(report.v16) << 8 | u64::from(report.secondary) << 9 | u64::from(report.hdr_arm) << 10;
     sv_core::startup_guard_log::observe_once("018E4F80 native body", key, || {
         format!(

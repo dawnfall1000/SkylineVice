@@ -13,7 +13,8 @@
 //! - `job30`: the native owner of job 30 `02DA4F70` (U3 W0 scaffolding);
 //! - `job30_ui`: its UI half (AD5: Scaleform target override, fade/QR gates, gate logging);
 //! - `rec_blur`: the shared BlurFilters recorder (AB3) and its row sites (PO-18, PO-28);
-//! - `ordered_hdr`: the native body of `CompositeRetailOrderedUiHdrOutput` 018E4F80 (AI2).
+//! - `ordered_hdr`: the native body of `CompositeRetailOrderedUiHdrOutput` 018E4F80 (AI2);
+//! - `live_env`: the recorders' live recording environment from the frame-graph services (AL2).
 //!
 //! Interface contract (wave 2-B): `native_passes()` returns one
 //! `NativePass` per PO id; the MainView owner's registry looks them up by
@@ -27,6 +28,7 @@ pub(crate) mod exposure_record;
 pub(crate) mod frame_contract;
 pub(crate) mod job30;
 pub(crate) mod job30_ui;
+pub(crate) mod live_env;
 pub(crate) mod ordered_hdr;
 pub(crate) mod output_select;
 pub(crate) mod producer_state;

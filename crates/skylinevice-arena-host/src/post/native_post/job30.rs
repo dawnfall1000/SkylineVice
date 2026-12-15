@@ -308,7 +308,29 @@ impl Job30 {
             tls: tls_base,
             banks: mem.global(DRAW_ORDERED_UI_RECORD_BANKS) as *const u8,
         };
-        run.step8 = Some(job30_ui::step8(&live, &ui_target, ordered_ui.is_some(), &omit, &draws));
+        // AL2: the 018E4F80 body cut inside DrawOrderedUiRecordBanks(0) records on this job's
+        // ring and a post frame record over the frame's primary lease (same owners as the post
+        // chain); its last write onto the selected output is handed to the world frame after.
+        let mut ordered_record = output_select::frame_record(run.view as i32, None);
+        let ring = crate::native_mainview::job::services(ctx).map(|(_, ring)| ring);
+        {
+            // SAFETY: the ring and the record outlive the guard; step 8 does not touch `ctx` or
+            // `ordered_record` while the guard is alive (it only calls the stock functions).
+            let _post_scope = unsafe { super::live_env::JobPostScope::enter(image as usize, ring, &mut ordered_record) };
+            run.step8 = Some(job30_ui::step8(&live, &ui_target, ordered_ui.is_some(), &omit, &draws));
+        }
+        if let Ok(frame) = &mut ordered_record {
+            let (last, superseded) = frame.take_output_writes();
+            if let Some(write) = last {
+                if let Err(error) =
+                    crate::startup_output::startup_regular_finish::world_frame_end::hand_off_world_output_write(write, superseded)
+                {
+                    sv_core::startup_guard_log::observe_once("job 30 ordered hdr output hand-off", 0, || {
+                        format!("SkylineVice job 30 (02DA4F70) view {}: 018E4F80 output write hand-off refused: {error:#}", run.view)
+                    });
+                }
+            }
+        }
 
         // Step 9: the scope closes in stock order (PopRendererStateStack, attachment hand-off).
         if let Some(scope) = ordered_ui {
