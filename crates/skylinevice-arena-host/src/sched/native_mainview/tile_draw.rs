@@ -340,7 +340,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn city86_both_gates_issue_verified_pairs_in_engine_order() -> Result<()> {
+    fn city87_both_gates_issue_verified_pairs_in_engine_order() -> Result<()> {
         let rows = super::super::tile_readers::CENSUS;
         let mut recipes = std::collections::BTreeMap::new();
         for line in rows.lines().skip(1) {
@@ -357,7 +357,7 @@ mod tests {
             assert!(recipes.insert(recipe, pair).is_none());
         }
         assert_eq!(recipes.len(), 240);
-        for (x, count) in [(1., 144), (0., 142)] {
+        for (x, count) in [(1., 145), (0., 143)] {
             let mut report = Report::default();
             let mut issued = Vec::new();
             visit(

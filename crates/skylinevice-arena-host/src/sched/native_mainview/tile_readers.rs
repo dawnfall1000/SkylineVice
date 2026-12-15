@@ -1,4 +1,4 @@
-//! Exact mounted PS5 programs with both a linked City86 pair and a
+//! Exact mounted PS5 programs with both a linked City87 pair and a
 //! verified sorted-light index projection. See tile_reader_audit.
 pub(super) fn verified(ordinal: u32) -> bool {
     fingerprint(ordinal).is_some()
@@ -175,6 +175,7 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
         6299 => 0x2ee06ae4fb5df32b,
         6300 => 0x4cc359cadf4397b1,
         6301 => 0x50ddea5618ded29b,
+        6302 => 0xad9edc0f297e3b11,
         6303 => 0x12268ba8dee908b0,
         6306 => 0x0157ae88877af236,
         6307 => 0x4dae83b15189cb39,
@@ -210,4 +211,4 @@ pub(super) fn fingerprint(ordinal: u32) -> Option<u64> {
 
 #[cfg(test)]
 pub(super) const CENSUS: &str =
-    include_str!("../../../../sv-shader/evidence/tiled-lighting/city86.tsv");
+    include_str!("../../../../sv-shader/evidence/tiled-lighting/city87.tsv");

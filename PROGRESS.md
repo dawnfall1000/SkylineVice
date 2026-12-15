@@ -8,7 +8,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [tileaux](tools/ida/batches/tileaux/README.md) pin 3d950c30. Fifteen instructions and five globals verified on reopen. Eight query copies refreshed, Zword revision 114.
+- **Canonical IDA** [taajitter](tools/ida/batches/taajitter/README.md) pin 67b2887f. Seven locations verified on reopen. Eight query copies refreshed, Zword revision 115.
 - **Latest boot** City38 built CS2705 and CS2706 pipelines and acquired 18/19 inherited inputs. 27 RT frames retired through epoch 1375. Loading art at 125 seconds. Scene 26, both material dispatches and PO-18 bindings changed since then. No newer game run. MV-14 lighting, PO-17 and PO-13 remain open.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,124/5,116 (61.06%) PE isolation on City38. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,617 documented installed hooks across 14,552 anchored entries.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - Mode-6 jitter and the PS6302 scalar copy
+
+City87 verifies [nonzero jitter](docs/design/ps5-upscaler-boundary.md#mode-6-projection-jitter) against the owner, camera dimensions, normalized offset and projection before computing the centered inverse. PO-13 reports independent scalar failures. Live jitter, motion convention and accepted history remain open.
+199 of 240 lighting pairs link. All 398 modules passed Vulkan validation. 229 focused host tests and 378 shader tests passed with four shader tests ignored. No title run.
 
 ### 2026-12-15 - MV-14 lane reuse and shared recipe census
 

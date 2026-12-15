@@ -1,0 +1,152 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "62d537c9723628ba7ce8f8e650b31ffd12d82c0e",
+  "sources": {
+    "06f4fc0701a8": [
+      "docs/engine/boundary-coverage/live-anykyty/taajitter-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "01963FB7",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26640311,
+      "stock": "c5f8138708070000c5f829442410c5fa",
+      "requests": [
+        {
+          "name": "StoreCameraViewportJitter",
+          "comment": "When camera +714 is 1, divide the incoming XY by trunc(camera +720 XY plus 0.5). Store this normalized pair at +708 and retain it for the perspective row at 0196407C.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "06f4fc0701a8:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0196406A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26640490,
+      "stock": "c5fb1083f8060000c5f858442410c5e0",
+      "requests": [
+        {
+          "name": "LoadCameraBaseProjectionShift",
+          "comment": "Loads camera +6F8 XY before adding the normalized pair saved at 01963FB7. The sum becomes projection row two XY at camera +A0. A nonzero base shift is not temporal jitter.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "06f4fc0701a8:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01972480",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26698880,
+      "stock": "554889e5415653803db3b8a40c007562",
+      "requests": [
+        {
+          "name": "ReadActiveTemporalProjectionJitter",
+          "comment": "Direct temporal path reads the active receiver +0C plus eight times the TLS-selected scheduler index at 019724E3. Modes below 2 can tail-call 062B7920. This getter does not convert motion vectors.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "06f4fc0701a8:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062EACEB",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103738603,
+      "stock": "c5f811840790010000757464488b0425",
+      "requests": [
+        {
+          "name": "PublishTaa2RawJitterXY",
+          "comment": "Publish raw XY at TAA2 +190 plus 16 times the scheduler index. The blend at 062EACE0 preserves the other two lanes. The recorder consumes XY at 062EAFD3 and 062EB06F.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "06f4fc0701a8:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062EAD33",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103738675,
+      "stock": "c5f81344c70cc5fb104f1cc5f85cc9c5",
+      "requests": [
+        {
+          "name": "PublishTaa2ProjectionJitterXY",
+          "comment": "Store raw XY multiplied by (+2,-2) at TAA2 +0C plus eight times the scheduler index. Compare 019724E3 and the normalized camera store at 01963FB7.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "06f4fc0701a8:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062EAD46",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103738694,
+      "stock": "c5f8134cc724c5f813471c488b03483b",
+      "requests": [
+        {
+          "name": "PublishTaa2HalfJitterDifference",
+          "comment": "Store half the difference between the derived pair and the prior +1C pair at +24 plus eight times the scheduler index. This is a producer update delta. GPU history acceptance is separate.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "06f4fc0701a8:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062EAD4C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103738700,
+      "stock": "c5f813471c488b03483b45e875094883",
+      "requests": [
+        {
+          "name": "RememberTaa2ProjectionJitter",
+          "comment": "Overwrite +1C with the derived pair after computing the delta at 062EAD46. Reading +1C later does not give the previous submitted frame.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "06f4fc0701a8:8"
+          ]
+        }
+      ]
+    }
+  ]
+}

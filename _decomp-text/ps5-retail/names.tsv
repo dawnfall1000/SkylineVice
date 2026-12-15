@@ -43023,7 +43023,9 @@ va	name	kind
 01963F50	EvaluateRetailCameraAgainstTlsActiveCamera	function
 01963F68	reference___stack_chk_guard_1963f68	code
 01963F7B	TestCameraUpdateActiveGate	code
+01963FB7	StoreCameraViewportJitter	code
 0196401F	call_tanf_196401f	code
+0196406A	LoadCameraBaseProjectionShift	code
 0196407C	StoreProjectionWithNormalizedJitter	code
 0196411C	call_tanf_196411c	code
 01964807	GateCameraTlsRendererContextOwner	code
@@ -43146,6 +43148,7 @@ va	name	kind
 01970161	call_memcpy_1970161	code
 019701B8	call_memcpy_19701b8	code
 0197020F	call_memcpy_197020f	code
+01972480	ReadActiveTemporalProjectionJitter	function
 019724E3	read_active_reconstruction_derived_jitter	code
 0197257B	reference___stack_chk_guard_197257b	code
 019725E9	call_memcpy_19725e9	code
@@ -168649,7 +168652,11 @@ va	name	kind
 062EAB66	call___stack_chk_fail_62eab66	code
 062EAB90	UpdateTaa2ProjectionJitter	function
 062EAB9B	reference___stack_chk_guard_62eab9b	code
+062EACEB	PublishTaa2RawJitterXY	code
 062EAD17	ScaleTaa2JitterForProjection	code
+062EAD33	PublishTaa2ProjectionJitterXY	code
+062EAD46	PublishTaa2HalfJitterDifference	code
+062EAD4C	RememberTaa2ProjectionJitter	code
 062EAD63	call___stack_chk_fail_62ead63	code
 062EADC0	GetTaa2JitterScale	function
 062EADE0	ResolveTaa2ScaledExtent	function

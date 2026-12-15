@@ -118,16 +118,16 @@ full dispatch or vertex consumer ran during title startup.
 
 ### Sorted light inputs for PS6175
 
-The [City86 pair census](../../crates/sv-shader/evidence/tiled-lighting/city86.tsv)
+The [City87 pair census](../../crates/sv-shader/evidence/tiled-lighting/city87.tsv)
 records all 240 mounted recipes. The hashes identify the two linked SPIR-V
 modules before descriptor relocation, obtained with default lowering options
 and unsigned vertex masks. The pixel linker now treats USER2 offsets
 40h and C0h as unsigned texels and 3A0h and 4C0h as unsigned image reads.
 PS6175 consumes the first texel as packed bits at 0B04..0B18. The 115
 pixel hashes from City66 changed with the City72 input correction and
-again with the City73 output correction. All 198 pairs passed Vulkan 1.3
+again with the City73 output correction. All 199 pairs passed Vulkan 1.3
 spirv-val. The remaining rows identify the first refused shader PC. They
-split into 20 unproven uniform values, 14 possibly live reduction
+split into 19 unproven uniform values, 14 possibly live reduction
 temporaries and eight unbounded code-table loads. Later failures can still be hidden by these.
 
 City79 adds PS6196, PS6225, PS6226, PS6285 and PS6346. PS6225 moves
@@ -168,7 +168,9 @@ PS6173 uses v48 for a quad exchange at 0B30 before any spill. The first
 spill at 17F8 ends that freedom. The later multiply at 6038 must cover
 every lane that accumulates into v48 at 6F78. PS6313 selects between
 the zero at 33F4 and the numeric s1 from 3448. Both 36B4 and 36D4 copy
-that same scalar before the read at 3704.
+that same scalar before the read at 3704. In PS6302, s107 feeds v6
+at 31C0 and 31D0. The overwrite at 31D4 follows both copies. Only
+the vector and the saved EXEC mask must survive to the restore.
 
 The PS6175 packet builder reserves index zero and keeps both sampled arrays
 in the sorted light index space. Each view populates only its matching
@@ -213,9 +215,9 @@ packet through retirement and checks light image publications and attachment
 aliases. It loads the base mip of the scene colour, optional scene 10 and
 read-only depth. The full colour extent is used for viewport and scissor.
 Range 80 has no separate scissor update. An inherited narrower scissor
-remains unverified. City86 admits 56 standard, 36 wetness, 52 underwater
+remains unverified. City87 admits 56 standard, 37 wetness, 52 underwater
 and 54 global-glint recipes. Before resource checks the standard gate
-admits 144 of 180 draws and the alternate gate admits 142 of 180. The recorder groups omissions by
+admits 145 of 180 draws and the alternate gate admits 143 of 180. The recorder groups omissions by
 cause and lists the tile, group, variant, call, recipe and pixel shader.
 No completion for the whole pass is published.
 
@@ -223,9 +225,9 @@ The [reader audit](../../crates/skylinevice-arena-host/src/sched/native_mainview
 checks each pinned Wave32 program's two row loads, nine-bit shift, both
 presence masks and the eight alternating table offsets. It follows register
 definitions in instruction order. The SDWA compare to s35 writes only the
-low mask word in Wave32. The 198 mounted programs match the
+low mask word in Wave32. The 199 mounted programs match the
 [reader hashes](../../crates/skylinevice-arena-host/src/sched/native_mainview/tile_readers.rs).
-The 99 technique-zero pairs require both USER2+40h and +900h. The other 99
+The 100 technique-zero pairs require both USER2+40h and +900h. The other 99
 omit both. Every pair still reads scene 13, the projection and USER2+4C0h.
 
 The lighting owner keeps one link per recipe and the most recent pipeline
@@ -239,9 +241,9 @@ All 240 mounted pixel programs have SPI_SHADER_COL_FORMAT 0x14. PS6175
 exports compressed colour at 04A98 and one raw word at 04AA0. Scene 10 is
 R32_UINT. City72 passed standalone validation with a float at location 1,
 which would not match that attachment. City73 opts into a raw unsigned
-export for location 1 only. Run `py -3.12 -B tools/shader/check_tiled_outputs.py target/lighting86 crates/sv-shader/evidence/tiled-lighting/city86.tsv`
+export for location 1 only. Run `py -3.12 -B tools/shader/check_tiled_outputs.py target/lighting87 crates/sv-shader/evidence/tiled-lighting/city87.tsv`
 against the locally lowered modules. The checker verifies the full recipe
-list, both module hashes and both output types. All 198 passed. The output
+list, both module hashes and both output types. All 199 passed. The output
 type check rejected City72.
 Live descriptor availability, recording, submission and visible lighting
 still need a normal boot after the remaining implementation work.
@@ -593,7 +595,26 @@ At PO-13, view 15, epoch 1335 the TAA2 receiver reported 2560×1440 at both +44/
 
 The scheduler selects a 0x730-byte row at DCC8350. The view at +40 and projection at +80 follow the product in 01959C50. Check the +C0 basis in both inverse orders before using it. For the centered, zero-jitter case the vertical angle is twice atan(1 / P11). At 1335 this gave 0.83644855 radians, matching +6D8 converted from degrees. A later City27 sample gave 27 degrees. The angle varies. Near and far project to 0 and 1. Verify viewport depth mapping and the actual depth writer independently.
 
-At 1337 the inverse check failed. The capture excludes inconsistent transforms and nonzero jitter from its supported set. The current absolute residual limit is 0.001. A later City28 sample reached 0.000989 with translations around 2500 units. Check numerical error and camera publication timing before drawing conclusions about the failed pair. No previous matrix can be inferred from the other scheduler slot.
+At 1337 the inverse check failed. The capture excludes inconsistent transforms. The current absolute residual limit is 0.001. A later City28 sample reached 0.000989 with translations around 2500 units. Check numerical error and camera publication timing before drawing conclusions about the failed pair. No previous matrix can be inferred from the other scheduler slot.
+
+### Mode-6 projection jitter
+
+The [seven verified sites](../../tools/ida/batches/taajitter/README.md)
+connect TAA2 raw XY to the projection. For a nonzero pair, the native
+capture checks the selected owner +0C pair against raw XY times (+2, -2).
+It divides that pair by the camera +720 dimensions rounded with
+truncation after adding 0.5. Both dimensions must match the render
+extent at owner +44 and +48. The result must match +708 and the third
+projection row. A separate +6F8 lens shift is still unsupported.
+
+The capture retains the original projection and computes the inverse of
+the centered projection. Zero raw jitter still requires a centered matrix.
+This is checked against synthetic nonzero fixtures and the City27 camera
+sample. A live nonzero match and the provider's motion convention remain
+open. Owner +1C is overwritten at 062EAD4C during the producer update.
+It cannot establish which previous frame completed. The PO-13 diagnostic
+reports independent image and size results even if the owner or mode
+read fails.
 
 The pinned [RSF Rust change](https://github.com/KillerPixelCrew/ReScaleFrame/commit/8eb08fc1067838cba1539986a89416b8ae59fceb) exposes `rsf_vkhost_render_config` for the active temporal session. Supply the record size, require success and compare output dimensions before consuming jitter phases and LOD bias. It cannot plan the first frame. The Vulkan presenter now accepts GAMEPLAY with the same settings checks as FLIGHT. SkylineVice has not enabled frame generation or called an SR provider.
 

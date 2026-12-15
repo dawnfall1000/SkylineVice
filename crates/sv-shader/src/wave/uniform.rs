@@ -494,7 +494,6 @@ fn repeated_scalar_copy(prog: &Program, producer: std::ops::Range<usize>, full: 
     let src = source.w[0] & 511;
     if source.enc != Enc::VOP1 || source.name != "v_readfirstlane_b32" || source.nw != 1
         || (source.w[0] >> 17) & 255 != scalar || src < 256
-        || ins[read + 1..last].iter().any(|i| regs::access(i).is_none_or(|a| a.writes_s(scalar)))
         || uniform(prog, start, read, src - 256, 0, &mut BTreeSet::new()).is_err()
     {
         return false;
@@ -509,16 +508,23 @@ fn repeated_scalar_copy(prog: &Program, producer: std::ops::Range<usize>, full: 
     {
         return false;
     }
-    let last_copy = |body: &[Inst], unique: bool| {
-        let mut writes = body.iter().rev().filter(|i| vgpr_writes(i).is_none_or(|w| covers(&w, reg)));
-        let Some(i) = writes.next() else { return false };
-        i.enc == Enc::VOP1 && i.name == "v_mov_b32" && i.nw == 1
-            && i.w[0] & 511 == scalar && (!unique || writes.next().is_none())
+    let last_copy = |body: std::ops::Range<usize>, unique: bool| {
+        let mut writes = body.rev().filter(|&j| vgpr_writes(&ins[j]).is_none_or(|w| covers(&w, reg)));
+        let j = writes.next()?;
+        let i = &ins[j];
+        (i.enc == Enc::VOP1 && i.name == "v_mov_b32" && i.nw == 1
+            && i.w[0] & 511 == scalar && (!unique || writes.next().is_none())).then_some(j)
     };
     // PS6196 uses v0 as scratch at 370C before replacing it at 3724.
     // Both stretches are straight-line with constant EXEC. Only the last
     // definition on each active set reaches the read.
-    last_copy(&ins[full], false) && last_copy(&ins[second + 2..last], true)
+    let Some(copy) = last_copy(second + 2..last, true) else { return false };
+    // PS6302 31D0 finishes reading s107 into v6. The 31D4 scalar
+    // overwrite is dead to this copy. The saved EXEC word and v6 still
+    // have to survive to 31F0, as checked above.
+    last_copy(full, false).is_some() && ins[read + 1..=copy].iter().all(|i| {
+        !i.name.starts_with("s_cmov") && regs::access(i).is_some_and(|a| !a.writes_s(scalar))
+    })
 }
 
 /// PS6295 27D8..2840. The value in v0 is uniform before narrowing
@@ -702,6 +708,23 @@ mod tests {
         ];
         let check = |w: &[u32]| prove_same_epoch_for_wave(&prog(w), w.len() - 3, true, true);
         assert_eq!(check(&words), Ok(()));
+        // PS6302 reuses s107 immediately after the final copy into v6.
+        let mut reuse = words;
+        reuse[0] = 0x7e0c_0280;
+        reuse[14] = 0x7e0c_026b;
+        reuse[18] = 0x7e0c_026b;
+        reuse[19] = 0xbeeb_0380;
+        reuse[21] = 0x7e00_0506;
+        assert_eq!(check(&reuse), Ok(()));
+        for (k, bad) in [
+            (17, 0xbeeb_0380), // s107 changed before the final copy
+            (19, 0xbeea_0380), // saved EXEC still live
+            (19, 0x7e0c_0301), // v6 still live
+        ] {
+            let mut changed = reuse;
+            changed[k] = bad;
+            assert!(check(&changed).is_err(), "accepted invalid word {k}: {bad:#x}");
+        }
         let mut scratch = words.to_vec();
         scratch.insert(14, 0x1001_0381);
         scratch[2] += 1;

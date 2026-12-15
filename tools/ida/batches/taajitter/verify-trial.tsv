@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+01963FB7	StoreCameraViewportJitter	01963FB7	ELF_BYTES_MATCH	PASS
+0196406A	LoadCameraBaseProjectionShift	0196406A	ELF_BYTES_MATCH	PASS
+01972480	ReadActiveTemporalProjectionJitter	01972480	ELF_BYTES_MATCH	PASS
+062EACEB	PublishTaa2RawJitterXY	062EACEB	ELF_BYTES_MATCH	PASS
+062EAD33	PublishTaa2ProjectionJitterXY	062EAD33	ELF_BYTES_MATCH	PASS
+062EAD46	PublishTaa2HalfJitterDifference	062EAD46	ELF_BYTES_MATCH	PASS
+062EAD4C	RememberTaa2ProjectionJitter	062EAD4C	ELF_BYTES_MATCH	PASS
