@@ -492,13 +492,17 @@ pub fn access(i: &Inst) -> Option<Access> {
             a.s(126, 2);
             mimg_vgprs(&mut a, i, &img);
         }
-        Enc::DS if matches!(n, "ds_write_b32" | "ds_read_b32") => {
+        Enc::DS if matches!(n, "ds_write_b32" | "ds_read_b32" | "ds_write_addtid_b32" | "ds_read_addtid_b32") => {
             // r66 mesh: the single-dword forms touch exactly one address and one data/destination VGPR
             // (the blanket arm below reads two registers per field, which hides real entry-register proofs).
             a.s(124, 1);
             a.s(126, 2);
-            a.v(w1 & 0xff, 1);
-            if n == "ds_write_b32" {
+            // ADDTID addresses by M0 and the lane id. PS6329 at 1818
+            // stores v42 alone. Adjacent v43 holds a live spill bank.
+            if !n.contains("addtid") {
+                a.v(w1 & 0xff, 1);
+            }
+            if n.starts_with("ds_write") {
                 a.v(w1 >> 8 & 0xff, 1);
             } else {
                 a.vw(w1 >> 24 & 0xff, 1);
@@ -715,6 +719,20 @@ mod tests {
     fn one(words: &[u32]) -> Inst {
         let b: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).chain(0xbf81_0000u32.to_le_bytes()).collect();
         decode_program_general(&b).unwrap().ins[0]
+    }
+
+    #[test]
+    fn addtid_uses_one_data_word_and_no_address_vgpr() {
+        let store = access(&one(&[0xdac0_0280, 0x0000_2a00])).unwrap();
+        let load = access(&one(&[0xdac4_0700, 0x0100_0000])).unwrap();
+        for r in 0..256 {
+            assert_eq!(store.reads_v(r), r == 42);
+            assert!(!store.writes_v(r) && !load.reads_v(r));
+            assert_eq!(load.writes_v(r), r == 1);
+        }
+        for r in [124, 126, 127] {
+            assert!(store.reads_s(r) && load.reads_s(r));
+        }
     }
 
     #[test]

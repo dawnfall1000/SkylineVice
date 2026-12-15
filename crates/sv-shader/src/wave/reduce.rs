@@ -230,13 +230,7 @@ fn dead_from(prog: &Program, cfg: &Cfg, block_of: &[usize], from: Vec<usize>, ve
         }
         let i = &prog.ins[idx];
         let Some(a) = access(i) else { return Err(idx) };
-        let (mut reads, mut writes) = if vector { (a.reads_v(r), a.writes_v(r)) } else { (a.reads_s(r), a.writes_s(r)) };
-        if vector && i.enc == Enc::DS && matches!(i.name, "ds_read_addtid_b32" | "ds_write_addtid_b32") {
-            // `regs::access` reads every DS field; the addtid forms address by M0 + lane id (RDNA2 ISA): no ADDR
-            // VGPR, the read writes VDST (one dword) and the write reads DATA0 only.
-            let w1 = i.w[1];
-            (reads, writes) = if i.name == "ds_read_addtid_b32" { (false, w1 >> 24 & 0xff == r) } else { (w1 >> 8 & 0xff == r, false) };
-        }
+        let (reads, writes) = if vector { (a.reads_v(r), a.writes_v(r)) } else { (a.reads_s(r), a.writes_s(r)) };
         if reads && !(w32 && !vector && wave32_mask_high_only(i, r)) {
             return Err(idx);
         }

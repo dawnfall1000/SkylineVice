@@ -257,13 +257,18 @@ fn uniform_forward_join(prog: &Program, join: usize, at: usize, reg: u32) -> boo
     if join == 0 || prog.ins[join..at].iter().any(|i| vgpr_writes(i).is_none_or(|w| covers(&w, reg))) {
         return false;
     }
+    let tail = masked_copy_tail(prog, join, reg);
+    let end = tail.unwrap_or(join);
     let mut branch = None;
     let mut start = 0;
     for (j, i) in prog.ins.iter().enumerate() {
         if i.enc == Enc::SOPP && (i.name.starts_with("s_cbranch") || i.name == "s_branch") {
             let Some(target) = prog.index_of(i.branch_target()) else { return false };
+            if tail.is_some() && j == end + 1 {
+                continue; // Only the verified EXECZ straight to the restore.
+            }
             if target == join {
-                if j >= join || !matches!(i.name, "s_cbranch_scc0" | "s_cbranch_scc1") || branch.replace(j).is_some() {
+                if j >= end || !matches!(i.name, "s_cbranch_scc0" | "s_cbranch_scc1") || branch.replace(j).is_some() {
                     return false;
                 }
             } else {
@@ -275,13 +280,54 @@ fn uniform_forward_join(prog: &Program, join: usize, at: usize, reg: u32) -> boo
                 }
             }
         }
-        if j < join && (matches!(i.name, "s_setpc_b64" | "s_swappc_b64") || exec_effect(i) != ExecEffect::None) {
+        if j < end && (matches!(i.name, "s_setpc_b64" | "s_swappc_b64") || exec_effect(i) != ExecEffect::None) {
             start = start.max(j + 1);
         }
     }
     let Some(j) = branch.filter(|&j| j > start) else { return false };
     let prove = |start, end| uniform_sel(prog, Epoch { start, invariant: None }, end, reg, 0, &mut BTreeSet::new(), false).is_ok();
-    prove(start, j) && prove(j + 1, join)
+    prove(start, j) && prove(j + 1, end)
+}
+
+/// PS6295 27D8..2840. The value in v0 is uniform before narrowing
+/// (checked separately by the caller). The active subset merely copies
+/// its own value back from s107. Inactive lanes keep the same bits.
+/// Require an unmodified saved mask and an exact scalar round trip.
+fn masked_copy_tail(prog: &Program, join: usize, reg: u32) -> Option<usize> {
+    let ins = &prog.ins;
+    let restore = join.checked_sub(1)?;
+    let last = &ins[restore];
+    if last.name != "s_mov_b32" || last.sdst7() != 126 || last.w[0] & 255 != 106 {
+        return None;
+    }
+    let save = (0..restore).rev().find(|&k| exec_effect(&ins[k]) != ExecEffect::None)?;
+    let branch = &ins[save + 1];
+    if ins[save].name != "s_and_saveexec_b32" || ins[save].sdst7() != 106
+        || branch.name != "s_cbranch_execz" || branch.branch_target() != last.pc
+    {
+        return None;
+    }
+    let untouched = |i: &Inst| matches!(i.name, "v_mul_f32" | "v_mac_f32" | "v_mad_f32" | "v_max_f32" | "v_sqrt_f32")
+        && lane_local(i) && vgpr_writes(i).is_some_and(|w| !covers(&w, reg))
+        && regs::access(i).is_some_and(|a| a.swrite == 0);
+    let read = (0..save).rev().find(|&k| !untouched(&ins[k]))?;
+    let src = &ins[read];
+    if src.enc != Enc::VOP1 || src.name != "v_readfirstlane_b32" || src.nw != 1
+        || (src.w[0] >> 17) & 255 != 107 || src.w[0] & 511 != reg + 256
+    {
+        return None;
+    }
+    let mut copied = false;
+    for i in &ins[save + 2..restore] {
+        if !copied && i.enc == Enc::VOP1 && i.name == "v_mov_b32" && i.nw == 1
+            && (i.w[0] >> 17) & 255 == reg && i.w[0] & 511 == 107
+        {
+            copied = true;
+        } else if !(untouched(i) || (copied && i.name == "s_mov_b32" && i.sdst7() == 107)) {
+            return None;
+        }
+    }
+    copied.then_some(save)
 }
 
 /// Prove that `v_readfirstlane_b32` at `at` reads a wave-uniform value that every invocation holds. `Err` is
@@ -337,6 +383,29 @@ mod tests {
         assert!(prove(&words).is_err());
         let extra = [0xbf85_0002, 0x7e02_0200, 0xbf85_0001, 0x7e02_0201, read, end];
         assert!(prove_same_epoch_sel(&prog(&extra), 4, true).is_err());
+    }
+
+    #[test]
+    fn masked_copy_preserves_only_the_same_uniform_bits() {
+        let words = [
+            0x7e00_0280, // v0 = 0
+            0xbf85_0006, // skip to final read
+            0x7e00_0201, // v0 = s1
+            0x7ed6_0500, // readfirstlane s107, v0
+            0xbeea_3c00, // and_saveexec_b32 s106, s0
+            0xbf88_0001, // execz to restore
+            0x7e00_026b, // v0 = s107
+            0xbefe_036a, // restore EXEC from s106
+            0x7e00_0500, 0xbf81_0000,
+        ];
+        let check = |w: &[u32]| prove_same_epoch_sel(&prog(w), 8, true);
+        assert_eq!(check(&words), Ok(()));
+        for (k, bad) in [(0, 0x7e00_0302), (2, 0x7e00_0302), (3, 0x7ed6_0501),
+                         (5, 0xbf88_0002), (6, 0x7e00_026a), (7, 0xbefe_036b)] {
+            let mut changed = words;
+            changed[k] = bad;
+            assert!(check(&changed).is_err(), "accepted invalid instruction {k}");
+        }
     }
 
     #[test]
