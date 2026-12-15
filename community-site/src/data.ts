@@ -20,6 +20,8 @@ export interface Entry {
   parent: { va: string; id: string | null } | null;
   /** The name reads like a note about a project hook rather than the engine. */
   hook: boolean;
+  /** One AnyKyty reference snapshot. A call may appear in both scopes. */
+  importTrace?: { siteCalls: number; producerCalls: number; sites: number };
   anchors: Anchor[];
   addresses: Record<string, { va: string; related: { label: string; va: string }[] }>;
   use: { role: string | null; inputs: string | null; outputs: string | null; gates: string[]; notes: string | null };
@@ -63,6 +65,15 @@ export const callNote = (c: Call) => c.note ?? (c.kind === 'reaches' ? 'reaches,
 export const isDraft = (e: Entry) => e.anchors.length === 0;
 /** Installation on the pinned build is independent of name, role review and runtime evidence. */
 export const hasVerifiedHook = (e: Entry) => e.anchors.some((a) => a.type === 'installed-hook');
+export function importTraceLabels(e: Entry) {
+  const trace = e.importTrace;
+  const labels: string[] = [];
+  if (!trace) return labels;
+  const calls = (n: number) => `${n.toLocaleString('en-US')} import call${n === 1 ? '' : 's'}`;
+  if (trace.siteCalls > 0) labels.push(`${calls(trace.siteCalls)} at this site`);
+  if (trace.producerCalls > 0) labels.push(`${calls(trace.producerCalls)} from ${trace.sites.toLocaleString('en-US')} site${trace.sites === 1 ? '' : 's'} in this function`);
+  return labels;
+}
 
 /** Named sites inside each function. */
 export const childrenOf = new Map<string, Entry[]>();
@@ -71,6 +82,7 @@ for (const e of data.entries) if (e.parent?.id) childrenOf.set(e.parent.id, [...
 /** Browse filters, including open work and verified installations. */
 export const TODO: Record<string, { label: string; test: (e: Entry) => boolean }> = {
   'verified-hook': { label: 'Hook verified on pinned build', test: hasVerifiedHook },
+  'traced-imports': { label: 'AnyKyty import trace', test: (e) => !!e.importTrace && (e.importTrace.siteCalls > 0 || e.importTrace.producerCalls > 0) },
   redirects: { label: 'Direct jumps and indirect slots', test: (e) => e.anchors.some(a => a.type === 'redirect') },
   unreviewed: { label: 'Imported, not reviewed', test: (e) => e.evidence.level === 'unreviewed' },
   'no-anchor': { label: 'No anchor, address only', test: isDraft },

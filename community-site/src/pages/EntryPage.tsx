@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useBuild } from '../App';
-import { callNote, callersOf, childrenOf, downloadIdaScript, downloadGhidraScript, downloadJson, entryById, EVIDENCE_TEXT, groupKey, groupName, hasVerifiedHook, isDraft, SOURCE_TEXT } from '../data';
+import { callNote, callersOf, childrenOf, downloadIdaScript, downloadGhidraScript, downloadJson, entryById, EVIDENCE_TEXT, groupKey, groupName, hasVerifiedHook, importTraceLabels, isDraft, SOURCE_TEXT } from '../data';
 
 function Copy({ text }: { text: string }) {
   const [done, setDone] = useState(false);
@@ -33,6 +33,7 @@ export function EntryPage() {
   const lib = groupKey(e, 'lib');
   const callers = callersOf.get(e.id) ?? [];
   const kids = childrenOf.get(e.id) ?? [];
+  const traceLabels = importTraceLabels(e);
 
   return (
     <div className="frame entry">
@@ -50,6 +51,18 @@ export function EntryPage() {
           {isDraft(e) && <span className="warn strong">Draft: no anchor yet</span>}
           {e.hook && <span className="warn strong">Name may describe a project hook</span>}
         </div>
+
+        {traceLabels.length > 0 && <>
+          <div className="meta">
+            <Link className="tag" to="/?todo=traced-imports">AnyKyty · ps5-1.00</Link>
+            {traceLabels.map(label => <span key={label} className="strong">{label}</span>)}
+          </div>
+          <p className="muted small">
+            One reference run captured calls to traced imports. Site counts refer to the exact decoded instruction.
+            Function counts cover distinct call sites inside the function and can include those same calls.
+            These counts cannot establish how often the function ran or whether the native renderer executed it.
+          </p>
+        </>}
 
         <div className="views" role="tablist">
           <button role="tab" aria-selected={view === 'entry'} onClick={() => setView('entry')}>Entry</button>

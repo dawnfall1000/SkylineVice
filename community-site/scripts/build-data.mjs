@@ -80,6 +80,23 @@ for (const e of entries) {
 if (hooks.size) throw Error(`${hooks.size} installed hooks missing from the Engine Map. Run npm run refresh.`);
 console.log(`${verified} entries with verified installed hooks`);
 attachLocations(root, entries, builds.find(b => b.id === renderer.build), process.argv.includes('--refresh-anchors'));
+const trace = JSON.parse(readFileSync(join(root, 'data/import-coverage.json'), 'utf8'));
+if (trace.sha256 !== builds.find(b => b.id === renderer.build)?.sha256) throw Error('Import trace ELF mismatch');
+const siteCounts = new Map(), producerCounts = new Map();
+for (const [site, owner, count] of trace.calls) {
+  if (![site,owner,count].every(Number.isSafeInteger) || owner < 0 || site < owner ||
+      site > 0xffffffff || count <= 0 || siteCounts.has(site)) throw Error('Invalid import count at ' + site);
+  siteCounts.set(site, count);
+  const prior = producerCounts.get(owner) ?? {sites: 0, producerCalls: 0};
+  producerCounts.set(owner, {sites: prior.sites + 1, producerCalls: prior.producerCalls + count});
+}
+for (const entry of entries) {
+  const va = Number(entry.locate?.addresses?.[renderer.build]?.va);
+  const siteCalls = siteCounts.get(va) ?? 0;
+  const owner = entry.kind === 'function' && producerCounts.get(va);
+  if (siteCalls || owner) entry.importTrace = {siteCalls, sites: owner?.sites ?? 0, producerCalls: owner?.producerCalls ?? 0};
+}
+console.log(`${siteCounts.size} decoded call sites, ${entries.filter(e => e.importTrace).length} entries with observed import traffic`);
 const ids = new Set();
 const names = new Set();
 for (const e of entries) {
@@ -159,6 +176,7 @@ const out = {
     parent: e.parent ? { va: e.parent.va, id: e.parent.id ?? null } : null,
     hook: HOOK_NAME.test(e.name),
     anchors: e.locate.anchors ?? [],
+    importTrace: e.importTrace,
     addresses: Object.fromEntries(Object.entries(e.locate.addresses).map(([b, a]) => [b, { va: a.va, related: a.related ?? [] }])),
     use: { role: e.use?.role ?? null, inputs: e.use?.inputs ?? null, outputs: e.use?.outputs ?? null, gates: e.use?.gates ?? [], notes: e.use?.notes ?? null },
     calls: (e.calls ?? []).map((c) => ({ to: c.to, kind: c.kind, note: c.note ?? null })),

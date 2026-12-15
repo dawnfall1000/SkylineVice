@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useBuild } from '../App';
-import { data, entryById, EVIDENCE_TEXT, groupKey, groupName, hasVerifiedHook, membersOf, TODO, UNASSIGNED, type GroupKind } from '../data';
+import { data, entryById, EVIDENCE_TEXT, groupKey, groupName, hasVerifiedHook, importTraceLabels, membersOf, TODO, UNASSIGNED, type GroupKind } from '../data';
 
 const LIMIT = 200;
 const KINDS = ['function', 'site', 'data', 'vtable', 'table'];
@@ -59,7 +59,7 @@ export function HomePage() {
         <h1 className="plain">Browse entries</h1>
         <p className="lead">
           Find sites in your own copy of the binary. <b>Hook verified</b> means the hook is installed on the pinned build.
-          Runtime observations and role reviews appear under role evidence.
+          AnyKyty counts cover traced imports in one reference run on ps5-1.00. Site and function counts can overlap.
         </p>
 
         <h4>Map filters</h4>
@@ -95,6 +95,7 @@ export function HomePage() {
                 <td>
                   <span className="mono">{e.addresses[build]?.va ?? <span className="warn">not resolved</span>}</span>
                   {hasVerifiedHook(e) && <div className="strong">Hook verified{build !== 'ps5-1.00' && ' on ps5-1.00'}</div>}
+                  {importTraceLabels(e).map(label => <div key={label} className="small"><span className="tag">AnyKyty</span> {label}</div>)}
                 </td>
                 <td><Link to={`/group/lib/${groupKey(e, 'lib')}`}>{groupName('lib', groupKey(e, 'lib'))}</Link></td>
                 <td><Link to={`/group/mod/${e.module}`}>{groupName('mod', e.module)}</Link></td>

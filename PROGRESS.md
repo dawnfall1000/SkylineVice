@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - city-import1 and native handoffs
+AnyKyty city-import1 exited normally. Its last complete snapshot contained 169,390,113 calls across 42 libraries. The [local join](tools/anykyty/README.md) decoded 21,456 distinct title call sites. The map shows counts on 927 entries. Local register samples are excluded.
+City-ab2 standard polling yielded 1.75 and 1.77 FPS versus 1.70 and 1.67 with 100 µs polling. Keep the 1 ms default. Stamp failures were dominated by depth and zero image epoch.
+Native storage generations, bank identities and the job 30 tail selection passed 40 focused tests. Neither the LUT dispatch nor pass 92 has recorded through these new handoffs.
+
 ### 2026-12-15 - city3 cascade stop and pinned locations
 City3 stopped at MV-07 row 34, cascade 0 mode 3 list index 3 count 3, proxy 1035F6CE30 slot 6 063540A0 vtable 0A38C768 job [1,0,0,0]. Job 30 selected the ordered UI source 10055D1530 with secondary and HDR bytes zero.
 Engine Map verified 14,047 pinned locations including all 14,023 imports. The stock ELF has 114 direct jumps and 168 indirect jump slots among these entries. The AnyKyty argument tracer object compiled. Runtime verification pending.

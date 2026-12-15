@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { useBuild } from '../App';
-import { data, downloadGhidraScript, downloadIdaScript, downloadJson, entryById, EVIDENCE_TEXT, groupDescription, groupKey, groupName, hasVerifiedHook, isDraft, libById, membersOf, modById, SOURCE_TEXT, UNASSIGNED, type GroupKind } from '../data';
+import { data, downloadGhidraScript, downloadIdaScript, downloadJson, entryById, EVIDENCE_TEXT, groupDescription, groupKey, groupName, hasVerifiedHook, importTraceLabels, isDraft, libById, membersOf, modById, SOURCE_TEXT, UNASSIGNED, type GroupKind } from '../data';
 
 export function GroupPage() {
   const { kind: rawKind = '', id = '' } = useParams();
@@ -43,6 +43,7 @@ export function GroupPage() {
 
         <section className="block">
           <h2>Members</h2>
+          {members.some(e => e.importTrace) && <p className="muted small">AnyKyty counts cover traced imports in one ps5-1.00 reference run. Site and function counts can overlap.</p>}
           {members.length > 300 && <p className="muted">Showing the first 300 of {members.length}. The exports include all of them.</p>}
           {members.length ? (
             <table>
@@ -51,7 +52,10 @@ export function GroupPage() {
                 {members.slice(0, 300).map((e) => (
                   <tr key={e.id}>
                     <td className="mono"><Link to={`/entry/${e.id}`}>{e.name}</Link></td>
-                    <td className="mono">{e.addresses[build]?.va ?? <span className="warn">not resolved</span>}</td>
+                    <td>
+                      <span className="mono">{e.addresses[build]?.va ?? <span className="warn">not resolved</span>}</span>
+                      {importTraceLabels(e).map(label => <div key={label} className="small"><span className="tag">AnyKyty</span> {label}</div>)}
+                    </td>
                     <td><Link to={`/group/${other}/${groupKey(e, other)}`}>{groupName(other, groupKey(e, other))}</Link></td>
                     {kind === 'lib' && <td>{SOURCE_TEXT[e.library.source]}</td>}
                     <td>{EVIDENCE_TEXT[e.evidence.level]}</td>

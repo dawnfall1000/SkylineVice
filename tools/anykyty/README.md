@@ -22,6 +22,17 @@ Apply `0007-import-args.patch` after the earlier CallTrace patches and rebuild l
 
 An Engine Map anchor locates code or data. It does not imply a call through the import tracer. Internal jumps, data and unexecuted sites have no import samples unless the path also enters a traced import.
 
+After shutdown, join the last complete pair of files from a single capture. The writer refreshes both files periodically, so a live copy can straddle two updates. The local join checks matching counts and only labels call instructions decoded from the original function start to the exact return address. A tail transfer can intervene between this call and the import.
+
+```powershell
+py -3.12 -B tools/anykyty/import_samples.py G:/gta6-run/city-import1.calls.sites G:/gta6-run/city-import1.calls.args.tsv > target/city-import1-samples.tsv
+py -3.12 -B tools/anykyty/import_coverage.py target/city-import1-samples.tsv community-site/data/import-coverage.json
+```
+
+Only the second file is public. It stores the build hash and triples of call-site VA, containing function VA and call count. The city-import1 snapshot covers 42 libraries and 21,737 import/return-address pairs. Of these, 21,460 decoded in the title, 238 came from other modules and 39 had no mapped function. Four pairs shared call instructions with another import, leaving 21,456 distinct title sites. The map contains 927 named entries with matching site or producer evidence.
+
+Generate bounded stock Kyty probes for internal code using `py -3.12 -B tools/kyty/trace/map_probes.py target/map-probes`. Supply one generated file per stock capture using [svtrace](../../docs/howto/kyty-trace.md). The index distinguishes planned probes from non-executable data. Validate the install report and captured events before crediting a hit. Each probe samples at most one hit with a caller chain. At interior sites the registers are machine state, not necessarily arguments.
+
 | Step | Location | Notes |
 | --- | --- | --- |
 | Source | `G:/ak`, branch `AnyKyty` plus local branch `gta6-local` | [base-commits.txt](base-commits.txt): tip `37c9239f` with #1029 and its two follow-ups reverted (simnJS/AnyPS5#1033: device lost at the first gameplay frame on NVIDIA) and [0001-calltrace-per-site-counts.patch](0001-calltrace-per-site-counts.patch) |
