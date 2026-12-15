@@ -7,6 +7,8 @@ from pathlib import Path
 PAIR = re.compile(r'effect=Some\("([^"]+)"\).*?pass=Some\((\d+)\)')
 MODEL = re.compile(r"model mesh (?:indirect|direct) recorded: effect=(\S+) pass=(\d+)")
 ROW = re.compile(r"model geometry snapshot: (\w+) slot=(\d+) row=(\d+) .*?bytes: (\d+), stride: (\d+)")
+MODEL_SKIP = "observed model mesh draw skipped:"
+RECORDING = "mesh job frame recording:"
 SLOTS = re.compile(
     r"mesh draw assembly missing \(table, slot, stage, field\) "
     r"(\[[^\]]*\]) resolved (\[[^\]]*\]) table A roots "
@@ -33,6 +35,18 @@ def report(lines):
             entry = f"{label} missing={missing} resolved={resolved} roots={roots}"
         elif "observed native-material-bind-skip:" in line:
             entry = line.split("observed native-material-bind-skip:", 1)[1].strip()
+        elif MODEL_SKIP in line:
+            detail = line.partition(MODEL_SKIP)[2].strip()
+            pair = PAIR.search(detail)
+            label = "/".join(pair.groups()) if pair else "mesh"
+            # Keep the entire recording failure, including nested view errors.
+            # For other formats retain the call site and the end of the error.
+            _, marker, suffix = detail.partition(RECORDING)
+            if marker:
+                detail = marker + suffix
+            elif len(detail) > 400:
+                detail = detail[:96] + " ... " + detail[-299:]
+            entry = f"{label} skipped {detail}"
         else:
             continue
         if entry not in failures:
