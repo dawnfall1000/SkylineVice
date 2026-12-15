@@ -1,0 +1,15 @@
+va	name	kind	comment
+036A7747	LoadMaterialTileMaskSampledRecord	code	Follow BF6DFC0 wrapper +8 then backing +28h to the sampled record. B9AAA4C maps to CS2706 USER2 +20h. City32b first input R32_UINT 160 by 90.
+036A779D	LoadMaterialTileGroupSampledRecord	code	Follow B9AABD0 wrapper +8 then backing +28h. B9AAA50 maps to CS2706 USER2 +0. City32b second input R8_UINT 160 by 90.
+036A786F	LoadReducedMaterialMaskStorageRecord	code	Bind B9AABC0 directly as the storage record. B9AAAB2 maps to CS2706 USER2 +50h. Same backing as dispatch wrapper B9AABB8.
+036A78A9	LoadReducedMaterialGroupStorageRecord	code	Bind B9AABE8 directly. B9AAAB6 maps to CS2706 USER2 +70h. City32b R8_UINT 20 by 12.
+036A70FE	DispatchInitialMaterialTiles	code	Original pass stride 18h with +30h at 036A6F94 selects variation 2 CS2705. BF6DFC0 mip extent gives 160 by 90 groups on City32b. No native dispatch claimed.
+036A7605	DispatchPrescalarizedLightingLoop	code	Original +90h at 036A74B2 selects variation 6 CS2709 between CS2705 and CS2706. Preserve intervening execution order.
+036A6EB8	LoadMaterialIndirectDiffuseArgumentView	code	B3F0408 feeds B9AAAB8 before CS2705. This same semantic later switches to B9AABC8 for CS2706.
+036A6E36	LoadMaterialIndirectDiffuseListView	code	B3F0418 feeds B9AAAA8 before CS2705. The view points at B3F0410 through +8 in City32b.
+0B3F0400	IndirectDiffuseArgumentBufferRoot	data	City32b count 16 stride 4 flags 98h. Raw view B3F0408. Keep separate from BF6DFB0 120 draw commands.
+0B3F0408	IndirectDiffuseArgumentBufferView	data	Storage view for B3F0400 loaded by 036A6EB8. Indirect diffuse producer also uses this view.
+0B3F0410	IndirectDiffuseTileListRoot	data	City32b count 28800 stride 4 flags 88h. Inferred tile list from CS2705 and dispatch dimensions. Contents unverified.
+0B3F0418	IndirectDiffuseTileListView	data	Storage view of B3F0410 at 036A6E36. Tile list use inferred from CS2705.
+0B9AABB0	InitialMaterialMaskStorageView	data	City32b +8 shares BF6DFC0 backing. B9AAAB2 binds this R32_UINT view at 036A6C44 before CS2705.
+0B9AABD8	InitialMaterialGroupStorageView	data	City32b +8 shares B9AABD0 backing. B9AAAB6 binds this R8_UINT view at 036A6C7E before CS2705.

@@ -1,0 +1,292 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "328f3f661cf2c32efa817df144b595bc51008493",
+  "sources": {
+    "0fe975452659": [
+      "docs/engine/boundary-coverage/live-anykyty/tileviews-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "036A6E36",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57323062,
+      "stock": "488b05db95d4070fb70d643c30084885",
+      "requests": [
+        {
+          "name": "LoadMaterialIndirectDiffuseListView",
+          "comment": "B3F0418 feeds B9AAAA8 before CS2705. The view points at B3F0410 through +8 in City32b.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "0fe975452659:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A6EB8",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57323192,
+      "stock": "488b054995d4070fb70df23b30084885",
+      "requests": [
+        {
+          "name": "LoadMaterialIndirectDiffuseArgumentView",
+          "comment": "B3F0408 feeds B9AAAB8 before CS2705. This same semantic later switches to B9AABC8 for CS2706.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "0fe975452659:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A70FE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57323774,
+      "stock": "e87d9a27fd4c8bb318210100418b06a9",
+      "requests": [
+        {
+          "name": "DispatchInitialMaterialTiles",
+          "comment": "Original pass stride 18h with +30h at 036A6F94 selects variation 2 CS2705. BF6DFC0 mip extent gives 160 by 90 groups on City32b. No native dispatch claimed.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "0fe975452659:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A7605",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57325061,
+      "stock": "e8769527fd4c8bb3182101004c8d2d48",
+      "requests": [
+        {
+          "name": "DispatchPrescalarizedLightingLoop",
+          "comment": "Original +90h at 036A74B2 selects variation 6 CS2709 between CS2705 and CS2706. Preserve intervening execution order.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "0fe975452659:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A7747",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57325383,
+      "stock": "488b49284a394cf340742d4a894cf340",
+      "requests": [
+        {
+          "name": "LoadMaterialTileMaskSampledRecord",
+          "comment": "Follow BF6DFC0 wrapper +8 then backing +28h to the sampled record. B9AAA4C maps to CS2706 USER2 +20h. City32b first input R32_UINT 160 by 90.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "0fe975452659:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A779D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57325469,
+      "stock": "488b49284a394cf340742d4a894cf340",
+      "requests": [
+        {
+          "name": "LoadMaterialTileGroupSampledRecord",
+          "comment": "Follow B9AABD0 wrapper +8 then backing +28h. B9AAA50 maps to CS2706 USER2 +0. City32b second input R8_UINT 160 by 90.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "0fe975452659:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A786F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57325679,
+      "stock": "488b0d4a33300889c2c1ea0248398cd3",
+      "requests": [
+        {
+          "name": "LoadReducedMaterialMaskStorageRecord",
+          "comment": "Bind B9AABC0 directly as the storage record. B9AAAB2 maps to CS2706 USER2 +50h. Same backing as dispatch wrapper B9AABB8.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "0fe975452659:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A78A9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57325737,
+      "stock": "488b0d3833300889c2c1ea0248398cd3",
+      "requests": [
+        {
+          "name": "LoadReducedMaterialGroupStorageRecord",
+          "comment": "Bind B9AABE8 directly. B9AAAB6 maps to CS2706 USER2 +70h. City32b R8_UINT 20 by 12.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "0fe975452659:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F0400",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "IndirectDiffuseArgumentBufferRoot",
+          "comment": "City32b count 16 stride 4 flags 98h. Raw view B3F0408. Keep separate from BF6DFB0 120 draw commands.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "0fe975452659:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F0408",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "IndirectDiffuseArgumentBufferView",
+          "comment": "Storage view for B3F0400 loaded by 036A6EB8. Indirect diffuse producer also uses this view.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "0fe975452659:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F0410",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "IndirectDiffuseTileListRoot",
+          "comment": "City32b count 28800 stride 4 flags 88h. Inferred tile list from CS2705 and dispatch dimensions. Contents unverified.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "0fe975452659:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F0418",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "IndirectDiffuseTileListView",
+          "comment": "Storage view of B3F0410 at 036A6E36. Tile list use inferred from CS2705.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "0fe975452659:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AABB0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "InitialMaterialMaskStorageView",
+          "comment": "City32b +8 shares BF6DFC0 backing. B9AAAB2 binds this R32_UINT view at 036A6C44 before CS2705.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "0fe975452659:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AABD8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "InitialMaterialGroupStorageView",
+          "comment": "City32b +8 shares B9AABD0 backing. B9AAAB6 binds this R8_UINT view at 036A6C7E before CS2705.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "0fe975452659:15"
+          ]
+        }
+      ]
+    }
+  ]
+}

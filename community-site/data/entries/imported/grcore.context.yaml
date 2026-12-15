@@ -17645,6 +17645,134 @@
         va: "0x036A699A"
   evidence:
     level: unreviewed
+- id: site.load-material-indirect-diffuse-list-view
+  name: LoadMaterialIndirectDiffuseListView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A6E36"
+  evidence:
+    level: unreviewed
+- id: site.load-material-indirect-diffuse-argument-view
+  name: LoadMaterialIndirectDiffuseArgumentView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A6EB8"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-initial-material-tiles
+  name: DispatchInitialMaterialTiles
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A70FE"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-prescalarized-lighting-loop
+  name: DispatchPrescalarizedLightingLoop
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A7605"
+  evidence:
+    level: unreviewed
+- id: site.load-material-tile-mask-sampled-record
+  name: LoadMaterialTileMaskSampledRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A7747"
+  evidence:
+    level: unreviewed
+- id: site.load-material-tile-group-sampled-record
+  name: LoadMaterialTileGroupSampledRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A779D"
+  evidence:
+    level: unreviewed
+- id: site.load-reduced-material-mask-storage-record
+  name: LoadReducedMaterialMaskStorageRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A786F"
+  evidence:
+    level: unreviewed
+- id: site.load-reduced-material-group-storage-record
+  name: LoadReducedMaterialGroupStorageRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A78A9"
+  evidence:
+    level: unreviewed
 - id: site.select-material-tile-reduction-extent
   name: SelectMaterialTileReductionExtent
   kind: site

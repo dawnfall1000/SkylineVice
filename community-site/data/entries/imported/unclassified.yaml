@@ -29096,6 +29096,58 @@
         va: "0x0B3F0110"
   evidence:
     level: unreviewed
+- id: data.indirect-diffuse-argument-buffer-root
+  name: IndirectDiffuseArgumentBufferRoot
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F0400"
+  evidence:
+    level: unreviewed
+- id: data.indirect-diffuse-argument-buffer-view
+  name: IndirectDiffuseArgumentBufferView
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F0408"
+  evidence:
+    level: unreviewed
+- id: data.indirect-diffuse-tile-list-root
+  name: IndirectDiffuseTileListRoot
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F0410"
+  evidence:
+    level: unreviewed
+- id: data.indirect-diffuse-tile-list-view
+  name: IndirectDiffuseTileListView
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F0418"
+  evidence:
+    level: unreviewed
 - id: data.g-indirect-diffuse-lighting-effect
   name: g_IndirectDiffuseLightingEffect
   kind: data
@@ -29990,6 +30042,19 @@
         va: "0x0B9AABA8"
   evidence:
     level: unreviewed
+- id: data.initial-material-mask-storage-view
+  name: InitialMaterialMaskStorageView
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AABB0"
+  evidence:
+    level: unreviewed
 - id: data.material-tile-grid-primary
   name: MaterialTileGridPrimary
   kind: data
@@ -30040,6 +30105,19 @@
     addresses:
       ps5-1.00:
         va: "0x0B9AABD0"
+  evidence:
+    level: unreviewed
+- id: data.initial-material-group-storage-view
+  name: InitialMaterialGroupStorageView
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AABD8"
   evidence:
     level: unreviewed
 - id: data.material-tile-group-storage
