@@ -128,13 +128,18 @@ pub(super) fn transition(
         let initialized = chokes::drain_first_init_of(rec, image, access.image)?;
         if access.read_old && first && !initialized {
             let state = chokes::tracked_whole_access(image, access.image)?;
+            // The last use is a write, or (AF) an earlier frame's ocean writer left these
+            // contents and only reads followed (live2p: the water draw sampled it in between).
+            let written = state.is_some_and(|s| s.access.intersects(
+                vk::AccessFlags2::TRANSFER_WRITE | vk::AccessFlags2::SHADER_STORAGE_WRITE
+            ));
+            let provenance = if written { Ok(0) } else { water_ocean_content::check(image, access, rec.key) };
             ensure!(
-                state.is_some_and(|s| s.access.intersects(
-                    vk::AccessFlags2::TRANSFER_WRITE | vk::AccessFlags2::SHADER_STORAGE_WRITE
-                )),
-                "CS1446 prior primary contents unverified {:?} generation {} state {state:?}",
+                provenance.is_ok(),
+                "CS1446 prior primary contents unverified {:?} generation {} state {state:?} ({})",
                 access.image,
-                access.generation
+                access.generation,
+                provenance.err().unwrap_or_default()
             );
         }
     }
