@@ -74,6 +74,42 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(bc.rule_status(self.rule("stock-ok", ()), rb, rs), "callee-stock-ok")
         self.assertIsNone(bc.rule_status(self.rule("pending", ()), rb, rs))
 
+    def digest_rule(self, length, digest):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "covered.tsv"
+            path.write_text(
+                "callee\tclass\treason\tevidence_site\tpatched_sites\tstock_spans\n"
+                "002CDFE0\tstock-ok\treviewed\trow\t\t"
+                f"002CDFE0:sha256:{length}:{digest};002CE17F:ab\n",
+                encoding="utf-8",
+            )
+            return bc.load_rules(path)[0x002CDFE0]
+
+    def test_stock_ok_requires_digest_and_exact_bytes_in_both_images(self):
+        image = {0x002CDFE0: b"abcd", 0x002CE17F: b"\xab"}
+        rule = self.digest_rule(4, hashlib.sha256(b"abcd").hexdigest())
+        _, good = self.readers(image)
+        self.assertEqual(bc.rule_status(rule, good, good), "callee-stock-ok")
+        for site, data in ((0x002CDFE0, b"abcX"), (0x002CDFE0, b"abc"),
+                           (0x002CE17F, b"\xac"), (0x002CE17F, b"")):
+            with self.subTest(site=hex(site), data=data):
+                _, bad = self.readers({**image, site: data})
+                self.assertIsNone(bc.rule_status(rule, good, bad))
+                self.assertIsNone(bc.rule_status(rule, bad, good))
+                self.assertIsNone(bc.rule_status(rule, bad, bad))
+
+        # Matching the hash of a short read cannot prove the declared span.
+        short_rule = self.digest_rule(4, hashlib.sha256(b"abc").hexdigest())
+        _, short = self.readers({**image, 0x002CDFE0: b"abc"})
+        self.assertIsNone(bc.rule_status(short_rule, short, short))
+
+    def test_stock_digest_rejects_bad_length_or_hash(self):
+        digest = hashlib.sha256(b"abcd").hexdigest()
+        for length, value in ((0, digest), (1048577, digest), (4, digest[:-1]),
+                              (4, digest + "0"), (4, "g" + digest[1:]), (4, digest.upper())):
+            with self.subTest(length=length, digest=value), self.assertRaises(ValueError):
+                self.digest_rule(length, value)
+
     def test_manifest_validation(self):
         header = "callee\tclass\treason\tevidence_site\tpatched_sites\tstock_spans\n"
         for row in (

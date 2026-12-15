@@ -6,7 +6,8 @@ Static inventory: 38 entries, 127 edges. Candidate native actions: cpu-replay=1,
 
 ## Priority findings
 
-- `002CDFE0` is a tagged CPU delegate dispatcher with an inlined sampler/list mutation path, not a renderer-only callee. The narrow `002CE17F` state cut preserves the generic tail calls and all CPU effects. Close the weak-arm rejoin before dispatch.
+- City91 supersedes the proposed `002CE17F` cut for `002CDFE0`. The tagged CPU dispatcher reads a float after the `89597F62` lookup and indexes the state ID table. The direct branch and the weak-call return at `002CE6FD` both enter `002CE17F`. The converted TLS helper at `0F63F8D3` rejoins at `002CE188`. The load at `002CE194` reads the scoped thread block at TLS minus 0x28. On a changed ID the title writes the word at +0x12228 and ORs 0x20 at +0x123B2, then rejoins `002CE21A`. These are BLEND_STATE_ID and bit 21 of DIRTY_MASK_2 in sv-frame thread_render_state.rs. Both are engine fields in renderer-boundary/fields.tsv.
+- The stock-ok rule checks both converted images over [002CDFE0,002CE7A2) and the entire 46-byte TLS helper. It covers the 63 direct edges into the dispatcher. Indirect delegate targets, availability of a live thread scope and consumption of dirty state by a draw remain separate checks. No extra hook is installed.
 - `018E4F80` has four installed patches, including a refusal at `018E52A6`; it still needs the ordered UI HDR composite. Static parent `0113C130 -> 031B6BA0` is present.
 - `0131FD30` has four installed patches but still loads the context. The pseudo-C dump failed, so assembly store inventory is evidence, not a replacement specification.
 - `01203FF0` is statically linked from three frame roots through `01A1E520`; it writes title-visible constants/masks, so a no-op tail is incorrect.

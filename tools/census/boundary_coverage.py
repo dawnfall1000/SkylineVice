@@ -97,6 +97,7 @@ class CoverageRule:
     evidence_site: str
     patched_sites: tuple[int, ...]
     stock_spans: tuple[tuple[int, bytes], ...]
+    stock_hashes: tuple[tuple[int, int, str], ...] = ()
 
 
 def load_rules(path):
@@ -122,8 +123,15 @@ def load_rules(path):
                 raise ValueError(f"{path}:{line}: unknown class {classification!r}")
             sites = tuple(address(s) for s in row["patched_sites"].split(";") if s)
             spans = []
+            hashes = []
             for span in filter(None, row["stock_spans"].split(";")):
                 site, expected = span.split(":", 1)
+                if expected.startswith("sha256:"):
+                    match = re.fullmatch(r"sha256:([1-9][0-9]{0,6}):([0-9a-f]{64})", expected)
+                    if not match or int(match[1]) > 1048576:
+                        raise ValueError(f"{path}:{line}: invalid stock hash span")
+                    hashes.append((address(site), int(match[1]), match[2]))
+                    continue
                 if not re.fullmatch(r"(?:[0-9A-Fa-f]{2})+", expected):
                     raise ValueError(f"{path}:{line}: invalid stock bytes")
                 spans.append((address(site), bytes.fromhex(expected)))
@@ -133,7 +141,8 @@ def load_rules(path):
                 raise ValueError(f"{path}:{line}: inside-cut has no console arms")
             if classification == "stock-guard" and not spans:
                 raise ValueError(f"{path}:{line}: guarded stock needs exact guard spans")
-            rules[callee] = CoverageRule(classification, row["reason"], row["evidence_site"], sites, tuple(spans))
+            rules[callee] = CoverageRule(classification, row["reason"], row["evidence_site"],
+                                         sites, tuple(spans), tuple(hashes))
     return rules
 
 
@@ -147,6 +156,12 @@ def rule_status(rule, rb, rs):
         # converter E9 shim (even retargeted) or a staged trap as an inside-cut.
         if (len(original) != 5 or len(staged) != 5 or original == staged
                 or original[0] == 0xE9 or staged[0] != 0xE9):
+            return None
+    # Pin complete reviewed bodies without copying executable code into the map.
+    for site, size, digest in rule.stock_hashes:
+        original = rb(site + SHIFT, size)
+        if (len(original) != size or original != rs(site + SHIFT, size)
+                or hashlib.sha256(original).hexdigest() != digest):
             return None
     for site, expected in rule.stock_spans:
         if rb(site + SHIFT, len(expected)) != expected or rs(site + SHIFT, len(expected)) != expected:

@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [opticalrows](tools/ida/batches/opticalrows/README.md) pin dded02fb. Six sites verified on reopen. Eight query copies refreshed, Zword revision 115.
-- **Latest boot** City90 lost the Vulkan device at frame 438, epoch 1318, after caster marker 161 and before marker 186 completed. CS289 was omitted before recording. The mask and exposure dependencies remain open.
+- **Latest boot** City91 reached frame 450 with caster stage 1-6423 skipped. No device loss observed in 235 seconds. Loading art remained visible at 212 seconds. MV-14 omitted all 180 draws.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,149/5,116 (61.55%) PE isolation on City88 through City90, 1,967 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,618 documented installed hooks across 14,570 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 — [City91 scoped render state](docs/engine/boundary-coverage/chunks/phase-job-1.md)
+- Stage 276761eb passed 994 imports and 1,071 exports. Frame 433 recorded CS289 at 160×90×1 and CS2705/2706. No independent proof of mask completion. MV-13 lacked the shadow reveal for CS2707. MV-14 lacked CS2708 and pixel bindings. PO-17 lacked a full write. No RSF call.
+- After boot, reviewed 002CDFE0 and the converted TLS helper against both PEs. Exactly 63 direct sites changed to stock-ok. Boundary coverage rose from 3,149 to 3,212/5,116 (62.78%), leaving 1,904 uncovered. All 31 census tests passed. Engine Map rebuilt with 14,570 anchors.
+- Local evidence in target/ps5-kyty-city91.log.err, target/city91-frame.png and target/city91-reviewed/edges.tsv. The pre-boot census and ledger preserve the original 1,967 uncovered sites.
 
 ### 2026-12-15 — [Water and bloom publication](tools/ida/batches/opticalrows/README.md)
 - Six instruction sites verified after reopening. Four function bodies refreshed. MainView remains a header-only fallback. Engine Map regenerated from City90 with 14,570 anchors, all 1,618 installed contracts documented and zero link-slot mismatches.
