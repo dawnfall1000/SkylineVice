@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0330C5BA	ReleaseCameraConstantConsoleStorageBranch	0330C5BA	ELF_BYTES_MATCH	PASS
+0330C5EE	ReleaseCameraConstantStorageUnwind	0330C5EE	ELF_BYTES_MATCH	PASS
+0386BC5A	KeyedBufferPriorStorageBranch	0386BC5A	ELF_BYTES_MATCH	PASS
+0386BDA3	KeyedBufferPriorStorageRejoin	0386BDA3	ELF_BYTES_MATCH	PASS

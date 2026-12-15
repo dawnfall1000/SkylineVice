@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [spanjoin](tools/ida/batches/spanjoin/README.md) pin baa5371e. Verified 000B4853 on reopen. Eight query copies refreshed, one Hex-Rays body, Zword revision 105.
-- **Latest boot** City18b waited at epoch 1417, recorded the fabric draw at 1498 and retired both RT scenes for 689 frames through epoch 2186. Job 17 stopped on ClearExtra for grids 0 and 1 at 2187. The acquired frame at 1502 showed a loading indicator over black. Gameplay, native 3D output and uninterrupted audio remain unverified.
+- **Canonical IDA** [citystorage](tools/ida/batches/citystorage/README.md) pin bb7b641f. Four sites verified after reopen, eight pool copies refreshed, two bodies regenerated, Zword revision 105.
+- **Latest boot** City20 retired 119 scene submissions through epoch 1460. Job 82 stopped on missing trail and viewport dispatches after model recording at 1614. City18b remains the furthest two-scene checkpoint at 2186. Gameplay and the ocean fix remain unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,124/5,116 (61.06%) PE isolation on City20. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,277 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City20 particle stop and storage verification
+Job 82 selected 17 sprites and five trails. CS1126, CS1127 and CS1128 built without dispatch. No two-scene retirement on this route.
+Through scene 0 serial 20, full 8192-call upload windows totaled 505,872,840 bytes vs City18b 35,064,341,224. First reuse was a 960,000-byte input. Workloads differ and these counters exclude partial windows.
+The keyed prior release now preserves bucket callbacks and refuses legacy pool writes. The Vulkan lease alone cannot prove storage ownership. No new coverage claimed. Seven branch windows and 18 focused Rust tests passed.
 
 ### 2026-12-15 - City20 retirement and ocean simulation
 [Camera retirement](docs/engine/boundary-coverage/live-anykyty/camera-retire.md) gained 78 inside cuts. The changed teardown call 084E585E remains open. [Rollover](docs/engine/boundary-coverage/live-anykyty/rollover-replay.md) and [keyed buffers](docs/engine/boundary-coverage/live-anykyty/buffer-replay.md) still replay stock.

@@ -5379,7 +5379,9 @@ pub fn release_guard(image: usize, record: usize, token: usize) -> bool {
 /// the console storage branch of `ReleaseRetailBufferRoot` (00C957FA) / `ReleaseTextureBackingReference`
 /// (00C87A17), `ptr` = the object (RBX); 0 replays the stock branch, 1 skips both console arms
 /// (native object), 2 is the named refusal (see `startup_lifetime`). Selector 11
-/// uses the same decision at 0330C5BA with the record in RDI. which 3 (w2-10):
+/// uses the same decision at 0330C5BA with the record in RDI. Selector 12
+/// checks the keyed prior in RBX at 0386BC5A before loading its guest storage.
+/// which 3 (w2-10):
 /// 04167006 in `04166FA0`, `ptr` = the backing whose state block 01BCB3A0 just produced; see
 /// `promote_states` (0 stock read, 1 native fill + epilogue, 2 UD2). All others return 0
 /// (replay the stock window).
@@ -5417,6 +5419,9 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _fra
         },
         11 => unsafe {
             crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::CameraConstantRecordBacking, ptr)
+        },
+        12 => unsafe {
+            crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::KeyedBufferPrior, ptr)
         },
         2 if ptr != 0 => release_guard(image, ptr, unsafe { rd::<usize>(ptr + 0x18) }) as u32,
         3 if ptr != 0 => promote_states(image, ptr),

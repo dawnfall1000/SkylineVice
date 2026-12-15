@@ -210,6 +210,10 @@ CONSOLE_STORAGE_BRANCHES = (
     # RDI is still the record. Only the later CPU allocator arm copies it to RBX.
     (sym("ReleaseCameraConstantConsoleStorageBranch"), 11, "4889f0482b05cc270b0b", "4889f9", (6, 10),
      sym("ReleaseCameraConstantStorageUnwind")),
+    # 0386BC4E copied the prior to RBX before _SAVE borrows R11. Replay
+    # loads RSI from the prior, leaving both RIP-relative reads in place.
+    (sym("KeyedBufferPriorStorageBranch"), 12, "498b73184889f0", "4889d9", (),
+     sym("KeyedBufferPriorStorageRejoin")),
 )
 # Stock bytes the cut relies on: the branch conditions, both console arms, and the rejoin points.
 CONSOLE_STORAGE_ANCHORS = (
@@ -244,6 +248,16 @@ CONSOLE_STORAGE_ANCHORS = (
     (sym("ReleaseCameraConstantConsoleStorageBranch") + 0xA,
      "483b05dd270b0b722c4889fbf6c1027509488b3de44b480beb07488b3dcb4b480b488b07ff50104889df"),
     (sym("ReleaseCameraConstantStorageUnwind"), "4883c4085b5de93760fefc"),
+    # 0386BC10: non-null prior, movzx edx,[r11+10h], mov rbx,r11, test dl,4.
+    (sym("KeyedBufferPriorStorageBranch") - 0x1A,
+     "4d85db0f8482000000410fb753104c89dbf6c2040f8449010000"),
+    # Unsigned pool test, split bucket loads and common allocator call.
+    (sym("KeyedBufferPriorStorageBranch") + 7,
+     "482b052831b50a483b053931b50a0f82810300004c89db44894dd4f6c2020f85f5000000"
+     "4885f60f8415010000488b3d2b55f20ae9ec000000"),
+    (sym("KeyedBufferPriorStorageRejoin") - 0x29,
+     "4885f67424488b3d2a54f20a488b074489c34189cfff50104c8b5d10448b4dd44189d84489f94c89db"),
+    (sym("KeyedBufferPriorStorageRejoin"), "b800f0ffff23430c"),
 )
 
 # All five pixel planes go through the same Bink-specific CPU mapping contract.
@@ -385,7 +399,7 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
         thunk.restore()
         thunk.replay(*relocation)            # RIP-relative read, relocated
         fragment.extend(thunk.finish())
-    # S1 1.3.5: shared console storage bridge (which 6..11 of `free`).
+    # S1 1.3.5: shared console storage bridge (which 6..12 of `free`).
     for elf, which, window, ptr_move, relocation, rejoin in CONSOLE_STORAGE_BRANCHES:
         site, entry = _pe(elf), base + len(fragment)
         thunk = _Thunk(entry, site, window, iats)
@@ -403,7 +417,7 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
         thunk.resume(rejoin)                 # 1 = native object: skip both console arms
         thunk.at("stock")
         thunk.restore()
-        thunk.replay(*relocation)            # mov rax,rsi; sub rax,[rip] (relocated)
+        thunk.replay(*relocation)            # relocate the pool-base read only when inside the window
         fragment.extend(thunk.finish())
     # r225: CPU lock at the 0133E600 texture arm (which 5 of `free`, always replays stock).
     for elf, which, window, ptr_move, _ in CPU_LOCKS:

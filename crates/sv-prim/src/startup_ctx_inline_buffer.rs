@@ -442,20 +442,30 @@ pub unsafe fn snapshot(
     Ok(Some(Snapshot { area, descriptor, decoded, bytes }))
 }
 
-/// The bytes a decoded buffer bounds, copied now. `what` names the source in refusals.
+/// Keep the guest borrow inside the callback, including on a cache hit.
 ///
 /// # Safety
-/// `readable` answers for committed memory; the range is only read when it says so.
-unsafe fn snapshot_bytes(decoded: &Decoded, what: &str, readable: &dyn Fn(usize, usize) -> bool) -> Result<Vec<u8>> {
+/// `readable` must attest the range for the duration of the read.
+unsafe fn with_nonempty_bytes<R>(
+    decoded: &Decoded,
+    what: impl std::fmt::Display,
+    readable: &dyn Fn(usize, usize) -> bool,
+    consume: impl FnOnce(&[u8]) -> R,
+) -> Result<R> {
     ensure!(decoded.bytes <= MAX_BYTES, "ctx-inline V# {what}: {} bytes exceed the {MAX_BYTES:#x} snapshot cap", decoded.bytes);
-    Ok(if decoded.bytes == 0 {
-        vec![0; decoded.stride.max(4) as usize]
-    } else {
-        let addr = usize::try_from(decoded.addr).context("descriptor address")?;
-        let len = decoded.bytes as usize;
-        ensure!(addr != 0 && readable(addr, len), "ctx-inline V# {what}: title range {addr:#x}+{len:#x} is not readable memory");
-        unsafe { std::slice::from_raw_parts(addr as *const u8, len).to_vec() }
-    })
+    let addr = usize::try_from(decoded.addr).context("descriptor address")?;
+    let len = decoded.bytes as usize;
+    ensure!(addr != 0 && len != 0 && readable(addr, len), "ctx-inline V# {what}: title range {addr:#x}+{len:#x} is not readable memory");
+    Ok(consume(unsafe { std::slice::from_raw_parts(addr as *const u8, len) }))
+}
+
+/// # Safety
+/// As [`with_nonempty_bytes`]. Empty descriptors supply one zero element.
+unsafe fn snapshot_bytes(decoded: &Decoded, what: impl std::fmt::Display, readable: &dyn Fn(usize, usize) -> bool) -> Result<Vec<u8>> {
+    if decoded.bytes == 0 {
+        return Ok(vec![0; decoded.stride.max(4) as usize]);
+    }
+    unsafe { with_nonempty_bytes(decoded, what, readable, <[u8]>::to_vec) }
 }
 
 /// S3 BN-C: snapshot of a native [`InlineBuffer`] (no context record).
@@ -464,8 +474,7 @@ unsafe fn snapshot_bytes(decoded: &Decoded, what: &str, readable: &dyn Fn(usize,
 /// As [`snapshot`]: `readable` must answer for the CPU range.
 pub unsafe fn snapshot_cpu(buffer: &InlineBuffer, readable: &dyn Fn(usize, usize) -> bool) -> Result<(Decoded, Vec<u8>)> {
     let decoded = buffer.decoded()?;
-    let what = format!("{buffer:?}");
-    let bytes = unsafe { snapshot_bytes(&decoded, &what, readable) }?;
+    let bytes = unsafe { snapshot_bytes(&decoded, format_args!("{buffer:?}"), readable) }?;
     Ok((decoded, bytes))
 }
 
@@ -608,7 +617,26 @@ thread_local! {
     static READ_UPLOADS: RefCell<ReadUploads> = RefCell::new(ReadUploads::default());
 }
 
-/// Reuse a large structured upload only after comparing a new snapshot at
+enum ReadSource {
+    Reuse(NativeBinding),
+    Upload(Vec<u8>),
+}
+
+/// # Safety
+/// As [`with_nonempty_bytes`]. Only a miss copies the guest range. The
+/// resulting owned bytes feed both the upload and the cache.
+unsafe fn read_source(key: ReadKey, decoded: &Decoded, readable: &dyn Fn(usize, usize) -> bool) -> Result<ReadSource> {
+    unsafe {
+        with_nonempty_bytes(decoded, format_args!("{:?}", key.input), readable, |bytes| {
+            match READ_UPLOADS.with_borrow(|rows| rows.find(key, bytes)) {
+                Some(hit) => ReadSource::Reuse(hit),
+                None => ReadSource::Upload(bytes.to_vec()),
+            }
+        })
+    }
+}
+
+/// Reuse a large structured upload only after comparing the current bytes at
 /// consumption time. A CPU writer can change the array between two draws.
 ///
 /// # Safety
@@ -620,18 +648,23 @@ pub unsafe fn bind_cpu_read_only(image: usize, buffer: &InlineBuffer, frame: Fra
 
 unsafe fn bind_cpu_snapshot(image: usize, buffer: &InlineBuffer, frame: Option<FrameGeneration>) -> Result<NativeBinding> {
     let readable = |addr: usize, len: usize| crate::startup_rawview_pool::readable(addr, len);
-    let (decoded, bytes) = unsafe { snapshot_cpu(buffer, &readable) }?;
+    let decoded = buffer.decoded()?;
     let key = frame
-        .filter(|_| decoded.class == Class::Structured && (0x1_0001..=READ_ONLY_BYTES).contains(&bytes.len()))
+        .filter(|_| decoded.class == Class::Structured && (0x1_0001..=READ_ONLY_BYTES as u64).contains(&decoded.bytes))
         .map(|frame| ReadKey { frame, image, input: *buffer });
-    if let Some(key) = key
-        && let Some(hit) = READ_UPLOADS.with_borrow(|rows| rows.find(key, &bytes))
-    {
-        sv_core::startup_guard_log::observe_once("ctx-inline read-only reuse", 0, || {
-            format!("ptr={:#x} bytes={} frame={:?}", buffer.ptr, bytes.len(), key.frame)
-        });
-        return Ok(hit);
-    }
+    let bytes = if let Some(key) = key {
+        match unsafe { read_source(key, &decoded, &readable) }? {
+            ReadSource::Reuse(hit) => {
+                sv_core::startup_guard_log::observe_once("ctx-inline read-only reuse", 0, || {
+                    format!("ptr={:#x} bytes={} frame={:?}", buffer.ptr, decoded.bytes, key.frame)
+                });
+                return Ok(hit);
+            }
+            ReadSource::Upload(bytes) => bytes,
+        }
+    } else {
+        unsafe { snapshot_bytes(&decoded, format_args!("{buffer:?}"), &readable) }?
+    };
     let describe = || {
         format!(
             "native CPU buffer {buffer:?} class {:?} -> {} bytes stride {} format {:?}; bound native from the frame upload owner",
@@ -732,6 +765,44 @@ mod tests {
         assert!(rows.find(key, &bytes).is_some());
         drop(hit);
         assert!(rows.find(key, &bytes).is_none());
+    }
+
+    #[test]
+    fn read_only_upload_checks_live_bytes_and_owns_only_the_miss() {
+        let mut data = vec![3u8; 96_000];
+        let len = data.len();
+        let ptr = data.as_mut_ptr();
+        let key = read_key(ptr as usize, len);
+        let decoded = key.input.decoded().unwrap();
+        let upload = fake_upload(len);
+        READ_UPLOADS.with_borrow_mut(|rows| rows.insert(key, data.clone(), &upload));
+        let readable = |addr, size| addr == ptr as usize && size == len;
+        // SAFETY: data remains allocated throughout and writes occur between reads.
+        let read = || unsafe { read_source(key, &decoded, &readable) }.unwrap();
+        assert!(matches!(read(), ReadSource::Reuse(_)));
+        unsafe { ptr.add(len - 1).write(7) };
+        let ReadSource::Upload(bytes) = read() else { panic!("changed last byte reused the old upload") };
+        unsafe { ptr.add(len - 1).write(3) };
+        assert_eq!(bytes[len - 1], 7);
+        assert!(matches!(read(), ReadSource::Reuse(_)));
+        READ_UPLOADS.with_borrow_mut(|rows| rows.0.clear());
+    }
+
+    #[test]
+    fn read_only_upload_revalidates_range_before_cache_hit() {
+        let data = vec![5u8; 96_000];
+        let key = read_key(data.as_ptr() as usize, data.len());
+        let decoded = key.input.decoded().unwrap();
+        let upload = fake_upload(data.len());
+        READ_UPLOADS.with_borrow_mut(|rows| rows.insert(key, data.clone(), &upload));
+        let deny = |addr, len| {
+            assert_eq!((addr, len), (data.as_ptr() as usize, data.len()));
+            false
+        };
+        // SAFETY: the validator denies access even though the cache has a live lease.
+        let error = unsafe { read_source(key, &decoded, &deny) }.err().expect("unreadable range");
+        assert!(error.to_string().contains("is not readable memory"));
+        READ_UPLOADS.with_borrow_mut(|rows| rows.0.clear());
     }
 
     #[test]

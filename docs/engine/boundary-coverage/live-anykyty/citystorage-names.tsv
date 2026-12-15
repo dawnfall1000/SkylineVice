@@ -1,0 +1,5 @@
+va	name	kind	comment
+0330C5BA	ReleaseCameraConstantConsoleStorageBranch	code	0330C590 reaches this split only with non-null RSI and record+10h mask 4 set. RDI holds the backing. The pool arm appends to ctx+12180h and the bucket arm calls allocator slot +10h. City20 isolates both before CPU cleanup. No GPU completion inferred.
+0330C5EE	ReleaseCameraConstantStorageUnwind	code	Both owned storage arms unwind here before tail-jumping to 002F2630. Null and unowned storage bypass the frame and jump to 002F2630 directly. Do not bypass backing retirement.
+0386BC5A	KeyedBufferPriorStorageBranch	code	0386BC10 nonzero key with prior R11 copied to RBX and [prior+10h] mask 4 set. Load [prior+18h] before pool classification or bucket release. A Vulkan lease for this record alone does not establish ownership of its old storage.
+0386BDA3	KeyedBufferPriorStorageRejoin	code	Rejoin before writing the keyed buffer stride, count, usage and format. Keep prior record and planner node updates. Key zero takes the separate 025D58D0 route.

@@ -84612,6 +84612,8 @@ va	name	kind
 0330C459	call___stack_chk_fail_330c459	code
 0330C560	DeleteRetailCountStrideBufferShell	function
 0330C590	ReleaseCameraConstantResourceRecordBacking	function
+0330C5BA	ReleaseCameraConstantConsoleStorageBranch	code
+0330C5EE	ReleaseCameraConstantStorageUnwind	code
 0330C99F	reference___stack_chk_guard_330c99f	code
 0330CA10	call___stack_chk_fail_330ca10	code
 0330CCB1	reference___stack_chk_guard_330ccb1	code
@@ -93635,6 +93637,8 @@ va	name	kind
 0386BAFF	reference___stack_chk_guard_386baff	code
 0386BC03	call___stack_chk_fail_386bc03	code
 0386BC10	CreateKeyedTransientBuffer	function
+0386BC5A	KeyedBufferPriorStorageBranch	code
+0386BDA3	KeyedBufferPriorStorageRejoin	code
 0386C060	CreateRetailScaledKeyedTextureView	function
 0386C06F	reference___stack_chk_guard_386c06f	code
 0386C1E6	call___stack_chk_fail_386c1e6	code

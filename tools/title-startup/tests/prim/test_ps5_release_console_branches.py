@@ -1,4 +1,4 @@
-"""S1 1.3.5 console storage branch cuts of release and constructor arms (texfamily `free` which 6..11).
+"""S1 1.3.5 console storage branch cuts of release and constructor arms (texfamily `free` which 6..12).
 
 GPU-free and boot-free: checks every window and anchor against the retail ELF, runs the texfamily
 installer on a synthetic reader over the ELF, and decodes the emitted thunks (selector, export
@@ -75,33 +75,41 @@ def main():
         0x01BCBD6D: (0x01BCBD6D, 9, 0x01BCBFD3),
         0x040D425A: (0x040D425A, 10, 0x040D4522),
         sym("ReleaseCameraConstantConsoleStorageBranch"): (0x0330C5BA, 11, 0x0330C5EE),
+        sym("KeyedBufferPriorStorageBranch"): (0x0386BC5A, 12, 0x0386BDA3),
     }
     assert len(edge.CONSOLE_STORAGE_BRANCHES) == len(expected)
     for elf, which, window, ptr_move, relocation, rejoin in edge.CONSOLE_STORAGE_BRANCHES:
         va, want_which, want_rejoin = expected[elf]
         assert (elf, which, rejoin) == (va, want_which, want_rejoin), hex(elf)
-        assert ptr_move == {10: "4c89e1", 11: "4889f9"}.get(which, "4889d9") and relocation == (6, 10)
+        assert ptr_move == {10: "4c89e1", 11: "4889f9"}.get(which, "4889d9")
+        assert relocation == (() if which == 12 else (6, 10))
         if which == 11:
             unwind = read(rejoin + PE, 11)
             assert unwind[:6] == bytes.fromhex("4883c4085b5d")
             assert find_rel(unwind, rejoin, "e9", 0x002F2630) == [6]
         assert read(elf + PE, len(window) // 2) == bytes.fromhex(window), hex(elf)
-        # The relocated read is RendererLegacyStorageBaseInput.
-        disp, = struct.unpack_from("<i", bytes.fromhex(window), 6)
-        assert elf + 10 + disp == sym("RendererLegacyStorageBaseInput"), hex(elf + 10 + disp)
+        # Selector 12 resumes just before the pool-base read. Its RBX copy
+        # must precede _SAVE, which borrows R11 as a spill pointer.
+        if which == 12:
+            assert read(elf + PE - 12, 3) == bytes.fromhex("4c89db")
+            assert window == "498b73184889f0"
+        sub = elf + (7 if which == 12 else 3)
+        assert find_rel(read(sub + PE, 7), sub, "482b05", sym("RendererLegacyStorageBaseInput")) == [0]
     for elf, window in edge.CONSOLE_STORAGE_ANCHORS:
         assert read(elf + PE, len(window) // 2) == bytes.fromhex(window), hex(elf)
     # The segment-arm compare reads base + 0x18 (RendererLegacyStorageOffsetInput), as the native
     # decision does; the bucket arm loads [0E7911C0] / [0E7911B0].
-    for elf, _, _, _, _, _ in edge.CONSOLE_STORAGE_BRANCHES:
-        cmp = read(elf + 10 + PE, 7)
+    for elf, which, _, _, _, _ in edge.CONSOLE_STORAGE_BRANCHES:
+        cmp_at = elf + (14 if which == 12 else 10)
+        cmp = read(cmp_at + PE, 7)
         disp, = struct.unpack_from("<i", cmp, 3)
-        assert elf + 17 + disp == sym("RendererLegacyStorageBaseInput") + 0x18
+        assert cmp_at + 7 + disp == sym("RendererLegacyStorageBaseInput") + 0x18
         if elf in (0x01BCBD6D, 0x040D425A):
             continue  # These constructor arms branch to separate bucket tails (anchored rejoin).
         # 0330C590 uses a short pool jump and saves RDI in RBX after the jump.
         first = 0x1B if elf == 0x0330C5BA else 0x1C
-        for off, cell in ((first, 0x10), (first + 9, 0x0)):
+        offsets = (0x34, 0x125) if which == 12 else (first, first + 9)
+        for off, cell in zip(offsets, (0x10, 0x0)):
             mov = read(elf + off + PE, 7)
             assert mov[:3] == bytes.fromhex("488b3d"), (hex(elf), mov.hex())
             disp, = struct.unpack_from("<i", mov, 3)
@@ -135,10 +143,16 @@ def main():
         assert len(find_rel(code, entry, "ff15", free_iat)) == 1, "one call through the free export"
         assert code.find(bytes.fromhex("85c00f84")) >= 0 and code.find(bytes.fromhex("83f8010f85")) >= 0, "0/1/2 dispatch"
         assert len(find_rel(code, entry, "e9", rejoin + PE)) == 1, "native rejoin after both console arms"
-        # Stock path: `mov rax,rsi; sub rax,[RendererLegacyStorageBaseInput]` relocated, then resume at +10.
-        replay = find_rel(code, entry, "4889f0482b05", sym("RendererLegacyStorageBaseInput") + PE)
-        assert len(replay) == 1, "relocated replay"
-        assert len(find_rel(code, entry, "e9", elf + 10 + PE)) == 1, "stock resume"
+        if which == 12:
+            # Pop R11 through RAX (including R9 and RCX), flags and red zone
+            # before either jumping to publication or replaying [R11+18h].
+            restored = bytes.fromhex("415b415a415941585f5e5a59589d488da42480000000")
+            for target, replay in ((rejoin, b""), (elf + 7, bytes.fromhex(window))):
+                assert len(find_rel(code, entry, (restored + replay).hex() + "e9", target + PE)) == 1
+        else:
+            replay = find_rel(code, entry, "4889f0482b05", sym("RendererLegacyStorageBaseInput") + PE)
+            assert len(replay) == 1, "relocated replay"
+            assert len(find_rel(code, entry, "e9", elf + 10 + PE)) == 1, "stock resume"
         assert code.endswith(bytes.fromhex("0f0b")), "refusal ends in the focused UD2"
     print(f"console storage branches: {len(expected)} cuts, {len(edge.CONSOLE_STORAGE_ANCHORS)} anchors match {elf_path.name}; "
           f"{len(patches)} texfamily windows installed without overlap")

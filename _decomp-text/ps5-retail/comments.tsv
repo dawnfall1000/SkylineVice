@@ -133329,6 +133329,8 @@ va	kind	text
 0330C437	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0330C459	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0330C590	line_rpt	ReleaseCameraConstantResourceRecordBacking. Generic record destructor releases backing if owned, using aggregate retirement or allocator selected by flags. First GPU reader and retirement ordering remain open.
+0330C5BA	line_rpt	citystorage [e08f0164b61e:2] | 0330C590 reaches this split only with non-null RSI and record+10h mask 4 set. RDI holds the backing. The pool arm appends to ctx+12180h and the bucket arm calls allocator slot +10h. City20 isolates both before CPU cleanup. No GPU completion inferred.
+0330C5EE	line_rpt	citystorage [e08f0164b61e:3] | Both owned storage arms unwind here before tail-jumping to 002F2630. Null and unowned storage bypass the frame and jump to 002F2630 directly. Do not bypass backing retirement.
 0330C99F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0330CA10	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0330CCB1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -144865,6 +144867,8 @@ va	kind	text
 0386BAFF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0386BC03	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0386BC10	line_rpt	CreateKeyedTransientBuffer. key==0 -> 025D58D0 primitive; key!=0 heap backing with tag-2 planner node. Source: target/handoff-prim-keyedtarget.md.
+0386BC5A	line_rpt	citystorage [e08f0164b61e:4] | 0386BC10 nonzero key with prior R11 copied to RBX and [prior+10h] mask 4 set. Load [prior+18h] before pool classification or bucket release. A Vulkan lease for this record alone does not establish ownership of its old storage.
+0386BDA3	line_rpt	citystorage [e08f0164b61e:5] | Rejoin before writing the keyed buffer stride, count, usage and format. Keep prior record and planner node updates. Key zero takes the separate 025D58D0 route.
 0386C06F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0386C1E6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0386C1F0	line_rpt	r35-r41: Inference (r43-j3): five 025D58D0 grid roots (0386C945, CCEB, CDA1, CDFF, CE57), each followed by 0135DB40; callers 02997FFA, 062C8AD5. [ida-queue-r43-j3.json]

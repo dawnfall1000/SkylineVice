@@ -1,0 +1,92 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "5bd4dcf15c3b2f938f2af4e2d5450ab9a0e0f81d",
+  "sources": {
+    "e08f0164b61e": [
+      "docs/engine/boundary-coverage/live-anykyty/citystorage-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0330C5BA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 53544378,
+      "stock": "4889f0482b05cc270b0b483b05dd270b",
+      "requests": [
+        {
+          "name": "ReleaseCameraConstantConsoleStorageBranch",
+          "comment": "0330C590 reaches this split only with non-null RSI and record+10h mask 4 set. RDI holds the backing. The pool arm appends to ctx+12180h and the bucket arm calls allocator slot +10h. City20 isolates both before CPU cleanup. No GPU completion inferred.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e08f0164b61e:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0330C5EE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 53544430,
+      "stock": "4883c4085b5de93760fefc8b0da5270b",
+      "requests": [
+        {
+          "name": "ReleaseCameraConstantStorageUnwind",
+          "comment": "Both owned storage arms unwind here before tail-jumping to 002F2630. Null and unowned storage bypass the frame and jump to 002F2630 directly. Do not bypass backing retirement.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e08f0164b61e:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0386BC5A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59178074,
+      "stock": "498b73184889f0482b052831b50a483b",
+      "requests": [
+        {
+          "name": "KeyedBufferPriorStorageBranch",
+          "comment": "0386BC10 nonzero key with prior R11 copied to RBX and [prior+10h] mask 4 set. Load [prior+18h] before pool classification or bucket release. A Vulkan lease for this record alone does not establish ownership of its old storage.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e08f0164b61e:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0386BDA3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59178403,
+      "stock": "b800f0ffff23430c4181e5ff0f000041",
+      "requests": [
+        {
+          "name": "KeyedBufferPriorStorageRejoin",
+          "comment": "Rejoin before writing the keyed buffer stride, count, usage and format. Keep prior record and planner node updates. Key zero takes the separate 025D58D0 route.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e08f0164b61e:5"
+          ]
+        }
+      ]
+    }
+  ]
+}

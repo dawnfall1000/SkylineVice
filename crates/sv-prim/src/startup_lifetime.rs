@@ -118,6 +118,8 @@ pub enum ConsoleSite {
     TransientTextureBackingReuse,
     /// 0330C5BA in the shared nondeleting buffer cleanup at 0330C590.
     CameraConstantRecordBacking,
+    /// 0386BC5A before the keyed buffer factory replaces the prior record.
+    KeyedBufferPrior,
 }
 
 pub const STOCK: u32 = 0;
@@ -135,7 +137,8 @@ unsafe fn rd<T: Copy>(p: usize) -> T {
 /// Inputs of the decision, read at the branch.
 ///
 /// # Safety
-/// `image` is the mapped title; `obj` is the live object held in RBX (R12 at 040D425A).
+/// `image` is the mapped title; `obj` is the live object held in RBX
+/// (R12 at 040D425A, RDI at 0330C5BA).
 pub unsafe fn read_console_storage_inputs(image: usize, obj: usize) -> ConsoleStorageInputs {
     unsafe {
         let flags: u16 = rd(obj + 0x10);
@@ -154,7 +157,13 @@ pub unsafe fn read_console_storage_inputs(image: usize, obj: usize) -> ConsoleSt
     }
 }
 
-pub fn console_storage_status(site: ConsoleSite, obj: usize, inputs: ConsoleStorageInputs) -> u32 {
+pub fn console_storage_status(site: ConsoleSite, obj: usize, mut inputs: ConsoleStorageInputs) -> u32 {
+    if matches!(site, ConsoleSite::KeyedBufferPrior) {
+        // publish_buffer retains a VkBuffer lease alongside the guest backing.
+        // Neither the backing address nor that lease identifies its +0x18
+        // allocation. Preserve bucket release and reject legacy pool writes.
+        inputs.native = false;
+    }
     match console_storage_decision(inputs) {
         ConsoleStorage::Stock => STOCK,
         ConsoleStorage::SkipNative => {
@@ -171,7 +180,7 @@ pub fn console_storage_status(site: ConsoleSite, obj: usize, inputs: ConsoleStor
     }
 }
 
-/// `skylinevice_prim_texfamily_free` which 6..11: releases and existing-object storage replacement.
+/// `skylinevice_prim_texfamily_free` which 6..12: releases and existing-object storage replacement.
 ///
 /// # Safety
 /// As [`read_console_storage_inputs`].
@@ -199,6 +208,19 @@ mod tests {
         assert_eq!(console_storage_status(ConsoleSite::BufferWithVertexLayout, 1, pool), REFUSE);
         assert_eq!(console_storage_status(ConsoleSite::BufferWithVertexLayout, 1, ConsoleStorageInputs { native: true, ..pool }), SKIP);
         assert_eq!(unsafe { console_storage_bridge(0, ConsoleSite::BufferRoot, 0) }, REFUSE);
+    }
+
+    #[test]
+    fn keyed_prior_object_identity_cannot_suppress_guest_release() {
+        let site = ConsoleSite::KeyedBufferPrior;
+        let bucket = ConsoleStorageInputs {
+            flags: 4, storage: 0x9000, allocator: 1, native: true, ..Default::default()
+        };
+        assert_eq!(console_storage_status(site, 1, bucket), STOCK);
+        assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { storage: 0, ..bucket }), STOCK);
+        assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { allocator: 0, ..bucket }), REFUSE);
+        let pool = ConsoleStorageInputs { pool_base: 0x8000, pool_len: 0x2000, ..bucket };
+        assert_eq!(console_storage_status(site, 1, pool), REFUSE);
     }
 
     #[test]
