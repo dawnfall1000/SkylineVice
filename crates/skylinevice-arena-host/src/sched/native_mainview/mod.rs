@@ -62,7 +62,7 @@ mod tile_inherited;
 mod tile_sample;
 mod tile_link;
 mod tile_outputs;
-mod tile_planes;
+pub(crate) mod tile_planes;
 mod tile_reset;
 mod tile_targets;
 mod water_dictionary;

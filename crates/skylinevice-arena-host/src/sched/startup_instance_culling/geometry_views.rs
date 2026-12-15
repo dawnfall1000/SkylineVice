@@ -296,6 +296,57 @@ pub(crate) fn proxy_geometry_row(
     draw_row(image, rec, slot, &mem, &source, &memory, &limits).map(Some)
 }
 
+enum TileSource {
+    Extra(Span),
+    Row(DrawRow, Span),
+}
+
+// 000BA560 publishes a graphics inline window. Resolve its current semantic
+// and owner before allowing either snapshot path to read or reuse any bytes.
+fn tile_source(
+    mem: &dyn TitleMemory,
+    slot: u16,
+    ptr: usize,
+    bytes: u64,
+    stride: u32,
+) -> Result<Option<TileSource>> {
+    let check = |span: Span| -> Result<Span> {
+        ensure!(
+            (ptr, bytes, stride) == (span.address, span.bytes, span.stride),
+            "stale tile geometry A{slot} inline {ptr:#x}+{bytes} stride {stride}, live {span:?}"
+        );
+        Ok(span)
+    };
+    if matches_slot(mem, EXTRA_SEMANTIC, slot)? {
+        // The extra binding follows the ordinal loop in 000BA560.
+        return Ok(Some(TileSource::Extra(check(extra(mem)?)?)));
+    }
+    let Some(source) = geometry_row(mem, slot)? else { return Ok(None) };
+    let span = check(row(mem, source.layout)?)?;
+    Ok(Some(TileSource::Row(source, span)))
+}
+
+/// Keep the validated span through the snapshot lookup. Reading the owner
+/// again here could redirect a previously published inline binding.
+pub(crate) fn tile_geometry_row(
+    image: usize,
+    rec: &Recording<'_>,
+    slot: u16,
+    ptr: usize,
+    bytes: u64,
+    stride: u32,
+) -> Result<Option<BufferSlice>> {
+    let mem = title(image)?;
+    match tile_source(&mem, slot, ptr, bytes, stride)? {
+        None => Ok(None),
+        Some(TileSource::Extra(span)) => extra_snapshot(image, rec, span).map(Some),
+        Some(TileSource::Row(source, span)) => {
+            let (memory, limits) = recording_properties(rec)?;
+            draw_span(image, rec, slot, span, &source, &memory, &limits).map(Some)
+        }
+    }
+}
+
 fn recording_properties(
     rec: &Recording<'_>,
 ) -> Result<(vk::PhysicalDeviceMemoryProperties, vk::PhysicalDeviceLimits)> {
@@ -321,13 +372,26 @@ fn draw_row(
     limits: &vk::PhysicalDeviceLimits,
 ) -> Result<BufferSlice> {
     let Row { semantic, ordinal, .. } = source.layout;
+    let span = row(mem, source.layout).with_context(|| format!("geometry {semantic:08X} row {ordinal}"))?;
+    draw_span(image, rec, slot, span, source, memory, limits)
+}
+
+fn draw_span(
+    image: usize,
+    rec: &Recording<'_>,
+    slot: u16,
+    span: Span,
+    source: &DrawRow,
+    memory: &vk::PhysicalDeviceMemoryProperties,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Result<BufferSlice> {
+    let Row { semantic, ordinal, .. } = source.layout;
     let key = SnapshotKey {
         image,
         device: rec.device.handle(),
         frame: rec.key.with_context(|| format!("missing geometry {semantic:08X} frame"))?,
     };
     let arena = mode2_geometry(image).context("missing draw mode-two arena")?;
-    let span = row(mem, source.layout).with_context(|| format!("geometry {semantic:08X} row {ordinal}"))?;
     let mut receipts = source.receipts.lock().unwrap_or_else(|e| e.into_inner());
     row_snapshot(&mut receipts, key, span, arena.generation(), || {
         let buffer = upload(&arena, rec.device, memory, limits, &span)
@@ -351,15 +415,18 @@ pub(crate) fn model_extra(
     if !matches_slot(&mem, EXTRA_SEMANTIC, slot)? {
         return Ok(None);
     }
+    extra_snapshot(image, rec, extra(&mem)?).map(Some)
+}
+
+fn extra_snapshot(image: usize, rec: &Recording<'_>, span: Span) -> Result<BufferSlice> {
     let key = SnapshotKey {
         image,
         device: rec.device.handle(),
         frame: rec.key.context("missing model E9DA8713 frame")?,
     };
     let arena = mode2_geometry(image).context("missing model mode-two arena")?;
-    let span = extra(&mem)?;
     let receipts = EXTRA_RECEIPTS.lock().unwrap_or_else(|e| e.into_inner());
-    acquire(&receipts, key, span, arena.generation()).map(Some)
+    acquire(&receipts, key, span, arena.generation())
 }
 
 // 00924A16..2C uses the byte capacity published by the mode-two layout.
@@ -665,6 +732,41 @@ mod tests {
             mem.put_u64(mem.g(0x09E1_F1B0) + 8 * index, stride)?;
         }
         Ok(mem)
+    }
+
+    #[test]
+    fn tile_geometry_requires_the_live_owner_and_exact_inline_window() -> Result<()> {
+        let mut mem = draw_rows()?;
+        mem.put_u32(mem.g(EXTRA_SEMANTIC), (145 << 2) | 3)?;
+        mem.put_u64(mem.g(EXTRA), 0x200000)?;
+        mem.put_u32(mem.g(EXTRA_BYTES), 960_000)?;
+        mem.put_u64(mem.g(ROW_OWNERS + 9 * 8), 0x30000)?;
+        mem.put_u64(0x30008, 0x40000)?;
+        mem.put_u32(0x30020, 32)?;
+        mem.put_u32(0x30024, 14_000)?;
+        mem.put_u32(0x30028, 0x037D_22C8)?;
+        assert!(matches!(
+            tile_source(&mem, 145, 0x200000, 960_000, 48)?,
+            Some(TileSource::Extra(_))
+        ));
+        let Some(TileSource::Row(source, _)) = tile_source(&mem, 142, 0x40000, 448_000, 32)? else {
+            panic!("missing geometry row");
+        };
+        assert_eq!(source.layout.ordinal, 9);
+        for (slot, ptr, bytes, stride) in [(145, 0x200000, 960_000, 48), (142, 0x40000, 448_000, 32)] {
+            assert!(tile_source(&mem, slot, ptr + 4, bytes, stride).is_err());
+            assert!(tile_source(&mem, slot, ptr, bytes - u64::from(stride), stride).is_err());
+            assert!(tile_source(&mem, slot, ptr, bytes, stride + 4).is_err());
+        }
+        mem.put_u32(mem.g(EXTRA_SEMANTIC), 155 << 2)?;
+        mem.write(mem.g(ROW_READ_IDS) + 18, &((152u16 << 2) | 1).to_le_bytes())?;
+        assert!(tile_source(&mem, 145, 0x200000, 960_000, 48)?.is_none());
+        assert!(tile_source(&mem, 142, 0x40000, 448_000, 32)?.is_none());
+        assert!(tile_source(&mem, 155, 0x200000, 960_000, 48)?.is_some());
+        assert!(tile_source(&mem, 152, 0x40000, 448_000, 32)?.is_some());
+        mem.put_u32(0x30028, 0)?;
+        assert!(tile_source(&mem, 152, 0x40000, 448_000, 32).is_err());
+        Ok(())
     }
 
     #[test]

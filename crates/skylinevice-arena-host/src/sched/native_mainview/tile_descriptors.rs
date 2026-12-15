@@ -360,6 +360,7 @@ impl Selection {
             .collect();
         let incoming = super::tile_incoming::acquire(
             image,
+            key,
             tables,
             &link.program.plan,
             &link.program.stages,
@@ -367,9 +368,11 @@ impl Selection {
         );
         let scene = m.u32_at(m.global(0x0bed_0a50)).and_then(|p| {
             crate::native_lighting::cascade_reveal_live::tile_samples(
+                image,
                 key,
                 p,
                 self.draw.variant == 0,
+                80,
             )
         });
         let projection = crate::native_geometry::title_mem::guest_tls()

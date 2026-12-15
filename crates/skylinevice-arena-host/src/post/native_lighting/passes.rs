@@ -46,7 +46,7 @@ pub enum NativeStep {
     /// Range-81 im records (036B7D81 loop) through K2's recorder; see
     /// [`IM_RECORDS_INTEGRATION_POINT`].
     ImRecords { records: u32 },
-    /// Range-82 `DispatchShadowRevealTiles` 0643D350 (036BABDB) through
+    /// Out-of-line `DispatchShadowRevealTiles` 0643D350 (036BABDB) through
     /// `cascade_reveal_live`: 18 indirect dispatches CS137..CS154.
     ShadowReveal { parity: u32, owner: u64 },
 }
@@ -291,8 +291,8 @@ pub fn execute(
                 // counted as recorded.
                 match super::cascade_reveal_live::record(ctx, title, image, *parity, *owner) {
                     Ok(n) => recorded += n,
-                    Err(error) => log_once("mv16-reveal-omitted", || {
-                        format!("MV-16 shadow reveal OMITTED (not recorded; resolve target holds the CS121 clear): {error:#}")
+                    Err(error) => log_once("mv09-reveal-omitted", || {
+                        format!("MV-09 shadow reveal OMITTED before tile reads: {error:#}")
                     }),
                 }
             }
@@ -559,7 +559,7 @@ impl LightingPass for CascadeShadowComposite {
             )],
             ShadowResolve::AsyncReveal | ShadowResolve::AsyncOther => vec![off(
                 "composite",
-                "classifier owner [0BE846A8]+0x108 == 1: resolved by the range-82 arm (036ABC03)",
+                "classifier owner [0BE846A8]+0x108 == 1: resolved by the out-of-line arm (036ABC03)",
             )],
         }
     }
@@ -614,18 +614,18 @@ impl LightingPass for DeferredLightingContextBlock {
     }
 }
 
-/// MV-16 (range 82): `DispatchShadowRevealTiles` 0643D350 (036BABDB).
+/// MV-09 (range 71): `DispatchShadowRevealTiles` 0643D350 (036BABDB).
 pub struct ShadowRevealTiles;
 
 impl LightingPass for ShadowRevealTiles {
     fn id(&self) -> PassId {
-        PassId("MV-16")
+        PassId("MV-09")
     }
     fn name(&self) -> &'static str {
         "DispatchShadowRevealTiles"
     }
     fn range(&self) -> RangeId {
-        82
+        71
     }
     /// Compute Shadow Reveal tiles (DcbDispatchIndirectWithStateFlush): compute only.
     fn domain(&self) -> Domain {
@@ -635,7 +635,7 @@ impl LightingPass for ShadowRevealTiles {
         match LightingPlan::select(g, s).resolve {
             ShadowResolve::Off => vec![off(
                 "reveal",
-                "bank flag +0x61B0 bit 0 clear (036ABBAD je 036ABC96): range-82 arm skipped",
+                "bank flag +0x61B0 bit 0 clear (036ABBAD je 036ABC96): out-of-line arm skipped",
             )],
             ShadowResolve::AsyncReveal => vec![native(
                 "reveal",
@@ -657,7 +657,7 @@ impl LightingPass for ShadowRevealTiles {
     }
 }
 
-/// The passes in S5 pass-list order (seq 20, 34, 86, 87, 147, 252, 275).
+/// The passes in S5 execution order (seq 20, 34, 86, 87, 147 or 275, 252).
 pub fn lighting_passes() -> Vec<Arc<dyn NativePass>> {
     vec![
         Arc::new(Native(LegacyDeferredLighting)),
@@ -665,7 +665,7 @@ pub fn lighting_passes() -> Vec<Arc<dyn NativePass>> {
         Arc::new(Native(DeferredTiledFrameLighting)),
         Arc::new(Native(CascadeShadowTileClassification)),
         Arc::new(Native(CascadeShadowComposite)),
-        Arc::new(Native(DeferredLightingContextBlock)),
         Arc::new(Native(ShadowRevealTiles)),
+        Arc::new(Native(DeferredLightingContextBlock)),
     ]
 }

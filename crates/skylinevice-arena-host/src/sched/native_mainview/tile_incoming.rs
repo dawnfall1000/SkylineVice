@@ -140,8 +140,26 @@ fn check(b: &PlannedBinding, native: &NativeBinding) -> Result<()> {
     Ok(())
 }
 
+fn structured(
+    owner: &'static str,
+    slice: crate::startup_reader_draws::BufferSlice,
+    stride: u32,
+) -> NativeBinding {
+    NativeBinding::Buffer {
+        owner,
+        buffer: slice.buffer,
+        offset: slice.offset,
+        range: slice.range,
+        shader_offset: 0,
+        element_stride: Some(stride),
+        format: None,
+        lease: slice.lease,
+    }
+}
+
 pub(super) fn acquire(
     image: usize,
+    frame: sv_frame::FrameGeneration,
     tables: &BindTables,
     plan: &BindPlan,
     stages: &[binder::LoweredStage],
@@ -178,11 +196,49 @@ pub(super) fn acquire(
                 pending == Some(0),
                 "unavailable or pending publication {pending:?}"
             );
-            let binding = match tables
+            let value = tables
                 .gfx
                 .get(class, slot)
-                .context("outside graphics table")?
+                .context("outside graphics table")?;
+            if b.stages == vk::ShaderStageFlags::FRAGMENT
+                && matches!((k.table, b.ty), (Table::B, Ty::SAMPLED_IMAGE) | (Table::F, Ty::STORAGE_BUFFER))
             {
+                let m = crate::native_geometry::title_mem::ImageMemory::live()?;
+                if let Some(binding) = super::tile_inherited::pixel_resource(&m, image, k, value)? {
+                    check(b, &binding)?;
+                    return Ok(binding);
+                }
+            }
+            let binding = match value {
+                Bound::Inline(row) if k.table == Table::A && b.ty == Ty::STORAGE_BUFFER
+                    && row.format == sv_prim::startup_ctx_inline_buffer::InlineFormat::Structured => {
+                    let mut slice = None;
+                    super::services::with_job_recording(&mut |rec| {
+                        ensure!(rec.key == Some(frame), "MV-14 geometry recording changed frame");
+                        slice = crate::sched::startup_instance_culling::tile_geometry_row(
+                            image, rec, k.slot, row.ptr, u64::from(row.bytes), row.stride,
+                        )?;
+                        Ok(())
+                    })?;
+                    structured("MV-14 geometry", slice.context("unowned inline geometry")?, row.stride)
+                }
+                Bound::Null if matches!(k.table, Table::A | Table::F) && b.ty == Ty::STORAGE_BUFFER => {
+                    use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
+                    let m = ImageMemory::live()?;
+                    // The first rotating root is published through C036A94
+                    // (6E8725E4). Sample the current TLS lane at consumption.
+                    let id = m.u16_at(m.global(0x0C03_6A94))?;
+                    let tls = crate::native_geometry::title_mem::guest_tls().context("missing frame TLS")?;
+                    let slice = crate::native_geometry::compute_frame_buffer(&m, tls, image, k)?
+                        .context("unresolved input Null")?;
+                    if k.table == Table::A && id != 0 && id >> 2 == k.slot {
+                        let layout = crate::startup_post_default_roots::PostDefaultRoot::First.layout();
+                        ensure!(slice.range == layout.byte_len() as u64, "first root changed size");
+                        structured("MV-14 first rotating root", slice, layout.stride)
+                    } else {
+                        super::tile_inherited::buffer("MV-14 frame row", slice)
+                    }
+                }
                 Bound::Transient(t) => transient_binding(t),
                 Bound::NativeSampledImage(get) | Bound::NativeBuffer(get) => get()?,
                 Bound::NativeStorage(storage) => {

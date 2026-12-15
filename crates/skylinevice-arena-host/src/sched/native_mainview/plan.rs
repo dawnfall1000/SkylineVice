@@ -122,6 +122,11 @@ const MOVED: [Moved; 3] = [
 /// not a T0 row, except MV-07 whose cascade prepass (row 34, `RenderCascadeShadowPrepass`) runs
 /// between the cascade camera swap (rows 32-33) and its restore (row 35) [R 0369F954..0369F98A].
 pub fn anchor_seq(group: PassId) -> Option<u16> {
+    // At 036ABC03 the alternative to row 147 is out-of-line row 275.
+    // Both arms return to 036ABC5F before the auxiliary tile dispatches.
+    if group == PassId("MV-09") {
+        return Some(147);
+    }
     if group == PassId("MV-07") {
         return Some(34);
     }
@@ -161,6 +166,9 @@ pub fn plan(globals: &EngineGlobals, registered: &dyn Fn(PassId) -> bool) -> Res
         }
     };
     for row in &MV_ROWS {
+        if row.seq == 275 && registered(PassId("MV-09")) {
+            continue;
+        }
         if MOVED.iter().any(|m| m.seq == row.seq) {
             continue;
         }

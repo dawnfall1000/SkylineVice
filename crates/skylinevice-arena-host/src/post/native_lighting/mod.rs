@@ -2,7 +2,7 @@
 //!
 //! Interface contract (wave 2-B): [`native_passes`] returns this module's
 //! `NativePass` objects with `PassId` = the S5 main-view pass id, **in S5
-//! pass-list order**. Two passes share `MV-08` (seq 86 tiled lighting, seq 87
+//! execution order**. Two passes share `MV-08` (seq 86 tiled lighting, seq 87
 //! cascade tile classification): the MainView registry keeps every pass of an
 //! id in the returned order.
 //!
@@ -14,7 +14,7 @@
 //! | MV-08 | 70 | `RunCascadeShadowTileClassification` 0644AFF0 | 87 |
 //! | MV-09 | 71 | `RenderCascadeShadowComposite` 0644C9C0 | 147 |
 //! | MV-15 | 81 | horizon prelude 036BAC12 (`horizon_lights`), then `PrepareDeferredLightingContextWork` x2, im records, `SubmitDeferredLightingFullscreenHelper` x2 | 276-283, 252-257 |
-//! | MV-16 | 82 | `DispatchShadowRevealTiles` 0643D350 | 275 |
+//! | MV-09 | 71 | `DispatchShadowRevealTiles` 0643D350 | 275 |
 //!
 //! [`native_jobs`] adds the type-21 shadow-map job, whose depth draws go
 //! through B2 by [`shadow_draws::ShadowDepthDraws`]. [`bind_title_image`]

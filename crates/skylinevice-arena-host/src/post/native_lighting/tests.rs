@@ -83,11 +83,11 @@ fn passes_carry_s5_ids_ranges_and_pass_list_order() {
     assert_eq!(
         ids,
         [
-            "MV-06", "MV-07", "MV-08", "MV-08", "MV-09", "MV-15", "MV-16"
+            "MV-06", "MV-07", "MV-08", "MV-08", "MV-09", "MV-09", "MV-15"
         ]
     );
     let ranges: Vec<_> = passes.iter().map(|p| p.range()).collect();
-    assert_eq!(ranges, [68, 69, 70, 70, 71, 81, 82]);
+    assert_eq!(ranges, [68, 69, 70, 70, 71, 71, 81]);
     assert!(
         ranges.windows(2).all(|w| w[0] <= w[1]),
         "range order must be non-decreasing"
@@ -365,7 +365,7 @@ fn pass_plans_follow_stock_order() {
     let plan = DeferredLightingContextBlock.plan(&prelude_only, &s);
     assert_eq!(actions(&plan), [("horizon lights", 'N'), ("block", 'O')]);
     assert!(preflight(&plan).is_ok(), "the prelude alone is not refused before recording");
-    // Async classifier: composite off in 71, reveal in 82.
+    // Async classifier: composite and reveal are alternate arms in 71.
     let mut async_title = world_title();
     async_title.put_u8(Addr::Ptr(OWNER + CLASSIFIER_ASYNC), 1);
     let s = LightingSnapshot::capture(&async_title).unwrap();

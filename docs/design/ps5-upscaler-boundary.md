@@ -69,6 +69,35 @@ records for B14, B479 and B10, and unresolved B11. The later MV-16
 shadow reveal was omitted. Its clear alone cannot establish the required
 shadow result. PO-17 still reported no full post write at row 100.
 
+## Shadow input before tiled lighting
+
+The MainView list numbers calls by address. Row 275 is an out-of-line
+alternative to row 147. On the enabled branch at 036ABBAD, a null
+classifier or an owner with +108 different from 1 selects 036ABC5A.
+Otherwise 036ABC2E and 036ABC55 transfer to the profiling block at
+036BA937 or 036BA93F. Bit 2 at 036BA9AB selects 036BABDB, which calls
+0643D350 and jumps to 036BAF96. Both profiling exits rejoin 036ABC5F.
+The [verified sites](../engine/boundary-coverage/live-anykyty/shadowjoin-names.tsv)
+place the reveal in range 71 before the auxiliary mask and tiled draws.
+The original inventory retains its row numbers. The live scheduler
+groups both alternatives under MV-09 and skips the late duplicate.
+
+The storage view BE85BF0 and sampled view BE85BE8 must identify the
+same native image, backing and subresources. At 00931D6B the wrapper's
++8 backing is passed to 0092A310. That function takes the sampled
+record at +28. The recorder retains the sampled view at the producer
+and rechecks placement for consumers in ranges 78 and 80. The async
+route requires a current reveal write. CS121 initialized D21DC24E in
+City91, but that alone does not satisfy this dependency.
+
+The pixel binder reuses B10, B11 and B487 through the indexed frame
+owners, F12 through the CPU block at BE3CE20 and F14 through the
+current worker's BF69608 rotation. It checks the linked offsets,
+semantic classes and pending publications. For structured inline
+geometry it compares the live owner address, size and stride against
+the published window before sharing the draw snapshot. A matching
+slot number alone cannot select a stale allocation.
+
 ## City89 producer dependencies
 
 At epoch 1219 the material descriptor sets passed validation. The first

@@ -202,6 +202,18 @@ fn plan_orders_t0_rows_and_ranges() {
 }
 
 #[test]
+fn async_shadow_arm_runs_at_the_composite_branch_before_tile_reads() {
+    let steps = plan(&r350a(7), &|id| id == PassId("MV-09")).unwrap();
+    let branch = Step::Group { id: PassId("MV-09"), seq: 147 };
+    let at = steps.iter().position(|s| *s == branch).unwrap();
+    assert_eq!(steps.iter().filter(|s| **s == branch).count(), 1);
+    assert_eq!(steps[..at].iter().rev().find(|s| matches!(s, Step::SelectRange(_))),
+               Some(&Step::SelectRange(71)));
+    assert!(steps[at..].contains(&Step::SelectRange(78)));
+    assert!(!steps.contains(&Step::Unowned { seq: 275 }));
+}
+
+#[test]
 fn plan_places_group_passes_at_their_anchor() {
     assert_eq!(anchor_seq(PassId("MV-07")), Some(34));
     assert_eq!(anchor_seq(PassId("MV-06")), Some(20));

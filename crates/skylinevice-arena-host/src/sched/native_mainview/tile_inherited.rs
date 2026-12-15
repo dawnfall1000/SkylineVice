@@ -1,4 +1,4 @@
-//! MV-08 CS2705 inherited graphics state at the initial material pass.
+//! MV-08 CS2705 inherited graphics state and the shared MV-14 pixel inputs.
 //! A linked descriptor and a published record do not prove GPU contents.
 use crate::{
     startup_native_pass_slots::{NativePassLink, PASS_TABLES},
@@ -95,7 +95,7 @@ fn contract(req: Request, kind: &DescKind, writable: bool, pending: Option<u16>)
     Ok(())
 }
 
-fn buffer(owner: &'static str, b: crate::startup_reader_draws::BufferSlice) -> NativeBinding {
+pub(super) fn buffer(owner: &'static str, b: crate::startup_reader_draws::BufferSlice) -> NativeBinding {
     NativeBinding::Buffer {
         owner,
         buffer: b.buffer,
@@ -214,6 +214,56 @@ fn resource(
     }
 }
 
+// City91. The offsets identify the shader loads. Require the cooked
+// semantic and publication kind before reusing a frame owner.
+fn pixel_request(
+    key: SlotKey,
+    value: &Bound,
+    semantic: impl FnOnce(u8, u32) -> u16,
+) -> Option<(Request, u32)> {
+    let at = u32::from(key.dword) * 8;
+    let hash = match (key.table, at, value) {
+        (Table::B, 0x640, Bound::Record(_)) => 0xFE00_AECB,
+        (Table::B, 0x8e0, Bound::Null) => 0x8FDE_7540,
+        (Table::B, 0x10e0, Bound::Null) => 0x819F_BAEC,
+        (Table::F, 0x1280, Bound::Record(_)) => 0xB78C_557C,
+        (Table::F, 0x1298, Bound::Record(_)) => 0xADED_FF3F,
+        _ => return None,
+    };
+    let id = semantic(semantic_class(key.table), hash);
+    (id != 0 && id >> 2 == key.slot).then_some(((0, at, key.table), hash))
+}
+
+pub(super) fn pixel_resource(
+    m: &dyn TitleMemory,
+    image: usize,
+    key: SlotKey,
+    value: &Bound,
+) -> Result<Option<NativeBinding>> {
+    let Some((req, hash)) = pixel_request(key, value, |class, hash| {
+        crate::startup_native_pass_slots::engine_semantic_id(image, class, hash)
+    }) else {
+        return Ok(None);
+    };
+    match (req, value) {
+        // MV-14 consumes the placement at pass 80. The CS2705 view
+        // resolves the same record against pass 70.
+        ((0, 0x640, Table::B), Bound::Record(p)) => {
+            super::tile_frame_views::acquire_at(m, image, 0x640, p.get(), 80).map(Some)
+        }
+        ((0, 0x1298, Table::F), Bound::Record(p)) => super::optical_constants::snapshot(
+            m, hash, key.slot, p.get(), native_geometry::title_mem::guest_tls(),
+            |bytes| {
+                let slice = crate::startup_reader_draws::upload(
+                    image, bytes, vk::BufferUsageFlags::STORAGE_BUFFER,
+                )?;
+                Ok(Some(buffer("MV-14 heightmap row", slice)))
+            },
+        ),
+        _ => resource(m, image, key, req, value, Some(hash)).map(Some),
+    }
+}
+
 /// Keep each lease keyed by the actual shader load until all independent
 /// inputs have been checked. A partial set cannot become a dispatch.
 pub(super) fn acquire(
@@ -306,6 +356,72 @@ pub(super) fn acquire(
 mod tests {
     use super::*;
     use crate::startup_native_pass_slots::NativeSlotTable;
+
+    #[test]
+    fn pixel_inputs_require_matching_semantic_load_and_publication() {
+        for (table, slot, dword, hash, value) in [
+            (Table::B, 10, 200, 0xFE00_AECB, Bound::record(1)),
+            (Table::B, 11, 284, 0x8FDE_7540, Bound::Null),
+            (Table::B, 487, 540, 0x819F_BAEC, Bound::Null),
+            (Table::F, 12, 592, 0xB78C_557C, Bound::record(2)),
+            (Table::F, 14, 595, 0xADED_FF3F, Bound::record(3)),
+        ] {
+            let key = SlotKey {
+                stage: 0,
+                table,
+                slot,
+                dword,
+            };
+            let semantic = |class, h| {
+                assert_eq!((class, h), (if table == Table::F { 3 } else { 0 }, hash));
+                slot << 2
+            };
+            assert_eq!(
+                pixel_request(key, &value, semantic),
+                Some(((0, u32::from(dword) * 8, table), hash))
+            );
+            let other = if value.is_null() {
+                Bound::record(1)
+            } else {
+                Bound::Null
+            };
+            assert!(pixel_request(key, &other, semantic).is_none());
+            assert!(
+                pixel_request(
+                    SlotKey {
+                        table: Table::A,
+                        ..key
+                    },
+                    &value,
+                    semantic
+                )
+                .is_none()
+            );
+            assert!(
+                pixel_request(
+                    SlotKey {
+                        dword: dword + 1,
+                        ..key
+                    },
+                    &value,
+                    semantic
+                )
+                .is_none()
+            );
+            assert!(
+                pixel_request(
+                    SlotKey {
+                        slot: slot + 1,
+                        ..key
+                    },
+                    &value,
+                    semantic
+                )
+                .is_none()
+            );
+            assert!(pixel_request(SlotKey { slot: 0, ..key }, &value, |_, _| 0).is_none());
+        }
+    }
 
     #[test]
     fn separates_unlinked_null_and_duplicate_without_local_outputs() {

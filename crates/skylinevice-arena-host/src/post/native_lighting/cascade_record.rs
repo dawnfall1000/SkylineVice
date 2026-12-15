@@ -3175,6 +3175,27 @@ fn validate_resolve_alias(writable: &ImageInput, sampled: &ImageInput) -> Result
     Ok(())
 }
 
+/// Ranges 78 and 80 read BE85BE8 after reveal. The sampled view must
+/// cover exactly the BE85BF0 subresources written by the selected shadow pass.
+pub(super) fn validate_tile_alias(writable: &ImageInput, sampled: &ImageInput) -> Result<()> {
+    // Checks backing, publication, extent and the full mip and layer counts.
+    validate_resolve_alias(writable, sampled)?;
+    ensure!(
+        same_range(writable.range, sampled.range),
+        "shadow tile BF0/BE8 range mismatch {:?} -> {:?}",
+        writable.range,
+        sampled.range
+    );
+    ensure!(
+        writable.usage.contains(vk::ImageUsageFlags::STORAGE)
+            && sampled.usage.contains(vk::ImageUsageFlags::SAMPLED),
+        "shadow tile BF0/BE8 require storage and sampled usage, got {:?} -> {:?}",
+        writable.usage,
+        sampled.usage
+    );
+    Ok(())
+}
+
 fn same_range(a: vk::ImageSubresourceRange, b: vk::ImageSubresourceRange) -> bool {
     a.aspect_mask == b.aspect_mask
         && a.base_mip_level == b.base_mip_level
@@ -3825,3 +3846,61 @@ fn buffer_barrier(
 #[cfg(test)]
 #[path = "cascade_record/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod tile_alias_tests {
+    use super::*;
+
+    fn aliases() -> (ImageInput, ImageInput) {
+        let writable = ImageInput {
+            engine_backing: 0x40,
+            publication: NonZeroU64::new(3).unwrap(),
+            image: vk::Image::from_raw(31),
+            view: vk::ImageView::from_raw(32),
+            format: vk::Format::R16_UNORM,
+            usage: vk::ImageUsageFlags::STORAGE,
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                .level_count(1)
+                .layer_count(1),
+            total_mips: 3,
+            total_layers: 2,
+            backing_extent: [512, 2048],
+            lease: Arc::new(()),
+        };
+        let sampled = ImageInput {
+            view: vk::ImageView::from_raw(33),
+            usage: vk::ImageUsageFlags::SAMPLED,
+            ..writable.clone()
+        };
+        (writable, sampled)
+    }
+
+    #[test]
+    fn different_views_must_cover_the_exact_written_range_after_reveal() -> Result<()> {
+        let (writable, sampled) = aliases();
+        validate_tile_alias(&writable, &sampled)?;
+        for range in [sampled.range.level_count(2), sampled.range.layer_count(2)] {
+            let broader = ImageInput { range, ..sampled.clone() };
+            validate_resolve_alias(&writable, &broader)?;
+            assert!(validate_tile_alias(&writable, &broader).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn requires_matching_backing_publication_dimensions_and_effective_usage() {
+        let (writable, sampled) = aliases();
+        for bad in [
+            ImageInput { engine_backing: 0x41, ..sampled.clone() },
+            ImageInput { image: vk::Image::from_raw(34), ..sampled.clone() },
+            ImageInput { publication: NonZeroU64::new(4).unwrap(), ..sampled.clone() },
+            ImageInput { total_mips: 4, ..sampled.clone() },
+            ImageInput { total_layers: 3, ..sampled.clone() },
+            ImageInput { usage: vk::ImageUsageFlags::STORAGE, ..sampled.clone() },
+        ] {
+            assert!(validate_tile_alias(&writable, &bad).is_err());
+        }
+        assert!(validate_tile_alias(&sampled, &sampled).is_err());
+    }
+}

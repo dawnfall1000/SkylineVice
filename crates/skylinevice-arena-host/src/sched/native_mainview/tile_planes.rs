@@ -11,6 +11,7 @@ use sv_vkcore::vk_formats::engine_format_to_vk;
 
 const CELLS: [u32; 4] = [0x0BF6_DFC0, 0x0B9A_ABD0, 0x0B9A_ABC0, 0x0B9A_ABE8];
 const DISPATCH: u32 = 0x0B9A_ABB8;
+const SHADOW: u32 = 0x0BE8_5BE8;
 
 #[derive(Debug)]
 pub(crate) struct Planes {
@@ -32,6 +33,27 @@ pub(super) fn wrapper(m: &dyn TitleMemory, cell: u32) -> Result<(usize, usize)> 
     let backing = m.u64_at(record.checked_add(8).context("wrapper overflow")?)? as usize;
     ensure!(backing != 0, "missing backing for {record:#x}");
     Ok((record, backing))
+}
+
+fn sampled_wrapper(m: &dyn TitleMemory, cell: u32) -> Result<(usize, usize)> {
+    let (_, backing) = wrapper(m, cell)?;
+    let view = m.u64_at(backing.checked_add(0x28).context("sampled view overflow")?)? as usize;
+    ensure!(view != 0, "missing sampled view on {backing:#x}");
+    Ok((view, backing))
+}
+
+/// 00931D6B..7D and 0092A337 follow BE85BE8 through wrapper+8 to the
+/// backing's +28 sampled record. D21DC24E writes the same row 252 backing
+/// through a storage view. Placement alone does not establish that write.
+pub(crate) fn shadow_sample(
+    m: &dyn TitleMemory,
+    image: usize,
+    pass: u32,
+) -> Result<(usize, NativeBinding)> {
+    ensure!(matches!(pass, 71 | 78 | 80), "unsupported BE85BE8 shadow sample pass {pass}");
+    let (record, backing) = sampled_wrapper(m, SHADOW).context("BE85BE8 shadow sample")?;
+    let binding = water_placement::placed_binding(image, backing, record, ViewRole::Sampled, pass)?;
+    Ok((backing, binding))
 }
 
 fn level(size: [u32; 2], mip: u32) -> [u32; 2] {
@@ -67,21 +89,12 @@ fn resolve(
     let mut sizes = [None; 4];
     for (i, cell) in CELLS.into_iter().enumerate() {
         let result = (|| -> Result<NativeBinding> {
-            let (record, backing) = wrapper(m, cell)?;
-            let role = if i < 2 {
-                ViewRole::Sampled
-            } else {
-                ViewRole::Storage
-            };
             // 036A7743/47 and 036A7799/9D chase the primary to its
             // sampled view. The storage arms at 036A786F/78A9 use the cell directly.
-            let record = if role == ViewRole::Sampled {
-                let view =
-                    m.u64_at(backing.checked_add(0x28).context("sampled view overflow")?)? as usize;
-                ensure!(view != 0, "missing sampled view on {backing:#x}");
-                view
+            let ((record, backing), role) = if i < 2 {
+                (sampled_wrapper(m, cell)?, ViewRole::Sampled)
             } else {
-                record
+                (wrapper(m, cell)?, ViewRole::Storage)
             };
             let binding = lookup(backing, record, role)?;
             let NativeBinding::Image {
@@ -212,6 +225,23 @@ mod tests {
             clear: None,
             lease: Arc::new(()),
         })
+    }
+
+    #[test]
+    fn shadow_uses_the_backing_sampled_record() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.put_u64(m.global(SHADOW), 0x10000)?;
+        m.put_u64(0x10008, 0x20000)?;
+        m.put_u64(0x10028, 0xDEAD)?;
+        m.put_u64(0x20028, 0x30000)?;
+        assert_eq!(sampled_wrapper(&m, SHADOW)?, (0x30000, 0x20000));
+        assert!(shadow_sample(&m, 0, 79).unwrap_err().to_string().contains("pass 79"));
+        m.put_u64(0x20028, 0)?;
+        for pass in [78, 80] {
+            let err = shadow_sample(&m, 0, pass).unwrap_err();
+            assert!(format!("{err:#}").contains("missing sampled view"));
+        }
+        Ok(())
     }
 
     #[test]

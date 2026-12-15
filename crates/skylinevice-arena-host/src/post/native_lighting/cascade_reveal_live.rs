@@ -1,4 +1,4 @@
-//! Range 82 (MV-16), the async arm of `MainViewRenderPhase_ExecuteJob` 0369E590 at
+//! Range 71 (MV-09), the async arm of `MainViewRenderPhase_ExecuteJob` 0369E590 at
 //! 036ABB35..036BAFAD (contract N sections 1-4, brief P3):
 //!
 //! * 036ABB35 `00227890` declares accesses only (no GPU work): its objects are the native
@@ -53,7 +53,6 @@ const A4A0_CELL: u32 = 0x0BF1_A4A0;
 /// `RetailPackedSceneColorWritableCompanion` (99822A87, owner word +0x7A).
 const PACKED_COMPANION_CELL: u32 = 0x0BF1_A408;
 /// `CascadeShadowCompositeColorView` (BE8, sampled alias of the BF0 backing).
-const COMPOSITE_COLOR_VIEW: u32 = 0x0BE8_5BE8;
 /// `RetailImOptionalContextImage`: 0092F9B0's cascade fallback (observed null).
 const OPTIONAL_CONTEXT_IMAGE: u32 = 0x0E76_9EE8;
 /// `PrimTexfamilyStandaloneCellA` (cascade colour 0 wrapper; gates both colours).
@@ -197,18 +196,40 @@ pub(super) fn with_result<R>(
     Ok(f(result))
 }
 
+/// 036BABDB rejoins 036ABC5F before rows 212 and 234. A range-70
+/// clear cannot stand in for the result of the selected shadow pass.
+fn tile_shadow(
+    image: usize,
+    key: FrameGeneration,
+    frame: FrameIdentity,
+    pass: u32,
+) -> Result<(ImageInput, Arc<WrittenDependency>)> {
+    let (primary, written) = with_result(key, frame, |r| (r.primary.clone(), r.written.clone()))?;
+    let sampled = shadow_alias(image, pass, &primary)?;
+    Ok((sampled, written))
+}
+
+fn shadow_alias(image: usize, pass: u32, primary: &ImageInput) -> Result<ImageInput> {
+    let (backing, binding) = crate::native_mainview::tile_planes::shadow_sample(
+        &ImageMemory::live()?, image, pass,
+    )?;
+    let sampled = native_image(&binding, backing as u64, primary.publication)?;
+    shadow::validate_tile_alias(primary, &sampled)?;
+    Ok(sampled)
+}
+
 /// CS2707 gathers USER0+CA0 then +900. 0654DC69/83 and 00931C94 link
 /// 0CDE1598 (C0369D2) to scene13. 0299A9D2/E5 and 00931D6B..7D link
 /// 754943FC (C0369F4) to the reveal's BE85BE8 sampled alias.
-pub(crate) fn tile_aux_samples(key: FrameGeneration, parity: u32) -> Result<[NativeBinding; 2]> {
-    tile_samples(key, parity, true)?.try_into().map_err(|_| anyhow::anyhow!("CS2707 requires both samples"))
+pub(crate) fn tile_aux_samples(image: usize, key: FrameGeneration, parity: u32) -> Result<[NativeBinding; 2]> {
+    tile_samples(image, key, parity, true, 78)?.try_into().map_err(|_| anyhow::anyhow!("CS2707 requires both samples"))
 }
 
 /// Technique one consumes scene 13 without the reveal texture.
-pub(crate) fn tile_samples(key: FrameGeneration, parity: u32, needs_reveal: bool) -> Result<Vec<NativeBinding>> {
+pub(crate) fn tile_samples(image: usize, key: FrameGeneration, parity: u32, needs_shadow: bool, pass: u32) -> Result<Vec<NativeBinding>> {
     let frame = frame_identity(parity, key)?;
     let scene = scene13(key, frame);
-    let reveal = needs_reveal.then(|| with_result(key, frame, |r| (r.sampled_primary.clone(), r.written.clone())));
+    let shadow = needs_shadow.then(|| tile_shadow(image, key, frame, pass));
     let family = crate::vk_device::lock_renderer_pool()?
         .as_ref()
         .context("CS2707 renderer")?
@@ -243,14 +264,14 @@ pub(crate) fn tile_samples(key: FrameGeneration, parity: u32, needs_reveal: bool
             .map_err(|e| anyhow::anyhow!("{e:#}"))
             .and_then(|s| sample("CS2707 scene13", s.sampled(), s.dependency()))
             .map_err(|e| missing.push(format!("0CDE1598 scene13: {e:#}")));
-        let reveal = reveal.as_ref().map(|result| result.as_ref()
+        let shadow = shadow.as_ref().map(|result| result.as_ref()
             .map_err(|e| anyhow::anyhow!("{e:#}"))
-            .and_then(|(image, written)| sample("CS2707 reveal", image, written))
+            .and_then(|(image, written)| sample("resolved shadow primary", image, written))
             .map_err(|e| missing.push(format!("754943FC BE85BE8: {e:#}")))).transpose();
-        let (Ok(scene), Ok(reveal)) = (scene, reveal) else {
+        let (Ok(scene), Ok(shadow)) = (scene, shadow) else {
             bail!("CS2707 missing sampled inputs: {}", missing.join(", "));
         };
-        samples = Some(std::iter::once(scene).chain(reveal).collect());
+        samples = Some(std::iter::once(scene).chain(shadow).collect());
         Ok(())
     })?;
     samples.context("CS2707 has no active recording")
@@ -642,7 +663,7 @@ fn active_frame() -> Result<FrameGeneration> {
         key = rec.key;
         Ok(())
     })?;
-    key.context("MV-16 reveal frame owner")
+    key.context("MV-09 reveal frame owner")
 }
 
 pub(super) fn native_image(b: &NativeBinding, backing: u64, publication: NonZeroU64) -> Result<ImageInput> {
@@ -895,7 +916,7 @@ fn stencil(t: &dyn TitleRead, image: usize) -> Source {
         Ok(out)
     })()
     .unwrap_or_else(|e| format!("{e:#}"));
-    super::log_once("mv16-aab0ccb1-view", || format!("MV-16 AAB0CCB1 USER[2]+0x1c0 reflected Float: {facts}"));
+    super::log_once("mv16-aab0ccb1-view", || format!("MV-09 AAB0CCB1 USER[2]+0x1c0 reflected Float: {facts}"));
     Source::Refused(format!(
         "AAB0CCB1 {facts}: depth-alias vs stencil view of the lowered reveal not confirmed (Q open 2)"
     ))
@@ -1099,7 +1120,7 @@ pub(super) fn sources(
             Role::NoOwner { what, .. } => match word(hash) {
                 Ok(0) => {
                     super::log_once(&format!("mv16-no-owner-{hash:08x}"), || {
-                        format!("MV-16 {hash:08x} ({what}) word is 0: stock binds nothing this frame")
+                        format!("MV-09 {hash:08x} ({what}) word is 0: stock binds nothing this frame")
                     });
                     Source::Refused(format!(
                         "{hash:08x} ({what}) word is 0: stock binds nothing, the reflected \
@@ -1155,7 +1176,7 @@ pub(super) fn sources(
     rows.push((0x314B_8C17, depth_lists::projection_row(&m, tls).map(|r| r.to_vec())));
     rows.extend(cpu_blocks);
     let quad_count = classified.map(|c| c.quads.count()).unwrap_or(0);
-    let (_, ring) = crate::native_mainview::job::services(ctx).context("MV-16 reveal ring")?;
+    let (_, ring) = crate::native_mainview::job::services(ctx).context("MV-09 reveal ring")?;
     ring.enter_frame(key);
     for (hash, bytes) in rows {
         let source = match bytes {
@@ -1496,14 +1517,14 @@ fn declare(ctx: &mut JobCtx<'_>, t: &dyn TitleRead, image: usize) {
     };
     super::log_once("mv16-00227890", || {
         format!(
-            "MV-16 00227890 ({DECLARE_SITE:08X}): owner+0x28 list (133), BE85BF0 (133), packed \
+            "MV-09 00227890 ({DECLARE_SITE:08X}): owner+0x28 list (133), BE85BF0 (133), packed \
              companion (133), BE85BA8+0x10 (131), TemporalReconstructionInputReference08 (129), \
              owner+0x18 (134): native owners record their barriers; {declared}"
         )
     });
 }
 
-/// MV-16 `AsyncReveal` arm: 0643D350 natively. Returns the number of recorded dispatches.
+/// MV-09 `AsyncReveal` arm: 0643D350 natively. Returns the number of recorded dispatches.
 pub(super) fn record(
     ctx: &mut JobCtx<'_>,
     t: &dyn TitleRead,
@@ -1561,13 +1582,13 @@ pub(super) fn record(
         .collect();
     super::log_once("mv16-reveal-inputs", || {
         format!(
-            "MV-16 0643D350 selector={selector} owner={owner:#x} owner+0x108={owner_async:?} \
+            "MV-09 0643D350 selector={selector} owner={owner:#x} owner+0x108={owner_async:?} \
              owner[0x124]={owner_ray:?} quads={quad_count:?} key={key:?} words={word_log:?} missing={missing:?}"
         )
     });
     ensure!(
         missing.is_empty(),
-        "MV-16 DispatchShadowRevealTiles ({REVEAL_SITE:08X}) refused, not recorded: {missing:?}"
+        "MV-09 DispatchShadowRevealTiles ({REVEAL_SITE:08X}) refused, not recorded: {missing:?}"
     );
     let (c, source13) = (
         classified.context("classifier checked above")?,
@@ -1581,9 +1602,8 @@ pub(super) fn record(
         Some(Source::Image { input, .. }) => input.clone(),
         _ => bail!("packed companion checked above"),
     };
-    let mut sampled_primary = cell_view(t, image, COMPOSITE_COLOR_VIEW, publication)
+    let sampled_primary = shadow_alias(image, 71, &primary)
         .context("BE85BE8 sampled alias of the BF0 backing")?;
-    sampled_primary.publication = primary.publication;
     let (prepared, family) = {
         let guard = crate::vk_device::lock_renderer_pool()?;
         let pool = guard.as_ref().context("reveal renderer")?;
@@ -1636,10 +1656,10 @@ pub(super) fn record(
     let mut produced = Some(c.produced);
     let mut result = None;
     services::with_job_recording(&mut |rec| {
-        ensure!(rec.key == Some(key), "MV-16 recording changed before the reveal");
+        ensure!(rec.key == Some(key), "MV-09 recording changed before the reveal");
         let reveal = prepared.take().context("reveal recorded twice")?;
         let produced = produced.take().context("classifier receipt consumed twice")?;
-        // SAFETY: frame-owned range 82 compute segment outside rendering on the renderer
+        // SAFETY: frame-owned range 71 compute segment outside rendering on the renderer
         // family; every input was resolved above and the arguments receipt is this frame's.
         result = Some(unsafe { reveal.record(rec, image, produced, family) }?);
         Ok(())
@@ -1648,7 +1668,7 @@ pub(super) fn record(
     let commands = result.commands.get();
     super::log_once("mv16-reveal-recorded", || {
         format!(
-            "MV-16 CS137..154 recorded {commands} indirect dispatches (args owner+0x10 at 32*i, quads={}) \
+            "MV-09 CS137..154 recorded {commands} indirect dispatches (args owner+0x10 at 32*i, quads={}) \
              BF0 publication={} companion={:?} key={key:?}",
             plan.first().map(|d| d.scalar >> 5).unwrap_or(0),
             result.primary.publication,

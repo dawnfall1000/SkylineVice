@@ -96,7 +96,7 @@ fn prepare(
     }
     let views = tile_aux_views::acquire(image, m);
     let samples = m.u32_at(m.global(0x0bed_0a50)).and_then(|parity| {
-        crate::native_lighting::cascade_reveal_live::tile_aux_samples(key, parity)
+        crate::native_lighting::cascade_reveal_live::tile_aux_samples(image, key, parity)
     });
     let projection = depth_lists::projection_row(m, tls);
     let constants = args.constants.as_ref().as_ref();

@@ -26,7 +26,7 @@ pub(super) fn inherited(
     )
 }
 
-fn snapshot<T>(
+pub(super) fn snapshot<T>(
     m: &dyn TitleMemory,
     hash: u32,
     slot: u16,

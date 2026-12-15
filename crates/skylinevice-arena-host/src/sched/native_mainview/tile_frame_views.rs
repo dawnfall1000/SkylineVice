@@ -78,6 +78,16 @@ pub(super) fn acquire(
     at: u32,
     record: usize,
 ) -> Result<NativeBinding> {
+    acquire_at(m, image, at, record, 70)
+}
+
+pub(super) fn acquire_at(
+    m: &dyn TitleMemory,
+    image: usize,
+    at: u32,
+    record: usize,
+    pass: u32,
+) -> Result<NativeBinding> {
     resolve(
         m,
         at,
@@ -89,9 +99,9 @@ pub(super) fn acquire(
                 sampled_wrapper(image, backing, wrapper, record)
             }
         },
-        |backing| water_placement::placed_binding(image, backing, record, ViewRole::Sampled, 70),
+        |backing| water_placement::placed_binding(image, backing, record, ViewRole::Sampled, pass),
     )
-    .with_context(|| format!("CS2705 USER0+{at:#x} sampled record {record:#x}"))
+    .with_context(|| format!("range {pass} tiled sample +{at:#x} record {record:#x}"))
 }
 
 fn resolve(
