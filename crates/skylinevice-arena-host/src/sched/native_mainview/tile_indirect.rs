@@ -1,6 +1,9 @@
 //! MV-14 row 234. Both variants of a tile use the same BF6DFB0 command.
 //! Keep the MV-08 allocation alive through submission without mapping it.
-use super::{tile_mask_receipt, tile_plan};
+use super::{
+    tile_mask_receipt::{self, Grid},
+    tile_plan,
+};
 use crate::{
     startup_reader_chokes::Recording,
     startup_row180_mode2_buffers::{Row180Mode2Buffer, acquire_tiled_arguments},
@@ -14,19 +17,25 @@ pub(super) struct Arguments {
     owner: Arc<Row180Mode2Buffer>,
     image: usize,
     frame: FrameGeneration,
+    grid: Grid,
 }
 
 pub(super) fn acquire(image: usize, frame: FrameGeneration) -> Result<Arguments> {
     let owner = acquire_tiled_arguments(image)?;
-    tile_mask_receipt::require(image, frame, &owner)?;
+    let grid = tile_mask_receipt::require(image, frame, &owner)?;
     Ok(Arguments {
         owner,
         image,
         frame,
+        grid,
     })
 }
 
 impl Arguments {
+    pub(super) fn grid(&self) -> Grid {
+        self.grid
+    }
+
     pub(super) fn command(&self, draw: tile_plan::Draw) -> Result<vk::DescriptorBufferInfo> {
         command_range(self.owner.binding(), draw)
     }
@@ -45,7 +54,12 @@ impl Arguments {
             Arc::ptr_eq(&current, &self.owner),
             "MV-14 argument allocation changed before recording"
         );
-        tile_mask_receipt::require(self.image, self.frame, &self.owner)?;
+        let current_grid = tile_mask_receipt::require(self.image, self.frame, &self.owner)?;
+        ensure!(
+            current_grid == self.grid,
+            "MV-14 reset grid changed from {:?} to {current_grid:?}",
+            self.grid
+        );
         (rec.retain)(self.owner.clone())
     }
 }

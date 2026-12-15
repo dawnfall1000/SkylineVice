@@ -70,6 +70,7 @@ fn pass_index(
 }
 
 pub(super) struct Selection {
+    pub(super) grid: super::tile_mask_receipt::Grid,
     pub(super) recipe: DeferredRecipe,
     pub(super) draw: Draw,
     pub(super) command: vk::DescriptorBufferInfo,
@@ -78,6 +79,7 @@ pub(super) struct Selection {
 impl Selection {
     pub(super) fn new(args: &Arguments, draw: Draw, recipe: DeferredRecipe) -> Result<Self> {
         Ok(Self {
+            grid: args.grid(),
             recipe,
             draw,
             command: args.command(draw)?,
@@ -126,6 +128,7 @@ fn link(
     semantic: &mut dyn FnMut(u8, u32) -> u16,
 ) -> Result<Linked> {
     let program = linked_program(db, name, index, enabled, true, semantic)?;
+    crate::startup_sv_pixel_binding::binder::check_vertex_inputs(&program.stages, &[])?;
     let plan = &program.plan;
     let banks = bank_slots(&program)?;
     let v = vk::ShaderStageFlags::VERTEX;

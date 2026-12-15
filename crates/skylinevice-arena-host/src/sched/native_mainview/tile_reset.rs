@@ -1,7 +1,11 @@
 //! MainView 036A699A (MV-08 row 93). CS2703 writes 120 identical
 //! DrawIndirect commands. CS2706 can subsequently set instanceCount to one.
 //! This reset alone never authorizes a draw.
-use super::{services, tile_planes};
+use super::{
+    services,
+    tile_mask_receipt::{self, Grid},
+    tile_planes,
+};
 use crate::{
     native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory},
     startup_effect_readiness::PassStages,
@@ -10,17 +14,27 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 
-fn records([x, y]: [u32; 2], triangle: bool) -> Result<[u8; 1920]> {
+fn reset(extent: [u32; 2], triangle: bool) -> Result<(Grid, [u8; 1920])> {
+    let grid = Grid {
+        extent,
+        multiplier: if triangle { 3 } else { 6 },
+    };
+    let [x, y] = extent;
     ensure!(x > 0 && y > 0, "empty tile extent");
     let count = x
         .checked_mul(y)
-        .and_then(|n| n.checked_mul(if triangle { 3 } else { 6 }))
+        .and_then(|n| n.checked_mul(grid.multiplier))
         .context("tile vertex count overflow")?;
     let mut bytes = [0; 1920];
     for cmd in bytes.chunks_exact_mut(16) {
         cmd[..4].copy_from_slice(&count.to_le_bytes());
     }
-    Ok(bytes)
+    Ok((grid, bytes))
+}
+
+#[cfg(test)]
+fn records(extent: [u32; 2], triangle: bool) -> Result<[u8; 1920]> {
+    Ok(reset(extent, triangle)?.1)
 }
 
 pub(super) fn record(
@@ -33,7 +47,7 @@ pub(super) fn record(
     // 036A5322..538B stores 3 or 6 at constant +8. +10 and +14
     // are the dimensions of B9AABB8 clamped to at least one per axis.
     let (_, _, extent) = tile_planes::dispatch(&m)?;
-    let bytes = records(extent, m.u8_at(m.global(0xb9aaea1))? != 0)?;
+    let (grid, bytes) = reset(extent, m.u8_at(m.global(0xb9aaea1))? != 0)?;
     let owner = acquire_tiled_arguments(image)?;
     let b = owner.binding();
     let selector = usize::from(m.u8_at(m.global(0xb9aaaf2))?);
@@ -55,6 +69,7 @@ pub(super) fn record(
             rec.key
         );
         (rec.retain)(owner.clone())?;
+        tile_mask_receipt::invalidate(frame)?;
         unsafe { update(rec.device, rec.command, b, &bytes) };
         Ok(())
     })?;
@@ -64,7 +79,7 @@ pub(super) fn record(
             u32::from_le_bytes(bytes[..4].try_into().unwrap())
         )
     });
-    super::tile_dispatch::record(&m, image, frame, ctx, &db, selector, &owner)
+    super::tile_dispatch::record(&m, image, frame, ctx, &db, selector, &owner, grid)
 }
 
 /// The caller retains the validated buffer for the active primary and
@@ -119,7 +134,9 @@ mod tests {
     #[test]
     fn both_topologies_reset_all_commands() {
         for (tri, n) in [(true, 720u32), (false, 1440)] {
-            let bytes = records([20, 12], tri).unwrap();
+            let (grid, bytes) = reset([20, 12], tri).unwrap();
+            assert_eq!(grid.extent, [20, 12]);
+            assert_eq!(grid.multiplier, if tri { 3 } else { 6 });
             assert_eq!(bytes.len(), 120 * 16);
             for c in bytes.chunks_exact(16) {
                 assert_eq!(c[..4], n.to_le_bytes());
@@ -128,5 +145,16 @@ mod tests {
         }
         assert!(records([u32::MAX, 1], true).is_err());
         assert!(records([0, 2], false).is_err());
+    }
+
+    #[test]
+    fn equal_command_bytes_keep_distinct_reset_inputs() -> Result<()> {
+        let (grid, commands) = reset([20, 12], true)?;
+        for (extent, triangle) in [([12, 20], true), ([10, 12], false)] {
+            let (other, bytes) = reset(extent, triangle)?;
+            assert_eq!(commands, bytes);
+            assert_ne!(grid, other);
+        }
+        Ok(())
     }
 }

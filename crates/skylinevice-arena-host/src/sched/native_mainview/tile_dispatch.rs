@@ -92,6 +92,7 @@ fn prepare(
     db: &EffectReadiness,
     selector: usize,
     args: &Arc<Row180Mode2Buffer>,
+    grid: tile_mask_receipt::Grid,
 ) -> Result<Batch> {
     let effect = db
         .effect("tiled_lighting")
@@ -160,6 +161,12 @@ fn prepare(
         bail!("material inputs {}", errors.join("; "))
     };
     match_masks(&out, &planes)?;
+    let [width, height] = grid.extent;
+    ensure!(
+        planes.groups == [width, height, 1],
+        "CS2706 reduction {:?} differs from CS2703 reset {grid:?}",
+        planes.groups
+    );
     let common = ResourcePath {
         user_sgpr: 0,
         chain: vec![(0x1288, false)],
@@ -290,8 +297,9 @@ pub(super) fn record(
     db: &EffectReadiness,
     selector: usize,
     args: &Arc<Row180Mode2Buffer>,
+    grid: tile_mask_receipt::Grid,
 ) -> Result<()> {
-    let batch = match prepare(m, base, ctx, db, selector, args) {
+    let batch = match prepare(m, base, ctx, db, selector, args, grid) {
         Ok(b) => b,
         Err(e) => {
             super::job::log_once("material-inputs-incomplete", || {
@@ -326,7 +334,7 @@ pub(super) fn record(
         )?;
         unsafe { batch.reduce.encode(rec, base) }?;
         dependency(rec, true);
-        tile_mask_receipt::publish(base, frame, args)?;
+        tile_mask_receipt::publish(base, frame, args, grid)?;
         super::job::log_once("material-dispatched", || {
             format!(
                 "MV-08 CS2705 and CS2706 recorded {frame:?} indirect {:?}",

@@ -74,8 +74,53 @@ pub(super) fn project_vertex(
     Ok(payload)
 }
 
+impl super::tile_mask_receipt::Grid {
+    pub(super) fn check_vertex(self, data: &[u8; 0x40]) -> Result<()> {
+        let word = |at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap());
+        let current = Self {
+            multiplier: word(8),
+            extent: [word(0x10), word(0x14)],
+        };
+        ensure!(
+            current == self,
+            "VS6348 grid {current:?} differs from CS2703 {self:?}"
+        );
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn equal_vertex_counts_cannot_hide_a_grid_change() {
+        use super::super::tile_mask_receipt::Grid;
+        let mut data = [0; 0x40];
+        data[8] = 6;
+        data[0x10] = 4;
+        data[0x14] = 2;
+        let grid = Grid {
+            multiplier: 6,
+            extent: [4, 2],
+        };
+        grid.check_vertex(&data).unwrap();
+        assert!(
+            Grid {
+                extent: [2, 4],
+                ..grid
+            }
+            .check_vertex(&data)
+            .is_err()
+        );
+        assert!(
+            Grid {
+                multiplier: 3,
+                extent: [8, 2]
+            }
+            .check_vertex(&data)
+            .is_err()
+        );
+    }
+
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
 

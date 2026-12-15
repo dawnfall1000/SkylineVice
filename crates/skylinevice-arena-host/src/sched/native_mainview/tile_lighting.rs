@@ -19,7 +19,7 @@ pub(super) fn observe(image: usize, frame: Option<sv_frame::FrameGeneration>) {
 }
 
 impl tile_targets::Targets {
-    fn vertex_constants(&self, mem: &dyn TitleMemory) -> Result<[u8; 0x40]> {
+    pub(super) fn vertex_constants(&self, mem: &dyn TitleMemory) -> Result<[u8; 0x40]> {
         let crate::startup_reader_chokes::NativeBinding::Image { extent, .. } = &self.colour else {
             anyhow::bail!("MV-14 missing colour image")
         };

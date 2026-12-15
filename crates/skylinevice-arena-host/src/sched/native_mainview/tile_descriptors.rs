@@ -144,6 +144,8 @@ pub(super) fn layout(link: &Linked, capacity: u32) -> Result<BindPlan> {
 
 // The layout and pipeline must use this exact plan (including capacity).
 pub(super) struct Prepared {
+    state: crate::startup_deferred_cpu_recipes::PipelineState,
+    grid: super::tile_mask_receipt::Grid,
     plan: BindPlan,
     stages: Vec<binder::LoweredStage>,
     enabled: crate::vk_device::EnabledShaderFeatures,
@@ -169,6 +171,8 @@ impl Selection {
         let light_binding = light_slot(&link)?;
         let plan = layout(&link, u32::try_from(views[0].len())?)?;
         Ok(Prepared {
+            state: self.recipe.state,
+            grid: self.grid,
             stages: link.program.stages,
             enabled,
             plan,
@@ -183,6 +187,7 @@ impl Selection {
 }
 
 pub(super) struct Packet {
+    pub(super) targets: super::tile_targets::Targets,
     pub(super) sets: Sets,
     pub(super) pipeline: binder::SvPipeline,
     pub(super) inputs: Inputs,
@@ -194,13 +199,15 @@ impl Prepared {
     pub(super) fn write(
         self,
         device: &ash::Device,
-        fixed: &binder::FixedGraphics<'_>,
+        targets: super::tile_targets::Targets,
         mut native: BTreeMap<u32, NativeBinding>,
     ) -> Result<Packet> {
         ensure!(
             device.handle() == self.device && !native.contains_key(&self.light_binding),
             "MV-14 device or light slot changed"
         );
+        let mem = crate::native_geometry::title_mem::ImageMemory::live()?;
+        self.grid.check_vertex(&targets.vertex_constants(&mem)?)?;
         let upload = draws::upload(
             self.image,
             &self.lights.records,
@@ -226,9 +233,15 @@ impl Prepared {
         let push = binder::tiled_lighting_push(&self.plan, &native, self.scalar)?;
         // SAFETY: this is the same enabled renderer device that supplied
         // the program. Build and populate a single capacity-specific layout.
-        let pipeline = unsafe {
-            binder::build_graphics(device, &self.plan, &self.stages, fixed, self.enabled)
-        }?;
+        let pipeline = super::tile_fixed::with_fixed(
+            self.image,
+            &self.state,
+            self.grid.multiplier,
+            &targets,
+            |fixed| unsafe {
+                binder::build_graphics(device, &self.plan, &self.stages, fixed, self.enabled)
+            },
+        )?;
         let inputs = Inputs::direct(native);
         let sets = water_raster_sets::write_tiled(
             device,
@@ -239,6 +252,7 @@ impl Prepared {
             &self.views,
         )?;
         Ok(Packet {
+            targets,
             sets,
             pipeline,
             inputs,
