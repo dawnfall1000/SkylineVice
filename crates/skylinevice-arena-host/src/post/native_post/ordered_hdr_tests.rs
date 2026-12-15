@@ -330,11 +330,26 @@ fn capture_state_machine_follows_stock() {
 }
 
 #[test]
-fn armed_readback_client_is_a_hard_refusal() {
+fn armed_readback_client_runs_its_cpu_states() {
+    assert_eq!(readback_step(0, 0, 5, 0), Readback::Keep);
+    assert_eq!(readback_step(9, 2, 5, 0), Readback::ResetPhase);
+    assert_eq!(readback_step(3, 0, 5, 0), Readback::Context);
+    assert_eq!(readback_step(3, 1, 5, 4), Readback::Keep);
+    assert_eq!(readback_step(3, 1, 6, 4), Readback::Context);
+    assert_eq!(readback_step(3, 2, 6, 4), Readback::Keep);
+    // Armed, idle state: CPU only, the title continues.
     let mut t = FakeTitle::new(false, 0);
     t.set(cell::READBACK_CLIENT_A, &1u64.to_le_bytes());
-    run(&mut t, &mut FakeGpu::default()).unwrap();
     t.set(cell::READBACK_CLIENT_B, &1u64.to_le_bytes());
+    run(&mut t, &mut FakeGpu::default()).unwrap();
+    // State 8 resets the phase.
+    t.set(cell::READBACK_STATE, &8u32.to_le_bytes());
+    t.set(cell::READBACK_PHASE, &2u32.to_le_bytes());
+    run(&mut t, &mut FakeGpu::default()).unwrap();
+    assert!(t.stores.contains(&(cell::READBACK_PHASE, 0)));
+    // State 3 phase 0 writes the context: named refusal.
+    t.set(cell::READBACK_STATE, &3u32.to_le_bytes());
+    t.set(cell::READBACK_PHASE, &0u32.to_le_bytes());
     assert!(format!("{:#}", run(&mut t, &mut FakeGpu::default()).unwrap_err()).contains("0647FD90"));
 }
 

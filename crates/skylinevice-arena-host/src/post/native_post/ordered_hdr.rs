@@ -99,6 +99,10 @@ pub(crate) mod cell {
     /// `0647FD90` client gate: both non-null arms it.
     pub(crate) const READBACK_CLIENT_A: u32 = 0x0BF0_D698;
     pub(crate) const READBACK_CLIENT_B: u32 = 0x0BF0_D6A8;
+    /// `0647FD90` client state, phase and start epoch.
+    pub(crate) const READBACK_STATE: u32 = 0x0BF0_D6B4;
+    pub(crate) const READBACK_PHASE: u32 = 0x0BF0_D6B8;
+    pub(crate) const READBACK_EPOCH: u32 = 0x0BF0_D6A0;
     /// `qword_C31D4A8`, the FreezeFrame owner of `062A8B60`.
     pub(crate) const FREEZE_FRAME_OWNER: u32 = 0x0C31_D4A8;
 }
@@ -592,14 +596,44 @@ fn capture(t: &mut dyn Title, report: &mut Report, call_site: u32) -> Result<()>
 }
 
 fn readback(t: &mut dyn Title, report: &mut Report, call_site: u32) -> Result<()> {
+    // 0647FD90 ported: with the client armed ([BF0D698] and [BF0D6A8] non-null) it is a state
+    // machine on [BF0D6B4] (client state) / [BF0D6B8] (phase). Only state 3 touches the console
+    // context (phase 0: ctx+0x12124 = 1; phase 1 after two frames: the growbuffer readback);
+    // every other state is CPU (states 8/9/10 reset the phase). live3f stopped the title on the
+    // armed client alone, a state-shape refusal.
     let (a, b) = (t.qword(cell::READBACK_CLIENT_A), t.qword(cell::READBACK_CLIENT_B));
-    ensure!(
-        a == 0 || b == 0,
-        "0647FD90 at {call_site:08X}: the readback/screenshot client is armed ([BF0D698] = {a:#x}, [BF0D6A8] = {b:#x}); its \
-         growbuffer state machine writes the absent context (ctx+74020) and has no native owner"
-    );
+    if a != 0 && b != 0 {
+        let state = t.dword(cell::READBACK_STATE);
+        let phase = t.dword(cell::READBACK_PHASE);
+        match readback_step(state, phase, t.dword(cell::RENDERER_FRAME_EPOCH), t.dword(cell::READBACK_EPOCH)) {
+            Readback::Keep => {}
+            Readback::ResetPhase => t.put_dword(cell::READBACK_PHASE, 0),
+            Readback::Context => bail!(
+                "0647FD90 at {call_site:08X}: readback client state 3 phase {phase} ([BF0D698] = {a:#x}, [BF0D6A8] = {b:#x}) \
+                 sets ctx+0x12124 / runs the growbuffer readback into the absent context; no native owner"
+            ),
+        }
+    }
     report.push(Step::Readback, Outcome::Cpu);
     Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Readback {
+    Keep,
+    ResetPhase,
+    Context,
+}
+
+/// `0647FD90` decision with the client armed (state `[BF0D6B4]`, phase `[BF0D6B8]`,
+/// `RendererFrameEpoch`, start epoch `[BF0D6A0]`).
+pub(crate) fn readback_step(state: u32, phase: u32, epoch: u32, start: u32) -> Readback {
+    match state {
+        8 | 9 | 10 => Readback::ResetPhase,
+        3 if phase == 0 => Readback::Context,
+        3 if phase == 1 && epoch.wrapping_sub(start) >= 2 => Readback::Context,
+        _ => Readback::Keep,
+    }
 }
 
 // ---------------------------------------------------------------- live glue
