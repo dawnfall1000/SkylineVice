@@ -109,6 +109,9 @@ pub(crate) mod semantic {
     pub(crate) const ENTITY_MASK_CONSTANTS: u32 = 0x2124_8024;
     pub(crate) const IM_TEXTURE: u32 = 0x2124_69A4;
     pub(crate) const IM_CONSTANTS: u32 = 0x7E6F_E9B6;
+    /// `BlurFilters` owner table (`03944BD0`, AB3 section 0): source `+0x1A6`, 160 B record `+0x1B2`.
+    pub(crate) const BLUR_SOURCE: u32 = 0xCA91_60AC;
+    pub(crate) const BLUR_CONSTANTS: u32 = 0x0C22_B4DD;
 }
 
 // ---------------------------------------------------------------- CPU records (bit-exact)
@@ -250,6 +253,9 @@ pub(crate) enum PostfxProgram {
     /// `FreezeFrame` technique `D8E03D79` (`InitFreezeFrameEffect 02522C60` selector `+0x121`),
     /// relative 0 (`062A8B60` variation 0).
     FreezeFrameOverlay,
+    /// `BlurFilters` technique by constructor hash (`rec_blur::BLUR_CONFIGS`), relative 0
+    /// (`DrawBlurFiltersQuad 062A0980`, AB3 section 1).
+    BlurFilters { technique: u32 },
 }
 
 impl PostfxProgram {
@@ -261,6 +267,7 @@ impl PostfxProgram {
             Self::Mosaic { .. } => "Mosaic",
             Self::TurbulentDisplace { .. } => "TurbulentDisplace",
             Self::FreezeFrameOverlay => "FreezeFrame",
+            Self::BlurFilters { .. } => "BlurFilters",
         }
     }
     pub(crate) fn technique_hash(self) -> u32 {
@@ -271,13 +278,18 @@ impl PostfxProgram {
             Self::Mosaic { .. } => 0x4BC4_D82B,
             Self::TurbulentDisplace { technique } => technique,
             Self::FreezeFrameOverlay => 0xD8E0_3D79,
+            Self::BlurFilters { technique } => technique,
         }
     }
     pub(crate) fn relative(self) -> usize {
         match self {
             Self::Postfx { relative } => usize::from(relative),
             Self::Mosaic { variation } => usize::from(variation),
-            Self::EntityMaskPostFxMask | Self::ImBlitDraw | Self::TurbulentDisplace { .. } | Self::FreezeFrameOverlay => 0,
+            Self::EntityMaskPostFxMask
+            | Self::ImBlitDraw
+            | Self::TurbulentDisplace { .. }
+            | Self::FreezeFrameOverlay
+            | Self::BlurFilters { .. } => 0,
         }
     }
 
@@ -697,6 +709,37 @@ pub(crate) unsafe fn technique_rectangle(
     unsafe { prepare(request, env) }
 }
 
+/// `DrawBlurFiltersQuad 062A0980` for one `RecordBlurFiltersPass` draw (AB3 sections 1, 8):
+/// the source view at `CA9160AC`, the call's 160 B record at `0C22B4DD`, no vertex recipe,
+/// `RendererDrawAuto(ctx, 3, 0)` into `destination` (no depth). Every other descriptor the
+/// selected pass reflects (mask, entity/depth, taps) is a named refusal of `bind_sources`.
+pub(crate) struct BlurDrawCall<'a> {
+    pub site: u32,
+    /// Constructor technique hash of the configuration (`BlurConfig::technique_hash`).
+    pub technique: u32,
+    /// The sampled view (`sample(G) ?: C ?: sample(A)`).
+    pub source: &'a TargetRef,
+    pub constants: &'a [u8; 160],
+    pub destination: &'a TargetRef,
+}
+
+/// `062A0980`: one BlurFilters draw on the shared raster core.
+/// # Safety
+/// As [`postfx_pass`].
+pub(crate) unsafe fn blur_draw(call: BlurDrawCall<'_>, state: RasterStateFacts, env: PrepareEnv<'_>) -> Result<PreparedPostfx> {
+    let request = Request {
+        site: call.site,
+        program: PostfxProgram::BlurFilters { technique: call.technique },
+        images: vec![SemanticImage { hash: semantic::BLUR_SOURCE, target: call.source.clone() }],
+        buffers: Vec::new(),
+        records: vec![(semantic::BLUR_CONSTANTS, call.constants.to_vec())],
+        vertex: Vertex::None,
+        destination: call.destination.clone(),
+        state,
+    };
+    unsafe { prepare(request, env) }
+}
+
 // ---------------------------------------------------------------- shared raster core
 
 pub(super) enum Vertex {
@@ -728,6 +771,7 @@ enum Published {
     B32(ConstantPublication<32>),
     B80(ConstantPublication<80>),
     B96(ConstantPublication<96>),
+    B160(ConstantPublication<160>),
     B1392(ConstantPublication<1392>),
 }
 
@@ -738,6 +782,7 @@ impl Published {
             32 => Self::B32(ConstantPublication::upload(bytes.try_into()?, ring)?),
             80 => Self::B80(ConstantPublication::upload(bytes.try_into()?, ring)?),
             96 => Self::B96(ConstantPublication::upload(bytes.try_into()?, ring)?),
+            160 => Self::B160(ConstantPublication::upload(bytes.try_into()?, ring)?),
             1392 => Self::B1392(ConstantPublication::upload(bytes.try_into()?, ring)?),
             n => bail!("postfx: no constant publication of {n} bytes"),
         })
@@ -748,6 +793,7 @@ impl Published {
             Self::B32(p) => &p.slice,
             Self::B80(p) => &p.slice,
             Self::B96(p) => &p.slice,
+            Self::B160(p) => &p.slice,
             Self::B1392(p) => &p.slice,
         }
     }
@@ -757,6 +803,7 @@ impl Published {
             Self::B32(p) => p.validate(),
             Self::B80(p) => p.validate(),
             Self::B96(p) => p.validate(),
+            Self::B160(p) => p.validate(),
             Self::B1392(p) => p.validate(),
         }
     }
