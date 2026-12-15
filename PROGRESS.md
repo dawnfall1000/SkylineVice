@@ -9,9 +9,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [spanjoin](tools/ida/batches/spanjoin/README.md) pin baa5371e. Verified 000B4853 on reopen. Eight query copies refreshed, one Hex-Rays body, Zword revision 105.
-- **Latest boot** City10 reached sampled presentation at generation 1344, then lost the device. No trunk batch completion marker observed. City6 showed loading artwork. Gameplay, native 3D output and uninterrupted audio remain unverified.
+- **Latest boot** City11 reached sampled presentation at generation 1210 and saved loading artwork at epoch 1227 with the wind probe enabled. Gameplay, native 3D output and uninterrupted audio remain unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 2,796/5,116 (54.65%) PE isolation on city10. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
+- **Coverage** 2,796/5,116 (54.65%) PE isolation on city11. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Verify the two-layer fabric path, alternate UI camera and the next non-loading frame. Complete the LUT dispatch and verify its next reader.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City11 wind lane instrumentation
+
+- [AJ](docs/engine/boundary-coverage/batch-live1/AJ-tree-caster-hang.md#wind-lane-probe) documents the opt-in shader probe. City11 used `SKYLINEVICE_DIAG_WIND_LANES=1` with the same 1-6423 diagnostic omission. Five vk_diag and three decoder tests passed.
+- Sampled generation 1210. Acquired output at epoch 1227, frame generation 408, shows dark loading artwork (local `target/city11-frame.png`, 3840×2160, SHA-256 94a85e907cf943f275601708681036a61beb1b7b93a0cb0c8707d38ffa240e74). No evidence of gameplay from this capture.
+- Staged coverage unchanged. Community build passed with 14,057 anchored entries, 1,275 verified hooks and 927 entries with observed import traffic.
 
 ### 2026-12-15 - City10 trunk wind completion
 
