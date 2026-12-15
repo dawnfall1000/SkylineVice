@@ -57,6 +57,10 @@ fn registers(bytes: &[u8]) -> Vec<(u32, u32)> {
         .collect()
 }
 
+/// The two CS3146 mask views (`startup_weathering_compute` requires this format at bind time).
+/// The lowering's component type follows it (AA3c).
+pub(crate) const WEATHERING_MASK_FORMAT: vk::Format = vk::Format::R16_UINT;
+
 fn lower(db: &EffectReadiness, variant: &StageVariant) -> Result<Lowered> {
     let id = variant.id;
     let bytes = db.catalog().bytes();
@@ -120,7 +124,7 @@ fn lower(db: &EffectReadiness, variant: &StageVariant) -> Result<Lowered> {
         // CS3146 loads the two R16_UINT masks at 0184/0190/019C.
         // 01B8..01C8 consumes their bits with AND, OR and unsigned compares.
         for byte in [0x7e0, 0x4c0] {
-            hints.comp_hints.insert(sv_shader::ResourcePath::user(0, byte).key(), sv_shader::Comp::Uint);
+            hints.comp_hints.insert(sv_shader::ResourcePath::user(0, byte).key(), binder::format_component(WEATHERING_MASK_FORMAT));
         }
     }
     // r51-s9: stock options first; a refused pixel stage retries as the r49-p3

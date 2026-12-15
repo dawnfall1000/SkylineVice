@@ -24,6 +24,7 @@ use std::sync::{
 };
 use sv_frame::resource_access::{AccessState, AspectClass, SubRange, Want};
 use sv_prim::bind_tables::ring::{FrameRing, RingSlice};
+use crate::startup_sv_pixel_binding::binder;
 use sv_shader::{Comp, DescKind, Lowered, Options, ResourcePath};
 use sv_vkcore::vk_buffers::OwnedBuffer;
 
@@ -33,6 +34,9 @@ mod plane_owner_tests;
 
 #[path = "cascade_record/programs.rs"]
 mod programs;
+#[cfg(test)]
+#[path = "cascade_record/comp_signature_tests.rs"]
+mod comp_signature_tests;
 #[path = "cascade_record/receipt_joins.rs"]
 mod receipt_joins;
 pub use receipt_joins::{
@@ -1287,6 +1291,8 @@ pub struct PreparedCompute {
         reveal_adapter::PipelineIdentity,
         Arc<reveal_adapter::RevealSamplingInput>,
     )>,
+    /// Component signature the program was lowered for (AA3c; empty = owner hints only).
+    comps: binder::CompSignature,
 }
 fn fnv(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf29ce484222325, |h, b| {
@@ -1426,6 +1432,8 @@ impl PreparedCompute {
         if let Some((code, _)) = &transformed {
             input.code = code;
         }
+        // Owner hints for paths no typed view covers (unsigned shadow buffers).
+        // The bound views' component signature overrides them below (AA3c).
         let mut hints = hints.clone();
         match program {
             ShadowProgram::Classifier(k) => {
@@ -1440,7 +1448,7 @@ impl PreparedCompute {
             }
             _ => {}
         }
-        let lowered = crate::startup_sv_pixel_binding::lower_stage_with_reflection(
+        let mut lowered = crate::startup_sv_pixel_binding::lower_stage_with_reflection(
             &input,
             &Options::default(),
             &hints,
@@ -1455,7 +1463,6 @@ impl PreparedCompute {
             "selected shadow dispatch grid is empty; not a recorded output"
         );
         require_original_stage_without_arrays(&lowered)?;
-        let storage_writes = StorageWrites::of(&lowered);
         let mut packet = make(&lowered)?;
         ensure!(
             matches!(program, ShadowProgram::Processing(_))
@@ -1476,6 +1483,38 @@ impl PreparedCompute {
         if let Some(s) = &source {
             s.bind(&lowered, &mut packet)?;
         }
+        // AA3c: the declared Sampled Type follows the resolved native views
+        // (VUID-vkCmdDispatch-format-07753). A differing signature lowers its
+        // variant lazily; the packet adopts its declarations, then the shared
+        // component refusal checks every bound view before any pipeline exists.
+        let comps = dispatch_signature(&packet.bindings)
+            .with_context(|| format!("{program:?} component signature"))?;
+        let variant_hints = signature_hints(&hints, &packet.bindings, &comps);
+        if variant_hints.comp_hints != hints.comp_hints
+            || variant_hints.storage_formats != hints.storage_formats
+        {
+            let variant = crate::startup_sv_pixel_binding::lower_stage_with_reflection(
+                &input,
+                &Options::default(),
+                &variant_hints,
+                device.shader_features,
+            )
+            .with_context(|| format!("{program:?} component variant {comps:?}"))?;
+            adopt_components(&lowered, &variant, &mut packet.bindings)
+                .with_context(|| format!("{program:?} component variant {comps:?}"))?;
+            super::log_once(
+                &format!("cascade-comp-variant-{program:?}-{source_selector}-{comps:?}"),
+                || format!("MV-08 {program:?} selector={source_selector} lowered component variant {comps:?}"),
+            );
+            lowered = variant;
+        }
+        let refused = component_refusals(&packet.bindings);
+        ensure!(
+            refused.is_empty(),
+            "{program:?} selector={source_selector}: {}",
+            refused.join("; ")
+        );
+        let storage_writes = StorageWrites::of(&lowered);
         validate_packet(&packet, &storage_writes)?;
         let writable_paths = lowered
             .descriptors
@@ -1516,6 +1555,7 @@ impl PreparedCompute {
             balance: None,
             frame: source.as_ref().map(|s| s.frame()),
             reveal: transformed.map(|(_, key)| (key, source.expect("checked source"))),
+            comps,
         })
     }
     /// Prepare mandatory CS124 through the GPU sibling's source-pinned N1
@@ -1639,11 +1679,16 @@ impl PreparedCompute {
             balance: Some((selected.selection.clone(), classifier.identity.clone())),
             frame: Some(frame),
             reveal: None,
+            comps: binder::CompSignature::default(),
         })
     }
 
     pub fn program(&self) -> ShadowProgram {
         self.program
+    }
+    /// Bound-view component signature of the lowered program (AA3c).
+    pub(crate) fn component_signature(&self) -> &binder::CompSignature {
+        &self.comps
     }
 }
 
@@ -1751,6 +1796,165 @@ fn validate_balance_selection(
         "CS124 source selection/effect/mount/variation differs from the checked classifier"
     );
     Ok(())
+}
+
+// ------------------------------------------------------------------ component signature (AA3c)
+
+/// Combined depth/stencil formats: the numeric class depends on the view
+/// aspect, which a `Resource` does not carry. Left to the owner's declaration.
+fn aspect_dependent(format: vk::Format) -> bool {
+    matches!(
+        format,
+        vk::Format::D16_UNORM_S8_UINT | vk::Format::D24_UNORM_S8_UINT | vk::Format::D32_SFLOAT_S8_UINT
+    )
+}
+
+/// Typed view facts of one resolved binding: (format, declared comp, storage image).
+fn typed_view(resource: &Resource) -> Option<(vk::Format, Comp, bool)> {
+    match *resource {
+        Resource::Image { format, comp, storage, .. } => Some((format, comp, storage)),
+        Resource::Texel { format, comp, .. } => Some((format, comp, false)),
+        _ => None,
+    }
+    .filter(|(format, ..)| *format != vk::Format::UNDEFINED && !aspect_dependent(*format))
+}
+
+/// Component signature of one cascade dispatch from its resolved native views:
+/// every non-Float view by resource path (compute stage), with the typed
+/// storage format of a static integer storage image. Views of one path must
+/// share a numeric class; a disagreement is a named refusal.
+fn dispatch_signature(bindings: &[Binding]) -> Result<binder::CompSignature> {
+    let stage = vk::ShaderStageFlags::COMPUTE.as_raw();
+    let mut hints: std::collections::BTreeMap<String, (Comp, Option<vk::Format>)> =
+        Default::default();
+    let mut conflicts = Vec::new();
+    for b in bindings {
+        let Some((format, _, storage)) = typed_view(&b.resource) else {
+            continue;
+        };
+        let comp = binder::format_component(format);
+        let typed = (storage && !b.source.dynamic && binder::storage_image_format(format).is_some())
+            .then_some(format);
+        let key = b.source.key();
+        match hints.get_mut(&key) {
+            // One declaration per path: the numeric class must agree.
+            Some((previous, _)) if *previous != comp => conflicts.push(format!(
+                "{key}: bound views disagree ({previous:?} and {comp:?} {format:?})"
+            )),
+            // A typed storage format is kept only while every view of the path is
+            // that same typed storage view (a sampled view keeps its own contract).
+            Some((_, kept)) => {
+                if *kept != typed {
+                    *kept = None;
+                }
+            }
+            None => {
+                hints.insert(key, (comp, typed));
+            }
+        }
+    }
+    ensure!(conflicts.is_empty(), "{}", conflicts.join("; "));
+    Ok(binder::CompSignature(
+        hints
+            .into_iter()
+            .filter(|(_, (comp, _))| *comp != Comp::Float)
+            .map(|(path, (comp, storage))| binder::CompHint { stage, path, comp, storage })
+            .collect(),
+    ))
+}
+
+/// Owner hints with the bound types winning: a path bound to a Float view
+/// drops any hard-coded integer hint; the signature adds every integer view.
+/// Hard-coded hints survive only for paths without a typed view.
+fn signature_hints(
+    base: &sv_shader::reflect::ReflectOptions,
+    bindings: &[Binding],
+    comps: &binder::CompSignature,
+) -> sv_shader::reflect::ReflectOptions {
+    let mut hints = base.clone();
+    for b in bindings {
+        if let Some((format, ..)) = typed_view(&b.resource)
+            && binder::format_component(format) == Comp::Float
+        {
+            hints.comp_hints.remove(&b.source.key());
+        }
+    }
+    comps.apply(&mut hints, vk::ShaderStageFlags::COMPUTE);
+    hints
+}
+
+fn with_comp(kind: &DescKind, value: Comp) -> DescKind {
+    let mut kind = kind.clone();
+    if let DescKind::SampledImage { comp, .. }
+    | DescKind::StorageImage { comp, .. }
+    | DescKind::TexelBuffer { comp, .. } = &mut kind
+    {
+        *comp = value;
+    }
+    kind
+}
+
+/// The packet was resolved against `base`; adopt the component declarations
+/// of `variant` (the same stage lowered for the bound signature). Any other
+/// interface difference is a named refusal, so the resolved bindings stay valid.
+fn adopt_components(base: &Lowered, variant: &Lowered, bindings: &mut [Binding]) -> Result<()> {
+    ensure!(
+        base.push == variant.push
+            && base.workgroup == variant.workgroup
+            && base.descriptors.len() == variant.descriptors.len(),
+        "component variant changed the stage interface"
+    );
+    for (bd, vd) in base.descriptors.iter().zip(&variant.descriptors) {
+        ensure!(
+            bd.set == vd.set
+                && bd.binding == vd.binding
+                && bd.source == vd.source
+                && bd.writable == vd.writable
+                && bd.detail == vd.detail
+                && with_comp(&bd.kind, Comp::Float) == with_comp(&vd.kind, Comp::Float),
+            "component variant changed descriptor {} ({:?} -> {:?})",
+            bd.binding,
+            bd.kind,
+            vd.kind
+        );
+    }
+    for b in bindings.iter_mut() {
+        let Some(declared) = variant
+            .descriptors
+            .iter()
+            .find(|d| d.binding == b.binding && d.source == b.source)
+            .and_then(|d| binder::declared_component(&d.kind))
+        else {
+            continue;
+        };
+        if let Resource::Image { comp, .. } | Resource::Texel { comp, .. } = &mut b.resource {
+            *comp = declared;
+        }
+    }
+    Ok(())
+}
+
+/// Shared component-type refusal for the resolved dispatch: every typed view's
+/// numeric class must equal its declaration. All mismatches are reported together.
+fn component_refusals(bindings: &[Binding]) -> Vec<String> {
+    let mut refused = Vec::new();
+    for b in bindings {
+        let Some((format, declared, _)) = typed_view(&b.resource) else {
+            continue;
+        };
+        let bound = binder::format_component(format);
+        if bound != declared {
+            let line = format!(
+                "component type refusal: binding {} {} declares {declared:?}, bound view {format:?} is {bound:?}",
+                b.binding,
+                b.source.key()
+            );
+            if !refused.contains(&line) {
+                refused.push(line);
+            }
+        }
+    }
+    refused
 }
 
 fn validate_packet(packet: &BindingPacket, writes: &StorageWrites) -> Result<()> {
