@@ -1,0 +1,2 @@
+va	name	kind	comment
+036BAC8B	MainView_HorizonFrameScalar	code	Select [[[0D65C1D0]+760h]+150h] or fallback [0BF04578] before subtracting [0E3BED90] modulo 2^32. Second scalar at 036BB0F2. City6 owner, selector 6 variation 0, DistantObjects CS340 PC 74h reads A150 via USER[2]+280h, PC 8Ch reads two words at s7+114h. Preserve the full selected pointer before narrowing. CS341 reads additional fields.
