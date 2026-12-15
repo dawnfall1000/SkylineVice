@@ -148,7 +148,30 @@ pub(super) fn record(
         unsafe {
             rec.device.cmd_set_viewport(command, 0, &[viewport]);
             rec.device.cmd_set_scissor(command, 0, &[scissor]);
-            for ((draw, set), &row) in plans.into_iter().zip(commands) {
+            for (index, ((draw, set), &row)) in plans.into_iter().zip(commands).enumerate() {
+                // GPU breadcrumbs (AE): one checkpoint per caster draw, naming its row source.
+                if sv_vkcore::vk_diag::active() {
+                    let (label, word) = match row {
+                        ProxyCommand::Indirect { offset, .. } => ("caster draw indirect row (va=index, invocation=offset)", offset),
+                        ProxyCommand::Direct(groups) => ("caster draw direct groups (va=index, invocation=groups)", u64::from(groups)),
+                    };
+                    sv_vkcore::vk_diag::mark(
+                        command,
+                        sv_vkcore::vk_diag::Crumb {
+                            label,
+                            va: index as u32,
+                            invocation: word,
+                            frame_generation: rec.frame,
+                            phase: sv_vkcore::vk_diag::Phase::Enter,
+                        },
+                    );
+                    if let ProxyCommand::Indirect { buffer, offset } = row {
+                        eprintln!(
+                            "SkylineVice GPU breadcrumbs: caster draw {index} indirect buffer {buffer:?}+{offset} pipeline {:?} frame {}",
+                            draw.pipeline, rec.frame
+                        );
+                    }
+                }
                 rec.device.cmd_bind_pipeline(
                     command,
                     vk::PipelineBindPoint::GRAPHICS,
