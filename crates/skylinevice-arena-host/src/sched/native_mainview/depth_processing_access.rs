@@ -39,14 +39,14 @@ fn overlaps(a: SubRange, b: SubRange) -> bool {
 }
 
 impl Plane<'_> {
-    fn check_contents(&self, image: usize) -> Result<()> {
+    fn check_contents(&self, image: usize) -> Result<bool> {
         if self.immutable || self.writable {
-            return Ok(());
+            return Ok(true);
         }
         if chokes::tracked_whole_access(image, self.handle)?
             .is_some_and(|s| s.layout != vk::ImageLayout::UNDEFINED)
         {
-            return Ok(());
+            return Ok(true);
         }
         let r = self.sub;
         let mut covered = 0u64;
@@ -57,13 +57,7 @@ impl Plane<'_> {
                 covered += u64::from(mips) * u64::from(layers);
             }
         }
-        ensure!(
-            covered == u64::from(r.mips) * u64::from(r.layers),
-            "CS280 sampled {:?} {:?} lacks tracked producer for {r:?}",
-            self.handle,
-            self.format
-        );
-        Ok(())
+        Ok(covered == u64::from(r.mips) * u64::from(r.layers))
     }
 
     fn transition(&self, rec: &mut Recording<'_>, image: usize) -> Result<()> {
@@ -97,6 +91,17 @@ impl Plane<'_> {
         Ok(())
     }
 }
+
+#[derive(Debug)]
+pub(super) struct MissingReads(Vec<String>);
+
+impl std::fmt::Display for MissingReads {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "sampled images without a tracked producer: {:?}", self.0)
+    }
+}
+
+impl std::error::Error for MissingReads {}
 
 pub(super) fn prepare(
     rec: &mut Recording<'_>,
@@ -250,18 +255,27 @@ pub(super) fn prepare_access(
     // Drain queued creation clears before first use, including writes, so
     // an outstanding initialization cannot later overwrite the dispatch.
     let mut errors = Vec::new();
+    let mut missing = Vec::new();
     for p in &planes {
-        let mut check = || -> Result<()> {
+        let mut check = || -> Result<bool> {
             if !p.immutable && !chokes::image_tracked(image, p.handle)? {
                 chokes::drain_first_init_of(rec, image, p.handle)?;
             }
             p.check_contents(image)
         };
-        if let Err(e) = check() {
-            errors.push(format!("{e:#}"));
+        match check() {
+            Ok(true) => {}
+            Ok(false) => missing.push(format!("{:?} {:?} {:?}", p.handle, p.format, p.sub)),
+            Err(e) => errors.push(format!("{e:#}")),
         }
     }
-    ensure!(errors.is_empty(), "CS280 input access {errors:?}");
+    ensure!(
+        errors.is_empty(),
+        "depth input access {errors:?}, missing {missing:?}"
+    );
+    if !missing.is_empty() {
+        return Err(MissingReads(missing).into());
+    }
     for l in leases {
         (rec.retain)(l.clone())?;
     }

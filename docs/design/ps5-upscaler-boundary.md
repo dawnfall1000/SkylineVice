@@ -1,5 +1,41 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## Scene mask storage and dispatch
+
+CS289 in the main mounted FXDB has code hash 980fbba1abacdbcb. At offsets
+004 and 00C the shader combines the group index in s4/s5 with the local
+lane to address the source. At B58 it selects a zero or one. B60 and B64
+restore the group index as the store coordinates and B68 loads the image
+descriptor at USER[2]+50. B74 writes one mask texel per group. The
+destination extent therefore equals the dispatched group counts. The
+source mip dimensions are rounded up to groups of eight only once.
+
+The shared depth recorder selects the mounted classification variation
+14 and lowers binding 17 with the R8_UINT companion's numeric type. The
+mounted regression checks for a single unsigned writable 2D image and
+six push dwords. The recorded operation retains both native input images
+and the scene target batch through the compute dependency. Missing sampled
+contents omit the operation before writable transitions. Command and
+tracker failures propagate. CS2705 still requires a tracked input.
+
+The 128-byte publication at 036A159A uses the same camera depth coefficients
+as CS280. Its words 4 and 5 divide the scalar at 09C7B1B0 by the two
+published values at 0D79C06C. The source is the keyed water mip at BF63DB8.
+Job 82 continues to select variation 5 with its own halved grid.
+
+## Bloom dependency of local exposure
+
+The PO-14 caller at 03846309 places BF0F168 in the bloom request at +20.
+Row 80 calls 0629EFB0 with ESI=1 and returns after the first level at
+0629F203. Row 86 updates +90 from the BF03750 backing and calls the same
+owner at 03847848 with ESI=0. Only this call continues through the chain.
+If +50 and +58 are both present, level 1 uses compute. If +60 is also
+present, level 2 goes from +18 to +60 at 0629F32E. Otherwise the graphics
+path at 0629F45D uses +18 and +20. The next level reads +20 on both paths.
+Verify that the writable +60 view aliases the sampled +20 generation
+before crediting a compute write. The startup Bloom declaration selects
+the mounted stages but has no live PO-14 recorder yet.
+
 ## City89 producer dependencies
 
 At epoch 1219 the material descriptor sets passed validation. The first

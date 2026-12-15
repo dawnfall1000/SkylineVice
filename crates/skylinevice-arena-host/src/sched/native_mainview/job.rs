@@ -716,6 +716,7 @@ impl MainViewJob {
                     }
                     if id == PassId("MV-08") {
                         ctx.select_range(70)?;
+                        super::depth_processing::optical(run.env.image, ctx)?;
                         super::tile_reset::record(run.env.image, run.recording.context("material reset frame")?, ctx)?;
                     }
                 }

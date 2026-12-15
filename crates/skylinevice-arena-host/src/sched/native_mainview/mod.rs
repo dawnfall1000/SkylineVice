@@ -184,6 +184,8 @@ mod depth_processing_inputs;
 mod depth_processing_access;
 pub(crate) mod tiled_clusters;
 mod depth_processing_constants;
+mod optical_constants;
+mod optical_views;
 mod depth_processing_outputs;
 mod water_raster;
 pub(crate) mod water_raster_sets;
