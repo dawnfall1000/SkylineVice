@@ -204,3 +204,25 @@ index d30901a..0e2c2f2 100644
  					settled = post_settled;
  					watched = post_watched;
  				}
+diff --git a/core/libs/prx/libSceAgcDriver/KytyShim/src/Settings.cpp b/core/libs/prx/libSceAgcDriver/KytyShim/src/Settings.cpp
+--- a/core/libs/prx/libSceAgcDriver/KytyShim/src/Settings.cpp
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/src/Settings.cpp
+@@ -36,6 +36,7 @@ constexpr std::string_view Names[] = {
+     "KYTY_COMPARE_WRITE_BACK",
+     "KYTY_COMPUTE_DISPATCH_ORIGINS",
+     "KYTY_CX_OBSERVER",
++    "KYTY_DCC_REUSE_PROFILE",
+     "KYTY_DIRECT_MEMORY_PAGES",
+     "KYTY_DISABLE_DEVICE_MEMORY_REPORT",
+     "KYTY_DLSS_FOLDER",
+diff --git a/core/libs/prx/libSceAgcDriver/KytyShim/src/SettingsTests.cpp b/core/libs/prx/libSceAgcDriver/KytyShim/src/SettingsTests.cpp
+--- a/core/libs/prx/libSceAgcDriver/KytyShim/src/SettingsTests.cpp
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/src/SettingsTests.cpp
+@@ -51,6 +51,7 @@ void Lines() {
+     };
+     Expect(lines == expected, "each unread KYTY_* name gets one line, in name order");
+     Expect(UnreadLines({"KYTY_HDR=1", "KYTY_SHADER_CACHE=0", "KYTY_AB=40:KYTY_GENERIC_COMPUTE_VARIANT", "ANYPS5_GPU=RTX"}).empty(), "known names print nothing");
++    Expect(UnreadLines({"KYTY_DCC_REUSE_PROFILE=1"}).empty(), "DCC reuse profiling does not warn");
+ #ifdef _WIN32
+     Expect(UnreadLines({"KyTy_HDR=1", "KYTY_Native_RT=1"}).empty(), "mixed-case Windows settings do not warn");
+ #else
