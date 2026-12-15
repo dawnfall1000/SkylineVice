@@ -7,6 +7,7 @@ use crate::startup_reader_chokes::{self as chokes, NativeBinding};
 use crate::startup_reader_draws::{self as draws, DescriptorResource, DrawCall, NativeDraw};
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
+use std::sync::Arc;
 
 struct Rendering<'a>(&'a ash::Device, vk::CommandBuffer);
 impl Drop for Rendering<'_> {
@@ -140,7 +141,9 @@ pub(super) fn record(
         }
         // GPU breadcrumbs (AE): copy the GPU-produced indirect rows to host memory before the
         // draws so a device-lost report prints the task counts the hung draw read.
-        if sv_vkcore::vk_diag::active() {
+        let breadcrumbs = sv_vkcore::vk_diag::active();
+        let mut issued_trunks = Vec::new();
+        if breadcrumbs {
             let detail = packets
                 .iter()
                 .map(|p| format!(
@@ -152,22 +155,28 @@ pub(super) fn record(
                 .collect::<Vec<_>>()
                 .join("; ");
             unsafe { readback_rows(rec, &instance, physical, commands, detail) }?;
-            // Diagnostic (live2r/live2s hang in the wind-tree casters): copy the buffers bound to
-            // tree packets (PS6423) so the device-lost report shows the loop counts they read.
+            // Sample the first packet of each suspect stage, once if both occur together.
+            let mut sampled = (false, false);
             for packet in packets.iter() {
-                if !packet.program.as_ref().is_some_and(|p| p.pass.stages.iter().any(|s| s.lowered.key.to_string() == "1-6423")) {
+                let (trunk, pixel) = tree_stages(packet);
+                if (!trunk || sampled.0) && (!pixel || sampled.1) {
                     continue;
                 }
                 let Some(storage) = packet.storage.as_ref() else { continue };
+                let stage = if trunk && pixel { "0-6682,1-6423" } else if trunk { "0-6682" } else { "1-6423" };
                 for w in &storage.writes {
                     let crate::startup_reader_draws::DescriptorResource::Buffer(slice) = &w.resource else { continue };
                     let source = storage.plan.bindings.iter().find(|b| b.binding == w.binding)
                         .map(|b| format!("{:?}", b.source)).unwrap_or_default();
-                    let detail = format!("tree packet material={:#x} binding {} {:?} {source} range {:#x}",
+                    let detail = format!("tree packet stage={stage} material={:#x} binding {} {:?} {source} range {:#x}",
                         packet.item.material, w.binding, w.ty, slice.range);
                     unsafe { readback_buffer(rec, &instance, physical, slice, detail) }?;
                 }
-                break;
+                sampled.0 |= trunk;
+                sampled.1 |= pixel;
+                if sampled == (true, true) {
+                    break;
+                }
             }
         }
         let loader = ash::ext::mesh_shader::Device::new(&instance, rec.device);
@@ -188,7 +197,7 @@ pub(super) fn record(
                     continue;
                 }
                 // GPU breadcrumbs (AE): one checkpoint per caster draw, naming its row source.
-                if sv_vkcore::vk_diag::active() {
+                if breadcrumbs {
                     let (label, word) = match row {
                         ProxyCommand::Indirect { offset, .. } => ("caster draw indirect row (va=index, invocation=offset)", offset),
                         ProxyCommand::Direct(groups) => ("caster draw direct groups (va=index, invocation=groups)", u64::from(groups)),
@@ -235,11 +244,99 @@ pub(super) fn record(
                         loader.cmd_draw_mesh_tasks(command, groups, 1, 1)
                     }
                 }
+                if breadcrumbs && tree_stages(&packets[index]).0 {
+                    issued_trunks.push(packets[index].item.material);
+                }
             }
+        }
+        drop(_scope);
+        if !issued_trunks.is_empty() {
+            let detail = format!(
+                "caster batch stage=0-6682 issued={} materials={issued_trunks:#x?} key={:?}",
+                issued_trunks.len(), rec.key
+            );
+            // SAFETY: rendering ended and the recording retains the diagnostic buffer.
+            unsafe { mark_trunk_batch(rec, &instance, physical, detail) }?;
         }
         Ok(())
     })?;
     Ok(packets.len())
+}
+
+fn tree_stages(packet: &Packet) -> (bool, bool) {
+    let mut flags = (false, false);
+    if let Some(program) = &packet.program {
+        for stage in &program.pass.stages {
+            let key = &stage.lowered.key;
+            match (key.family, key.ordinal) {
+                (0, 6682) => flags.0 = true,
+                (1, 6423) => flags.1 = true,
+                _ => {}
+            }
+        }
+    }
+    flags
+}
+
+/// Keep each diagnostic allocation alive through the recording's fence even if the bounded
+/// device-loss report evicts the entry first.
+unsafe fn readback_destination(
+    rec: &mut crate::startup_reader_chokes::Recording<'_>,
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    bytes: u64,
+) -> Result<(Arc<sv_vkcore::vk_buffers::OwnedBuffer>, *mut u32)> {
+    let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+    let mut buffer = unsafe {
+        sv_vkcore::vk_buffers::OwnedBuffer::allocate(
+            rec.device,
+            &memory,
+            bytes,
+            vk::BufferUsageFlags::TRANSFER_DST,
+            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+        )?
+    };
+    let mapped = unsafe { buffer.map_coherent()? } as *mut u32;
+    let buffer = Arc::new(buffer);
+    (rec.retain)(buffer.clone())?;
+    Ok((buffer, mapped))
+}
+
+/// The marker can execute only after all earlier commands in this batch have finished.
+/// A pending marker alone does not identify a faulting draw.
+unsafe fn mark_trunk_batch(
+    rec: &mut crate::startup_reader_chokes::Recording<'_>,
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    detail: String,
+) -> Result<()> {
+    use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
+    let (buffer, mapped) = unsafe { readback_destination(rec, instance, physical, 4)? };
+    let before = [vk::MemoryBarrier2::default()
+        .src_stage_mask(S::ALL_COMMANDS)
+        .dst_stage_mask(S::CLEAR)
+        .dst_access_mask(A::TRANSFER_WRITE)];
+    let after = [vk::MemoryBarrier2::default()
+        .src_stage_mask(S::CLEAR)
+        .src_access_mask(A::TRANSFER_WRITE)
+        .dst_stage_mask(S::HOST)
+        .dst_access_mask(A::HOST_READ)];
+    unsafe {
+        mapped.write(u32::MAX);
+        rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&before));
+        rec.device.cmd_fill_buffer(rec.command, buffer.handle(), 0, 4, 0xC057_6682);
+        rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&after));
+        sv_vkcore::vk_diag::register_readback(
+            "caster batch completion marker 0xc0576682",
+            rec.frame,
+            mapped,
+            1,
+            sv_vkcore::vk_diag::ReadbackKind::CasterCompletion,
+            detail,
+            Box::new(buffer),
+        );
+    }
+    Ok(())
 }
 
 /// Diagnostic only (`SKYLINEVICE_GPU_BREADCRUMBS`): one 12-byte row per indirect caster draw,
@@ -252,18 +349,8 @@ unsafe fn readback_rows(
     detail: String,
 ) -> Result<()> {
     use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
-    let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
     let bytes = (commands.len().max(1) * 12) as u64;
-    let mut buffer = unsafe {
-        sv_vkcore::vk_buffers::OwnedBuffer::allocate(
-            rec.device,
-            &memory,
-            bytes,
-            vk::BufferUsageFlags::TRANSFER_DST,
-            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
-        )?
-    };
-    let mapped = unsafe { buffer.map_coherent()? } as *mut u32;
+    let (buffer, mapped) = unsafe { readback_destination(rec, instance, physical, bytes)? };
     for (i, command) in commands.iter().enumerate() {
         let (a, b) = match command {
             ProxyCommand::Indirect { .. } => (0xFFFF_FFFFu32, 0xFFFF_FFFF),
@@ -354,17 +441,7 @@ unsafe fn readback_buffer(
     if size == 0 {
         return Ok(());
     }
-    let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-    let mut buffer = unsafe {
-        sv_vkcore::vk_buffers::OwnedBuffer::allocate(
-            rec.device,
-            &memory,
-            size,
-            vk::BufferUsageFlags::TRANSFER_DST,
-            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
-        )?
-    };
-    let mapped = unsafe { buffer.map_coherent()? } as *mut u32;
+    let (buffer, mapped) = unsafe { readback_destination(rec, instance, physical, size)? };
     for i in 0..(size / 4) as usize {
         unsafe { mapped.add(i).write(u32::MAX) };
     }

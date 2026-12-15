@@ -89,6 +89,7 @@ static TABLE: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
 pub enum ReadbackKind {
     CasterGroups,
     TreePacket,
+    CasterCompletion,
 }
 
 impl ReadbackKind {
@@ -96,6 +97,7 @@ impl ReadbackKind {
         match self {
             Self::CasterGroups => 3,
             Self::TreePacket => 4,
+            Self::CasterCompletion => 1,
         }
     }
 
@@ -111,6 +113,8 @@ struct ReadbackFrame {
     rows: usize,
     copied_groups: usize,
     copied_packets: usize,
+    completion_checks: usize,
+    completed: usize,
     max_groups: [u32; 3],
 }
 
@@ -118,6 +122,12 @@ impl ReadbackFrame {
     /// Return whether this row has GPU copy evidence. The direct-draw marker only
     /// exists in the caster command buffer. Packet words are opaque.
     fn observe(&mut self, kind: ReadbackKind, row: &[u32]) -> bool {
+        if matches!(kind, ReadbackKind::CasterCompletion) {
+            self.completion_checks += 1;
+            let reached = row == [0xC057_6682];
+            self.completed += usize::from(reached);
+            return reached;
+        }
         self.rows += 1;
         if row.iter().all(|&word| word == u32::MAX) {
             return false;
@@ -133,6 +143,7 @@ impl ReadbackFrame {
                 }
             }
             ReadbackKind::TreePacket => self.copied_packets += 1,
+            ReadbackKind::CasterCompletion => unreachable!(),
         }
         true
     }
@@ -449,6 +460,14 @@ pub fn report_device_lost() {
         let mut last_executed: std::collections::BTreeMap<u64, usize> = Default::default();
         for (index, r) in list.iter().enumerate() {
             let entry = frames.entry(r.frame_generation).or_default();
+            if matches!(r.kind, ReadbackKind::CasterCompletion) {
+                if r.word_count == 1 {
+                    let word = unsafe { r.words.read_volatile() };
+                    let reached = entry.observe(r.kind, &[word]);
+                    line!("SkylineVice GPU device lost: caster completion marker #{index} frame {} reached={reached} word={word:#010x} | {}", r.frame_generation, r.detail);
+                }
+                continue;
+            }
             entry.batches += 1;
             let mut executed = Vec::new();
             for (i, range) in r.kind.rows(r.word_count).enumerate() {
@@ -463,13 +482,14 @@ pub fn report_device_lost() {
             }
         }
         for (&frame, &last) in &last_executed {
-            for (index, r) in list.iter().enumerate().skip(last + 1).filter(|(_, r)| r.frame_generation == frame).take(3) {
+            for (index, r) in list.iter().enumerate().skip(last + 1).filter(|(_, r)| r.frame_generation == frame && !matches!(r.kind, ReadbackKind::CasterCompletion)).take(3) {
                 let rows = r.word_count.div_ceil(r.kind.row_words());
                 line!("SkylineVice GPU device lost: readback #{index} frame {frame} NOT copied (after the last copied #{last}): {rows} rows | {}", r.detail);
             }
         }
         for (frame, stats) in frames {
-            let ReadbackFrame { batches, rows, copied_groups, copied_packets, max_groups } = stats;
+            let ReadbackFrame { batches, rows, copied_groups, copied_packets, max_groups, completed, completion_checks } = stats;
+            line!("SkylineVice GPU device lost: frame {frame} caster completion markers {completed}/{completion_checks}");
             let executed = copied_groups + copied_packets;
             line!("SkylineVice GPU device lost: readback frame {frame}: {batches} batches, {rows} rows, {executed} copied by the GPU, max groups {max_groups:?}, copied group rows {copied_groups}, copied packet rows {copied_packets}");
         }
@@ -521,6 +541,18 @@ pub fn report_device_lost() {
 #[cfg(test)]
 mod tests {
     use super::{ReadbackFrame, ReadbackKind::*};
+
+    #[test]
+    fn completion_requires_exact_fill_and_never_changes_copy_counts() {
+        let mut frame = ReadbackFrame::default();
+        for word in [u32::MAX, 0, 0xC057_6681] {
+            assert!(!frame.observe(CasterCompletion, &[word]));
+        }
+        assert!(frame.observe(CasterCompletion, &[0xC057_6682]));
+        assert_eq!((frame.completed, frame.completion_checks), (1, 4));
+        assert_eq!((frame.rows, frame.copied_groups, frame.copied_packets), (0, 0, 0));
+        assert_eq!(frame.max_groups, [0; 3]);
+    }
 
     #[test]
     fn readback_packet_words_cannot_change_indirect_group_maxima() {
