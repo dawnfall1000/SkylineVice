@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use sv_rt::{startup_rt_baked::Prepared, startup_rt_scene::GeometryKey};
 
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Element {
     geometry: usize,
     source_index: u16,
@@ -26,7 +26,7 @@ struct Element {
     index_revision: u64,
 }
 
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Layout {
     model: usize,
     table: usize,
@@ -68,6 +68,27 @@ fn descriptor_count(rows: &[PrimaryGeometry]) -> Result<usize> {
         "RT model descriptor count exceeds engine limit"
     );
     Ok(count)
+}
+
+/// Geometry identity across frames: a layout whose entire ordered source signature (model, table,
+/// every element with its vertex/index generations and content revisions) is unchanged is the
+/// same immutable geometry, so it keeps its `GeometryKey` and the registry reuses its BLAS
+/// (live2z/live3a: a fresh generation per frame rebuilt ~180-270 BLAS every frame, 0 reused, and
+/// kept ~100 MB per frame alive until idle eviction). Bounded; cleared when it reaches the cap.
+static PERSISTENT: std::sync::Mutex<BTreeMap<Layout, u64>> = std::sync::Mutex::new(BTreeMap::new());
+const PERSISTENT_CAP: usize = 1 << 15;
+
+fn persistent_generation(layout: &Layout) -> Result<u64> {
+    let mut map = PERSISTENT.lock().ok().context("RT layout identity poisoned")?;
+    if let Some(&known) = map.get(layout) {
+        return Ok(known);
+    }
+    if map.len() >= PERSISTENT_CAP {
+        map.clear();
+    }
+    let fresh = generation()?;
+    map.insert(layout.clone(), fresh);
+    Ok(fresh)
 }
 
 fn generation() -> Result<u64> {
@@ -150,7 +171,7 @@ impl Models {
             let index = self.builds.len();
             let key = GeometryKey {
                 object: layout.model as u64,
-                generation: generation()?,
+                generation: persistent_generation(&layout)?,
             };
             // Each immutable allocation has a single content revision.
             let prepared = prepare(key, key.generation, u32::try_from(index)?, &parts)?;
