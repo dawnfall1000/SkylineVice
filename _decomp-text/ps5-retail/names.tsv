@@ -93255,6 +93255,8 @@ va	name	kind
 038386E1	ReadTemporalPhaseForThread	code
 03838852	call_memset_3838852	code
 038389B7	GuardRetailSceneDependentRecordRead	code
+038389F4	SeedPostScenePrimaryPair	code
+03838A04	SeedPostSceneSecondaryPair	code
 03838E9D	ReleasePriorTemporalConstantSlot	code
 0383902B	GuardRetailTaaUtilitiesRecording	code
 03839CEC	track_motion_for_taa_utilities	code
@@ -93277,6 +93279,7 @@ va	name	kind
 0383D6BA	GuardRetailTrailIntersectFirstDrawDescriptor	code
 038408DF	PO11_RecordPostFxBinkFootageRectangle	code
 038410D5	TemporalModeInlineCopy1_Branch	code
+03841647	RotatePostSceneTripletsAfterDraw	code
 03841AD6	call___cxa_guard_acquire_3841ad6	code
 03841AE3	call_sceKernelHasTrinityMode_3841ae3	code
 03841AF8	call___cxa_guard_release_3841af8	code
@@ -111756,6 +111759,9 @@ va	name	kind
 03FD0D08	CreateRetailC62DisplayContextBank	code
 03FD0D0D	PublishRetailC62DisplayContextBank	code
 03FD1271	PublishRetailRow179IndexedDisplayProjectorResources	code
+03FD12A9	SetPostSceneSecondaryLifetime	code
+03FD12D4	PublishPostSceneSecondaryColour	code
+03FD131F	CreatePostSceneSecondaryView	code
 03FD14B3	PostDisplayDepthRootPublication	code
 03FD1789	PublishRetailRow179PostFxDimensionsOwner	code
 03FD17D2	reference___stack_chk_guard_3fd17d2	code
@@ -270301,6 +270307,8 @@ va	name	kind
 0BF0F088	RetailRow179SecondPostFxHistoryRoot	data
 0BF0F0F0	g_postFxMenuScaleTarget	data
 0BF0F130	PostDisplayDepthRoot	data
+0BF0F148	PostSceneSecondaryColourWrapper	data
+0BF0F150	PostSceneSecondaryCompanionView	data
 0BF0F200	RetailPostFxFootageBackdrop	data
 0BF0F208	g_PostFxFootageIntermediateF	data
 0BF0FEE2	CRendererKeyStructuredBufferId	data

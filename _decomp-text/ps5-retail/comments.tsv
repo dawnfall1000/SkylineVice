@@ -144444,6 +144444,8 @@ va	kind	text
 038386E1	line_rpt	rsfinputs [79d26d1414fe:2] | Read byte AFAB5B0 owner +10h if cached thread ID matches, +11h otherwise. Saved at rsp+D0 for the reconstruction request.
 03838852	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 038389B7	line_rpt	GuardRetailSceneDependentRecordRead. Stage guard before a stock record read. No execution observed in pass 4.
+038389F4	line_rpt	scenepairs [3be6dadac9e0:2] | Store BF1A3A0 and BF1A3A8 in A and B at rsp+2E0 and +2E8 before row 9. Native primary and storage companion share one RGBA16F allocation.
+03838A04	line_rpt	scenepairs [3be6dadac9e0:3] | D and E at rsp+2F8 and +300 come from BF0F148 and BF0F150. C F G are zeroed by 03838A14 and 03838A20. D and E first live in range 143.
 03838E9D	line_rpt	r54wide [de2942295d85:22] | Constant slot word 0B3D181A. Compare 03838E6C, publish 03838E87, dirty 03838E99 then 009308D0. Pending clear at 03838EA2. Preserve any newly published binding.
 0383902B	line_rpt	GuardRetailTaaUtilitiesRecording. Static later shader binding guard. No TAA utilities dispatch was captured.
 03839CEC	line_rpt	track_motion_for_taa_utilities. Records motion input resource access before the TAA utilities dispatch.
@@ -144466,6 +144468,7 @@ va	kind	text
 0383D6BA	line_rpt	GuardRetailTrailIntersectFirstDrawDescriptor. Static draw guard after resource publication. Actual TrailIntersect draw remains unwitnessed.
 038408DF	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; PO-11 entry; passlist seq 58\nreconcile_20261211 [f378ae3340f9]
 038410D5	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; branch origin of inline GetSelectedTemporalReconstructionMode copy 1 (PO-12); out-of-line block 03841A99. table.rs:135-145\nreconcile_20261211 [f378ae3340f9]
+03841647	line_rpt	scenepairs [3be6dadac9e0:4] | Direct PO12 publication D E F A B C zero through 0384168B. Do not advance the native tuple on a skipped draw. G or A at 038420B4 selects the temporal source later.
 03841AD6	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 03841AE3	line_rpt	call libkernel/libkernel sceKernelHasTrinityMode, NID yu17wG8L5FI, target ELF VA 0x8f67550
 03841AF8	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
@@ -164764,6 +164767,9 @@ va	kind	text
 03FD0D08	line_rpt	CreateRetailC62DisplayContextBank. Stock six-root auxiliary bank call. Original dimensions 1280x720 yielded all six native roots and three sampled aliases.
 03FD0D0D	line_rpt	PublishRetailC62DisplayContextBank. Verified native publication on original continuation after C62C1D0 through C62C1F8 and paired aliases C62C200/C62C208/C62C210.
 03FD1271	line_rpt	PublishRetailRow179IndexedDisplayProjectorResources. Live mode-zero publication retained 25 indexed roots and children, 1280x720 input and 1920x1080 context.
+03FD12A9	line_rpt	scenepairs [3be6dadac9e0:5] | Planner key 00A4008F spans 143 through 164. Factory at 03FD12C3 returns D for BF0F148.
+03FD12D4	line_rpt	scenepairs [3be6dadac9e0:6] | Save the 0386A690 factory wrapper to BF0F148. Load its backing at +8 on the 03FD1318 arm to create the second view.
+03FD131F	line_rpt	scenepairs [3be6dadac9e0:7] | Construct the same-backing 01BC9780 view of D. Store E at BF0F150 at 03FD132B. Requires its own placement and view lease.
 03FD14B3	line_rpt	reconcile_20261211 [b8c79bde283d] | Publishes factory0386A690 format28 single-depth backing wrapper toBF0F130. Native DisplaySuffixRoot D32_SFLOAT has SAMPLED|DEPTH_STENCIL_ATTACHMENT only, no storage/transfer usage; stored clear value is not executed initialization.
 03FD14D9	line_rpt	r66 [r62-w2-02] Distinct depth attachment alias at 0BF0F140, not the compute-storage record.
 03FD15B5	line_rpt	r66 [r62-w2-02] CreateRetailScaledDepthStorageAlias: mode 1, full D32 backing when the two extents differ; consumer binds as storage.
@@ -360714,6 +360720,8 @@ va	kind	text
 0BF0F0F0	line_rpt	live1names [4da57ce53cdf:84] | [AP3] AP3 [R ELF 038567A1, 038568B8]: keyed wrapper; seq 194/195b colour destination, seq 195a(ii) source back(BF0F0F0) -> P. Creator not mapped [?].
 0BF0F130	line_rpt	reconcile_20261211 [b8c79bde283d] | Engine display-suffix depth wrapper; format28 D32 native owner. Writable planeBF0F138 only unequal extents; attachmentBF0F140. Distinct from sceneBF1A428, primaryE7BBB58, workingBF0E1D0 and UIAFAEDF8. Preserve existing meaningful name as primary.
 0BF0F138	line_rpt	r66 [r62-w2-02] Candidate PostFxScaledDepthStorageAlias (not a sampled view).\nreconcile_20261211 [b8c79bde283d] Role/alias: PostDisplayDepthWritablePlane. | Original plane selector overBF0F130, published03FD15BA on unequal-extent arm; null on equal arm. Native D32 owner does not expose a storage view. Source-specific R32f intermediate+full depth publication replaces console store without old-content read. Queue only; canonical DB untouched.
+0BF0F148	line_rpt	scenepairs [3be6dadac9e0:8] | Post tuple D. 03FD12D4 writes the keyed 143 through 164 colour wrapper. 038389C5 reads it for the initial tuple.
+0BF0F150	line_rpt	scenepairs [3be6dadac9e0:9] | Post tuple E. 03FD132B writes the same-backing view and 038389CC reads it. Confirm storage role against the placed view.
 0BF0F200	line_rpt	live1names [4da57ce53cdf:74] | [AP1-po16] AP1: backdrop view of RecordPostFxCompositeLayers 064939E0 at 03848275 (a4), passed to both 06493D50 set calls; also the IM precursor 06495670 attachment (AO1 section 95).
 0BF0F208	line_rpt	live1names [4da57ce53cdf:77] | [AP2-po25] keyed intermediate F (key 11403427, format 1A): backdrop of 06493D50 at 03852B7E/038531C4/03853532 (AO2).
 0BF0FEE2	line_rpt	world67p [205596a0dafc:16] | 16-bit class 0 semantic ID for hash 1BA19C0E, written at 03312712. The live slot accompanies object 0BF0FEE8.

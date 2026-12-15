@@ -1,0 +1,172 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "0544ef3b774896901b8b6eaa1571530534200ae2",
+  "sources": {
+    "3be6dadac9e0": [
+      "docs/engine/boundary-coverage/live-anykyty/scenepairs-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "038389F4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 58968564,
+      "stock": "4889bc24e002000048898c24e8020000",
+      "requests": [
+        {
+          "name": "SeedPostScenePrimaryPair",
+          "comment": "Store BF1A3A0 and BF1A3A8 in A and B at rsp+2E0 and +2E8 before row 9. Native primary and storage companion share one RGBA16F allocation.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3be6dadac9e0:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03838A04",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 58968580,
+      "stock": "48899424f80200004889b42400030000",
+      "requests": [
+        {
+          "name": "SeedPostSceneSecondaryPair",
+          "comment": "D and E at rsp+2F8 and +300 come from BF0F148 and BF0F150. C F G are zeroed by 03838A14 and 03838A20. D and E first live in range 143.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3be6dadac9e0:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03841647",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59004487,
+      "stock": "488b8424f8020000488b8c24f0020000",
+      "requests": [
+        {
+          "name": "RotatePostSceneTripletsAfterDraw",
+          "comment": "Direct PO12 publication D E F A B C zero through 0384168B. Do not advance the native tuple on a skipped draw. G or A at 038420B4 selects the temporal source later.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3be6dadac9e0:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03FD12A9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 66933417,
+      "stock": "bf8f00a40041b8010000004531c94889",
+      "requests": [
+        {
+          "name": "SetPostSceneSecondaryLifetime",
+          "comment": "Planner key 00A4008F spans 143 through 164. Factory at 03FD12C3 returns D for BF0F148.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3be6dadac9e0:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03FD12D4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 66933460,
+      "stock": "4889056ddef307488b156edef307c5f8",
+      "requests": [
+        {
+          "name": "PublishPostSceneSecondaryColour",
+          "comment": "Save the 0386A690 factory wrapper to BF0F148. Load its backing at +8 on the 03FD1318 arm to create the second view.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3be6dadac9e0:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03FD131F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 66933535,
+      "stock": "e85c84bffd488b8d68ffffff4889051e",
+      "requests": [
+        {
+          "name": "CreatePostSceneSecondaryView",
+          "comment": "Construct the same-backing 01BC9780 view of D. Store E at BF0F150 at 03FD132B. Requires its own placement and view lease.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3be6dadac9e0:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0F148",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "PostSceneSecondaryColourWrapper",
+          "comment": "Post tuple D. 03FD12D4 writes the keyed 143 through 164 colour wrapper. 038389C5 reads it for the initial tuple.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "3be6dadac9e0:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF0F150",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "PostSceneSecondaryCompanionView",
+          "comment": "Post tuple E. 03FD132B writes the same-backing view and 038389CC reads it. Confirm storage role against the placed view.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "3be6dadac9e0:9"
+          ]
+        }
+      ]
+    }
+  ]
+}

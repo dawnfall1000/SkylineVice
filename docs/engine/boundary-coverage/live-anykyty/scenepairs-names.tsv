@@ -1,0 +1,9 @@
+va	name	kind	comment
+038389F4	SeedPostScenePrimaryPair	code	Store BF1A3A0 and BF1A3A8 in A and B at rsp+2E0 and +2E8 before row 9. Native primary and storage companion share one RGBA16F allocation.
+03838A04	SeedPostSceneSecondaryPair	code	D and E at rsp+2F8 and +300 come from BF0F148 and BF0F150. C F G are zeroed by 03838A14 and 03838A20. D and E first live in range 143.
+03841647	RotatePostSceneTripletsAfterDraw	code	Direct PO12 publication D E F A B C zero through 0384168B. Do not advance the native tuple on a skipped draw. G or A at 038420B4 selects the temporal source later.
+03FD12A9	SetPostSceneSecondaryLifetime	code	Planner key 00A4008F spans 143 through 164. Factory at 03FD12C3 returns D for BF0F148.
+03FD12D4	PublishPostSceneSecondaryColour	code	Save the 0386A690 factory wrapper to BF0F148. Load its backing at +8 on the 03FD1318 arm to create the second view.
+03FD131F	CreatePostSceneSecondaryView	code	Construct the same-backing 01BC9780 view of D. Store E at BF0F150 at 03FD132B. Requires its own placement and view lease.
+0BF0F148	PostSceneSecondaryColourWrapper	data	Post tuple D. 03FD12D4 writes the keyed 143 through 164 colour wrapper. 038389C5 reads it for the initial tuple.
+0BF0F150	PostSceneSecondaryCompanionView	data	Post tuple E. 03FD132B writes the same-backing view and 038389CC reads it. Confirm storage role against the placed view.

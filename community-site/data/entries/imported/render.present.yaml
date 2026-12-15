@@ -222,6 +222,54 @@
         va: "0x03FD1271"
   evidence:
     level: unreviewed
+- id: site.set-post-scene-secondary-lifetime
+  name: SetPostSceneSecondaryLifetime
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.present
+  parent:
+    va: "0x03FCFED0"
+    id: fn.allocate-row179-post-fx-image-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03FD12A9"
+  evidence:
+    level: unreviewed
+- id: site.publish-post-scene-secondary-colour
+  name: PublishPostSceneSecondaryColour
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.present
+  parent:
+    va: "0x03FCFED0"
+    id: fn.allocate-row179-post-fx-image-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03FD12D4"
+  evidence:
+    level: unreviewed
+- id: site.create-post-scene-secondary-view
+  name: CreatePostSceneSecondaryView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.present
+  parent:
+    va: "0x03FCFED0"
+    id: fn.allocate-row179-post-fx-image-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03FD131F"
+  evidence:
+    level: unreviewed
 - id: site.post-display-depth-root-publication
   name: PostDisplayDepthRootPublication
   kind: site

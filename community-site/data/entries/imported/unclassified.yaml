@@ -33678,6 +33678,32 @@
         va: "0x0BF0F130"
   evidence:
     level: unreviewed
+- id: data.post-scene-secondary-colour-wrapper
+  name: PostSceneSecondaryColourWrapper
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BF0F148"
+  evidence:
+    level: unreviewed
+- id: data.post-scene-secondary-companion-view
+  name: PostSceneSecondaryCompanionView
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BF0F150"
+  evidence:
+    level: unreviewed
 - id: data.post-fx-footage-backdrop
   name: PostFxFootageBackdrop
   aliases:
