@@ -18,6 +18,22 @@ pub(super) struct CameraInputs {
     pub scale: f32,
 }
 
+/// Render and reconstruction dimensions (width, height) from the validated
+/// TAA2 owner. The later display request can have a different extent.
+pub(super) fn taa_sizes(mem: &dyn TitleMemory, owner: usize) -> Result<[u32; 4]> {
+    let sizes = [
+        mem.u32_at(owner + 0x44)?,
+        mem.u32_at(owner + 0x48)?,
+        mem.u32_at(owner + 0x4C)?,
+        mem.u32_at(owner + 0x50)?,
+    ];
+    ensure!(
+        !sizes.contains(&0),
+        "MissingPublication: TAA2 render/reconstruction dimensions {sizes:?}"
+    );
+    Ok(sizes)
+}
+
 /// The caller identifies the live TAA2 owner and the normal +68 slot.
 /// These are raw title inputs. Projection and motion conventions still need
 /// to be reconciled with the provider before evaluating a frame.
@@ -75,6 +91,24 @@ mod tests {
 
     const TLS: usize = 0x10_0000;
     const OWNER: usize = 0x20_0000;
+
+    #[test]
+    fn taa_sizes_preserve_both_extents_and_reject_empty_dimensions() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        for sizes in [[2560, 1440, 2560, 1440], [2560, 1440, 3840, 2160]] {
+            for (i, value) in sizes.into_iter().enumerate() {
+                mem.put_u32(OWNER + 0x44 + i * 4, value)?;
+            }
+            assert_eq!(taa_sizes(&mem, OWNER)?, sizes);
+            for (i, value) in sizes.into_iter().enumerate() {
+                let at = OWNER + 0x44 + i * 4;
+                mem.put_u32(at, 0)?;
+                assert!(taa_sizes(&mem, OWNER).is_err());
+                mem.put_u32(at, value)?;
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn scheduler_slot_drives_both_camera_and_raw_jitter() -> Result<()> {

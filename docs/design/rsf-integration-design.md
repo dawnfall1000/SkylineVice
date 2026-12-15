@@ -1,6 +1,6 @@
 # ReScaleFrame integration design for the PS5 retail title
 
-For the current pin, native image formats and remaining integration checks, see [City27](ps5-upscaler-boundary.md#city27-native-input-observation). The design below describes the earlier revision.
+The [City28 integration notes](ps5-upscaler-boundary.md#city28-camera-and-sampling) cover the current Rust pin `8eb08fc1`. C1 and C4 are implemented in RSF. C3 exposes sampling for a live temporal session. Planning before session creation remains open. See [City27](ps5-upscaler-boundary.md#city27-native-input-observation) for image formats. The design below describes the earlier revision.
 
 This is a static design. Nothing here was built, booted or tested. It describes how ReScaleFrame (RSF) replaces the title's own temporal upscaler and adds frame generation (FG) in SkylineVice. Only the PS5 retail build is in scope (ELF SHA-256 `8864ed04…a679a`). Addresses are ELF VAs unless stated as PE RVA (ELF VA + `0x10000`). Edges are **static** unless marked **observed**.
 

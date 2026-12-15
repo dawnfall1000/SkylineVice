@@ -1,5 +1,15 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City28 camera and sampling
+
+At PO-13, view 15, epoch 1335 the TAA2 receiver reported 2560×1440 at both +44/+48 and +4C/+50. The 3840×2160 global request belongs to a different stage. Preserve both sizes until the full-resolution consumer is identified.
+
+The scheduler selects a 0x730-byte row at DCC8350. The view at +40 and projection at +80 follow the product in 01959C50. Check the +C0 basis in both inverse orders before using it. For the centered, zero-jitter case the vertical angle is twice atan(1 / P11). At 1335 this gave 0.83644855 radians, matching +6D8 converted from degrees. A later City27 sample gave 27 degrees. The angle varies. Near and far project to 0 and 1. Verify viewport depth mapping and the actual depth writer independently.
+
+At 1337 the inverse check failed. The capture excludes inconsistent transforms and nonzero jitter from its supported set. The current absolute residual limit is 0.001. A later City28 sample reached 0.000989 with translations around 2500 units. Check numerical error and camera publication timing before drawing conclusions about the failed pair. No previous matrix can be inferred from the other scheduler slot.
+
+The pinned [RSF Rust change](https://github.com/KillerPixelCrew/ReScaleFrame/commit/8eb08fc1067838cba1539986a89416b8ae59fceb) exposes `rsf_vkhost_render_config` for the active temporal session. Supply the record size, require success and compare output dimensions before consuming jitter phases and LOD bias. It cannot plan the first frame. The Vulkan presenter now accepts GAMEPLAY with the same settings checks as FLIGHT. SkylineVice has not enabled frame generation or called an SR provider.
+
 ## City27 native input observation
 
 Enable `SKYLINEVICE_NATIVE_POST=1` and `SKYLINEVICE_DIAG_RSF_INPUTS=1` for the native PO-13 observation. The capture runs before the nested row 67 call and logs the first combination of view, mode, phase byte and available inputs. The observer retains image leases through inspection only. It submits no commands. See the [verified sites](../../tools/ida/batches/rsfinputs/README.md).
@@ -14,7 +24,7 @@ City27 job 15, view 15, epoch 1309, segment 0 selected mode 6 with owner `0B3D2D
 | Camera | Scheduler row and post bank 0, near 0.15, far 10000, scaled lens 0.8364486, raw jitter (0,0), raw reset and nested flags zero. | Confirm projection, transforms, previous frame, jitter units and history reset. The +38 scalar 10.801001 is not verified exposure. |
 | Output | The engine requests 3840×2160. The boot also logged a 2560×1440 TAA2 transient pair. | Establish the exact destination and downstream reader. PO-27 vslot +40 is a separate late output operation. |
 
-The pinned [RSF Rust branch change](https://github.com/KillerPixelCrew/ReScaleFrame/commit/cea5c73c4fac04f29ddb42815f38d31f71a5674f) exports the Vulkan host API and extracts D32S8 depth to R32F for direct SR. The extraction passed a 703-sample GPU round trip on an RTX 5080. Split FSR4 still needs an R32F input. The City27 boot predates that runtime change and did not invoke a provider.
+The earlier [RSF Rust branch change](https://github.com/KillerPixelCrew/ReScaleFrame/commit/cea5c73c4fac04f29ddb42815f38d31f71a5674f) exports the Vulkan host API and extracts D32S8 depth to R32F for direct SR. The extraction passed a 703-sample GPU round trip on an RTX 5080. Split FSR4 still needs an R32F input. The City27 boot predates that runtime change and did not invoke a provider.
 
 ## Earlier static evidence
 

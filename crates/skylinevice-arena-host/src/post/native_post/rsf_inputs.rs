@@ -3,6 +3,7 @@
 //! recorded, transition an image, or publish an output to a downstream pass.
 use super::{
     frame_contract::PostFrame, po20_27::cells, rsf_camera, rsf_colour, rsf_depth, rsf_motion,
+    rsf_transform,
 };
 use crate::native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory, guest_tls};
 use anyhow::{Context, Result, ensure};
@@ -27,6 +28,8 @@ struct Inputs {
     depth: Result<Source>,
     motion: Result<Source>,
     camera: Result<rsf_camera::CameraInputs>,
+    transforms: Result<rsf_transform::Transforms>,
+    taa_sizes: Result<[u32; 4]>,
     route: Result<u8>,
     sizes: [u32; 4],
     mode: u32,
@@ -69,7 +72,7 @@ fn capture(frame: &PostFrame, mem: &dyn TitleMemory, tls: Option<usize>) -> Resu
         );
         phase(mem, tls)
     })();
-    let camera = (|| {
+    let receiver = (|| -> Result<()> {
         ensure!(owner == mem.global(cells::TAA2_OWNER), "not TAA2");
         let vt = mem.u64_at(owner)? as usize;
         ensure!(
@@ -77,8 +80,15 @@ fn capture(frame: &PostFrame, mem: &dyn TitleMemory, tls: Option<usize>) -> Resu
                 && mem.u64_at(vt + 0x68)? as usize == mem.global(0x062E_AE60),
             "TAA2 receiver mismatch"
         );
-        rsf_camera::capture(mem, tls, owner)
+        Ok(())
     })();
+    let validated = || receiver.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"));
+    let camera = validated().and_then(|_| rsf_camera::capture(mem, tls, owner));
+    let taa_sizes = validated().and_then(|_| rsf_camera::taa_sizes(mem, owner));
+    let transforms = camera
+        .as_ref()
+        .map_err(|e| anyhow::anyhow!("{e:#}"))
+        .and_then(|c| rsf_transform::capture(mem, c));
     let mut sizes = [0; 4];
     for (out, va) in sizes.iter_mut().zip([
         cells::RENDER_W,
@@ -98,6 +108,8 @@ fn capture(frame: &PostFrame, mem: &dyn TitleMemory, tls: Option<usize>) -> Resu
             .and_then(|token| rsf_depth::acquire(token, generation)),
         motion: rsf_motion::acquire(mem, image),
         camera,
+        transforms,
+        taa_sizes,
         route,
         sizes,
         mode,
@@ -143,6 +155,9 @@ pub(super) fn observe(frame: &PostFrame) {
         s.depth.is_ok(),
         s.motion.is_ok(),
         s.camera.is_ok(),
+        s.transforms.is_ok(),
+        s.taa_sizes.is_ok(),
+        s.camera.as_ref().is_ok_and(|c| c.jitter != [0.0; 2]),
     ]
     .into_iter()
     .fold(0u64, |bits, ok| bits * 2 + u64::from(ok));
@@ -152,7 +167,7 @@ pub(super) fn observe(frame: &PostFrame) {
         | flags;
     sv_core::startup_guard_log::observe_once("RSF outer input sources", key, || {
         format!(
-            "SkylineVice RSF PO13 {:?} view={} mode={} owner={:#x} branch-byte={:?} render/output={:?} seed=[{}] selected=[{}] depth=[{}] motion=[{}] camera={:?} output and history pending, no provider call",
+            "SkylineVice RSF PO13 {:?} view={} mode={} owner={:#x} branch-byte={:?} render/output={:?} seed=[{}] selected=[{}] depth=[{}] motion=[{}] camera={:?} TAA2-render/reconstruction={:?} (vertical-fov-radians,projection-inverted)={:?} output and history pending, no provider call",
             frame.frame.segment,
             frame.view,
             s.mode,
@@ -163,7 +178,11 @@ pub(super) fn observe(frame: &PostFrame) {
             describe(&s.colour),
             describe(&s.depth),
             describe(&s.motion),
-            s.camera
+            s.camera,
+            s.taa_sizes,
+            s.transforms
+                .as_ref()
+                .map(|t| (t.vertical_fov_radians, t.depth_inverted))
         )
     });
 }

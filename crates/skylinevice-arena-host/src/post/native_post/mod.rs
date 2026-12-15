@@ -50,6 +50,7 @@ mod rsf_colour;
 mod rsf_depth;
 mod rsf_inputs;
 mod rsf_motion;
+mod rsf_transform;
 pub(crate) mod rec_postfx;
 pub(crate) mod rec_postfx_ops;
 pub(crate) mod table;
