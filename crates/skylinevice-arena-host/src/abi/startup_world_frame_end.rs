@@ -414,7 +414,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_world_frame(
         if route == WorldPresentRoute::ClearedOnly {
             // 7. A named, visible omission every frame, never a written-frame success.
             eprintln!(
-                "SkylineVice world frame presented without a terminal write (job 30 not native): {key:?} presented the primary lease cleared at the job-62 begin"
+                "SkylineVice world frame presented without a terminal write: {key:?} presented the primary lease cleared at the job-62 begin"
             );
         }
         presented_tail = Some((tail, releases, route));
@@ -423,17 +423,24 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_world_frame(
         FinishDisposition::Presented => {
             crate::startup_frame_admission::finished();
             let (tail, releases, route) = presented_tail.expect("committed world present tail");
+            static DIRECT: std::sync::Once = std::sync::Once::new();
+            static SAMPLED: std::sync::Once = std::sync::Once::new();
+            static CLEARED: std::sync::Once = std::sync::Once::new();
+            let (first, route_name) = match route {
+                WorldPresentRoute::Direct => (&DIRECT, "direct"),
+                WorldPresentRoute::Sampled => (&SAMPLED, "sampled"),
+                WorldPresentRoute::ClearedOnly => (&CLEARED, "cleared: no terminal write"),
+            };
+            first.call_once(|| {
+                eprintln!("SkylineVice world frame presented route={route_name} generation={presented_generation}");
+            });
             // Stock flip: FinishRetailFrameEnd 06F70B41 -> sceAgcDcbSetFlip 0852213B. One flip per world frame.
             sv_core::svtrace::emit("native.present", |e| {
                 e.site(sv_core::sym!("call_FinishRetailFrameEnd_third_copy") as u64)
                     .owner("world.finish_and_present")
                     .generation(presented_generation)
                     .u("flip", sv_core::svtrace::flips() + 1)
-                    .s("route", match route {
-                        WorldPresentRoute::Direct => "direct",
-                        WorldPresentRoute::Sampled => "sampled",
-                        WorldPresentRoute::ClearedOnly => "cleared: no terminal write (job 30 not native)",
-                    });
+                    .s("route", route_name);
             });
             sv_core::svtrace::on_flip();
             crate::startup_guard_log::effect_bridge("world post-present CPU tail", || unsafe { tail.complete(image, releases) })
