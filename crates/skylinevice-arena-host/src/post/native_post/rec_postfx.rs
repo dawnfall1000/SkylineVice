@@ -241,6 +241,15 @@ pub(crate) enum PostfxProgram {
     EntityMaskPostFxMask,
     /// `im` / `blit_draw` (`AFFD2FC6`), relative 0.
     ImBlitDraw,
+    /// `Mosaic` technique `4BC4D82B` (`InitMosaicEffect 02993590` selector `[BF0EFE8]`), relative =
+    /// `RecordMosaicPass 062B0FD0` variation `a1+4 != 0` (`rec_postfx_ops`).
+    Mosaic { variation: u8 },
+    /// `TurbulentDisplace` technique by name hash (`SELECTORS` of `startup_turbulent_displace`,
+    /// selector bytes `[CD28248 + i]`), relative 0 (`ResolveRetailTechniquePassAndRecipe(.., 0)`).
+    TurbulentDisplace { technique: u32 },
+    /// `FreezeFrame` technique `D8E03D79` (`InitFreezeFrameEffect 02522C60` selector `+0x121`),
+    /// relative 0 (`062A8B60` variation 0).
+    FreezeFrameOverlay,
 }
 
 impl PostfxProgram {
@@ -249,6 +258,9 @@ impl PostfxProgram {
             Self::Postfx { .. } => "postfx",
             Self::EntityMaskPostFxMask => "EntityMask",
             Self::ImBlitDraw => "im",
+            Self::Mosaic { .. } => "Mosaic",
+            Self::TurbulentDisplace { .. } => "TurbulentDisplace",
+            Self::FreezeFrameOverlay => "FreezeFrame",
         }
     }
     pub(crate) fn technique_hash(self) -> u32 {
@@ -256,12 +268,16 @@ impl PostfxProgram {
             Self::Postfx { .. } => 0x6E41_3D11,
             Self::EntityMaskPostFxMask => 0x4337_BFFE,
             Self::ImBlitDraw => 0xAFFD_2FC6,
+            Self::Mosaic { .. } => 0x4BC4_D82B,
+            Self::TurbulentDisplace { technique } => technique,
+            Self::FreezeFrameOverlay => 0xD8E0_3D79,
         }
     }
     pub(crate) fn relative(self) -> usize {
         match self {
             Self::Postfx { relative } => usize::from(relative),
-            Self::EntityMaskPostFxMask | Self::ImBlitDraw => 0,
+            Self::Mosaic { variation } => usize::from(variation),
+            Self::EntityMaskPostFxMask | Self::ImBlitDraw | Self::TurbulentDisplace { .. } | Self::FreezeFrameOverlay => 0,
         }
     }
 
@@ -346,6 +362,14 @@ impl ResolvedProgram {
 pub(crate) struct SemanticImage {
     pub hash: u32,
     pub target: TargetRef,
+}
+
+/// A storage buffer bound at the descriptor whose linked semantic is `hash` (a texture-class
+/// buffer slot such as `TurbulentDisplace`'s lookup table `A19D39F7`).
+#[derive(Clone)]
+pub(crate) struct SemanticBuffer {
+    pub hash: u32,
+    pub buffer: super::frame_contract::BufferRef,
 }
 
 /// The cold IM position stream (`StartupImPredecessorColdAggregate`, native owner
@@ -612,6 +636,7 @@ pub(crate) unsafe fn postfx_pass(
         site: call.site,
         program: PostfxProgram::Postfx { relative: call.relative },
         images,
+        buffers: Vec::new(),
         records,
         vertex,
         destination: call.destination.clone(),
@@ -642,6 +667,7 @@ pub(crate) unsafe fn technique_fullscreen(
         site: call.site,
         program: PostfxProgram::EntityMaskPostFxMask,
         images,
+        buffers: Vec::new(),
         records: vec![(semantic::ENTITY_MASK_CONSTANTS, fullscreen_constants(call.record).to_vec())],
         vertex: Vertex::None,
         destination: call.destination.clone(),
@@ -662,6 +688,7 @@ pub(crate) unsafe fn technique_rectangle(
         site: call.site,
         program: PostfxProgram::ImBlitDraw,
         images: vec![SemanticImage { hash: semantic::IM_TEXTURE, target: call.source.clone() }],
+        buffers: Vec::new(),
         records: vec![(semantic::IM_CONSTANTS, rectangle_constants(call.variant).to_vec())],
         vertex: Vertex::Rectangle,
         destination: call.destination.clone(),
@@ -672,7 +699,7 @@ pub(crate) unsafe fn technique_rectangle(
 
 // ---------------------------------------------------------------- shared raster core
 
-enum Vertex {
+pub(super) enum Vertex {
     /// No vertex input (`ctx+121D0 = 0`), `DrawAuto(3, 0)`.
     None,
     /// The cold IM position stream, `DrawAuto(3, first 3)`.
@@ -681,21 +708,25 @@ enum Vertex {
     Rectangle,
 }
 
-struct Request {
-    site: u32,
-    program: PostfxProgram,
-    images: Vec<SemanticImage>,
+pub(super) struct Request {
+    pub site: u32,
+    pub program: PostfxProgram,
+    pub images: Vec<SemanticImage>,
+    /// Storage buffers bound by semantic (read-only in the raster pass).
+    pub buffers: Vec<SemanticBuffer>,
     /// `(semantic hash, bytes)` of every record the stock primitive publishes.
-    records: Vec<(u32, Vec<u8>)>,
-    vertex: Vertex,
-    destination: TargetRef,
-    state: RasterStateFacts,
+    pub records: Vec<(u32, Vec<u8>)>,
+    pub vertex: Vertex,
+    pub destination: TargetRef,
+    pub state: RasterStateFacts,
 }
 
 /// One uploaded constant record (fixed stock sizes).
 #[derive(Clone)]
 enum Published {
+    B16(ConstantPublication<16>),
     B32(ConstantPublication<32>),
+    B80(ConstantPublication<80>),
     B96(ConstantPublication<96>),
     B1392(ConstantPublication<1392>),
 }
@@ -703,7 +734,9 @@ enum Published {
 impl Published {
     fn upload(bytes: &[u8], ring: &mut FrameRing) -> Result<Self> {
         Ok(match bytes.len() {
+            16 => Self::B16(ConstantPublication::upload(bytes.try_into()?, ring)?),
             32 => Self::B32(ConstantPublication::upload(bytes.try_into()?, ring)?),
+            80 => Self::B80(ConstantPublication::upload(bytes.try_into()?, ring)?),
             96 => Self::B96(ConstantPublication::upload(bytes.try_into()?, ring)?),
             1392 => Self::B1392(ConstantPublication::upload(bytes.try_into()?, ring)?),
             n => bail!("postfx: no constant publication of {n} bytes"),
@@ -711,14 +744,18 @@ impl Published {
     }
     fn slice(&self) -> &RingSlice {
         match self {
+            Self::B16(p) => &p.slice,
             Self::B32(p) => &p.slice,
+            Self::B80(p) => &p.slice,
             Self::B96(p) => &p.slice,
             Self::B1392(p) => &p.slice,
         }
     }
     fn validate(&self) -> Result<()> {
         match self {
+            Self::B16(p) => p.validate(),
             Self::B32(p) => p.validate(),
+            Self::B80(p) => p.validate(),
             Self::B96(p) => p.validate(),
             Self::B1392(p) => p.validate(),
         }
@@ -792,6 +829,7 @@ pub(crate) struct PreparedPostfx {
 enum Bind {
     Image(usize),
     Record(usize),
+    Buffer(usize),
     Sampler([u32; 4]),
 }
 
@@ -799,7 +837,7 @@ enum Bind {
 /// `env` is the current live mount/readiness, `(frame, device)` and same-generation semantic
 /// lookup; the device meets `RasterPipeline::create`'s contract; every `TargetRef` is an atomic
 /// owner snapshot; `request.state` is this draw's effective state.
-unsafe fn prepare(request: Request, env: PrepareEnv<'_>) -> Result<PreparedPostfx> {
+pub(super) unsafe fn prepare(request: Request, env: PrepareEnv<'_>) -> Result<PreparedPostfx> {
     let PrepareEnv { readiness, mount, frame, image_key, device, ring, semantic, scalar } = env;
     mount.validate(readiness)?;
     ensure!(image_key != 0, "MissingPublication: postfx image tracker key");
@@ -929,6 +967,33 @@ unsafe fn prepare(request: Request, env: PrepareEnv<'_>) -> Result<PreparedPostf
                 ordered.push((s.buffer, s.generation, s.offset, s.range, shader_stage, access));
                 retained.push(s.lease.clone());
                 (DescriptorResource::Buffer(s.buffer_slice()), vk::Sampler::null())
+            }
+            Bind::Buffer(i) => {
+                let b = &request.buffers[i].buffer;
+                b.validate(device.epoch)?;
+                let f = b.facts.fact();
+                ensure!(
+                    binding.ty == vk::DescriptorType::STORAGE_BUFFER && f.usage.contains(vk::BufferUsageFlags::STORAGE_BUFFER),
+                    "postfx {:?}: buffer {:08X} bound at {:?} without STORAGE_BUFFER usage",
+                    request.program,
+                    request.buffers[i].hash,
+                    binding.ty
+                );
+                accesses.push(ResourceAccess {
+                    range: AccessRange::Buffer { buffer: f.buffer, allocation_generation: f.allocation_generation, offset: b.offset, length: b.length },
+                    stage: shader_stage,
+                    original_path: Some(path.clone()),
+                    slot: binding.slot,
+                    descriptor_binding: Some(binding.binding),
+                    role: AccessRole::StorageRead,
+                    requires_initialized: true,
+                });
+                ordered.push((f.buffer, f.allocation_generation, b.offset, b.length, shader_stage, vk::AccessFlags2::SHADER_STORAGE_READ));
+                retained.push(b.lease.clone());
+                (
+                    DescriptorResource::Buffer(BufferSlice { buffer: f.buffer, offset: b.offset, range: b.length, lease: b.lease.clone() }),
+                    vk::Sampler::null(),
+                )
             }
             Bind::Sampler(words) => {
                 let owner = match samplers.get(&words) {
@@ -1239,11 +1304,17 @@ fn bind_sources<'a>(
                     found.first().map(|&i| Bind::Image(i))
                 }
                 (DescKind::StorageBuffer | DescKind::UniformBuffer, Some(key)) => {
-                    let found: Vec<usize> = (0..request.records.len())
+                    let mut found: Vec<Bind> = (0..request.records.len())
                         .filter(|&i| matches(&key, request.records[i].0, semantic))
+                        .map(Bind::Record)
                         .collect();
-                    ensure!(found.len() <= 1, "postfx {:?}: two records serve {:?}", request.program, d.source);
-                    found.first().map(|&i| Bind::Record(i))
+                    found.extend(
+                        (0..request.buffers.len())
+                            .filter(|&i| matches(&key, request.buffers[i].hash, semantic))
+                            .map(Bind::Buffer),
+                    );
+                    ensure!(found.len() <= 1, "postfx {:?}: two records/buffers serve {:?}", request.program, d.source);
+                    found.first().copied()
                 }
                 _ => None,
             };

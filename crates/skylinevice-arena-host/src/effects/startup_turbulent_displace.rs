@@ -28,7 +28,9 @@ fn stock_hash_rows() -> usize {
 // shared structured-buffer owner and published by stock in TurbulentDisplaceStockBuffer.
 
 // 03945DD6..039461B3. The final selector supplies the three noise recipes.
-const SELECTORS: [u32; 28] = [
+/// Technique name hashes in selector-byte order (`[CD28248 + i]`); read by the native
+/// `RecordTurbulentDisplacePass` / `Composite` recorders (`post/native_post/rec_postfx_ops.rs`).
+pub(crate) const SELECTORS: [u32; 28] = [
     0x4f485502, 0xcf17aa95, 0x3dd2b17f, 0x9110bac4, 0x822a00e5, 0xf6fd4802, 0x10035e33, 0x85e826de,
     0x207a08bb, 0x86ebedae, 0x3ce04d4f, 0x25e5d71e, 0x383bea5e, 0xcfac6ffb, 0xf6348948, 0xadb1512c,
     0xa5c5c674, 0xaf7be288, 0xe7d905b0, 0x1101a695, 0x8c07fc68, 0x4e302ebb, 0xb1d0fd24, 0xe49649f1,
