@@ -336,7 +336,7 @@ fn proxy_buffers(
 
 /// Bound views that are not Float, by stage index (0 vertex, 1 pixel) and resource path
 /// (VUID-vkCmdDrawIndexed-format-07753: the declared component must follow the bound format).
-fn proxy_signature(
+pub(super) fn proxy_signature(
     stages: &[(Vec<crate::startup_deferred_tiled_vk::Binding>, Vec<u32>)],
 ) -> crate::startup_sv_pixel_binding::binder::CompSignature {
     use crate::startup_deferred_tiled_vk::Resource;
@@ -368,7 +368,7 @@ fn proxy_signature(
 }
 
 /// Every stage of the selected pass lowers with the same hints, keyed by resource path.
-fn proxy_hints(
+pub(super) fn proxy_hints(
     comps: &crate::startup_sv_pixel_binding::binder::CompSignature,
 ) -> Result<sv_shader::reflect::ReflectOptions> {
     let mut hints = sv_shader::reflect::ReflectOptions::default();
@@ -387,7 +387,7 @@ fn proxy_hints(
 }
 
 /// The shared component refusal for the proxy's resolved bindings, all mismatches together.
-fn proxy_component_refusals(
+pub(super) fn proxy_component_refusals(
     variation: u16,
     stages: &[(Vec<crate::startup_deferred_tiled_vk::Binding>, Vec<u32>)],
 ) -> Vec<String> {
@@ -842,15 +842,14 @@ pub(super) fn record(
         selected.len()
     ));
     if !selected.is_empty() {
-        let streams = selected
-            .iter()
-            .map(|&base| super::portal_stream::vertices(m, active, base))
-            .collect::<Result<Vec<_>>>()?;
-        dependencies.push(format!(
-            "062FB0A8 requires {} portal transforms and draws ({} vertices)",
-            selected.len(),
-            streams.len() * 60
-        ));
+        match record_portals(ctx, m, image, frame, epoch, env.tls, active, extent, &selected) {
+            Ok(0) => (),
+            Ok(n) => sv_core::startup_guard_log::log_now(&format!(
+                "MV-08 portal draws recorded portals={n} vertices={}",
+                n * super::portal_draw::VERTICES
+            )),
+            Err(e) => dependencies.push(format!("062FB4BA portal draws: {e:#}")),
+        }
     }
     match bounds::record_native_bounds_reset(image, slots)? {
         bounds::NativeBoundsReset::Recorded { groups } if groups > 0 => {
@@ -1178,6 +1177,147 @@ pub(super) fn record(
         "MV-08 lighting recorded commands={commands} key={epoch:?}"
     ));
     Ok(commands)
+}
+
+/// 062FADC0..062FB4BF for the selected portal records, after the mask reset and
+/// before the bounds reset. Every record first gets the 06557440 CPU publication
+/// (title-visible, stock order); records that still have `+0x9F == 1` (062FB0F0)
+/// then draw VS161/PS345 natively, one `vkCmdDraw(60, 1, first, 0)` each.
+/// Returns the number of recorded draws; missing native inputs are one named
+/// refusal listing all of them.
+#[allow(clippy::too_many_arguments)]
+fn record_portals(
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+    m: &dyn TitleMemory,
+    image: usize,
+    frame: FrameIdentity,
+    epoch: sv_frame::FrameGeneration,
+    tls: usize,
+    active: usize,
+    extent: vk::Extent2D,
+    selected: &[usize],
+) -> Result<u32> {
+    use super::portal_draw as portal;
+    use crate::native_mainview::camera as view;
+    let constants = portal::TransformConstants::read(m)?;
+    let broadcast = m.u32_at(m.global(portal::MASK_VALUE))?;
+    let mut title = ImageMemory::live()?;
+    let mut draws = Vec::new();
+    for &base in selected {
+        let record = portal::PortalRecord::read(m, base)?;
+        let rows = portal::transform(&record, &constants);
+        portal::publish(&mut title, tls, &rows, broadcast)?;
+        // 062FB0F0: the recheck gates the stream and draw, not the publication.
+        if m.u8_at(base + 0x9f)? != 1 {
+            continue;
+        }
+        let stream = super::portal_stream::vertices(m, active, base)?;
+        // The draw consumes the selected row as patched for this record.
+        draws.push((stream, portal::row_snapshot(m, tls)));
+    }
+    if draws.is_empty() {
+        return Ok(0);
+    }
+    let mut missing = Vec::new();
+    for (i, (_, row)) in draws.iter().enumerate() {
+        if let Err(e) = row {
+            missing.push(format!("portal {i} A96F368C: {e:#}"));
+        }
+    }
+    let targets = portal::targets(m, image, &mut missing);
+    let projection = crate::native_geometry::depth_lists::projection_row(m, tls);
+    let mut bytes = [0; view::SNAPSHOT_BYTES];
+    let camera = m
+        .read(active, &mut bytes)
+        .and_then(|_| view::CameraSnapshot::from_bytes(&bytes));
+    if let Err(e) = &projection {
+        missing.push(format!("314B8C17 A286: {e:#}"));
+    }
+    if let Err(e) = &camera {
+        missing.push(format!("07487391 camera: {e:#}"));
+    }
+    let format = |b: &crate::startup_reader_chokes::NativeBinding| match b {
+        crate::startup_reader_chokes::NativeBinding::Image { format, .. } => *format,
+        _ => vk::Format::UNDEFINED,
+    };
+    let db = crate::startup_post_services::effect_readiness("deferred_tiled")?;
+    let formats = targets
+        .as_ref()
+        .map(|t| (t.color.as_ref().map(format), format(&t.depth)));
+    let pipeline = formats.and_then(|(color, depth)| {
+        portal::pipeline(image, &db, color, depth, Default::default())
+            .map_err(|e| missing.push(format!("VS161/PS345 pipeline: {e:#}")))
+            .ok()
+    });
+    let (Some(targets), Some(mut current), Ok(projection), Ok(camera), Some((color, depth)), true) =
+        (targets, pipeline, projection, camera, formats, missing.is_empty())
+    else {
+        anyhow::bail!("missing native portal inputs {missing:?}")
+    };
+    let (_, ring) = crate::native_mainview::job::services(ctx).context("portal frame ring")?;
+    let mut vertices = Vec::with_capacity(draws.len() * 960);
+    for (stream, _) in &draws {
+        for value in stream.iter().flatten() {
+            vertices.extend_from_slice(&value.to_bits().to_le_bytes());
+        }
+    }
+    let stream = ring.ring.write(&vertices, vertices.len() as u64)?.buffer_slice();
+    let projection = ring.ring.write(&projection, projection.len() as u64)?.buffer_slice();
+    let (_, p) = view::transform_and_projection(&camera);
+    let camera = ring.ring.write(&p, p.len() as u64)?.buffer_slice();
+    let mut rows = Vec::with_capacity(draws.len());
+    for (_, row) in &draws {
+        let row = row.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
+        rows.push(ring.ring.write(row, row.len() as u64)?.buffer_slice());
+    }
+    ring.flush()?;
+    let buffers = portal::PortalBuffers { projection, camera };
+    // Resolve on the default pipeline; a non-Float bound view selects the variant
+    // lowered for the draw's component signature (AA3b) and resolves again.
+    let mut specialized = false;
+    let stages = loop {
+        let mut failures = Vec::new();
+        let stages: Vec<_> = rows
+            .iter()
+            .map(|row| portal::bindings(&current, &targets, &buffers, row, &mut failures))
+            .collect();
+        let comps = proxy_signature(&stages[0]);
+        if !specialized && failures.is_empty() && !comps.is_empty() {
+            specialized = true;
+            sv_core::startup_guard_log::observe_once("MV-08 portal component variant", 8, || {
+                format!("MV-08 portal signature {comps:?}")
+            });
+            current = portal::pipeline(image, &db, color, depth, comps)?;
+            continue;
+        }
+        for s in &stages {
+            for why in proxy_component_refusals(8, s) {
+                if !failures.contains(&why) {
+                    failures.push(why);
+                }
+            }
+        }
+        ensure!(failures.is_empty(), "portal bindings {failures:?}");
+        break stages;
+    };
+    let mut prepared = Vec::with_capacity(stages.len());
+    for (i, s) in stages.iter().enumerate() {
+        // Stock order: draw i uses the i-th 60-vertex reserve of the frame stream.
+        let first = u32::try_from(i)? * portal::VERTICES;
+        prepared.push(portal::prepare(frame, &current, s, first)?);
+    }
+    let batch = portal::PortalBatch {
+        image,
+        targets: &targets,
+        stream,
+        extent,
+        draws: prepared,
+    };
+    services::with_job_recording(&mut |rec| {
+        ensure!(rec.key == Some(epoch), "stale portal frame");
+        batch.record(rec)
+    })?;
+    Ok(u32::try_from(batch.draws.len())?)
 }
 
 /// 0643BEE0 reads its technique byte at `owner+0x84` (`movzx [rdi+0x84]`,

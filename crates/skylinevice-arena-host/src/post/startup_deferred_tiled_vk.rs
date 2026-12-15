@@ -1614,11 +1614,27 @@ impl PreparedTiledBindings {
         vertices: u32,
         instances: u32,
     ) -> Result<()> {
+        unsafe { self.draw_vertices_from(rec, vertices, instances, 0) }
+    }
+
+    /// [`Self::draw_vertices`] from `first_vertex` of the bound stream (the stock
+    /// `RendererDrawAuto` first-vertex register, e.g. the 062FB4BA portal reserve).
+    ///
+    /// # Safety
+    /// As [`Self::draw_vertices`]; the bound stream covers `first_vertex + vertices`.
+    pub(crate) unsafe fn draw_vertices_from(
+        self: &Arc<Self>,
+        rec: &mut Recording<'_>,
+        vertices: u32,
+        instances: u32,
+        first_vertex: u32,
+    ) -> Result<()> {
         self.validate_recording(rec, true)?;
         ensure!(vertices > 0 && instances > 0, "empty selected raster draw");
+        ensure!(first_vertex.checked_add(vertices).is_some(), "selected raster vertex range overflows");
         (rec.retain)(self.clone())?;
         self.encode(rec);
-        unsafe { rec.device.cmd_draw(rec.command, vertices, instances, 0, 0) };
+        unsafe { rec.device.cmd_draw(rec.command, vertices, instances, first_vertex, 0) };
         Ok(())
     }
 

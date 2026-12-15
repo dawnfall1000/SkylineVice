@@ -31,7 +31,7 @@ pub(crate) mod mesh_prewarm;
 #[path = "mesh_samplers.rs"]
 pub(super) mod mesh_samplers;
 #[path = "mesh_frame_row.rs"]
-pub(super) mod mesh_frame_row;
+pub(crate) mod mesh_frame_row;
 #[path = "mesh_shared_buffer.rs"]
 mod mesh_shared_buffer;
 #[path = "mesh_shared_texture.rs"]

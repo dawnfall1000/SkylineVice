@@ -62,6 +62,7 @@ mod derived_clusters;
 mod shadow_offsets;
 mod infinite_rr;
 mod portal_stream;
+mod portal_draw;
 mod proxy_portals;
 mod portal_selection;
 mod proxy_extent;
