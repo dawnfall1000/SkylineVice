@@ -1,5 +1,5 @@
-//! Offscreen CS2703 replacement readback. This exercises the production
-//! transfer and its offset, independently of CS2706 and the raster consumer.
+//! Offscreen CS2703 and CS518 replacement readback. Exercise the production
+//! transfers and their offsets independently of the downstream consumers.
 use super::{records, update};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
@@ -119,26 +119,12 @@ fn run(instance: &Instance) -> Result<()> {
             vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
         )?
     });
-    // Both sides of the descriptor window must survive. Change the offset
-    // and poison all four words before each submission on the same allocation.
-    for (triangle, offset, vertices, poison) in
-        [(true, 256usize, 720u32, 0xa5), (false, 128, 1440, 0x5a)]
-    {
-        let binding = vk::DescriptorBufferInfo::default()
-            .buffer(buffer.handle())
-            .offset(offset as u64)
-            .range(1920);
-        let bytes = records([20, 12], triangle)?;
-        let mut expected = [poison; SIZE];
-        unsafe { buffer.write_full(&expected)? };
-        for record in expected[offset..offset + 1920].chunks_exact_mut(16) {
-            record[..4].copy_from_slice(&vertices.to_le_bytes());
-            record[4..].fill(0);
-        }
+    let handle = buffer.handle();
+    let submit = |record: &dyn Fn()| -> Result<()> {
+        // Cover the guards as well, so stray transfer writes are visible.
         let readback = [vk::BufferMemoryBarrier2::default()
-            .buffer(binding.buffer)
-            .offset(binding.offset)
-            .size(binding.range)
+            .buffer(handle)
+            .size(SIZE as u64)
             .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
             .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
             .src_stage_mask(vk::PipelineStageFlags2::ALL_TRANSFER)
@@ -155,7 +141,7 @@ fn run(instance: &Instance) -> Result<()> {
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
-            update(device, command, binding, &bytes);
+            record();
             device.cmd_pipeline_barrier2(
                 command,
                 &vk::DependencyInfo::default().buffer_memory_barriers(&readback),
@@ -167,11 +153,50 @@ fn run(instance: &Instance) -> Result<()> {
                 fixture.fence,
             )?;
             device.wait_for_fences(&[fixture.fence], true, 30_000_000_000)?;
-            ensure!(
-                buffer.readback_matches(&expected)?,
-                "tile reset contents or sentinels differ at offset {offset} for {vertices} vertices"
-            );
+        }
+        Ok(())
+    };
+    // Both sides of the descriptor window must survive. Change the offset
+    // and poison all four words before each submission on the same allocation.
+    for (triangle, offset, vertices, poison) in
+        [(true, 256usize, 720u32, 0xa5), (false, 128, 1440, 0x5a)]
+    {
+        let binding = vk::DescriptorBufferInfo::default()
+            .buffer(buffer.handle())
+            .offset(offset as u64)
+            .range(1920);
+        let bytes = records([20, 12], triangle)?;
+        let mut expected = [poison; SIZE];
+        unsafe { buffer.write_full(&expected)? };
+        for record in expected[offset..offset + 1920].chunks_exact_mut(16) {
+            record[..4].copy_from_slice(&vertices.to_le_bytes());
+            record[4..].fill(0);
+        }
+        submit(&|| unsafe { update(device, command, binding, &bytes) })?;
+        ensure!(
+            unsafe { buffer.readback_matches(&expected)? },
+            "tile reset contents or sentinels differ at offset {offset} for {vertices} vertices"
+        );
+    }
+
+    // CS518 at 0630506E writes only three words in each 32-byte record.
+    const OFFSET: usize = 256;
+    let binding = vk::DescriptorBufferInfo::default()
+        .buffer(buffer.handle())
+        .offset(OFFSET as u64)
+        .range(64);
+    let mut expected = [0xcd; SIZE];
+    unsafe { buffer.write_full(&expected)? };
+    for start in [OFFSET, OFFSET + 32] {
+        for (i, word) in [0u32, 1, 1].into_iter().enumerate() {
+            let at = start + i * 4;
+            expected[at..at + 4].copy_from_slice(&word.to_le_bytes());
         }
     }
+    submit(&|| unsafe { super::super::tile_diffuse::update(device, command, binding) })?;
+    ensure!(
+        unsafe { buffer.readback_matches(&expected)? },
+        "CS518 diffuse reset changed the wrong words or overwrote the guards"
+    );
     Ok(())
 }

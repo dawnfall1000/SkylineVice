@@ -152,11 +152,11 @@ pub(super) fn record(
 
 /// The caller retains the validated buffer for the active primary and
 /// guarantees that the command is outside rendering.
-unsafe fn update(
+pub(super) unsafe fn update(
     device: &ash::Device,
     command: vk::CommandBuffer,
     b: vk::DescriptorBufferInfo,
-    bytes: &[u8; 1920],
+    bytes: &[u8],
 ) {
     use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
     let barrier = |from, src, to, dst| {

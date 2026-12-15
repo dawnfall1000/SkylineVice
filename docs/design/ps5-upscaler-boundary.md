@@ -1,5 +1,36 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City35 diffuse argument reset
+
+Both profiling arms at 0369E902 and 0369E943 call the same producer. The
+MV-02 native operation runs once at range 63 and preserves the byte tests
+B3EFE0C == 1 and B3EFEC0 == 1. In City35 the latter changed from zero
+during startup to one. The retained indirect_diffuse_lighting selector
+was 1. Variation 52 at 06304E9D selected effect 113 pass 68 CS518.
+The mounted shader SHA-256 begins 3f1e3431573e3279. The one-group dispatch
+at 0630506E only updates the raw argument view. The earlier 544-byte
+diffuse upload to B3F0440 remains open. This is separate from the tiled
+common record at B9AAE60. Both MV-02 rows remain partially owned.
+
+The native writer uses two 12-byte Vulkan buffer updates with transfer,
+storage and indirect barriers, retaining the validated allocation until
+frame completion. The physical GPU test checked the whole poisoned
+allocation including the unused words between the triples and both guards.
+At epoch 1255, slot 1 generation 418, the writer and CS2705 audit resolved
+the same 64-byte buffer at offset zero. RT serials 1 through 31 retired
+through epoch 1285. The capture at 1274 showed loading art. Neither the
+CS2705 atomic nor indirect final gather ran in this verification.
+
+City35 also identified two inherited sample records by live pointer equality.
+B10 matched D6FABC0 and D6FFDC0 through wrapper +8 and backing +28h.
+B169 matched D6FF300 and B9AAB80 through that same chain. B10 has an
+existing sampled_frame_color route at index zero. Check the actual pass
+interval before leasing B169. The graphics table gaps A285, A286, A144,
+F75 had live semantic IDs 475h, 479h, 240h and 12Dh at C036A9C, C036A9E,
+C036A96 and C036B24. The existing compute_frame_buffer resolver can
+snapshot those rows and select A146 from its rotating owner. Use only for
+read-only buffer descriptors with no pending publication.
+
 ## City34 depth and inherited state
 
 At epoch 1277, MV-08 resolved the R8_UINT B1112 input and the D551 alias of

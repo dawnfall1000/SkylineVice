@@ -720,6 +720,12 @@ impl MainViewJob {
                     }
                 }
                 Step::Unowned { seq } => {
+                    // Rows 7 and 9 are the two profiling arms of the same
+                    // operation. Only its argument reset has a native writer.
+                    if select && seq == 7 {
+                        ctx.select_range(63)?;
+                        super::tile_diffuse::record_reset(run.env.image, run.recording.context("diffuse reset frame")?)?;
+                    }
                     if select && seq == 234 { super::tile_lighting::observe(run.env.image); }
                     let row = mv_row(seq);
                     unowned.entry(row.pass).or_default().push(seq);

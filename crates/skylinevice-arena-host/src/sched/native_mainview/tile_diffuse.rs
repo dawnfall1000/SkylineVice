@@ -148,3 +148,92 @@ mod tests {
         assert!(disjoint(a, b.offset(256).buffer(vk::Buffer::from_raw(2))));
     }
 }
+
+// 06304072/7F. Both profiling arms in MainView call the same producer.
+fn enabled(m: &dyn crate::native_geometry::title_mem::TitleMemory) -> Result<bool> {
+    Ok(m.u8_at(m.global(0x0b3e_fe0c))? == 1 && m.u8_at(m.global(0x0b3e_fec0))? == 1)
+}
+
+/// Only the final compute operation of 06304050. The constant construction
+/// earlier in the function is still required by subsequent lighting passes.
+pub(super) fn record_reset(image: usize, frame: sv_frame::FrameGeneration) -> Result<()> {
+    use crate::{
+        native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory},
+        startup_effect_readiness::PassStages,
+    };
+    let m = ImageMemory::live()?;
+    ensure!(m.global(0) == image + PE_BIAS, "wrong diffuse title image");
+    if !enabled(&m)? {
+        super::job::log_once("diffuse-reset-gated", || {
+            format!("CS518 inactive {frame:?}")
+        });
+        return Ok(());
+    }
+    let name = if m.u8_at(m.global(sv_core::sym!("RetailFxdbExtendedStageGate") as u32))? == 0 {
+        "indirect_diffuse_lighting"
+    } else {
+        "indirect_diffuse_lighting_bvh8"
+    };
+    let selector = usize::from(m.u8_at(m.global(0x0b3f_0438))?);
+    let db = crate::startup_post_services::effect_readiness(name)?;
+    let effect = db.effect(name).context("missing diffuse setup effect")?;
+    let pass = effect
+        .pass(selector, 52)
+        .context("missing diffuse argument setup")?;
+    ensure!(
+        matches!(pass.stages,PassStages::Compute(id) if (id.family,id.ordinal)==(5,518)),
+        "unsupported diffuse setup {name} selector {selector}"
+    );
+    let alias = pair(image, ARGUMENTS, 16)?;
+    let b = alias.descriptor();
+    let (flags, origin) = sv_vkcore::vk_buffers::created_usage(b.buffer)
+        .context("unknown diffuse argument allocation")?;
+    ensure!(
+        flags.contains(
+            vk::BufferUsageFlags::TRANSFER_DST
+                | vk::BufferUsageFlags::STORAGE_BUFFER
+                | vk::BufferUsageFlags::INDIRECT_BUFFER
+        ),
+        "diffuse arguments {flags:?} at {origin}"
+    );
+    super::services::with_job_recording(&mut |rec| {
+        ensure!(rec.key == Some(frame), "diffuse reset frame changed");
+        (rec.retain)(alias.buffer.clone())?;
+        // SAFETY: the validated view retains the whole 16-word grid root.
+        unsafe { update(rec.device, rec.command, b) };
+        Ok(())
+    })?;
+    super::job::log_once("diffuse-reset", || {
+        format!("MV-02 CS518 recorded {frame:?} selector={selector} args={b:?}")
+    });
+    Ok(())
+}
+
+// The two active lanes write dwordx3. Clearing all 64 bytes would clobber
+// the unused tail of each record. No memory read or readback on the CPU.
+pub(super) unsafe fn update(
+    device: &ash::Device,
+    command: vk::CommandBuffer,
+    b: vk::DescriptorBufferInfo,
+) {
+    const WORDS: [u8; 12] = [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+    for start in [0, 32] {
+        let range = b.offset(b.offset + start).range(12);
+        unsafe { super::tile_reset::update(device, command, range, &WORDS) }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn reset_requires_both_original_flags() -> Result<()> {
+    use crate::native_geometry::title_mem::{FakeMemory, TitleMemory};
+    let mut m = FakeMemory::default();
+    for a in 0..=2 {
+        for b in 0..=2 {
+            m.write(m.g(0x0b3e_fe0c), &[a])?;
+            m.write(m.g(0x0b3e_fec0), &[b])?;
+            assert_eq!(enabled(&m)?, a == 1 && b == 1);
+        }
+    }
+    Ok(())
+}
