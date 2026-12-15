@@ -31,6 +31,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - City11 selected mesh records
+
+- The corrected boot report found seven model omissions in the early world frames. Both A4 records matched MV-15 exposure roots (ring 1 generation 18 and ring 0 generation 17). The empty block had obscured the selected job or context record. B168, B249 and B26 still need selected-record evidence.
+- City12 will try the existing leased root only for the current inline exposure view and mounted sampled textures only on exact record matches. The draw remains omitted when a required view cannot resolve. Wind diagnostics now report up to four changed draws at retirement.
+- Passed 27 reader, 125 mesh, five Vulkan diagnostic and six report tests. Twelve mesh tests were ignored. The integrated release check passed.
+
 ### 2026-12-15 - City11 wind lane instrumentation
 
 - [AJ](docs/engine/boundary-coverage/batch-live1/AJ-tree-caster-hang.md#wind-lane-probe) documents the opt-in shader probe. City11 used `SKYLINEVICE_DIAG_WIND_LANES=1` with the same 1-6423 diagnostic omission. Five vk_diag and three decoder tests passed.
