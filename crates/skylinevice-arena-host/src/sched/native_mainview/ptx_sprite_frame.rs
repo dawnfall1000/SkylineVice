@@ -1,17 +1,24 @@
 //! Mounted CS1125 frame inputs shared by all sprites in the job 82 batch.
-use super::depth_processing_inputs::camera_blocks;
+use super::camera;
 use crate::native_geometry::title_mem::{LaneSlot, TitleMemory, tls};
 use anyhow::{Context, Result, ensure};
 use sv_shader::ResourcePath;
 
 pub(super) fn rows(
     m: &dyn TitleMemory,
-    phase: usize,
+    _phase: usize,
     tls: usize,
 ) -> Vec<(ResourcePath, Result<Vec<u8>>)> {
-    // Both camera descriptors come from the same lane snapshot. The three
+    // Both camera descriptors come from the same job camera snapshot. The three
     // independent CPU tables below instead select stack + lane.
-    let (transform, projection) = match camera_blocks(m, phase, tls) {
+    let job_camera = (|| -> Result<_> {
+        let mut bytes = [0; camera::SNAPSHOT_BYTES];
+        m.read(m.global(0x0cdc6b40), &mut bytes)?;
+        Ok(camera::transform_and_projection(
+            &camera::CameraSnapshot::from_bytes(&bytes)?,
+        ))
+    })();
+    let (transform, projection) = match job_camera {
         Ok((t, p)) => (Ok(t.to_vec()), Ok(p.to_vec())),
         Err(e) => (Err(anyhow::anyhow!("{e:#}")), Err(e)),
     };
@@ -57,7 +64,7 @@ mod tests {
     use crate::native_geometry::title_mem::FakeMemory;
 
     #[test]
-    fn sprite_frame_uses_lane_camera_and_stacked_tables() -> Result<()> {
+    fn sprite_frame_uses_job_camera_and_stacked_tables() -> Result<()> {
         let mut m = FakeMemory::default();
         let phase = 0x20000;
         let base = 0x50000;
@@ -68,7 +75,7 @@ mod tests {
         c[0x240] = 5;
         c[0x340] = 6;
         c[0x280] = 7;
-        m.write(phase + 0x7c0 + 0x730, &c)?;
+        m.write(m.g(0x0cdc6b40), &c)?;
         m.write(m.g(0x0C03_6140) + 3 * 0x120, &[8; 0x120])?;
         m.write(m.g(0x0C03_2C40) + 3 * 0x7fc, &[9; 0x7fc])?;
         m.write(m.g(0x0C03_6100) + 3 * 12, &[10; 12])?;
@@ -83,7 +90,22 @@ mod tests {
         assert_eq!(inputs["USER[2]+0x40"], [8; 0x120]);
         assert_eq!(inputs["USER[0]+0x300"], [9; 0x7fc]);
         assert_eq!(inputs["USER[2]+0x30"], [10; 12]);
-        let missing_camera = rows(&m, usize::MAX, base);
+        // The job camera is a persistent global, independent of phase.
+        assert_eq!(rows(&m, usize::MAX, base)[0].1.as_ref().unwrap(), t);
+        struct MissingCamera<'a>(&'a FakeMemory);
+        impl TitleMemory for MissingCamera<'_> {
+            fn global(&self, va: u32) -> usize {
+                self.0.g(va)
+            }
+            fn read(&self, address: usize, out: &mut [u8]) -> Result<()> {
+                ensure!(address != self.global(0x0cdc6b40), "missing camera");
+                self.0.read(address, out)
+            }
+            fn write(&mut self, _: usize, _: &[u8]) -> Result<()> {
+                unreachable!()
+            }
+        }
+        let missing_camera = rows(&MissingCamera(&m), phase, base);
         assert!(missing_camera[..2].iter().all(|(_, b)| b.is_err()));
         assert!(missing_camera[2..].iter().all(|(_, b)| b.is_ok()));
         m.put_u8(base - tls::STACK, 4)?;

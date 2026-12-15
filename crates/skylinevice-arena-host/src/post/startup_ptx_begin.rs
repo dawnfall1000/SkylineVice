@@ -249,98 +249,126 @@ pub(crate) fn record(image: usize, tls: usize, phase: usize) -> Result<()> {
     crate::native_mainview::ptx_tint::record(&m, image, tls)
         .context("CS1136 and CS1124 recorded, CS1123 water tint")?;
     if count > 0 {
-        let plan = startup_ptx_mask::dispatches(&m, tls, count)
-            .context("CS1123 recorded, particle selection")?;
+        use crate::native_mainview::{ptx_sprite, ptx_view};
         let owner = super::ptx_prerender(m.global(0))?.context("missing particle selectors")?;
+        let table = ptx_view::table(&m);
+        let mut programs = BTreeMap::new();
         let mut primary = BTreeMap::new();
-        let mut sprites = Vec::new();
-        for (system, emitter) in startup_ptx_mask::pairs(&m, tls, count)? {
-            let def = m.u64_at(
-                emitter
-                    .checked_add(0x80)
-                    .context("particle definition address")?,
-            )? as usize;
-            ensure!(def != 0, "missing particle definition");
-            // 00B7E4D1 uses the carry from cmp byte [definition+411],1.
-            let slot = if m.u8_at(def.checked_add(0x411).context("particle kind")?)? == 0 {
-                1
-            } else {
-                2
-            };
-            let pass = owner.pass(slot, 0).context("missing particle selector")?;
-            let crate::startup_effect_readiness::PassStages::Compute(id) = pass.stages else {
-                bail!("particle selector not compute")
-            };
-            ensure!(
-                (id.family, id.ordinal) == (5, 1124 + slot as u32),
-                "unexpected primary particle selector"
-            );
-            if slot == 1 {
-                sprites.push((system, emitter, def));
-            }
-            *primary.entry(id.ordinal).or_insert(0usize) += 1;
-        }
         let mut stages = BTreeMap::new();
-        for dispatch in &plan {
-            let pass = owner
-                .pass(usize::from(dispatch.selector), 0)
-                .context("missing selected viewport")?;
-            let crate::startup_effect_readiness::PassStages::Compute(id) = pass.stages else {
-                bail!("particle viewport not compute")
-            };
-            *stages
-                .entry((id.ordinal, dispatch.viewport))
-                .or_insert(0usize) += 1;
-        }
-        let mut warmed = Vec::new();
         let mut failures = Vec::new();
-        let ids: std::collections::BTreeSet<u32> = primary
-            .keys()
-            .copied()
-            .chain(stages.keys().map(|(id, _)| *id))
-            .collect();
-        for ordinal in ids {
-            match prewarm(owner.readiness(), ordinal) {
-                Ok((code, pipeline)) => {
-                    warmed.push(ordinal);
-                    if ordinal == 1125 {
-                        let sprite = crate::native_mainview::ptx_sprite::Sprite {
-                            m: &m,
-                            image,
-                            tls,
-                            phase,
-                            code: &code,
-                            pipeline: &pipeline,
-                        };
-                        let mut unique = std::collections::BTreeMap::new();
-                        for &(system, emitter, def) in &sprites {
-                            let bytes = crate::native_mainview::ptx_sprite::build_row(
-                                phase,
-                                &m,
-                                tls,
-                                system,
-                                emitter,
-                                def,
-                                owner.build_row,
-                            );
-                            let row = bytes.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"));
-                            if let Err(e) = sprite.record(emitter, def, row) {
-                                *unique.entry(format!("{e:#}")).or_insert(0usize) += 1;
-                            }
-                        }
-                        if !unique.is_empty() {
-                            failures.push(format!("CS1125 {unique:?}"))
-                        }
-                    }
-                }
-                Err(e) => failures.push(format!("CS{ordinal}: {e:#}")),
+        // Keep list order even when adjacent pairs alternate between sprite and trail.
+        // Cache only pipelines. Bindings and CPU rows belong to one emitter.
+        for (system, emitter) in startup_ptx_mask::pairs(&m, tls, count)? {
+            let result = (|| -> Result<()> {
+                let def = ptx_view::definition(&m, emitter)?;
+                let slot = if m.u8_at(def.checked_add(0x411).context("particle kind")?)? == 0 {
+                    1
+                } else {
+                    2
+                };
+                let pass = owner.pass(slot, 0).context("missing particle selector")?;
+                let crate::startup_effect_readiness::PassStages::Compute(id) = pass.stages else {
+                    bail!("particle selector not compute")
+                };
+                ensure!(
+                    (id.family, id.ordinal) == (5, 1124 + slot as u32),
+                    "unexpected primary particle selector"
+                );
+                let bytes =
+                    ptx_sprite::build_row(phase, &m, tls, system, emitter, def, owner.build_row);
+                let program = programs
+                    .entry(id.ordinal)
+                    .or_insert_with(|| prewarm(owner.readiness(), id.ordinal));
+                let (code, pipeline) = program.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
+                let sprite = ptx_sprite::Sprite {
+                    m: &m,
+                    image,
+                    tls,
+                    phase,
+                    code,
+                    pipeline,
+                    table: table.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?,
+                };
+                sprite.record(
+                    emitter,
+                    def,
+                    bytes.as_ref().map_err(|e| anyhow::anyhow!("{e:#}")),
+                )?;
+                *primary.entry(id.ordinal).or_insert(0usize) += 1;
+                Ok(())
+            })();
+            if let Err(e) = result {
+                failures.push(format!("primary {emitter:x}: {e:#}"));
             }
         }
         ensure!(
-            failures.is_empty() && !primary.contains_key(&1126) && stages.is_empty(),
-            "08210420 CS1136, CS1124 and CS1123 recorded, {count} entries pending emitter work 00B7DE20, primary={primary:?} viewport={stages:?} Vulkan pipelines built={warmed:?} errors={failures:?}"
+            failures.is_empty(),
+            "00B7DE20 completed {primary:?}, errors {failures:?}"
         );
-        crate::native_mainview::job::log_once("particle-primary", || {
+        // 082113xx rereads handles after all primary writes. Build each light
+        // row once, even if the group test suppresses all its dispatches.
+        for (system, emitter, selector, force) in startup_ptx_mask::selected(&m, tls, count)? {
+            let def = ptx_view::definition(&m, emitter)?;
+            let base = ptx_view::build_row(&m, tls, system, emitter, owner.build_view_row)?;
+            let pass = owner
+                .pass(usize::from(selector), 0)
+                .context("missing viewport selector")?;
+            let crate::startup_effect_readiness::PassStages::Compute(id) = pass.stages else {
+                bail!("particle viewport not compute")
+            };
+            ensure!(
+                (id.family, id.ordinal) == (5, 1124 + u32::from(selector)),
+                "unexpected viewport selector"
+            );
+            let indirect = m.u32_at(emitter.checked_add(0x370).context("particle state")?)? != 0;
+            for (index, enabled) in startup_ptx_mask::enabled_views(&m, emitter, selector)?
+                .into_iter()
+                .enumerate()
+            {
+                if !enabled {
+                    continue;
+                }
+                let Some(groups) = startup_ptx_mask::groups(&m, emitter, indirect, force)? else {
+                    continue;
+                };
+                let viewport = index as u8;
+                let result = (|| -> Result<()> {
+                    let program = programs
+                        .entry(id.ordinal)
+                        .or_insert_with(|| prewarm(owner.readiness(), id.ordinal));
+                    let (code, pipeline) =
+                        program.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
+                    let view = ptx_view::View {
+                        m: &m,
+                        image,
+                        phase,
+                        tls,
+                        code,
+                        pipeline,
+                        table: table.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?,
+                    };
+                    view.record(emitter, def, &base, viewport, groups)?;
+                    *stages.entry((id.ordinal, viewport)).or_insert(0usize) += 1;
+                    Ok(())
+                })();
+                if let Err(e) = result {
+                    failures.push(format!(
+                        "CS{} {emitter:x} view {viewport}: {e:#}",
+                        id.ordinal
+                    ));
+                }
+            }
+        }
+        ensure!(
+            failures.is_empty(),
+            "08211626 primary={primary:?} viewport={stages:?} errors={failures:?}"
+        );
+        let tag = if stages.is_empty() {
+            "particle-primary"
+        } else {
+            "particle-viewport"
+        };
+        crate::native_mainview::job::log_once(tag, || {
             format!("job82 particle primary recorded {primary:?} viewport={stages:?}")
         });
     }
@@ -501,7 +529,10 @@ fn lower_typed(
     let input = sv_shader::fxdb::pass_stage_input(db, &pass.stages, id)?;
     let mut hints = sv_shader::reflect::ReflectOptions::default();
     for path in typed {
-        hints.comp_hints.insert(path.key(), crate::startup_sv_pixel_binding::binder::format_component(TYPED_FORMAT));
+        hints.comp_hints.insert(
+            path.key(),
+            crate::startup_sv_pixel_binding::binder::format_component(TYPED_FORMAT),
+        );
     }
     crate::startup_sv_pixel_binding::lower_stage_with_reflection(
         &input,

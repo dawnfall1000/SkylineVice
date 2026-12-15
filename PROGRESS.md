@@ -33,7 +33,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ### 2026-12-15 - City21b particle integration
 [Emitter order](docs/engine/boundary-coverage/live-anykyty/particle-order.md), [trails](docs/engine/boundary-coverage/live-anykyty/trail-bindings.md) and [viewports](docs/engine/boundary-coverage/live-anykyty/particle-viewport-bindings.md). F4BEF167 is the CPU manager table. The output bank is independent.
-City21 was staged only. City21b separates the ranked component from TLS in the viewport CPU adapter. Both installer tests passed. The staged PE contains the corrected load. Runtime verification pending.
+City21 was staged only. City21b separates the ranked component from TLS in the viewport CPU adapter. Both installer tests passed. The staged PE contains the corrected load. All 25 particle tests passed. The first live batch logged 22 CS1125 pairs with no viewport work. Trail and viewport execution remain unverified.
 All 5,116 site classifications match City20. Community build passed with 14,073 anchored entries and zero map errors.
 
 ### 2026-12-15 - City20 particle stop and storage verification

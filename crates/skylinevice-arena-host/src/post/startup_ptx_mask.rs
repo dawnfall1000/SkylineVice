@@ -167,6 +167,7 @@ pub(crate) enum Groups {
     Indirect(u32),
 }
 
+#[cfg(test)]
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Dispatch {
     pub system: usize,
@@ -215,17 +216,26 @@ pub(crate) fn groups(
     Ok(Some(groups))
 }
 
+pub(super) fn enabled_views(
+    m: &dyn TitleMemory,
+    emitter: usize,
+    selector: u8,
+) -> Result<[bool; 3]> {
+    let def = usize::from_le_bytes(read(m, emitter, 0x80)?);
+    Ok([
+        selector != 3,
+        read::<1>(m, emitter, 0x374)?[0] == 1,
+        read::<1>(m, def, 0x413)?[0] & 2 != 0,
+    ])
+}
+
+#[cfg(test)]
 // 082118B6..08211B06. The two optional views share the dispatch shape,
 // but each selects its own output and its own per-view constant row.
 pub(super) fn dispatches(m: &dyn TitleMemory, tls: usize, count: i32) -> Result<Vec<Dispatch>> {
     let mut out = Vec::new();
     for (system, emitter, selector, force) in selected(m, tls, count)? {
-        let def = usize::from_le_bytes(read(m, emitter, 0x80)?);
-        let views = [
-            selector != 3,
-            read::<1>(m, emitter, 0x374)?[0] == 1,
-            read::<1>(m, def, 0x413)?[0] & 2 != 0,
-        ];
+        let views = enabled_views(m, emitter, selector)?;
         let indirect = u32::from_le_bytes(read(m, emitter, 0x370)?) != 0;
         for (viewport, enabled) in views.into_iter().enumerate() {
             if !enabled {

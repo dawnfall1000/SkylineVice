@@ -153,6 +153,7 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
             t.emit(setup)
             if key == "prerender":
                 t.rel("488d35", particle_row)
+                t.rel("488d15", particle_view_row)
             t.image()
             t.call(key)
             t.emit("83f801")
@@ -464,6 +465,9 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
     from installers.sched.particle_constants import build as particle_cpu
     particle_row = fragment_rva + len(fragment)
     fragment.extend(particle_cpu(read_bytes, _PE_SHIFT, particle_row))
+    from installers.sched.particle_view_constants import build as particle_view_cpu
+    particle_view_row = fragment_rva + len(fragment)
+    fragment.extend(particle_view_cpu(read_bytes, _PE_SHIFT, particle_view_row))
     publish(sym("Row188189Row188189Anchor20"), "e8e368fa00", "prerender", rejoin=sym("Row188189Row188189Site94"),
             on_success="4531ff", relocate=(1, 5))
     publish(sym("Row188189Row188189Anchor21"), "488d35783c420a", "prerender_aux",
