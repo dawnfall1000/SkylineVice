@@ -1,0 +1,323 @@
+--- a/core/kyty/graphics/guest_gpu/graphicsRun.cpp
++++ b/core/kyty/graphics/guest_gpu/graphicsRun.cpp
+@@ -6,6 +6,9 @@
+ #include "common/fallback.h"
+ #include "common/frameProfile.h"
+ #include "common/runtimeSwitches.h"
++#if defined(_WIN32)
++#include "../../../libs/prx/libSceAgcDriver/KytyShim/src/PsviObserver.hpp"
++#endif
+ #endif
+ #include "common/hackNotice.h"
+ #include "common/logging/log.h"
+@@ -4468,6 +4471,9 @@
+ 
+ #endif
+ void CommandProcessor::Flip(int handle, int index, int flip_mode, int64_t flip_arg) {
++#if defined(ANYPS5_KYTY) && defined(_WIN32)
++	AnyPsvi::Flip();
++#endif
+ 	Common::FrameProfile::Count(Common::FrameProfile::Counter::GuestFlips);
+ 	if (graphics_debug_dump_enabled()) {
+ 		LOGF("CommandProcessor::Flip()\n");
+--- a/core/libs/prx/libSceAgc/Patch/src/Rewind.cpp
++++ b/core/libs/prx/libSceAgc/Patch/src/Rewind.cpp
+@@ -8,12 +8,15 @@
+ #include "SceTypes.hpp"
+ #include "prx/libc/include/General.hpp"
+ 
++extern "C" void AgcDriverPsviRelease_nid_postfix(std::uint32_t* cmd);
++
+ namespace {
+ 
+ int SetRewindState(std::uint32_t* cmd, std::uint8_t state, const char* function) {
+     Agc::Command::ValidatePacket(cmd, 0x59u, 2, function);
+     Agc::Command::CheckBits(state, 1, function);
+     std::atomic_ref<std::uint32_t>(cmd[1]).store(static_cast<std::uint32_t>(state) << 31u, std::memory_order_release);
++    if (state) AgcDriverPsviRelease_nid_postfix(cmd);
+     return 0;
+ }
+ 
+--- a/core/libs/prx/libSceAgcDriver/KytyShim/src/EntryGpu.cpp
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/src/EntryGpu.cpp
+@@ -1,4 +1,5 @@
+ #include "prx/libSceAgcDriver/KytyShim/src/EntryApi.hpp"
++#include "PsviObserver.hpp"
+ #include "prx/libSceAgcDriver/KytyShim/src/EntryPure.hpp"
+ #include "prx/libSceAgcDriver/KytyShim/src/Replay.hpp"
+ #include "prx/libSceAgcDriver/KytyShim/src/Settings.hpp"
+@@ -65,6 +66,16 @@
+ #endif
+ 
+ #ifdef _WIN32
++#ifdef _WIN32
++bool AnyPsvi::detail::CopyBacking(uint64_t addr, void* out, uint64_t len) noexcept {
++    try {
++        return Libs::LibKernel::Memory::TryReadBacking(addr, out, len);
++    } catch (...) {
++        return false;
++    }
++}
++#endif
++
+ namespace {
+ constexpr int PROT_READ = 1;
+ constexpr int PROT_WRITE = 2;
+@@ -290,6 +301,7 @@
+ }
+ 
+ bool StopGpu() {
++    AnyPsvi::Stop();
+     auto& s = state();
+     CancelCompileWaits();
+     JoinPrestart(false);
+@@ -443,6 +455,7 @@
+         }
+     }
+     auto& gpu = Gpu();
++    AnyPsvi::Submit(queue, reinterpret_cast<std::uint64_t>(commands.data()), static_cast<std::uint32_t>(commands.size()));
+     std::size_t begin = 0;
+     for (std::size_t i = 0; i < points.size(); ++i) {
+         SubmitWords(gpu, commands.subspan(begin, points[i].end - begin), queue);
+@@ -642,6 +655,7 @@
+         std::shared_lock gate(s.gate);
+         KytyShim::Entry::CheckStopping();
+         auto& gpu = KytyShim::Entry::Gpu();
++        AnyPsvi::Suspend();
+         gpu.SuspendPoint();
+         KytyShim::Replay::NoteSubmission(gpu, 0);
+     };
+@@ -698,6 +712,10 @@
+     KytyShim::Entry::PrestartGpu();
+ } catch (const ProcessShutdown&) {
+     LibcAwaitExit_nid_postfix();
++}
++
++extern "C" void AgcDriverPsviRelease_nid_postfix(std::uint32_t* cmd) {
++    AnyPsvi::Release(reinterpret_cast<std::uint64_t>(cmd));
+ }
+ 
+ extern "C" void AgcDriverShutdown_nid_postfix() {
+--- a/core/libs/prx/libSceAgcDriver/KytyShim/src/Settings.cpp
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/src/Settings.cpp
+@@ -98,6 +98,9 @@
+     "KYTY_PROFILE",
+     "KYTY_PROGRAM_LOCK",
+     "KYTY_PSSR_UPSCALER",
++    "KYTY_PSVI",
++    "KYTY_PSVI_CONFIG",
++    "KYTY_PSVI_MODE",
+     "KYTY_READBACK_TRACE",
+     "KYTY_RECORD_PIPELINE_MANIFEST",
+     "KYTY_RELAXED_SHADER_FLOAT",
+--- a/core/libs/prx/libSceAgcDriver/KytyShim/src/Shaders.cpp
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/src/Shaders.cpp
+@@ -13,6 +13,7 @@
+ #include "prx/libSceAgcDriver/Execution/include/ShaderPreparationScope.hpp"
+ 
+ #include "graphics/shader/shader.h"
++#include "PsviObserver.hpp"
+ 
+ namespace {
+ 
+@@ -61,6 +62,9 @@
+     map.num_input_semantics = shader->num_input_semantics;
+     map.code_size_bytes = shader->shader_size;
+     map.scratch_size_dwords = shader->scratch_size_dw_per_thread;
++    AnyPsvi::Shader(reinterpret_cast<std::uint64_t>(shader->code), static_cast<std::uint32_t>(shader->type), shader->shader_size,
++                    reinterpret_cast<std::uint64_t>(shader->user_data), reinterpret_cast<std::uint64_t>(shader->input_semantics),
++                    shader->num_input_semantics, shader->scratch_size_dw_per_thread);
+     const auto accept = [&] { Kyty::ShaderMapUserData(reinterpret_cast<std::uint64_t>(shader->code), map); };
+ #if !defined(ANYPS5_KYTY_DLL)
+     if (auto* recorder = AgcDriver::FrameRecorder::Active()) {
+--- /dev/null
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/src/PsviObserver.hpp
+@@ -0,0 +1,188 @@
++#pragma once
++
++#include <stdint.h>
++
++#ifdef _WIN32
++#include "psvi_ffi.h"
++#include <atomic>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <cwchar>
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++
++namespace AnyPsvi {
++namespace detail {
++static_assert(PSVI_FFI_ABI_VERSION == 8 && PSVI_HOST_TABLE_VERSION == 2);
++
++bool CopyBacking(uint64_t addr, void* out, uint64_t len) noexcept;
++
++// The scan thread gets copies only. Guest mappings may change after a submit.
++inline int32_t Read(const void*, uint64_t, uint64_t addr, uint8_t* out, size_t len, uint64_t* fault) noexcept {
++    if (len == 0) return PSVI_MEM_OK;
++    // Same backing alias as the replay reader. GPU-tracked guest pages
++    // can be unreadable through their direct virtual mapping.
++    if (out && addr && len - 1 <= UINTPTR_MAX - addr) {
++        if (CopyBacking(addr, out, len)) return PSVI_MEM_OK;
++    }
++    SIZE_T copied = 0;
++    if (out && addr && len - 1 <= UINTPTR_MAX - addr &&
++        ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(addr), out, len, &copied) &&
++        copied == len) return PSVI_MEM_OK;
++    if (fault) *fault = addr + copied;
++    return PSVI_MEM_UNMAPPED;
++}
++
++inline const PsviHostVTable host{sizeof(PsviHostVTable), PSVI_HOST_TABLE_VERSION, nullptr, Read, nullptr, nullptr};
++struct Api {
++    HMODULE library{};
++    PsviFfi* ctx{};
++    decltype(&psvi_ffi_abi_version) version{};
++    decltype(&psvi_ffi_create) create{};
++    decltype(&psvi_ffi_submit) submit{};
++    decltype(&psvi_ffi_release) release{};
++    decltype(&psvi_ffi_shader_record) shader{};
++    decltype(&psvi_ffi_flip) flip{};
++    decltype(&psvi_ffi_suspend_point) suspend{};
++    decltype(&psvi_ffi_counters) counters{};
++    decltype(&psvi_ffi_shutdown) shutdown{};
++    decltype(&psvi_ffi_destroy) destroy{};
++
++    template<class T> bool Resolve(T& fn, const char* name) noexcept {
++        fn = reinterpret_cast<T>(reinterpret_cast<void*>(GetProcAddress(library, name)));
++        if (!fn) std::fprintf(stderr, "[anypsvi] missing %s\n", name);
++        return fn != nullptr;
++    }
++
++    bool Start() noexcept {
++        const wchar_t* path = _wgetenv(L"KYTY_PSVI");
++        if (!path || !*path) return false;
++        const char* mode = std::getenv("KYTY_PSVI_MODE");
++        if (mode && *mode && std::strcmp(mode, "observe") != 0) {
++            std::fprintf(stderr, "[anypsvi] observer only, refusing KYTY_PSVI_MODE=%s\n", mode);
++            return false;
++        }
++        const size_t n = std::wcslen(path);
++        const bool drive = (path[0] >= L'A' && path[0] <= L'Z') || (path[0] >= L'a' && path[0] <= L'z');
++        if (n < 7 || !drive || path[1] != L':' || (path[2] != L'/' && path[2] != L'\\') ||
++            _wcsicmp(path + n - 4, L".dll") != 0) {
++            std::fprintf(stderr, "[anypsvi] KYTY_PSVI requires an absolute drive path to a DLL\n");
++            return false;
++        }
++        library = LoadLibraryExW(path, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
++        if (!library) {
++            std::fprintf(stderr, "[anypsvi] DLL load failed (Win32 %lu)\n", GetLastError());
++            return false;
++        }
++        if (!Resolve(version, "psvi_ffi_abi_version")) return false;
++        const uint32_t abi = version();
++        if (abi != PSVI_FFI_ABI_VERSION) {
++            std::fprintf(stderr, "[anypsvi] unsupported ABI %u, expected 8\n", abi);
++            return false;
++        }
++        if (!Resolve(create, "psvi_ffi_create") || !Resolve(submit, "psvi_ffi_submit") ||
++            !Resolve(release, "psvi_ffi_release") || !Resolve(shader, "psvi_ffi_shader_record") ||
++            !Resolve(flip, "psvi_ffi_flip") || !Resolve(suspend, "psvi_ffi_suspend_point") ||
++            !Resolve(counters, "psvi_ffi_counters") || !Resolve(shutdown, "psvi_ffi_shutdown") ||
++            !Resolve(destroy, "psvi_ffi_destroy")) return false;
++        const char* config = std::getenv("KYTY_PSVI_CONFIG");
++        // A null drive table also makes the library reject drive mode in the JSON.
++        ctx = create(&host, nullptr, reinterpret_cast<const uint8_t*>(config), config ? std::strlen(config) : 0);
++        std::fprintf(stderr, "[anypsvi] ABI 8 observer %s\n", ctx ? "active" : "creation failed");
++        return ctx != nullptr;
++    }
++
++    void Report(const char* at) const noexcept {
++        PsviFfiCounters c{};
++        if (counters(ctx, &c) != PSVI_FFI_OK) {
++            std::fprintf(stderr, "[anypsvi] %s counters unavailable\n", at);
++            return;
++        }
++        std::fprintf(stderr, "[anypsvi] %s enqueued=%llu processed=%llu dropped=%llu depth=%llu frames=%llu "
++                     "releases=%llu unmatched=%llu segments=%llu errors=%llu draws=%llu dispatches=%llu "
++                     "unsupported=%llu unknown=%llu resyncs=%llu\n", at, c.events_enqueued, c.events_processed,
++                     c.events_dropped, c.queue_depth, c.frames, c.releases, c.releases_unmatched, c.segments,
++                     c.segment_errors, c.draws, c.dispatches, c.unsupported_ops, c.unknown_opcodes, c.resyncs);
++    }
++};
++
++inline Api api;
++inline std::atomic<uint64_t> flips{}, suspends{};
++enum class Phase { Cold, Active, Off };
++inline std::atomic<Phase> phase{Phase::Cold};
++inline SRWLOCK gate = SRWLOCK_INIT;
++
++template<class F> inline void Emit(F event) noexcept {
++    const Phase state = phase.load(std::memory_order_acquire);
++    if (state == Phase::Off) return;
++    if (state == Phase::Cold) {
++        AcquireSRWLockExclusive(&gate);
++        if (phase.load() == Phase::Cold) {
++            const bool active = api.Start();
++            if (!active && api.library) {
++                FreeLibrary(api.library);
++                api = {};
++            }
++            phase.store(active ? Phase::Active : Phase::Off);
++        }
++        ReleaseSRWLockExclusive(&gate);
++    }
++    // Stop can win between the fast check and the shared acquisition.
++    AcquireSRWLockShared(&gate);
++    if (phase.load() == Phase::Active) event(api);
++    ReleaseSRWLockShared(&gate);
++}
++} // namespace detail
++
++inline void Submit(uint32_t queue, uint64_t addr, uint32_t dwords) noexcept {
++    detail::Emit([=](const auto& api) { api.submit(api.ctx, queue, addr, dwords); });
++}
++inline void Release(uint64_t addr) noexcept {
++    detail::Emit([=](const auto& api) { api.release(api.ctx, addr, 6); });
++}
++inline void Shader(uint64_t addr, uint32_t type, uint32_t bytes, uint64_t user, uint64_t inputs,
++                   uint32_t count, uint32_t scratch) noexcept {
++    detail::Emit([=](const auto& api) {
++        const PsviShaderRecord record{sizeof(PsviShaderRecord), type, addr, user, inputs, count, bytes, scratch, 0};
++        api.shader(api.ctx, &record);
++    });
++}
++inline void Flip() noexcept {
++    detail::Emit([](const auto& api) { api.flip(api.ctx, ++detail::flips); });
++}
++inline void Suspend() noexcept {
++    detail::Emit([](const auto& api) {
++        api.suspend(api.ctx);
++        if (++detail::suspends % 120 == 0) api.Report("sample");
++    });
++}
++// Call at host GPU shutdown, before mappings are retired and outside DllMain.
++inline void Stop() noexcept {
++    using namespace detail;
++    AcquireSRWLockExclusive(&gate);
++    if (phase.exchange(Phase::Off) == Phase::Active) {
++        api.shutdown(api.ctx);
++        api.Report("shutdown");
++        api.destroy(api.ctx);
++        FreeLibrary(api.library);
++        api = {};
++    }
++    ReleaseSRWLockExclusive(&gate);
++}
++} // namespace AnyPsvi
++#else
++namespace AnyPsvi {
++inline void Submit(uint32_t, uint64_t, uint32_t) noexcept {}
++inline void Release(uint64_t) noexcept {}
++inline void Shader(uint64_t, uint32_t, uint32_t, uint64_t, uint64_t, uint32_t, uint32_t) noexcept {}
++inline void Flip() noexcept {}
++inline void Suspend() noexcept {}
++inline void Stop() noexcept {}
++}
++#endif

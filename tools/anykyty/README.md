@@ -101,3 +101,19 @@ The local city-flush1 capture from 2026-12-15_10-57-25 used patch 0008 in measur
 | 1438-1477 | 0.924 | 1873 | 2751.8 | 218.00 | 932.5 | 579.4 |
 
 Neither window recorded idle flushes, coalescing, shader compilation, skipped operations or null images. The idle coalescer cannot affect these forced calls. Guest wait and execute idle overlap. Patch 0009 counts the seven producer decisions separately. Compare against completed submissions across a long window because callbacks can cross a frame boundary. Closing this capture exceeded the two-second GPU drain allowance and the process exited.
+
+## Flo PSVI observer
+
+The [flo/kyty fork](https://git.disroot.org/flo/kyty) contains both KytyPS5 and the PSVI Rust backend. The Windows adapter targets commit `cc30493d5bd46942f0da94cc418c7bcfe1abe700` and PSVI ABI 8. The fork is GPL-2.0-only. Keep its header, library and capture data local. The adapter only enables observation. The existing AnyKyty command processor owns execution, labels and presentation.
+
+Start from AnyKyty `f1f55135c36dc2cc46abc8d270e799f05924e16d` with patches 0001 through 0009 applied. Run from PowerShell in SkylineVice. The installer clones the pinned fork if missing, builds its default release library, applies 0010 and copies its matching header. The tested toolchain was stable MSVC 1.98.1. The no-default-features build failed because upstream still references render-only modules.
+
+```powershell
+./tools/anykyty/install-flo.ps1 -Fork G:/sv-flo-kyty -AnyKyty G:/ak
+./tools/anykyty/build-win.cmd
+& 'C:/Program Files/Git/bin/bash.exe' tools/anykyty/run2.sh --psvi G:/sv-flo-kyty/target/release/psvi_ffi.dll reference 300
+```
+
+Add `--log-imports` before the run name for a matching call-site census. Without `--psvi` the launcher clears inherited PSVI settings. Confirm `[anypsvi] ABI 8 observer active` in the run log. The observer receives the original span before EOP splitting, graphics and compute queue IDs, six exposed dwords per released rewind, full shader registrations, CP flips and suspend points. It reads through the same backing alias as replay, then tries a no-fault private mapping copy. Read the five-second PSVI summaries for faults and command-tail mismatches. The shutdown line reports cumulative totals after queue drain. Import snapshots refresh independently and may end earlier.
+
+City-flo1 used direct virtual reads only and ended with eight segment errors. City-flo2 used backing reads and drained 38,690 events with no segment errors. City-flo3 added full shader records and drained 26,537 events with zero dropped events, unmatched releases, segment errors, unsupported operations or unknown opcodes. These windows differed. Some sampled tails changed before verification. Do not equate scanned draws with GPU completion or joins by count with event identity.

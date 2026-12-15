@@ -1,14 +1,28 @@
 #!/usr/bin/env bash
 # Boot the AnyKyty-converted PPSA38500. Import tracing requires an explicit option.
 usage() {
-  echo 'usage: run2.sh [--dry-run] [--log-imports] [name [seconds [play|measure|sites|imports|sample|full]]]' >&2
+  echo 'usage: run2.sh [--dry-run] [--log-imports] [--psvi DLL] [name [seconds [play|measure|sites|imports|sample|full]]]' >&2
   exit 2
 }
 
 dry_run=0
-if [[ ${1-} == --dry-run ]]; then dry_run=1; shift; fi
-if [[ ${1-} == --log-imports ]]; then
-  shift
+log_imports=0
+psvi=
+while (( $# )); do
+  case $1 in
+    --dry-run) (( !dry_run )) || usage; dry_run=1; shift ;;
+    --log-imports) (( !log_imports )) || usage; log_imports=1; shift ;;
+    --psvi)
+      [[ -z $psvi && $# -ge 2 ]] || usage
+      psvi=$2
+      dll_path=${psvi//\\//}
+      [[ $dll_path =~ ^[a-zA-Z]:/([^/:[:cntrl:]]+/)*[^/:[:cntrl:]]+\.[dD][lL][lL]$ ]] || usage
+      shift 2
+      ;;
+    *) break ;;
+  esac
+done
+if (( log_imports )); then
   (( $# <= 2 )) || usage
   mode=imports
 else
@@ -25,6 +39,15 @@ case ${stem^^} in CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) usage ;; esac
 [[ $T =~ ^(0|[1-9][0-9]{0,8})$ ]] || usage
 
 export APS5_PAD_INPUT_FILE='G:/gta6-run/pad' ANYPS5_OVERLAY=1
+if [[ -n $psvi ]]; then
+  if (( !dry_run )) && [[ ! -f $dll_path ]]; then
+    printf 'PSVI observer DLL not found at %s\n' "$psvi" >&2
+    exit 1
+  fi
+  export KYTY_PSVI="$psvi" KYTY_PSVI_MODE=observe
+else
+  unset KYTY_PSVI KYTY_PSVI_MODE KYTY_PSVI_CONFIG
+fi
 trace_sites() {
   export APS5_TRACE_CALLS="${1-libSceAgc,libSceAgcDriver,libSceVideoOut,libSceAmpr}"
   export APS5_TRACE_CALLS_FILE="G:/gta6-run/$N.calls"
@@ -52,7 +75,8 @@ esac
 if (( dry_run )); then
   for key in APS5_PAD_INPUT_FILE ANYPS5_OVERLAY APS5_TRACE_CALLS APS5_TRACE_CALLS_FILE APS5_TRACE_ARGS \
              APS5_STACK_SAMPLE_MS KYTY_FRAME_PROFILE KYTY_FRAME_PROFILE_GPU_EVERY \
-             APS5_STACK_SAMPLE_KIB APS5_STACK_THREADS_PER_TICK; do
+             APS5_STACK_SAMPLE_KIB APS5_STACK_THREADS_PER_TICK \
+             KYTY_PSVI KYTY_PSVI_MODE KYTY_PSVI_CONFIG; do
     printf '%s=%s\n' "$key" "${!key-<unset>}"
   done
   exit 0
