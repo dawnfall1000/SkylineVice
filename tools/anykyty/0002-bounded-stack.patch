@@ -1,0 +1,127 @@
+diff --git a/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp b/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp
+index 56e8656..29b6f0f 100644
+--- a/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp
++++ b/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp
+@@ -219,9 +219,24 @@ void StartStackSampler(std::filesystem::path path) {
+         const DWORD process = GetCurrentProcessId();
+         constexpr std::size_t MaxThreads = 512;
+         constexpr std::size_t MaxDepth = 512;
+-        constexpr std::uint64_t ScanBytes = 256 * 1024;
+-        static DWORD ids[MaxThreads];
+-        static std::uint64_t frames[MaxDepth];
++        constexpr std::size_t MaxKiB = 256;
++        const auto limit = [](const wchar_t* name, std::size_t maximum) {
++            const wchar_t* value = _wgetenv(name);
++            if (!value) return maximum;
++            std::size_t result = 0;
++            for (; *value; ++value) {
++                if (*value < L'0' || *value > L'9') return maximum;
++                result = result * 10 + static_cast<std::size_t>(*value - L'0');
++                if (result > maximum) return maximum;
++            }
++            return result ? result : maximum;
++        };
++        const std::size_t scanBytes = limit(L"APS5_STACK_SAMPLE_KIB", MaxKiB) * 1024;
++        const std::size_t threadsPerTick = limit(L"APS5_STACK_THREADS_PER_TICK", MaxThreads);
++        static std::uint64_t stackWords[MaxKiB * 1024 / sizeof(std::uint64_t)];
++        std::vector<DWORD> ids;
++        ids.reserve(MaxThreads);
++        DWORD lastThread = 0;
+         auto inImage = [&](std::uint64_t a) { return a >= codeLow + 8 && a < codeHigh; };
+         std::unordered_map<std::uint64_t, bool> pages;
+         auto readable = [&](std::uint64_t a) {
+@@ -239,46 +254,65 @@ void StartStackSampler(std::filesystem::path path) {
+         for (;;) {
+             Sleep(periodMs);
+             if (pages.size() > 65536) pages.clear();
+-            std::size_t count = 0;
++            ids.clear();
+             const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+             if (snapshot != INVALID_HANDLE_VALUE) {
+                 THREADENTRY32 entry{};
+                 entry.dwSize = sizeof(entry);
+-                for (BOOL ok = Thread32First(snapshot, &entry); ok && count < MaxThreads; ok = Thread32Next(snapshot, &entry))
+-                    if (entry.th32OwnerProcessID == process && entry.th32ThreadID != self) ids[count++] = entry.th32ThreadID;
++                for (BOOL ok = Thread32First(snapshot, &entry); ok; ok = Thread32Next(snapshot, &entry))
++                    if (entry.th32OwnerProcessID == process && entry.th32ThreadID != self) ids.push_back(entry.th32ThreadID);
+                 CloseHandle(snapshot);
+             }
++            std::sort(ids.begin(), ids.end());
++            auto nextId = std::upper_bound(ids.begin(), ids.end(), lastThread);
++            const auto count = std::min<std::size_t>(threadsPerTick, ids.size());
+             for (std::size_t t = 0; t < count; ++t) {
+-                const HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, ids[t]);
++                if (nextId == ids.end()) nextId = ids.begin();
++                lastThread = *nextId++;
++                const HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, lastThread);
+                 if (thread == nullptr) continue;
+-                std::size_t depth = 0;
+-                if (SuspendThread(thread) != static_cast<DWORD>(-1)) {
+-                    CONTEXT context{};
+-                    context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+-                    if (GetThreadContext(thread, &context)) {
+-                        if (inImage(context.Rip)) frames[depth++] = context.Rip | 1;
+-                        const std::uint64_t low = context.Rsp & ~std::uint64_t{7};
+-                        MEMORY_BASIC_INFORMATION memory{};
+-                        std::uint64_t regionEnd = low;
+-                        if (VirtualQuery(reinterpret_cast<const void*>(low), &memory, sizeof(memory)) == sizeof(memory) && memory.State == MEM_COMMIT && !(memory.Protect & (PAGE_GUARD | PAGE_NOACCESS)) && (memory.Protect & (PAGE_READWRITE | PAGE_READONLY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_WRITECOPY)))
+-                            regionEnd = reinterpret_cast<std::uint64_t>(memory.BaseAddress) + memory.RegionSize;
+-                        const std::uint64_t high = std::min(regionEnd, low + ScanBytes);
+-                        for (std::uint64_t at = low; at + 8 <= high && depth < MaxDepth; at += 8) {
+-                            const std::uint64_t ret = *reinterpret_cast<const std::uint64_t*>(at);
+-                            if (!inImage(ret)) continue;
+-                            if (!readable(ret - 8) || !readable(ret - 1)) continue;
+-                            const auto* code = reinterpret_cast<const std::uint8_t*>(ret);
+-                            const bool call = code[-5] == 0xE8 || (code[-6] == 0xFF && (code[-5] & 0x38) == 0x10) ||
+-                                              (code[-2] == 0xFF && (code[-1] & 0xF8) == 0xD0) || (code[-3] == 0xFF && (code[-2] & 0x38) == 0x10) ||
+-                                              (code[-3] == 0x41 && code[-2] == 0xFF && (code[-1] & 0xF8) == 0xD0) ||
+-                                              (code[-7] == 0xFF && (code[-6] & 0x38) == 0x10);
+-                            if (call) frames[depth++] = ret;
+-                        }
++                CONTEXT context{};
++                context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
++                SIZE_T copied = 0;
++                if (GetProcessIdOfThread(thread) != process || SuspendThread(thread) == static_cast<DWORD>(-1)) {
++                    CloseHandle(thread);
++                    continue;
++                }
++                const BOOL captured = GetThreadContext(thread, &context);
++                if (captured) {
++                    const auto low = context.Rsp & ~std::uint64_t{7};
++                    const auto* base = reinterpret_cast<const void*>(low);
++                    MEMORY_BASIC_INFORMATION memory{};
++                    if (VirtualQuery(base, &memory, sizeof(memory)) == sizeof(memory) && memory.State == MEM_COMMIT &&
++                        !(memory.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
++                        (memory.Protect & (PAGE_READWRITE | PAGE_READONLY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY))) {
++                        const auto regionEnd = reinterpret_cast<std::uintptr_t>(memory.BaseAddress) + memory.RegionSize;
++                        const auto bytes = std::min<std::size_t>(scanBytes, regionEnd - low);
++                        if (!ReadProcessMemory(GetCurrentProcess(), base, stackWords, bytes, &copied)) copied = 0;
+                     }
+-                    ResumeThread(thread);
+                 }
++                ResumeThread(thread);
+                 CloseHandle(thread);
+-                for (std::size_t d = 0; d < depth; ++d) CountStack(frames[d] - image);
++                if (!captured) continue;
++                std::size_t depth = 0;
++                if (inImage(context.Rip)) {
++                    CountStack((context.Rip | 1) - image);
++                    ++depth;
++                }
++                for (std::size_t i = 0; i < copied / sizeof(stackWords[0]) && depth < MaxDepth; ++i) {
++                    const std::uint64_t ret = stackWords[i];
++                    if (!inImage(ret)) continue;
++                    if (!readable(ret - 8) || !readable(ret - 1)) continue;
++                    const auto* code = reinterpret_cast<const std::uint8_t*>(ret);
++                    const bool call = code[-5] == 0xE8 || (code[-6] == 0xFF && (code[-5] & 0x38) == 0x10) ||
++                                      (code[-2] == 0xFF && (code[-1] & 0xF8) == 0xD0) || (code[-3] == 0xFF && (code[-2] & 0x38) == 0x10) ||
++                                      (code[-3] == 0x41 && code[-2] == 0xFF && (code[-1] & 0xF8) == 0xD0) ||
++                                      (code[-7] == 0xFF && (code[-6] & 0x38) == 0x10);
++                    if (call) {
++                        CountStack(ret - image);
++                        ++depth;
++                    }
++                }
+             }
+             const auto now = std::chrono::steady_clock::now();
+             if (now - last >= std::chrono::seconds(10)) {

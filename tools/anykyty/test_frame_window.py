@@ -1,0 +1,85 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+if __package__:
+    from .frame_window import summarize
+else:
+    from frame_window import summarize
+
+
+def frame(number, **fields):
+    row = dict(frame=number, wall_ms=10, stage_thread="execute", stages={"draw": 4},
+               counts=dict(draws=5, dispatches=4, compiles=3, skipped=2, null_images=1),
+               gpu_ms=None)
+    row.update(fields)
+    return row
+
+
+class FrameWindowTests(unittest.TestCase):
+    def setUp(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.path = Path(root.name) / "frames.jsonl"
+
+    def write(self, *rows, tail=b""):
+        self.path.write_bytes(b"".join(json.dumps(row).encode() + b"\n" for row in rows) + tail)
+
+    def test_partial_snapshots_and_interrupted_tail(self):
+        self.write({"meta": {"version": 3}}, frame(1), frame(2, partial=True),
+                   frame(2, gpu_ms=5), frame(3, wall_ms=30, stages={"idle": 18}),
+                   frame(4, partial=True, wall_ms=124532), tail=b'{"frame":4,')
+        report = summarize(self.path, last=2)
+        self.assertEqual(report, summarize(self.path, first=2, end=3))
+        self.assertEqual(report["excluded"], dict(partial=2, interrupted_tail=1, outside_window=1))
+        self.assertEqual(report["complete_frames"], 3)
+        self.assertEqual((report["first"], report["end"], report["frames"]), (2, 3, 2))
+        self.assertEqual(report["fps"], 50)
+        self.assertEqual(report["wall_ms"], dict(mean=20, p50=10, p90=30, p99=30))
+        self.assertEqual(report["mean_stage_ms"], {"idle": 9, "draw": 2})
+        self.assertEqual((report["mean_gpu_ms"], report["gpu_samples"]), (5, 1))
+        self.assertEqual(report["counts"], dict(draws=10, dispatches=8, compiles=6,
+                                                skipped=4, null_images=2))
+        self.assertEqual(report["mean_counts"], frame(1)["counts"])
+
+    def test_thread_waits_are_separate_and_sparse(self):
+        wait = {"wait_gpu": {"ms": 10, "n": 3}}
+        self.write(frame(1, submits_by={"guest_flush": 5}, waits={"guest": wait, "execute": wait}), frame(2))
+        report = summarize(self.path, last=2)
+        self.assertEqual(report["mean_submits_by"], {"guest_flush": 2.5})
+        self.assertEqual(report["mean_wait_ms"], {"guest/wait_gpu": 5, "execute/wait_gpu": 5})
+        self.assertEqual(report["mean_wait_counts"]["guest/wait_gpu"], 1.5)
+
+    def test_inclusive_range_and_nearest_rank(self):
+        self.write(*(frame(i, wall_ms=i) for i in range(1, 102)))
+        report = summarize(self.path, first=1, end=100)
+        self.assertEqual(report["wall_ms"], dict(mean=50.5, p50=50, p90=90, p99=99))
+        self.assertIsNone(report["mean_gpu_ms"])
+
+    def test_invalid_windows(self):
+        self.write(frame(1), frame(2))
+        for args in ({}, dict(last=3), dict(last=0), dict(first=1), dict(end=2),
+                     dict(first=1, end=3), dict(first=2, end=1), dict(first=1, last=2)):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                summarize(self.path, **args)
+
+    def test_bad_records(self):
+        for bad in (frame(3), frame(1), frame(0), frame("2"), frame(None), {},
+                    frame(2, stage_thread="record"), {"meta": {}}, frame(2, counts={}),
+                    frame(2, wall_ms=0), frame(2, wall_ms=float("nan"))):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.write(frame(1), bad)
+                summarize(self.path, last=2)
+        self.write(frame(1), frame(2), frame(2))
+        with self.assertRaises(ValueError):
+            summarize(self.path, first=1, end=2)
+
+    def test_malformed_complete_line(self):
+        self.write(frame(1), tail=b'{"frame":2,\n')
+        with self.assertRaises(ValueError):
+            summarize(self.path, last=1)
+
+
+if __name__ == "__main__":
+    unittest.main()

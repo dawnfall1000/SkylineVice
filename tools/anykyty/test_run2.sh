@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Only exercise the dry-run path. No game install or pad file required.
+set -eu
+launcher="$(dirname "$0")/run2.sh"
+dry_run() { bash "$launcher" --dry-run "$@"; }
+
+export APS5_TRACE_CALLS=stale APS5_TRACE_CALLS_FILE=stale APS5_STACK_SAMPLE_MS=0
+export ANYPS5_OVERLAY=0 KYTY_FRAME_PROFILE=custom KYTY_FRAME_PROFILE_GPU_EVERY=9
+imports='libSceAgc,libSceAgcDriver,libSceVideoOut,libSceAmpr'
+trace_file='G:/gta6-run/run-1.test.calls'
+absent='<unset>'
+
+check_mode() {
+  local expected actual
+  expected="APS5_PAD_INPUT_FILE=G:/gta6-run/pad
+ANYPS5_OVERLAY=1
+APS5_TRACE_CALLS=$1
+APS5_TRACE_CALLS_FILE=$2
+APS5_STACK_SAMPLE_MS=$3
+KYTY_FRAME_PROFILE=$4
+KYTY_FRAME_PROFILE_GPU_EVERY=$5
+APS5_STACK_SAMPLE_KIB=${7-$absent}
+APS5_STACK_THREADS_PER_TICK=${8-$absent}"
+  set -- "${6-}"
+  if [[ -z $1 ]]; then set --; fi
+  actual=$(dry_run run-1.test 30 "$@")
+  if [[ $actual != "$expected" ]]; then
+    printf 'unexpected settings for %s\n%s\n' "${1-default}" "$actual" >&2
+    exit 1
+  fi
+}
+
+check_mode "$imports" "$trace_file" 0 custom 9
+check_mode "$absent" "$absent" "$absent" off "$absent" play
+check_mode "$absent" "$absent" "$absent" 1 0 measure
+check_mode "$imports" "$trace_file" "$absent" off "$absent" sites
+check_mode "$imports" "$trace_file" 20 off "$absent" sample 16 8
+check_mode "$imports" "$trace_file" 5 1 "$absent" full
+unset APS5_STACK_SAMPLE_MS KYTY_FRAME_PROFILE KYTY_FRAME_PROFILE_GPU_EVERY
+check_mode "$imports" "$trace_file" "$absent" "$absent" "$absent"
+
+reject() {
+  local status=0
+  dry_run "$@" >/dev/null 2>&1 || status=$?
+  if (( status != 2 )); then
+    printf 'expected usage error for %s, got %s\n' "$*" "$status" >&2
+    exit 1
+  fi
+}
+for label in '' ../other 'a\b' 'C:run' 'run name' 'NUL' 'com1.log' 'run.'; do
+  reject "$label" 30 play
+done
+reject run '1+1' play
+reject run 30 unknown
+reject run 30 play extra
+echo 'run2 dry-run checks passed'

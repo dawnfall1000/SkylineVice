@@ -1,0 +1,144 @@
+"""Summarize complete AnyKyty frames from one frames.jsonl capture.
+
+Use --last 400 or --first 3818 --end 4217 (inclusive). Wall percentiles use
+nearest rank. Sparse stage timings include zero for absent stages. GPU means
+use only frames carrying timings. Counts come from the uncapped counters.
+"""
+import argparse
+from collections import Counter, deque
+import json
+import math
+from pathlib import Path
+
+
+COUNTERS = ("draws", "dispatches", "compiles", "skipped", "null_images")
+
+
+def records(path, excluded):
+    with path.open("rb") as stream:
+        for line, raw in enumerate(stream, 1):
+            try:
+                row = json.loads(raw)
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                if not raw.endswith(b"\n"):
+                    excluded["interrupted_tail"] += 1
+                    break
+                raise ValueError(f"{path}:{line}: malformed JSON") from exc
+            if not isinstance(row, dict):
+                raise ValueError(f"{path}:{line}: expected frame object")
+            if "meta" in row:
+                if line != 1 or "frame" in row:
+                    raise ValueError(f"{path}:{line}: mixed captures")
+                continue
+            if type(row.get("partial", False)) is not bool:
+                raise ValueError(f"{path}:{line}: invalid partial flag")
+            if row.get("partial"):
+                excluded["partial"] += 1
+                continue
+            if type(row.get("frame")) is not int or row["frame"] < 0:
+                raise ValueError(f"{path}:{line}: missing or invalid frame number")
+            yield row
+
+
+def timing(value, frame, field):
+    if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+        raise ValueError(f"frame {frame}: invalid {field}")
+    return value
+
+
+def summarize(path, *, last=None, first=None, end=None):
+    if last is None:
+        if first is None or end is None or first < 0 or first > end:
+            raise ValueError("supply --last N or an inclusive --first N --end M range")
+        count = end - first + 1
+    elif first is not None or end is not None or last <= 0:
+        raise ValueError("--last must be positive and cannot be combined with a frame range")
+    else:
+        count = last
+
+    excluded = dict(partial=0, interrupted_tail=0, outside_window=0)
+    window = deque(maxlen=count)
+    complete = 0
+    for row in records(path, excluded):
+        complete += 1
+        if last is not None or first <= row["frame"] <= end:
+            if last is None and len(window) == count:
+                raise ValueError("duplicate or mixed frame range")
+            window.append(row)
+    if len(window) != count:
+        raise ValueError(f"short window: expected {count} complete frames, found {len(window)}")
+    excluded["outside_window"] = complete - count
+    if last is not None:
+        first = window[0]["frame"]
+    stage_thread = window[0].get("stage_thread")
+    stages, totals = Counter(), Counter()
+    submits, waits, wait_counts = Counter(), Counter(), Counter()
+    wall, gpu = [], []
+    for frame, row in enumerate(window, first):
+        if row["frame"] != frame:
+            raise ValueError(f"missing or nonmonotonic frame: expected {frame}, got {row['frame']}")
+        if row.get("stage_thread") != stage_thread:
+            raise ValueError(f"frame {frame}: mixed stage threads")
+        wall.append(timing(row.get("wall_ms"), frame, "wall_ms"))
+        if not wall[-1]:
+            raise ValueError(f"frame {frame}: zero wall_ms")
+        if row.get("gpu_ms") is not None:
+            gpu.append(timing(row["gpu_ms"], frame, "gpu_ms"))
+        if not isinstance(row.get("stages"), dict) or not isinstance(row.get("counts"), dict):
+            raise ValueError(f"frame {frame}: missing stages or counts")
+        for name, value in row["stages"].items():
+            stages[name] += timing(value, frame, name)
+        for reason, value in row.get("submits_by", {}).items():
+            if type(value) is not int or value < 0:
+                raise ValueError(f"frame {frame}: invalid submit count {reason}")
+            submits[reason] += value
+        for thread, reasons in row.get("waits", {}).items():
+            for reason, wait in reasons.items():
+                key = f"{thread}/{reason}"
+                waits[key] += timing(wait["ms"], frame, key)
+                if type(wait["n"]) is not int or wait["n"] < 0:
+                    raise ValueError(f"frame {frame}: invalid wait count {key}")
+                wait_counts[key] += wait["n"]
+        for name in COUNTERS:
+            value = row["counts"].get(name)
+            if type(value) is not int or value < 0:
+                raise ValueError(f"frame {frame}: missing or invalid {name}")
+            totals[name] += value
+
+    wall.sort()
+    duration = math.fsum(wall)
+    return {
+        "first": first, "end": window[-1]["frame"], "frames": count,
+        "complete_frames": complete, "excluded": excluded,
+        "fps": 1000 * count / duration,
+        "wall_ms": {"mean": duration / count, **{
+            f"p{p}": wall[(count * p - 1) // 100] for p in (50, 90, 99)
+        }},
+        "stage_thread": stage_thread,
+        "mean_stage_ms": {name: total / count for name, total in stages.items()},
+        "mean_submits_by": {name: total / count for name, total in submits.items()},
+        "mean_wait_ms": {name: total / count for name, total in waits.items()},
+        "mean_wait_counts": {name: total / count for name, total in wait_counts.items()},
+        "gpu_samples": len(gpu),
+        "mean_gpu_ms": math.fsum(gpu) / len(gpu) if gpu else None,
+        "counts": dict(totals),
+        "mean_counts": {name: total / count for name, total in totals.items()},
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path)
+    parser.add_argument("--last", type=int)
+    parser.add_argument("--first", type=int)
+    parser.add_argument("--end", type=int)
+    args = parser.parse_args()
+    try:
+        report = summarize(**vars(args))
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

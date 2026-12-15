@@ -32,3 +32,18 @@ py -3.12 -B tools/anykyty/join_boundary.py target/dispatch-uncovered.tsv > targe
 ```
 
 Check both PE hashes in the log. The join keeps every run5final executing entry and compares exact caller, call site and callee triples. New sites are separate from surviving sites. A sampled instruction pointer establishes body execution. Stack samples can be stale. Producer links are backwalk leads and need review against current registrations.
+### Reference performance and capture modes
+
+Apply 0001 then [0002](0002-bounded-stack.patch) to the pinned G:/ak tree. Build the patched libc target `core/libs/libs/libc.prx` with the PATH from build-win.cmd. The local run directory uses a junction to that build. Pass the desired mode as the third argument in Git Bash, for example `bash tools/anykyty/run2.sh city-play 1800 play`. The time argument only bounds the launcher observation loop. It leaves the game running.
+
+| Mode | Import sites | Stack samples | Frame profile |
+|---|---|---|---|
+| play | off | off | off |
+| measure | off | off | wall times, GPU timestamps disabled |
+| sites | on | off | off |
+| sample | on | every 20 ms, up to 8 threads and 16 KiB each | off |
+| full | on | every 5 ms, up to 512 threads and 256 KiB each | on |
+
+Omitting the mode preserves historical import tracing and inherited settings. Use `--dry-run` before the label to inspect the effective settings. Unset APS5_STACK_SAMPLE_MS to stop sampling. A value of zero selects 2 ms. The sampler copies a bounded stack snapshot, resumes the thread, then filters return addresses. The bounds APS5_STACK_SAMPLE_KIB and APS5_STACK_THREADS_PER_TICK default to 256 and 512. The lighter mode rotates through thread IDs and can miss short calls or deep producers. Compare samples only with the same settings.
+
+For a matched city segment run `py -3.12 -B tools/anykyty/frame_window.py G:/gta6-run/_FrameProfile/2026-12-14_17-10-52/frames.jsonl --first 3818 --end 4217`. These 400 completed run5 frames averaged 1.323 FPS with p90 876.881 ms and p99 1237.430 ms. Per frame there were 1813 draws, 3097 dispatches, 219.5 guest flush submissions and 257.3 ms GPU busy. The guest spent 626.4 ms waiting for labels. Execute spent 354.2 ms idle, 100.1 ms in the image heap and 7.1 ms waiting for compilation. Thread times overlap. Match save, camera, cache state, work counts and defects before attributing changes to tracing. This is a baseline only.
