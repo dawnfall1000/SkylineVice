@@ -77,6 +77,7 @@ unsafe impl Sync for RetiredScope {}
 pub(crate) struct Job30OrderedUiScope {
     key: FrameGeneration,
     saved: Option<Saved>,
+    colour_loaded: bool,
 }
 
 /// How an attachment's tracked state enters the scope.
@@ -166,7 +167,7 @@ impl Job30OrderedUiScope {
         let output = startup_regular_ui::ui_default_output()?;
 
         let key = crate::vk_device::with_startup_device(|_, _, device| {
-            WORKER_CONTEXT.with_borrow_mut(|context| -> Result<(FrameGeneration, Saved)> {
+            WORKER_CONTEXT.with_borrow_mut(|context| -> Result<(FrameGeneration, Saved, bool)> {
                 let (owner, _) = context.binding.context("job-30 UI scope without a bound renderer")?;
                 let viewport = context.slot.cpu_state(owner)?.defaults.viewport;
                 let frame = context.first_frame.as_mut().context("job-30 UI scope without a native frame owner")?;
@@ -194,6 +195,9 @@ impl Job30OrderedUiScope {
                     }
                 }
                 ensure!(refusals.is_empty(), "{}", refusals.join("; "));
+                // A first-use transition discards. An ordered UI draw may
+                // cover only part of the image, so it cannot certify a full read.
+                let colour_loaded = plans.first() == Some(&Entry::Tracked);
                 let mut leases: Vec<Lease> = Vec::new();
                 let accesses = {
                     let mut retain = |lease: Lease| -> Result<()> {
@@ -242,11 +246,11 @@ impl Job30OrderedUiScope {
                 };
                 frame.regular_ui = Some(RegularUiState::job30(key, output));
                 frame.job30_ui_pass = Some(pass);
-                Ok((key, saved))
+                Ok((key, saved, colour_loaded))
             })
         });
-        let (key, saved) = key?;
-        let mut scope = Self { key, saved: Some(saved) };
+        let (key, saved, colour_loaded) = key?;
+        let mut scope = Self { key, saved: Some(saved), colour_loaded };
         // From here the drop guard restores everything above.
         let saved = scope.saved.as_mut().expect("just set");
         saved.admission = Some(startup_frame_admission::enter_job_scope());
@@ -266,8 +270,9 @@ impl Job30OrderedUiScope {
     }
 
     /// Close in stock order (step 9, `02DA7907..02DA7A5E` `PopRendererStateStack`).
-    pub(crate) fn close(mut self) -> Result<()> {
-        self.finish()
+    pub(crate) fn close(mut self) -> Result<bool> {
+        self.finish()?;
+        Ok(self.colour_loaded)
     }
 
     fn finish(&mut self) -> Result<()> {
@@ -291,6 +296,7 @@ impl Job30OrderedUiScope {
                 Some(ui) if ui.is_job30() && ui.recording() == key => {
                     let (open, failed) = ui.ordered_content_state();
                     if open || failed {
+                        self.colour_loaded = false;
                         sv_core::startup_guard_log::observe_once("job 30 ui scope content", u64::from(open) << 1 | u64::from(failed), || {
                             format!("SkylineVice job 30 ordered-UI scope closed with its ordered content record open={open} failed={failed}")
                         });

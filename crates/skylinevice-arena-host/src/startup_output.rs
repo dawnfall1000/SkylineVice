@@ -96,6 +96,8 @@ mod startup_prim_agcdirect;
 pub(crate) mod default_cells;
 #[path = "abi/startup_arena_regular_composition.rs"]
 pub(crate) mod startup_arena_regular_composition;
+#[path = "abi/startup_world_composition.rs"]
+pub(crate) mod startup_world_composition;
 #[path = "abi/startup_app_listeners.rs"]
 pub(crate) mod startup_app_listeners;
 #[path = "abi/startup_legacy_descriptor_pools.rs"]
@@ -6324,7 +6326,7 @@ pub unsafe extern "sysv64" fn skylinevice_select_post_primary_camera(
 }
 
 /// Stock 01959330 camera index: byte tls[-0x3F8] + (active camera published) + byte tls[-0x144].
-fn stock_camera_index(sel_3f8: u8, active: usize, sel_144: u8) -> usize {
+pub(crate) fn stock_camera_index(sel_3f8: u8, active: usize, sel_144: u8) -> usize {
     usize::from(sel_3f8) + usize::from(active != 0) + usize::from(sel_144)
 }
 

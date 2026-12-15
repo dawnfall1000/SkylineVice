@@ -15,7 +15,7 @@
 //! | 6 | `02DA73FC`/`02DA744C`..`02DA766E` | range 183 when `v509` and `UiCompositePostBank` has work: LUT bake x2, composite compute, `sub_12DE6D0` x2 | range 183 selected when stock would; recorders omitted (W11) |
 //! | 7 | `02DA7683..02DA797B` | `MarkRetailOrderedUiRenderCallback`, `02F5F0C0(v509, 0)` arms | gate bytes logged once ([`super::job30_ui::observe_step7`]); composite omitted by name (wave 2) |
 //! | 8 | `02DA7836..02DA7876` | `sub_5251F00(0)`, `DrawRetailQrCode`, scheduler once-byte, `DrawOrderedUiRecordBanks(0)`, `sub_5251F00(1)` | [`super::job30_ui::step8`] on the job-30 ordered-UI scope opened after step 4 (AD5d, `startup_job30_ui_scope`: scene attachments 7 and 3/5, no primary, no clear): both fades through the regular fade owner when their gate holds, `DrawOrderedUiRecordBanks(0)` run stock; QR omitted by name; Scaleform target override with the resolved engine records ([`super::job30_ui::Job30UiScope`]) |
-//! | 9 | `02DA7907..02DA7A5E` | span submit, `PopRendererStateStack`, tail `02F5F0C0`, `ActivateCameraForRendererWorker(0, 1)`, context depth/stencil defaults, `fs:-0xA3C` restore, `EndRenderPhaseJob` | close the ordered-UI scope, resolve the tail source and destination (pass 92 recording pending), restore TLS and end the job |
+//! | 9 | `02DA7907..02DA7A5E` | span submit, `PopRendererStateStack`, tail `02F5F0C0`, `ActivateCameraForRendererWorker(0, 1)`, context depth/stencil defaults, `fs:-0xA3C` restore, `EndRenderPhaseJob` | close the ordered-UI scope, record the ordinary scene 7 to primary pass 92, restore TLS and end the job |
 //!
 //! The last native write onto the selected output (when any recorder made one) is handed to the
 //! world frame's `record_world_terminal_write` by `run_native_post_call`. With no PO recorder
@@ -332,16 +332,21 @@ impl Job30 {
         // Step 9: the scope closes in stock order (PopRendererStateStack, attachment hand-off).
         let closed = ordered_ui.and_then(|scope| {
             let recording = scope.recording();
-            if let Err(error) = scope.close() {
+            let loaded = scope.close();
+            if let Err(error) = loaded {
                 sv_core::startup_guard_log::observe_once("job 30 ordered ui scope close", 0, || {
                     format!("SkylineVice job 30 (02DA4F70) view {}: ordered-UI scope close on {recording:?}: {error:#}", run.view)
                 });
                 return None;
             }
+            if !matches!(loaded, Ok(true)) {
+                omit("02DA797B pass 92", "UI colour was discarded or ordered content is incomplete");
+                return None;
+            }
             Some(recording)
         });
         drop(_ui_scope);
-        run_tail(&live, &selection, closed);
+        let tail = run_tail(&live, &selection, closed);
         omit(
             "02DA7907..02DA7A5E SubmitAndRolloverRendererCommandSpanAlt, ActivateCameraForRendererWorker(0, 1), context depth/stencil defaults",
             "submission belongs to the frame graph; the rest is console-context state",
@@ -350,17 +355,40 @@ impl Job30 {
             mem.put_u32(t - tls::MAIN_VIEW, old)?;
         }
         ctx.end_job();
+        tail?;
         Ok(run)
     }
 }
 
-fn run_tail(live: &dyn SelectorTitle, selection: &OutputSelection, closed: Option<sv_frame::FrameGeneration>) {
+// 02F5F305..02F5F3ED selects the camera for the composite, then
+// restores the caller's camera. Capture only the blocks consumed by
+// this pass. The native recorder does not mutate the engine's active slot.
+fn tail_camera(mem: &dyn TitleMemory, tls: usize) -> Result<([u8; 0x1d0], [f32; 6])> {
+    for cell in [0x0A3E9CC8, 0x0A3E9CD0, POST_CAMERA_WEAK_CELL] {
+        anyhow::ensure!(mem.u64_at(mem.global(cell))? == 0, "pass 92 camera override at {cell:08X}");
+    }
+    let index = crate::startup_output::stock_camera_index(
+        mem.u8_at(tls - 0x3f8)?, mem.u64_at(tls - 0x20)? as usize, mem.u8_at(tls - 0x144)?);
+    anyhow::ensure!(index < 6, "pass 92 camera index {index} outside prepared bank");
+    let camera = mem.u64_at(mem.global(0x0E3D0370) + index * 8)? as usize;
+    anyhow::ensure!(camera != 0, "pass 92 camera slot {index} empty");
+    anyhow::ensure!(mem.u8_at(camera + 0x716)? == 1, "pass 92 camera {index} needs alternate projection");
+    let mut constants = [0; 0x1d0];
+    mem.read(camera + 0x240, &mut constants)?;
+    let mut viewport = [0.; 6];
+    for (i, v) in viewport.iter_mut().enumerate() {
+        *v = mem.f32_at(camera + 0x718 + 4 * i)?;
+    }
+    Ok((constants, viewport))
+}
+
+fn run_tail(live: &LiveSelector<'_>, selection: &OutputSelection, closed: Option<sv_frame::FrameGeneration>) -> Result<()> {
     let route = job30_ui::tail_route(live, selection);
     let job30_ui::TailRoute::Composite(request) = route else {
         sv_core::startup_guard_log::observe_once("job 30 tail gate", u64::from(selection.ordered_ui_source()), || {
             format!("SkylineVice job 30 02DA797B gated off: {route:?}")
         });
-        return;
+        return Ok(());
     };
     // Acquire on every selected call, even when the observation has already been logged.
     // This does not publish an output write until the pass has actually recorded.
@@ -373,12 +401,34 @@ fn run_tail(live: &dyn SelectorTitle, selection: &OutputSelection, closed: Optio
         | endpoints.as_ref().err().map_or(0, |error| u64::from(error.mask));
     sv_core::startup_guard_log::observe_once("job 30 tail composite", key, || match &endpoints {
         Ok(pass) => format!(
-            "SkylineVice job 30 02DA797B -> 02F5F0C0 {:?}: pass 92 scene 7 sampled source {:#x} previous layout={:?} stage={:?} access={:?}, primary generation={} extent={:?} on {:?}, recording pending",
+            "SkylineVice job 30 02DA797B -> 02F5F0C0 {:?}: pass 92 scene 7 sampled source {:#x} previous layout={:?} stage={:?} access={:?}, primary generation={} extent={:?} on {:?}, endpoints acquired",
             pass.request, pass.colour.title_identity(), pass.previous.layout, pass.previous.stage,
             pass.previous.access, pass.output.output_generation, pass.output.facts.fact().extent, pass.output.frame
         ),
         Err(error) => format!("SkylineVice job 30 02DA797B -> 02F5F0C0 {request:?} omitted: {error:#}"),
     });
+    let Ok(pass) = endpoints else { return Ok(()) };
+    if request.destination_cell != 0 || request.hdr != 0 {
+        omit("02DA797B pass 92 destination", "only the ordinary implicit world primary is owned");
+        return Ok(());
+    }
+    let camera = live.tls.context("missing camera TLS").and_then(|tls| tail_camera(live.mem, tls));
+    let (constants, viewport) = match camera {
+        Ok(pair) => pair,
+        Err(error) => {
+            sv_core::startup_guard_log::observe_once("job 30 tail camera", key, || {
+                format!("SkylineVice job 30 pass 92 omitted: {error:#}")
+            });
+            return Ok(());
+        }
+    };
+    crate::startup_output::startup_world_composition::record(
+        pass.colour, pass.output.frame, pass.output.facts.fact().image, &constants, viewport,
+    ).context("job 30 pass 92 scene 7 to world primary")?;
+    sv_core::startup_guard_log::observe_once("job 30 tail recorded", key, || {
+        format!("SkylineVice job 30 pass 92 recorded on {:?}, submission pending", pass.output.frame)
+    });
+    Ok(())
 }
 
 fn selection_key(selection: &OutputSelection) -> u64 {
@@ -434,4 +484,28 @@ impl NativeJob for Job30 {
 /// the record's thunk `02DA4F60` to it).
 pub(crate) fn owner() -> (u32, Arc<dyn NativeJob>) {
     (JOB_FN, Arc::new(Job30))
+}
+
+#[test]
+fn tail_camera_uses_prior_active_pointer_and_both_selectors() -> Result<()> {
+    use crate::native_geometry::title_mem::FakeMemory;
+    let mut m = FakeMemory::default();
+    let tls = 0x30000;
+    let array = m.global(0x0E3D0370);
+    for index in 0..6 {
+        let camera = 0x50000 + index * 0x1000;
+        m.put_u64(array + index * 8, camera as u64)?;
+        m.write(camera + 0x716, &[1])?;
+        m.write(camera + 0x240, &[index as u8])?;
+        m.write(camera + 0x720, &3840f32.to_le_bytes())?;
+    }
+    assert_eq!(tail_camera(&m, tls)?.0[0], 0);
+    m.put_u64(tls - 0x20, 0x50000)?;
+    m.write(tls - 0x144, &[1])?;
+    m.write(tls - 0x3f8, &[2])?;
+    let (camera, viewport) = tail_camera(&m, tls)?;
+    assert_eq!((camera[0], viewport[2]), (4, 3840.0));
+    m.put_u64(m.global(POST_CAMERA_WEAK_CELL), 1)?;
+    assert!(tail_camera(&m, tls).is_err());
+    Ok(())
 }
