@@ -301,6 +301,7 @@ impl Selection {
 }
 
 pub(super) struct Packet {
+    pub(super) plan: BindPlan,
     pub(super) targets: super::tile_targets::Targets,
     pub(super) sets: Sets,
     pub(super) pipeline: binder::SvPipeline,
@@ -418,6 +419,7 @@ impl Prepared {
             &self.views,
         )?;
         Ok(Packet {
+            plan: self.plan,
             targets,
             sets,
             pipeline,

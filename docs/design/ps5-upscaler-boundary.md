@@ -118,13 +118,14 @@ full dispatch or vertex consumer ran during title startup.
 
 ### Sorted light inputs for PS6175
 
-The [City72 pair census](../../crates/sv-shader/evidence/tiled-lighting/city72.tsv)
+The [City73 pair census](../../crates/sv-shader/evidence/tiled-lighting/city73.tsv)
 records all 240 mounted recipes. The hashes identify the two linked SPIR-V
 modules before descriptor relocation, obtained with default lowering options
 and unsigned vertex masks. The pixel linker now treats USER2 offsets
 40h and C0h as unsigned texels and 3A0h and 4C0h as unsigned image reads.
 PS6175 consumes the first texel as packed bits at 0B04..0B18. All 115
-linked pixel hashes changed since City66. All 115 pairs passed Vulkan 1.3
+linked pixel hashes changed since City66 and again after City72 corrected
+the inputs. All 115 pairs passed Vulkan 1.3
 spirv-val. The remaining rows identify the first refused shader PC. They
 split into 67 quad exchanges inside varying branches, 32 unproven uniform
 values, 18 possibly live reduction temporaries and eight unbounded code-table
@@ -168,8 +169,30 @@ texture ordinals in a private copy and leaves absent fields at zero. View
 shape comes from the resolved texture. Both fields can lead to different
 sample dimensions. The first MV-14 audit checks this path when PS6175 is
 selected. Other variants still need a reader check. The empty case requires
-the previous numeric publication. Neither matching array descriptors nor GPU
-submission have been established.
+the previous numeric publication.
+
+### Range 80 recording
+
+The [row 234 recorder](../../crates/skylinevice-arena-host/src/sched/native_mainview/tile_draw.rs)
+handles 063D4BA9 for tile zero when the standard group wins. It checks the
+MV-08 allocation and reset again on the job command buffer, retains the
+packet through retirement and checks light image publications and attachment
+aliases. It loads the base mip of the scene colour, optional scene 10 and
+read-only depth. The full colour extent is used for viewport and scissor.
+Range 80 has no separate scissor update. An inherited narrower scissor
+remains unverified. Only a single indirect command is eligible. The other
+179 draws, or all 180 on the alternate path, are logged as omissions.
+No completion for the whole pass is published.
+
+All 240 mounted pixel programs have SPI_SHADER_COL_FORMAT 0x14. PS6175
+exports compressed colour at 04A98 and one raw word at 04AA0. Scene 10 is
+R32_UINT. City72 passed standalone validation with a float at location 1,
+which would not match that attachment. City73 opts into a raw unsigned
+export for location 1 only. Run `py -3.12 -B tools/shader/check_tiled_outputs.py target/lighting73 crates/sv-shader/evidence/tiled-lighting/city73.tsv`
+against the locally lowered modules. The checker verifies each pixel hash
+and both output types. All 115 passed. The same check rejected City72.
+Live descriptor availability, recording, submission and visible lighting
+still need a normal boot after the remaining implementation work.
 
 ### Exposure dependencies
 

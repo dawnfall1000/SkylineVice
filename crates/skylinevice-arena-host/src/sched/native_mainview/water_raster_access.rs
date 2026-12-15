@@ -2,6 +2,7 @@
 //! retains the complete draw (including all views) through submission retirement.
 use super::water_raster_resources::Inputs;
 use crate::{
+    native_lighting::{record::Access as LightAccess, tile_bank},
     startup_reader_chokes::{self as chokes, ImageRole, Lease, NativeBinding, Recording},
     startup_reader_draws::{BufferSlice, MOUNTED_TXD_SAMPLE_OWNER},
     startup_sv_pixel_binding::binder::BindPlan,
@@ -99,6 +100,47 @@ impl<'a> View<'a> {
         })
     }
 
+    fn subrange(&self) -> SubRange {
+        let r = self.range;
+        SubRange {
+            mip0: r.base_mip_level,
+            mips: r.level_count,
+            layer0: r.base_array_layer,
+            layers: r.layer_count,
+            aspect: if r.aspect_mask == vk::ImageAspectFlags::COLOR {
+                AspectClass::Color
+            } else {
+                AspectClass::DepthStencil
+            },
+        }
+    }
+
+    fn require_producer(&self, image: usize) -> Result<bool> {
+        let handle = self.handle;
+        let sub = self.subrange();
+        let uniform = chokes::tracked_whole_access(image, handle)?
+            .is_some_and(|s| s.layout != vk::ImageLayout::UNDEFINED);
+        if !uniform {
+            // Neither sampling nor the D375 atomic can discard old contents.
+            let runs = chokes::tracked_runs(image, handle)?;
+            let mut covered = 0u64;
+            for (m, n, l, k, layout) in runs {
+                if layout.is_some_and(|s| s != vk::ImageLayout::UNDEFINED) {
+                    let mips = (m + n).min(sub.end_mip()).saturating_sub(m.max(sub.mip0));
+                    let layers = (l + k)
+                        .min(sub.end_layer())
+                        .saturating_sub(l.max(sub.layer0));
+                    covered += u64::from(mips) * u64::from(layers);
+                }
+            }
+            ensure!(
+                covered == u64::from(sub.mips) * u64::from(sub.layers),
+                "raster image {handle:?} lacks tracked producer for {sub:?}"
+            );
+        }
+        Ok(uniform)
+    }
+
     fn transition(&self, rec: &mut Recording<'_>, image: usize) -> Result<()> {
         if let Some(
             binding @ NativeBinding::Image {
@@ -128,42 +170,9 @@ impl<'a> View<'a> {
         if !chokes::image_tracked(image, handle)? {
             chokes::drain_first_init_of(rec, image, handle)?;
         }
-        let r = self.range;
-        let sub = SubRange {
-            mip0: r.base_mip_level,
-            mips: r.level_count,
-            layer0: r.base_array_layer,
-            layers: r.layer_count,
-            aspect: if r.aspect_mask == vk::ImageAspectFlags::COLOR {
-                AspectClass::Color
-            } else {
-                AspectClass::DepthStencil
-            },
-        };
         // A placed alias carries view dimensions only. A uniform tracker can
         // transition the entire backing without guessing its mip count.
-        let uniform = chokes::tracked_whole_access(image, handle)?
-            .is_some_and(|s| s.layout != vk::ImageLayout::UNDEFINED);
-        if !uniform {
-            // Neither sampling nor the D375 atomic can discard old contents.
-            // Verify every run overlapping the selected rectangle before a
-            // transition could establish state for unwritten subresources.
-            let runs = chokes::tracked_runs(image, handle)?;
-            let mut covered = 0u64;
-            for (m, n, l, k, layout) in runs {
-                if layout.is_some_and(|s| s != vk::ImageLayout::UNDEFINED) {
-                    let mips = (m + n).min(sub.end_mip()).saturating_sub(m.max(sub.mip0));
-                    let layers = (l + k)
-                        .min(sub.end_layer())
-                        .saturating_sub(l.max(sub.layer0));
-                    covered += u64::from(mips) * u64::from(layers);
-                }
-            }
-            ensure!(
-                covered == u64::from(sub.mips) * u64::from(sub.layers),
-                "water image {handle:?} lacks tracked producer for {sub:?}"
-            );
-        }
+        let uniform = self.require_producer(image)?;
         let state = if self.storage {
             AccessState {
                 layout: vk::ImageLayout::GENERAL,
@@ -183,7 +192,7 @@ impl<'a> View<'a> {
             handle,
             self.format,
             self.dimensions,
-            (self.dimensions.is_some() || !uniform).then_some(sub),
+            (self.dimensions.is_some() || !uniform).then(|| self.subrange()),
             Want::State(state),
             self.lease,
         )?;
@@ -198,6 +207,43 @@ pub(crate) fn prepare(
     plan: &BindPlan,
     targets: &[NativeBinding],
     args: Option<&BufferSlice>,
+) -> Result<()> {
+    let args = args.map(|a| vk::DescriptorBufferInfo {
+        buffer: a.buffer,
+        offset: a.offset,
+        range: a.range,
+    });
+    prepare_inputs(rec, image, inputs, plan, targets, args, &[])
+}
+
+pub(super) fn prepare_tiled(
+    rec: &mut Recording<'_>,
+    image: usize,
+    inputs: &Inputs,
+    plan: &BindPlan,
+    targets: &[NativeBinding],
+    args: vk::DescriptorBufferInfo,
+    lights: &tile_bank::Inputs,
+) -> Result<()> {
+    prepare_inputs(
+        rec,
+        image,
+        inputs,
+        plan,
+        targets,
+        Some(args),
+        &lights.textures,
+    )
+}
+
+fn prepare_inputs(
+    rec: &mut Recording<'_>,
+    image: usize,
+    inputs: &Inputs,
+    plan: &BindPlan,
+    targets: &[NativeBinding],
+    args: Option<vk::DescriptorBufferInfo>,
+    textures: &[(LightAccess, vk::ImageViewType)],
 ) -> Result<()> {
     let descriptor = |id| {
         plan.bindings
@@ -231,17 +277,12 @@ pub(crate) fn prepare(
                 range,
                 ..
             } => {
-                ensure!(
-                    descriptor(id)? == Ty::STORAGE_BUFFER,
-                    "invalid water buffer binding {id}"
-                );
-                buffers.push(dependency(
-                    *buffer,
-                    *offset,
-                    *range,
-                    shaders(),
-                    Access::SHADER_STORAGE_READ,
-                )?);
+                let access = match descriptor(id)? {
+                    Ty::STORAGE_BUFFER => Access::SHADER_STORAGE_READ,
+                    Ty::UNIFORM_TEXEL_BUFFER => Access::SHADER_SAMPLED_READ,
+                    ty => bail!("invalid raster buffer binding {id} descriptor {ty:?}"),
+                };
+                buffers.push(dependency(*buffer, *offset, *range, shaders(), access)?);
             }
         }
     }
@@ -274,6 +315,44 @@ pub(crate) fn prepare(
         for sample in &bank.samples {
             views.push(View::native(sample, false)?);
         }
+    }
+
+    // Mirror record::Access::preflight_read before any generic transition
+    // could initialise a missing light producer. The packet owns these views.
+    let mut frame = None;
+    for (index, (source, _)) in textures.iter().enumerate() {
+        let LightAccess::Image {
+            publication,
+            binding,
+            dimensions,
+            stage,
+            access,
+            layout,
+            reads_old: true,
+        } = source
+        else {
+            bail!("PS6175 light texture {index} is not an image read")
+        };
+        let key = rec.key.context("missing light recording generation")?;
+        ensure!(
+            publication.frame.publication == u64::from(key.epoch())
+                && stage.contains(Stage::FRAGMENT_SHADER)
+                && *access == Access::SHADER_SAMPLED_READ
+                && *layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            "PS6175 stale or incompatible light texture {index}"
+        );
+        source.validate(*frame.get_or_insert(publication.frame))?;
+        let view = View::native(binding, false)?;
+        ensure!(
+            view.dimensions == Some((dimensions[0], dimensions[1])),
+            "PS6175 light texture {index} backing dimensions changed"
+        );
+        if !matches!(binding, NativeBinding::Image { owner, .. } if *owner == MOUNTED_TXD_SAMPLE_OWNER)
+        {
+            view.require_producer(image)
+                .with_context(|| format!("PS6175 light texture {index}"))?;
+        }
+        views.push(view);
     }
 
     // Reject feedback before touching any tracker or emitting a barrier.

@@ -75,6 +75,9 @@ pub(crate) fn linked_program(
     let mut vertex_views = sv_shader::reflect::ReflectOptions::default();
     let mut pixel_views = sv_shader::reflect::ReflectOptions::default();
     if tiled {
+        // All 240 mounted recipes have SPI_SHADER_COL_FORMAT 0x14.
+        // EXP MRT1.x supplies the raw word for scene 10 (R32_UINT).
+        pixel_views.uint32_color_targets = 1 << 1;
         // VS6348 tests the group and material bit masks with v_and_b32 at
         // 017C and 0198. The third image participates in a float comparison.
         ensure!(vertex.ordinal == 6348 && sv_shader::fnv1a64(v.code) == 0x1af98648138fbbd0,

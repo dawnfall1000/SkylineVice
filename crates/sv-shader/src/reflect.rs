@@ -971,6 +971,10 @@ pub struct ReflectOptions {
     /// Bit i permits unsigned packed 16-bit pixel exports at MRT i.
     /// The pipeline owner must verify an unsigned integer attachment at that location.
     pub uint16_color_targets: u8,
+    /// Bit i requires an uncompressed 32_R X export to R32_UINT at MRT i.
+    /// The owner verifies the attachment and keys shader and pipeline caches
+    /// by this mask independently of packed UINT16 targets.
+    pub uint32_color_targets: u8,
     /// Opt in only for the exact mounted producer and its matching indirect bank.
     pub mesh_tasks_export: Option<MeshTasksExport>,
     /// Read-only constant buffers read only by `s_buffer_load` become uniform buffers instead of

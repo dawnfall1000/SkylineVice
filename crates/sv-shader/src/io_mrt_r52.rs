@@ -1,5 +1,5 @@
-//! Component decoding for packed fragment exports.
-//! AMD PAL SPI_SHADER_COL_FORMAT: 4=FP16_ABGR, 5=UNORM16_ABGR, 7=UINT16_ABGR.
+//! Component decoding for fragment exports.
+//! AMD PAL SPI_SHADER_COL_FORMAT: 1=32_R, 4=FP16_ABGR, 5=UNORM16_ABGR, 7=UINT16_ABGR.
 use crate::builder::op;
 use crate::ctx::Ctx;
 use crate::sem::{self, Be};
@@ -7,6 +7,7 @@ use crate::sem::{self, Be};
 #[derive(Clone, Copy)]
 pub(super) enum Packing {
     Raw,
+    Uint32,
     F16,
     Unorm16,
     Uint16,
@@ -15,7 +16,7 @@ pub(super) enum Packing {
 /// The two low/high halfwords of a VGPR are adjacent RGBA components.
 pub(super) fn component(cx: &mut Ctx<'_>, src: [u32; 4], channel: usize, packing: Packing) -> u32 {
     match packing {
-        Packing::Raw => cx.v(src[channel]),
+        Packing::Raw | Packing::Uint32 => cx.v(src[channel]),
         Packing::F16 | Packing::Unorm16 | Packing::Uint16 => {
             let mut word = cx.v(src[channel / 2]);
             if channel % 2 != 0 {
@@ -35,7 +36,7 @@ pub(super) fn component(cx: &mut Ctx<'_>, src: [u32; 4], channel: usize, packing
                     let norm = cx.b.emit(op::F_DIV, cx.b.t_f32, &[value, max]);
                     cx.b.tu(norm)
                 }
-                Packing::Raw => unreachable!(),
+                Packing::Raw | Packing::Uint32 => unreachable!(),
             }
         }
     }

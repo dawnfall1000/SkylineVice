@@ -399,22 +399,35 @@ fn pixel_export(cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
     else {
         return Err(cx.unsupported(idx, "missing SPI_SHADER_COL_FORMAT for MRT"));
     };
-    let packing = match (e.compressed, fmt, e.mask) {
-        (false, 1..=3 | 9, _) => Packing::Raw,
-        (true, 4, 0x3 | 0xc | 0xf) => Packing::F16,
-        (true, 5, 0x3 | 0xc | 0xf) => Packing::Unorm16,
-        (true, 7, 0x3 | 0xc | 0xf)
-            if cx.reflection_options.uint16_color_targets & (1u8 << e.target) != 0 => Packing::Uint16,
-        _ => return Err(cx.unsupported(
-            idx,
-            format!("MRT{}/format {fmt}/mask {:#x} packing", e.target, e.mask),
-        )),
+    let target = 1u8 << e.target;
+    let uint16 = cx.reflection_options.uint16_color_targets & target != 0;
+    // PS6175 04AA0 exports a full VGPR to the R32_UINT secondary attachment.
+    // SPI_SHADER_COL_FORMAT alone cannot distinguish that view from R32_SFLOAT.
+    let packing = if cx.reflection_options.uint32_color_targets & target != 0 {
+        if uint16 || e.compressed || fmt != 1 || e.mask != 1 {
+            return Err(cx.unsupported(idx, format!(
+                "MRT{} R32_UINT requires exclusive uncompressed 32_R X packing (format {fmt}, mask {:#x}, compressed {}, uint16 {uint16})",
+                e.target, e.mask, e.compressed
+            )));
+        }
+        Packing::Uint32
+    } else {
+        match (e.compressed, fmt, e.mask) {
+            (false, 1..=3 | 9, _) => Packing::Raw,
+            (true, 4, 0x3 | 0xc | 0xf) => Packing::F16,
+            (true, 5, 0x3 | 0xc | 0xf) => Packing::Unorm16,
+            (true, 7, 0x3 | 0xc | 0xf) if uint16 => Packing::Uint16,
+            _ => return Err(cx.unsupported(
+                idx,
+                format!("MRT{}/format {fmt}/mask {:#x} packing", e.target, e.mask),
+            )),
+        }
     };
     output_vec(cx, e, slot(e.target, 4, None), None, packing)
 }
 
 fn output_vec(cx: &mut Ctx, e: Export, slot: IoSlot, builtin: Option<u32>, packing: Packing) -> Result<()> {
-    let uint = matches!(packing, Packing::Uint16);
+    let uint = matches!(packing, Packing::Uint16 | Packing::Uint32);
     let scalar = if uint { cx.b.t_u32 } else { cx.b.t_f32 };
     let vec = cx.b.vec(scalar, 4);
     let var = match builtin {
@@ -825,6 +838,88 @@ mod tests {
         }
         assert_eq!(cx.outputs.len(), usize::from(written != 0));
         Ok((written, updates))
+    }
+
+    #[test]
+    fn raw_mrt1_uint32_preserves_the_vgpr_and_default_float_type() -> Result<()> {
+        use crate::builder::{Builder, op};
+        // PS6175 04AA0. Select a nonzero VGPR so an accidental v0 read fails.
+        let code = [0xf800_0811, 5, 0xbf81_0000].map(u32::to_le_bytes).concat();
+        let prog = crate::decode::decode_program_general(&code)?;
+        let mut input = StageInput::new(StageKey::default(), Stage::Pixel, &code);
+        input.shader_registers.push((PS_COL_FORMAT, 0x17));
+        for (u16_mask, u32_mask, unsigned) in [(0, 0, false), (0, 1, false), (0, 2, true), (1, 2, true)] {
+            let mut cx = Ctx::new(Builder::new(), &input, &prog, crate::api::WaveModel::Subgroup);
+            cx.reflection_options.uint16_color_targets = u16_mask;
+            cx.reflection_options.uint32_color_targets = u32_mask;
+            cx.v(5);
+            let source = *cx.b.body.last().unwrap(); // address operand of OpLoad
+            let start = cx.b.body.len();
+            HANDLER.lower(&mut cx, 0, &prog.ins[0])?;
+            assert_eq!(cx.outputs.len(), 1);
+            assert_eq!(cx.outputs[0].location, 1);
+            let scalar = if unsigned { cx.b.t_u32 } else { cx.b.t_f32 };
+            let vector = cx.b.vec(scalar, 4);
+            let output_ptr = cx.b.ptr(OUTPUT, vector);
+            let component_ptr = cx.b.ptr(OUTPUT, scalar);
+            let x = cx.b.ku(0);
+            let mut types = cx.b.types.as_slice();
+            let mut output = None;
+            while !types.is_empty() {
+                let (i, rest) = types.split_at((types[0] >> 16) as usize);
+                if i[0] as u16 == op::VARIABLE && i[3] == OUTPUT {
+                    assert_eq!(i[1], output_ptr);
+                    assert!(output.replace(i[2]).is_none());
+                }
+                types = rest;
+            }
+            let output = output.expect("MRT1 output variable");
+            let mut body = &cx.b.body[start..];
+            let (mut raw, mut float, mut dst) = (None, None, None);
+            let mut stores = 0;
+            while !body.is_empty() {
+                let (i, rest) = body.split_at((body[0] >> 16) as usize);
+                match i[0] as u16 {
+                    LOAD if i[3] == source && i[1] == cx.b.t_u32 => raw = Some(i[2]),
+                    op::BITCAST if Some(i[3]) == raw && i[1] == cx.b.t_f32 => float = Some(i[2]),
+                    ACCESS_CHAIN if i[3] == output => {
+                        assert_eq!((i[1], i[4]), (component_ptr, x));
+                        dst = Some(i[2]);
+                    }
+                    STORE if Some(i[1]) == dst => {
+                        assert_eq!(Some(i[2]), if unsigned { raw } else { float });
+                        stores += 1;
+                    }
+                    _ => {}
+                }
+                body = rest;
+            }
+            assert_eq!(stores, 1);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn uint32_mrt_rejects_conflicting_packing() -> Result<()> {
+        for (fmt, exp, u16_mask) in [
+            (1, 0xf800_0811, 2), // same target requested as both widths
+            (1, 0xf800_0813, 0), // XY
+            (1, 0xf800_0812, 0), // Y only
+            (2, 0xf800_0811, 0), // 32_GR
+            (4, 0xf800_0c13, 0), // FP16
+            (7, 0xf800_0c13, 2), // UINT16
+        ] {
+            let code = [exp, 0, 0xbf81_0000].map(u32::to_le_bytes).concat();
+            let prog = crate::decode::decode_program_general(&code)?;
+            let mut input = StageInput::new(StageKey::default(), Stage::Pixel, &code);
+            input.shader_registers.push((PS_COL_FORMAT, fmt << 4));
+            let mut cx = Ctx::new(crate::builder::Builder::new(), &input, &prog, crate::api::WaveModel::Subgroup);
+            cx.reflection_options.uint16_color_targets = u16_mask;
+            cx.reflection_options.uint32_color_targets = 2;
+            assert!(HANDLER.lower(&mut cx, 0, &prog.ins[0]).unwrap_err().to_string().contains("R32_UINT"));
+            assert!(cx.outputs.is_empty());
+        }
+        Ok(())
     }
 
     #[test]

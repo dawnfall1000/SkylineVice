@@ -732,7 +732,15 @@ impl MainViewJob {
                             continue;
                         }
                     }
-                    if select && seq == 234 { super::tile_lighting::observe(run.env.image,run.recording,ctx); }
+                    if select && seq == 234 {
+                        ctx.select_range(80)?;
+                        ctx.sync_deferred();
+                        super::tile_lighting::observe(run.env.image,run.recording,ctx);
+                        super::tile_draw::record(run.env.image,run.recording.context("MV-14 frame")?,ctx)?;
+                        // Only the first standard recipe has a proven light reader.
+                        // Leave the pass incomplete without reporting that draw as skipped.
+                        continue;
+                    }
                     let row = mv_row(seq);
                     unowned.entry(row.pass).or_default().push(seq);
                 }

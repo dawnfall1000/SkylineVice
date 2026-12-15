@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - MV-14 first indirect light draw, offline
+
+City73 wires the [standard tile-zero draw](docs/design/ps5-upscaler-boundary.md#range-80-recording) with a raw unsigned second output. The alternate path and 179 siblings still lack verified readers. No title run or complete lighting receipt.
+204 focused host checks and 11 shader I/O checks passed. All 230 linked modules passed Vulkan validation. The new attachment check rejected City72 and passed all 115 linked City73 pixel programs.
+
 ### 2026-12-15 - MV-14 pixel inputs, offline
 
 City72 corrected four unsigned pixel slots and joined PS6175 to the frame's scene, shadow, projection and inherited bindings. All 203 focused checks passed. The [pair census](docs/design/ps5-upscaler-boundary.md#sorted-light-inputs-for-ps6175) still links 115/240. All 230 modules passed Vulkan 1.3 validation. No title run.
