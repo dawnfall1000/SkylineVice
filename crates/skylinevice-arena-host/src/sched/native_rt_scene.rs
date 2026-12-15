@@ -74,10 +74,12 @@ impl NativeRtScene {
     }
 
     /// Drop BLAS of geometries no frame referenced for `RT_IDLE_FRAMES` frames (live2z: 9k BLAS,
+    /// model builds use fresh per-frame snapshot keys (rt_model_build `generation`), so nothing older
+    /// than the frames in flight is reused; reusing keys across frames lost the device in live3c;
     /// 2.4 GB, never evicted; `Registry::evict_idle` had no live caller). In-flight frames keep
     /// what they reference; the BLAS is destroyed when the last holder retires.
     fn evict_idle_frames(&mut self, now: u64) {
-        const RT_IDLE_FRAMES: u64 = 30;
+        const RT_IDLE_FRAMES: u64 = 2;
         let dropped = self.registry.evict_idle(now, RT_IDLE_FRAMES);
         if dropped != 0 {
             sv_core::startup_guard_log::observe_once("RT idle BLAS evicted", 0, || {
