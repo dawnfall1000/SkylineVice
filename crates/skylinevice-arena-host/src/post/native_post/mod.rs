@@ -15,7 +15,8 @@
 //! - `job30_ui`: its UI half (AD5: Scaleform target override, fade/QR gates, gate logging);
 //! - `rec_blur`: the shared BlurFilters recorder (AB3) and its row sites (PO-18, PO-28);
 //! - `ordered_hdr`: the native body of `CompositeRetailOrderedUiHdrOutput` 018E4F80 (AI2);
-//! - `live_env`: the recorders' live recording environment from the frame-graph services (AL2).
+//! - `live_env`: the recorders' live recording environment from the frame-graph services (AL2);
+//! - `po20_27`: the row sites of the output passes PO-20 and PO-27 (AP3).
 //!
 //! Interface contract (wave 2-B): `native_passes()` returns one
 //! `NativePass` per PO id; the MainView owner's registry looks them up by
@@ -33,6 +34,7 @@ pub(crate) mod job30_ui;
 pub(crate) mod live_env;
 pub(crate) mod ordered_hdr;
 pub(crate) mod output_select;
+pub(crate) mod po20_27;
 pub(crate) mod producer_state;
 pub(crate) mod rec_blur;
 pub(crate) mod rec_postfx;
@@ -59,4 +61,11 @@ mod job30_tests;
 #[allow(dead_code)] // Consumed by the wave 2-B MainView pass registry (B1).
 pub fn native_passes() -> Vec<std::sync::Arc<dyn sv_frame::frame_graph::NativePass>> {
     chain::passes()
+}
+
+/// AP: row sites of the output passes (PO-20/PO-27: `po20_27`), registered once by
+/// `chain::ensure_builtin_sites` before the first native chain run.
+pub(crate) fn register_output_sites() -> anyhow::Result<()> {
+    po20_27::register_sites()?;
+    Ok(())
 }
