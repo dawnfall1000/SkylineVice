@@ -36007,6 +36007,8 @@ va	kind	text
 00927FE2	line_rpt	world72zdg [388d99a1e16d:8] | Use C2FCF50 as a single 18h stride record under the semantic at C2FCF58. VS6682 reads USER2+300h at PC096C.
 0092810E	line_rpt	tilesources [6f0079b8c008:7] | Reads wrapper at 0BF1A518. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369DC selects City100 MV-14 B192 for 410A2FC7.
 0092841E	line_rpt	tilesources [6f0079b8c008:8] | Reads wrapper at 0BF1A528. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E0 selects City100 MV-14 B193 for 38DC0F51.
+009285B5	line_rpt	feedbackviews [2fed3fb5a4a2:5] | Wrapper +8 is zero. Clears EAX and rejoins 0092813E for semantic 410A2FC7. City105 selected this empty B192 input on 145 tiled draws. GPU consumption remains unverified.
+009285FF	line_rpt	feedbackviews [2fed3fb5a4a2:6] | Wrapper +8 is zero. Clears EAX and rejoins 0092844E for semantic 38DC0F51. City105 selected this empty B193 input on 19 tiled draws. GPU consumption remains unverified.
 00929083	line_rpt	world66p [3666175b4de1:3] | Load texture selected by 36529973 lookup. Its +28h record feeds access bookkeeping and the frame texture slot.
 009290BE	line_rpt	world66p [3666175b4de1:4] | Class 0 12A7C75B word. Zero skips the context store.
 009290FC	line_rpt	world66p [3666175b4de1:5] | Texture record to context+40h+8*(semantic>>2). Equal record skips replacement. Low semantic bits select dirty flag.
@@ -36024,6 +36026,7 @@ va	kind	text
 0092A77F	line_rpt	frameindex [a00a2997cdda:4] | When the indexed wrapper is null, use the backing at E77D1F8 and rejoin 0092A58C. A present wrapper supplies its own backing through +8.
 0092A934	line_rpt	jumptable 000000000092A74E case 3
 0092A98E	line_rpt	tilesources [6f0079b8c008:9] | Reads wrapper at 0BF1A538. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E4 selects City100 MV-14 B194 for F10E2D76.
+0092AB21	line_rpt	feedbackviews [2fed3fb5a4a2:7] | Wrapper +8 is zero. Clears EAX and rejoins 0092A9BE for semantic F10E2D76. City105 selected this empty B194 input on 145 tiled draws. GPU consumption remains unverified.
 0092B6AB	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0092B6CA	line_rpt	ReadRetailStartupSlotTableForSemanticBind. Static reader selects one child and binds its view after metadata lookup. No native refresh or bind observed.\nr340 [wk-r199-slottable/ida-queue.tsv] | r199: stock. lane = shell[(...)%3], aux = [lane+28h] stored into the TLS bind table [ctx+r14*8+40h], then 0092E0D0 (bind-table slot release). Native aux has +18h null.
 0092B7AF	line_rpt	ResolveRetailStartupSlotTableSemantic. Static class-0 metadata hash 0x642529E2 resolves mounted ID 0x0080.
@@ -36051,6 +36054,7 @@ va	kind	text
 009304D9	line_rpt	ReadRetailPackedColorStorageCompanionAlternate. Static alternate binding uses the same writable companion. No GPU write observed by the scene replay.\nReadRetailPackedColorStorageCompanionAlternate. Static parallel active-context writable binding. Mounted full-mask image stores do not by themselves identify descriptor 0x0104.
 009309F9	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00930C2E	line_rpt	tilesources [6f0079b8c008:10] | Reads wrapper at 0BF1A530. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E2 selects City100 MV-14 B198 for FB389415.
+00930D84	line_rpt	feedbackviews [2fed3fb5a4a2:8] | Wrapper +8 is zero. Clears EAX and rejoins 00930C5E for semantic FB389415. City105 selected this empty B198 input on 19 tiled draws. GPU consumption remains unverified.
 00930E85	line_rpt	world66q [1fa8eb87cdc1:7] | Scene 0BE85980 +3360h*(parity xor 1) +61B8h. For flags & 3 == 3 a present wrapper supplies its +8h child, otherwise use RetailDefaultZeroScalar2dSlot.
 00931162	line_rpt	world66q [1fa8eb87cdc1:8] | Class 0 78262FB4. PS5996 USER[2]+7C0h feeds image_sample_c_lz at PC5EC.
 009311AD	line_rpt	world66q [1fa8eb87cdc1:9] | Selected texture +28h to the changed context slot. 0093141D clears the record when a present wrapper has no child.
@@ -113624,6 +113628,9 @@ va	kind	text
 029964A1	line_rpt	close_20261211 [08727746fc1a:6] | Owner+0x10 receives200x4=800-byte allocation; +0x18 raw alias hashD539CE53;25slots32B, clearCS121/122, XupdateCS127, reveal18slot consumers.
 0299691F	line_rpt	ResolveRetailTintedShadowWritableSemantic. Static class-1 hash 0x99822A87, registry ID 0x0104, populated on cascadeshadows_classify owner.
 02996928	line_rpt	StoreRetailTintedShadowWritableSemantic. Static owner field +0x7A carries the writable semantic.
+02996A1B	line_rpt	feedbackviews [2fed3fb5a4a2:2] | Stores float 1.0 in the initial four-byte span for the classifier feedback ring. The seed does not prove a later GPU write completed.
+02996A45	line_rpt	feedbackviews [2fed3fb5a4a2:3] | Stores the zeroed 78h-byte shell at classifier owner +B0h. Row 88 reads this pointer at 0643AA5C. Read cursor +4Ch and write cursor +50h are independent.
+02996A72	line_rpt	feedbackviews [2fed3fb5a4a2:4] | Calls 025D3360 for one four-byte element with the seeded span in R9. Three roots at +0, +8 and +10h have separate raw views at +58h, +60h and +68h. CS130 uses the rotated writer.
 02996A83	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02996AD7	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02996B92	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

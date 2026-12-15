@@ -8,10 +8,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [camrefresh](tools/ida/batches/camrefresh/README.md) pin 535eb4ec. Both functions verified on reopen. Eight query copies refreshed, Zword revision 117.
+- **Canonical IDA** [feedbackviews](tools/ida/batches/feedbackviews/README.md) pin e15eacfe. Seven sites verified on reopen. Eight query copies refreshed, Zword revision 117.
 - **Latest boot** City105 reached generation 436 with caster stage 1-6423 skipped and wind diagnostics. Loading art at 105 s. Four explicit empty scene inputs resolved. All 180 tiled draws omitted. No device loss reported in 140 s.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,268/5,116 (63.88%) PE isolation on the reviewed City105 pair, 1,848 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,593 anchored entries.
+- **Coverage** 3,268/5,116 (63.88%) PE isolation on the reviewed City105 pair, 1,848 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,600 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Follow the PO-13 scene tuple through its by-reference calls and swaps. Verify projection, previous frame, motion conventions, exposure and output identity before RSF evaluation. Check the LUT reader, CS1447, rollover replay and keyed buffers.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — [Classifier feedback ring](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#native-scalar-ring-acquisition)
+- City105 selected read lane 2 and write lane 0. Added native lease acquisition for the four-byte roots and raw view. 56 focused release tests passed. CPU visibility and GPU write retirement remain open.
+- Seven new canonical sites and Engine Map descriptions cover the feedback constructor and four empty scene branches.
 
 ### 2026-12-16 — City105 [empty scene views](docs/engine/boundary-coverage/live-anykyty/city103-tiled.md#city105-empty-scene-views)
 - 95 release tests passed. 199/240 mounted pairs linked. Stage gate 994 imports and 1,071 exports, none unresolved. Same staged image as City104.

@@ -15468,6 +15468,8 @@ va	name	kind
 00928100	BindSharedSceneViewTriplet	function
 0092810E	LoadSceneWrapper410A2FC7	code
 0092841E	LoadSceneWrapper38DC0F51	code
+009285B5	SelectEmptySceneView410A2FC7	code
+009285FF	SelectEmptySceneView38DC0F51	code
 009289C0	PublishDeferredTiledSceneBindings	function
 00928D20	BindTemporalSceneAndHistoryInputs	function
 00929050	BindRetailFrameArray12A7C75B	function
@@ -15487,6 +15489,7 @@ va	name	kind
 0092A77F	SelectFrameTextureDefaultBacking	code
 0092A980	BindSharedSceneViewFour	function
 0092A98E	LoadSceneWrapperF10E2D76	code
+0092AB21	SelectEmptySceneViewF10E2D76	code
 0092B6CA	ReadRetailStartupSlotTableForSemanticBind	code
 0092B7AF	ResolveRetailStartupSlotTableSemantic	code
 0092C296	LoadRetailRdpC6F8AAEEForScene	code
@@ -15524,6 +15527,7 @@ va	name	kind
 00930A20	PublishSceneRecordOrDefaultTexture	function
 00930C20	BindSharedSceneViewThree	function
 00930C2E	LoadSceneWrapperFB389415	code
+00930D84	SelectEmptySceneViewFB389415	code
 00930E30	BindRetailCascadeSceneTextures	function
 00930E85	LoadRetailCascadeComparisonWrapper	code
 00931162	ReadRetailCascadeComparisonSemantic	code
@@ -69363,6 +69367,9 @@ va	name	kind
 029964A1	AllocateCascadeClassifierIndirectArguments	code
 0299691F	ResolveRetailTintedShadowWritableSemantic	code
 02996928	StoreRetailTintedShadowWritableSemantic	code
+02996A1B	SeedShadowClassifierFeedbackScalar	code
+02996A45	PublishShadowClassifierFeedbackShell	code
+02996A72	CreateShadowClassifierFeedbackTriple	code
 02996A83	reference___stack_chk_guard_2996a83	code
 02996AD7	call___stack_chk_fail_2996ad7	code
 02996AE0	ResolveWetUpdateSemantics	function

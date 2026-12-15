@@ -227,3 +227,26 @@ fn balance_pipeline(image, db: &Arc<EffectReadiness>, n1: &ClassifierN1, sel: &A
 4. Empty-light first frame for CS124 (A.2.7).
 5. Rows 90-98 may write CS123 inputs (N §8 step 1 risk); B's capture at row 89 stays as stock.
 6. First reader of `aux+0x180/+0x18C`.
+
+## Native scalar ring acquisition
+
+This updates the earlier ray-arm assessment. The classifier owns a shell
+at +B0h. The [constructor sites](../live-anykyty/feedbackviews-names.tsv)
+are inside 02996430. At 02996A1B the initial value is 1.0. At 02996A45
+the owner receives a 120-byte shell. At 02996A72 the engine calls 025D3360
+with count 1 and stride 4. The three 025D58D0 calls build roots and the
+0135DB40 calls publish raw views at +58h, +60h and +68h. Do not use the
+separate terrain ring at 0C36BA50.
+
+City105 observed flags 2, read cursor 2 and write lane 0. The proposed
+writer stamp was 9D5h. This was a selection trace only.
+[The owner](../../../../crates/skylinevice-arena-host/src/post/native_lighting/classifier_feedback.rs)
+checks each selected root, disjoint ranges and the raw view identity,
+generation and byte extent. Row 88 carries these leases to row 99 while
+other classifier inputs are checked. Slot age is not a GPU fence.
+
+CS130 must still publish a completed write for the same shell, lane, root
+and generation. The CPU read requires host visibility for that exact range.
+Until then the path leaves the ring counters, owner +12Ch and auxiliary
+state unchanged. A missing completion cannot be treated as a failed retail
+lock or as a sample of the initial value.

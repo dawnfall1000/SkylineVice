@@ -1,0 +1,147 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/feedbackviews-names.tsv
+- id: site.seed-shadow-classifier-feedback-scalar
+  name: SeedShadowClassifierFeedbackScalar
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x02996430"
+    id: fn.init-cascadeshadows-classify-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02996A1B"
+  use:
+    role: Initializes the directional visibility feedback value.
+    inputs: The classifier constructor supplies a four-byte source span.
+    outputs: Writes the initial float 1.0. Later GPU results need independent completion evidence.
+  evidence:
+    level: static
+
+- id: site.publish-shadow-classifier-feedback-shell
+  name: PublishShadowClassifierFeedbackShell
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x02996430"
+    id: fn.init-cascadeshadows-classify-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02996A45"
+  use:
+    role: Publishes the feedback ring on the shadow classifier.
+    inputs: The classifier owner in RBX and a zeroed 120-byte shell in RAX.
+    outputs: Stores the shell pointer at owner +B0h. Row 88 reads this pointer at 0643AA5C.
+  evidence:
+    level: static
+
+- id: site.create-shadow-classifier-feedback-triple
+  name: CreateShadowClassifierFeedbackTriple
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x02996430"
+    id: fn.init-cascadeshadows-classify-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02996A72"
+  use:
+    role: Builds the three feedback buffers and their raw views.
+    inputs: One four-byte element per lane and the initial span in R9.
+    outputs: 025D3360 supplies three buffer roots at offsets 0, 8 and 10h and views at 58h, 60h and 68h. CS130 selects a writer separately from the CPU read cursor.
+  evidence:
+    level: static
+
+- id: site.select-empty-scene-view410-a2-fc7
+  name: SelectEmptySceneView410A2FC7
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00928100"
+    id: fn.bind-shared-scene-view-triplet
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x009285B5"
+  use:
+    role: Selects an empty sampled view for 410A2FC7.
+    inputs: A valid wrapper with zero backing at +8 and an active semantic for B192.
+    outputs: Clears EAX and rejoins the normal bind at 0092813E. City105 selected the empty input on 145 draws. The lighting pass did not submit.
+  evidence:
+    level: static
+
+- id: site.select-empty-scene-view38-dc0-f51
+  name: SelectEmptySceneView38DC0F51
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00928100"
+    id: fn.bind-shared-scene-view-triplet
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x009285FF"
+  use:
+    role: Selects an empty sampled view for 38DC0F51.
+    inputs: A valid wrapper with zero backing at +8 and an active semantic for B193.
+    outputs: Clears EAX and rejoins the normal bind at 0092844E. City105 selected the empty input on 19 draws. The lighting pass did not submit.
+  evidence:
+    level: static
+
+- id: site.select-empty-scene-view-f10-e2-d76
+  name: SelectEmptySceneViewF10E2D76
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092A980"
+    id: fn.bind-shared-scene-view-four
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092AB21"
+  use:
+    role: Selects an empty sampled view for F10E2D76.
+    inputs: A valid wrapper with zero backing at +8 and an active semantic for B194.
+    outputs: Clears EAX and rejoins the normal bind at 0092A9BE. City105 selected the empty input on 145 draws. The lighting pass did not submit.
+  evidence:
+    level: static
+
+- id: site.select-empty-scene-view-fb389415
+  name: SelectEmptySceneViewFB389415
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00930C20"
+    id: fn.bind-shared-scene-view-three
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00930D84"
+  use:
+    role: Selects an empty sampled view for FB389415.
+    inputs: A valid wrapper with zero backing at +8 and an active semantic for B198.
+    outputs: Clears EAX and rejoins the normal bind at 00930C5E. City105 selected the empty input on 19 draws. The lighting pass did not submit.
+  evidence:
+    level: static
