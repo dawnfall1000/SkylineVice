@@ -10,6 +10,14 @@ metadata:
     related_skills: [skylinevice-static-decomp-map, systematic-debugging]
 ---
 
+## Rule zero: a boot verifies a work-list item, it never chooses the next task
+
+- Before any boot, name the work-list item it verifies (`BOOT_FOR="<live-anykyty entry / spec F0x / PROGRESS task>"`). No item to name means no boot: go back to the list.
+- The next task comes from the work list (PROGRESS.md "Next task", `docs/engine/boundary-coverage/live-anykyty/`), not from where the last boot stopped. A stop that is off the list is logged in PROGRESS.md as parked, not chased. Why: chasing stops produced about 20 boots and 8 hours with coverage unchanged at 54.65% while the 155-entry live list sat unused.
+- `integrate-boot.sh` writes `target/boot-ledger.tsv` (prefix, uncovered sites, BOOT_FOR). Two boots in a row without the uncovered count moving is the stop signal: return to static batching. Do not rationalise a third.
+- When the user assigns a task, restate it as the single active item and check every new brief against it. If a brief does not serve it, do not dispatch it; say so and ask or park it.
+- Report the coverage number with every boot result, including when it did not move.
+
 Start PS5 static work with Zword from the repository root (`docs/howto/zword.md`). Use `py -3.12 -B tools/zword/retail.py` with `lookup` for a site, `decompile` for a verified entry and `site` for original bytes. Map the guest PC to a verified ELF site. Resolve the containing entry, read the branch and both continuations, then compare the original bytes with the installed cut before a verification boot.
 
 # SkylineVice retail boot loop

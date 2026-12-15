@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One integration cycle: optional merge, stage gate, tests, plan export, unattended boot, summary.
 #   tools/boot/integrate-boot.sh <prefix> [branch-or-""] ["test filters"]
-# Env: BOOT_SECS (200), SHOT_AT (190, seconds until the title PNG trigger), SKIP_BOOT=1,
+# Env: BOOT_FOR (work-list item this boot verifies; logged in target/boot-ledger.tsv), BOOT_SECS (200), SHOT_AT (190, seconds until the title PNG trigger), SKIP_BOOT=1,
 #      SKYLINEVICE_PKG (title package), CARGO_TARGET_DIR (default target/wk-r57),
 #      SV_INPUT_SCRIPT (default: advance the landing screen).
 # Logs: target/<prefix>-gate.txt, target/<prefix>-plan.log, target/ps5-kyty-<prefix>.log[.err]
@@ -28,6 +28,11 @@ git log --oneline -1 | cut -c1-90
 find crates -name lib.rs -path '*/src/lib.rs' -exec touch {} +
 
 bash tools/boot/stage-gate.sh --label "$P" > "target/$P-gate.txt" 2>&1; tail -1 "target/$P-gate.txt"
+
+# Boot ledger (reminder only): which work-list item this boot verifies (BOOT_FOR) and whether the
+# boundary census moved since the last boots. AGENTS.md: boots verify merged work, they do not discover.
+COV=$(py -3.12 -B tools/census/boundary_coverage.py "${STOCK_PE:-target/ps5-boot-current/retail.exe}" target/stage/retail.exe 2>&1 | grep -o "'UNCOVERED': [0-9]*" | tail -1 | grep -o '[0-9]*$')
+py -3.12 -I tools/boot/boot_ledger.py "$P" "${COV:-?}" "${BOOT_FOR:-}"
 grep -q "gates passed" "target/$P-gate.txt" || { echo "gate failed: target/$P-gate.txt"; exit 1; }
 
 export SKYLINEVICE_RUNTIME_SYMBOLS=$ROOT/target/stage/skylinevice_arena.svsym
