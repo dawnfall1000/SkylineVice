@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - city1 terminal stop and reference baseline
+City1 stopped at MV08 row 36 (062FB4BA). Portal VS161/PS345 hit reformat 0xe4 at VS load 0x7c during reflection before fetch preparation. The shader regression reproduces the raw failure and passes after preparation.
+59 focused host tests passed including exposure, mounted LUT selection and uploaded layer reads. Live draw completion and LUT dispatch remain unverified.
+AnyKyty city-measure1 frames 1900–1999 with tracing off averaged 1.296 FPS, p90 865 ms, 3269.57 draws and 2836.9 dispatches per frame, zero compiles. Image heap averaged 124.75 ms and guest label waits 658.47 ms on separate timelines. See target/city-measure1-world.json.
+
 ### 2026-12-15 - city1, reference profiling and site refresh
 Staged 7ef921534 with live3o diagnostic caster skip. The census in target/city1-coverage matches the previous PE. At 857 lights, P9 accepts typed strides. The draw misses A4 record 10173AB380, also seen in the mesh path on backing 10173AB340.
 Post selects CS952 at 03848176. The 3840x2160 title PNG at epoch 1386 has only opaque black pixels. Evidence in target/ps5-kyty-city1.log.err and target/city1-frame.png.
