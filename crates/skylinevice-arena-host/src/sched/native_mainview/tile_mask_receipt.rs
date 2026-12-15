@@ -21,6 +21,7 @@ pub(super) struct Grid {
 }
 
 struct Receipt<T> {
+    constants: super::tile_pixel::Snapshot,
     image: usize,
     frame: FrameGeneration,
     args: Weak<T>,
@@ -81,6 +82,7 @@ pub(super) fn publish(
     frame: FrameGeneration,
     args: &Arc<Row180Mode2Buffer>,
     grid: Grid,
+    constants: super::tile_pixel::Snapshot,
 ) -> Result<()> {
     let mut receipts = RECORDED
         .lock()
@@ -90,6 +92,7 @@ pub(super) fn publish(
     receipts.insert(
         frame.slot(),
         Receipt {
+            constants,
             image,
             frame,
             args: Arc::downgrade(args),
@@ -103,13 +106,14 @@ pub(super) fn require(
     image: usize,
     frame: FrameGeneration,
     args: &Arc<Row180Mode2Buffer>,
-) -> Result<Grid> {
+) -> Result<(Grid, super::tile_pixel::Snapshot)> {
     let receipts = RECORDED
         .lock()
         .ok()
         .context("tiled mask receipt lock poisoned")?;
     recording(frame)?;
-    check(&receipts, image, frame, args)
+    let grid = check(&receipts, image, frame, args)?;
+    Ok((grid, receipts[&frame.slot()].constants.clone()))
 }
 
 #[cfg(test)]
@@ -129,6 +133,7 @@ mod tests {
         receipts.insert(
             frame.slot(),
             Receipt {
+                constants: Arc::new(Ok([0; 0x218])),
                 image: 10,
                 frame,
                 args: Arc::downgrade(&args),

@@ -43,15 +43,37 @@ The [F11 stores](../engine/boundary-coverage/live-anykyty/tilevertex-names.tsv)
 use the selected colour mip and both mask extents. VS6348 reads a private
 64-byte projection. The multiplier is an integer even though the engine moves
 its bits with VMOVSS. A value of three requires rectangle expansion before a
-triangle-list draw. PS6175 reads as far as F11+1EC, beyond both the vertex
-projection and the two private compute inputs. Neither can supply that pixel
-record.
+triangle-list draw. For six vertices the packet builder resolves the retained
+recipe's blend, raster and depth IDs, including the optional integer target.
+Effective depth writes and nontrivial stencil operations would conflict with
+the read-only attachment and still prevent this packet from being built.
+
+The [PS6175 stores](../engine/boundary-coverage/live-anykyty/tilepixel-names.tsv)
+extend the pair's private projection to 0x218 bytes. MV-08 captures the
+values while the producer's guest TLS is available. The read at 4688 consumes
+two unsigned dimensions at +210 and +214 before the image load at 46B8.
+The address loaded into s92 at 1E40 survives through the +50 reads at
+2574 and 271C. Using only the first indirect read would miss that width.
+
+| F11 offsets | PS6175 PCs | Origin |
+|---|---|---|
+| 30, 40..50 | 0A9C, 4654, 2574, 271C | Conditional TLS bank bit, four-word vector and selected B9AAC10 mip width |
+| 88 | 1E78 | Mode sum and flags, including the auxiliary child at 036C049A |
+| B0..BC, D0..D8 | 48D4, 48C0, 48E4 | Curve vector, scale, bias and reciprocal, with interpolation at 036BF56F |
+| 1D8..1DC | 0FD4 | Scaled pair or zero via 036BF4F9 or 036BF517 |
+| 1E4..1EC, 210..214 | 1224, 0A3C, 4848, 4688 | Raw globals, pixel mode and texture dimensions |
+
+The indirect receipt carries the grid, multiplier and a distinct snapshot per
+reset. A projection error stays local to the pixel consumer. Both stage
+relocations use one upload. Reusing the same indirect buffer or vertex count
+cannot establish that the original grid or snapshot survived a second reset.
 
 The mounted test links VS6348 with each pixel variant. The two vertex masks
 are unsigned, as required by the bitwise consumers at 17C and 198. The
 fragment program needs two independently indexed texture arrays at USER0+10h,
 one for 2D and one for cube views. The linker resolves four descriptor slots
-including the count buffers. It leaves all four resource claims outstanding.
+including the count buffers. The capacity-specific layout resolves those
+four claims after sampled views have been acquired.
 The first-frame audit checks the recipe selection, scene constants and
 indirect offsets. It does not record lighting commands or publish lit colour.
 

@@ -134,6 +134,56 @@ pub(super) fn light_slot(link: &Linked) -> Result<u32> {
     Ok(binding)
 }
 
+pub(super) fn common_slots(link: &Linked) -> Result<[u32; 2]> {
+    let slot = |flags| -> Result<u32> {
+        let lowered = &link
+            .program
+            .stages
+            .iter()
+            .find(|s| s.flags == flags)
+            .context("missing F11 stage")?
+            .lowered;
+        let mut rows = lowered.descriptors.iter().filter(|d| {
+            d.source.user_sgpr == 2
+                && d.source.chain == [(0x1288, false)]
+                && d.source.byte == 0
+                && !d.source.dynamic
+        });
+        let row = rows.next().context("missing tiled F11")?;
+        ensure!(
+            rows.next().is_none()
+                && row.kind == sv_shader::DescKind::StorageBuffer
+                && !row.writable
+                && row.set == 0,
+            "unexpected tiled F11 descriptor"
+        );
+        let plan = &link.program.plan;
+        let stage = plan
+            .stages
+            .iter()
+            .find(|s| s.flags == flags)
+            .context("missing tiled F11 relocation")?;
+        let &(_, binding) = stage
+            .remap
+            .iter()
+            .find(|&&(local, _)| local == row.binding)
+            .context("unmapped tiled F11")?;
+        let b = plan
+            .bindings
+            .get(binding as usize)
+            .context("F11 outside layout")?;
+        ensure!(
+            b.binding == binding && b.ty == vk::DescriptorType::STORAGE_BUFFER && b.slot.is_some(),
+            "invalid F11 binding"
+        );
+        Ok(binding)
+    };
+    Ok([
+        slot(vk::ShaderStageFlags::VERTEX)?,
+        slot(vk::ShaderStageFlags::FRAGMENT)?,
+    ])
+}
+
 pub(super) fn layout(link: &Linked, capacity: u32) -> Result<BindPlan> {
     binder::tiled_lighting_arrays(
         &link.program.plan,
@@ -144,6 +194,8 @@ pub(super) fn layout(link: &Linked, capacity: u32) -> Result<BindPlan> {
 
 // The layout and pipeline must use this exact plan (including capacity).
 pub(super) struct Prepared {
+    constants: super::tile_pixel::Snapshot,
+    common: [u32; 2],
     state: crate::startup_deferred_cpu_recipes::PipelineState,
     grid: super::tile_mask_receipt::Grid,
     plan: BindPlan,
@@ -171,6 +223,8 @@ impl Selection {
         let light_binding = light_slot(&link)?;
         let plan = layout(&link, u32::try_from(views[0].len())?)?;
         Ok(Prepared {
+            constants: self.constants.clone(),
+            common: common_slots(&link)?,
             state: self.recipe.state,
             grid: self.grid,
             stages: link.program.stages,
@@ -207,7 +261,41 @@ impl Prepared {
             "MV-14 device or light slot changed"
         );
         let mem = crate::native_geometry::title_mem::ImageMemory::live()?;
-        self.grid.check_vertex(&targets.vertex_constants(&mem)?)?;
+        let vertex = targets.vertex_constants(&mem)?;
+        self.grid.check_vertex(&vertex)?;
+        ensure!(
+            self.common
+                .iter()
+                .all(|slot| *slot != self.light_binding && !native.contains_key(slot)),
+            "tiled F11 slot already occupied"
+        );
+        let data = self
+            .constants
+            .as_ref()
+            .as_ref()
+            .map_err(|e| anyhow::anyhow!("MV-08 F11 projection failed: {e:#}"))?;
+        ensure!(
+            data[..0x30] == vertex[..0x30] && data[0x3c..0x40] == vertex[0x3c..],
+            "MV-14 vertex inputs changed since MV-08"
+        );
+        let common = draws::upload(self.image, data, vk::BufferUsageFlags::STORAGE_BUFFER)?;
+        ensure!(
+            common.range == data.len() as u64,
+            "tiled F11 upload range changed"
+        );
+        let input = NativeBinding::Buffer {
+            owner: "MV-14 VS6348 PS6175 F11",
+            buffer: common.buffer,
+            offset: common.offset,
+            range: common.range,
+            shader_offset: 0,
+            element_stride: None,
+            format: None,
+            lease: common.lease,
+        };
+        for slot in self.common {
+            native.entry(slot).or_insert_with(|| input.clone());
+        }
         let upload = draws::upload(
             self.image,
             &self.lights.records,

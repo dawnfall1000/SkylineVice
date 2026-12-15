@@ -299,6 +299,7 @@ pub(super) fn record(
     args: &Arc<Row180Mode2Buffer>,
     grid: tile_mask_receipt::Grid,
 ) -> Result<()> {
+    let constants = super::tile_pixel::capture(m, grid);
     let batch = match prepare(m, base, ctx, db, selector, args, grid) {
         Ok(b) => b,
         Err(e) => {
@@ -334,7 +335,7 @@ pub(super) fn record(
         )?;
         unsafe { batch.reduce.encode(rec, base) }?;
         dependency(rec, true);
-        tile_mask_receipt::publish(base, frame, args, grid)?;
+        tile_mask_receipt::publish(base, frame, args, grid, constants.clone())?;
         super::job::log_once("material-dispatched", || {
             format!(
                 "MV-08 CS2705 and CS2706 recorded {frame:?} indirect {:?}",

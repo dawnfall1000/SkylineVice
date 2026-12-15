@@ -70,6 +70,7 @@ fn pass_index(
 }
 
 pub(super) struct Selection {
+    pub(super) constants: super::tile_pixel::Snapshot,
     pub(super) grid: super::tile_mask_receipt::Grid,
     pub(super) recipe: DeferredRecipe,
     pub(super) draw: Draw,
@@ -79,6 +80,7 @@ pub(super) struct Selection {
 impl Selection {
     pub(super) fn new(args: &Arguments, draw: Draw, recipe: DeferredRecipe) -> Result<Self> {
         Ok(Self {
+            constants: args.constants.clone(),
             grid: args.grid(),
             recipe,
             draw,
@@ -321,6 +323,8 @@ fn mounted_lighting_pairs() -> Result<()> {
                         }
                         if g == 0 && variant == 0 && tile == 0 {
                             let binding = super::tile_descriptors::light_slot(&pair)?;
+                            let common = super::tile_descriptors::common_slots(&pair)?;
+                            assert!(!common.contains(&binding));
                             assert_eq!(
                                 layout.bindings[binding as usize].ty,
                                 vk::DescriptorType::STORAGE_BUFFER

@@ -53,7 +53,17 @@ fn inspect(image: usize, frame: Option<sv_frame::FrameGeneration>) -> Result<Str
         .context("no recording")
         .and_then(|f| tile_indirect::acquire(image, f));
     let args = match &arguments {
-        Ok(_) => "MV-08 indirect producer ready".to_string(),
+        Ok(a) => match a.constants.as_ref() {
+            Ok(data) => format!(
+                "MV-08 indirect producer ready grid={:?} F11={} bytes",
+                a.grid(),
+                data.len()
+            ),
+            Err(e) => format!(
+                "MV-08 indirect producer ready grid={:?} F11 unavailable {e:#}",
+                a.grid()
+            ),
+        },
         Err(e) => format!("arguments={e:#}"),
     };
     let mut indirect = 0;

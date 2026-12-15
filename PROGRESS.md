@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - MV-08 to MV-14 material constants, offline
+
+MV-08 now captures the [VS6348/PS6175 projection](docs/design/ps5-upscaler-boundary.md#tiled-lighting-before-exposure) with the reset grid. The packet builder uses a single F11 upload and six-vertex recipe state. A second reset invalidates the first snapshot.
+City69 passed 188 focused host checks including mounted pairs and offscreen Vulkan tests. Three-vertex expansion, remaining bindings and the live MV-14 recorder are open. No title run.
+
 ### 2026-12-15 - MV-14 sparse lighting descriptors and Wave32 masks, offline
 
 PS6175 now prepares paired 2D and cube arrays, private sorted records and a shared count against the linked pipeline layout. Host checks passed 175/175. Draw recording remains open.

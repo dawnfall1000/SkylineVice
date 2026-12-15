@@ -14,6 +14,7 @@ use std::sync::Arc;
 use sv_frame::FrameGeneration;
 
 pub(super) struct Arguments {
+    pub(super) constants: super::tile_pixel::Snapshot,
     owner: Arc<Row180Mode2Buffer>,
     image: usize,
     frame: FrameGeneration,
@@ -22,8 +23,9 @@ pub(super) struct Arguments {
 
 pub(super) fn acquire(image: usize, frame: FrameGeneration) -> Result<Arguments> {
     let owner = acquire_tiled_arguments(image)?;
-    let grid = tile_mask_receipt::require(image, frame, &owner)?;
+    let (grid, constants) = tile_mask_receipt::require(image, frame, &owner)?;
     Ok(Arguments {
+        constants,
         owner,
         image,
         frame,
@@ -54,7 +56,12 @@ impl Arguments {
             Arc::ptr_eq(&current, &self.owner),
             "MV-14 argument allocation changed before recording"
         );
-        let current_grid = tile_mask_receipt::require(self.image, self.frame, &self.owner)?;
+        let (current_grid, constants) =
+            tile_mask_receipt::require(self.image, self.frame, &self.owner)?;
+        ensure!(
+            Arc::ptr_eq(&constants, &self.constants),
+            "MV-14 material reset superseded"
+        );
         ensure!(
             current_grid == self.grid,
             "MV-14 reset grid changed from {:?} to {current_grid:?}",
