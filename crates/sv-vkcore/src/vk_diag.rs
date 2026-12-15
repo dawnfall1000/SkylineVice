@@ -262,7 +262,9 @@ fn report_timestamps_with(partial: bool) {
     }
     let mut timed = TIMED.lock().unwrap_or_else(|e| e.into_inner());
     for (frame, mut list) in frames {
-        if timed.contains(&frame) || timed.len() >= TIMED_FRAMES || list.len() < 2 {
+        // World frames only (loading frames have a handful of markers); a device-lost report
+        // (`partial`) is never limited.
+        if timed.contains(&frame) || (!partial && (timed.len() >= TIMED_FRAMES || list.len() < 500)) || list.len() < 2 {
             continue;
         }
         list.sort_by_key(|(seq, _)| *seq);

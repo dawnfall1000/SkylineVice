@@ -121,7 +121,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_ordered_ui_viewport(
                     && word((sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000)) == frame.output_slot);
             ensure!(
                 frame.owner == owner
-                    && ui.admits(frame.mode, frame.early_job_recording)
+                    && ui.admits(frame.mode, frame.commands.active().map(|active| active.key()))
                     && regular_frame
                     && frame.commands.active().is_some_and(|active| active.key() == ui.frame)
                     && word((sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000)) == ui.frame.epoch()

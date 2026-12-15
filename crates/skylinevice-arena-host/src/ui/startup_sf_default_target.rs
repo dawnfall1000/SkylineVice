@@ -69,7 +69,7 @@ fn selected_records() -> Result<Option<(NonZeroUsize, NonZeroUsize)>> {
         let (Some(ui), Some(pass)) = (frame.regular_ui.as_ref(), frame.regular_pass.as_ref()) else {
             return Ok(None);
         };
-        if !ui.admits(frame.mode, frame.early_job_recording) || ui.output.is_none() || ui.restored || pass.color_is_primary || ui.frame != pass.frame {
+        if !ui.admits(frame.mode, frame.commands.active().map(|active| active.key())) || ui.output.is_none() || ui.restored || pass.color_is_primary || ui.frame != pass.frame {
             return Ok(None);
         }
         ensure!(!ui.ordered_content.temps.is_active(), "BeginDisplay inside an active temporary group target is not mapped");

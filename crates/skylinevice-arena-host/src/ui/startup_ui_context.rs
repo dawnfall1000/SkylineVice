@@ -575,7 +575,7 @@ pub(crate) fn ordered_ui_target(image: usize, child_rbp: usize) -> Result<Ordere
         let scope = ui.ordered_content.require_scope(image, child_rbp)?;
         ensure!(
             frame.owner == owner
-                && ui.admits(frame.mode, frame.early_job_recording)
+                && ui.admits(frame.mode, frame.commands.active().map(|active| active.key()))
                 && ui.output.is_some()
                 && !ui.restored
                 && !pass.color_is_primary
@@ -678,7 +678,7 @@ pub(crate) unsafe fn record_prepared_ordered_draw(
             .context("missing regular UI state")?;
         ensure!(
             frame.owner == owner
-                && ui.admits(frame.mode, frame.early_job_recording)
+                && ui.admits(frame.mode, frame.commands.active().map(|active| active.key()))
                 && ui.output.is_some()
                 && active.key() == ui.frame
                 && !ui.restored,

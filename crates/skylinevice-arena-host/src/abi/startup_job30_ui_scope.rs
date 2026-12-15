@@ -200,11 +200,9 @@ impl Job30OrderedUiScope {
                 ensure!(frame.owner == owner, "job-30 UI scope on a worker whose frame owner changed");
                 let active = frame.commands.active().context("job-30 UI scope without an active recording")?;
                 let key = active.key();
-                ensure!(
-                    frame.early_job_recording == Some(key),
-                    "job-30 UI scope outside the early job recording (early {:?}, active {key:?})",
-                    frame.early_job_recording
-                );
+                // The job's recording is the active one: begun early for the job queue
+                // (`early_job_recording`) or already adopted by the regular begin when job 30
+                // runs after it (live2n: early None, active = the regular recording).
                 ensure!(
                     frame.job30_ui_pass.is_none() && !frame.regular_ui.as_ref().is_some_and(RegularUiState::is_job30),
                     "nested job-30 UI scope"

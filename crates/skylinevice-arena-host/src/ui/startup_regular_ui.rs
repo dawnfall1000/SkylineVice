@@ -74,12 +74,12 @@ impl RegularUiState {
     }
 
     /// AD5d admission of the scope owners: a regular-frame scope needs the regular mode
-    /// (`0xbb`, unchanged); a job-30 scope needs its recording to be the active early job
-    /// recording (the regular begin has not adopted it yet, so `mode` is not this frame's).
-    pub(crate) fn admits(&self, mode: Option<u32>, early_job_recording: Option<FrameGeneration>) -> bool {
+    /// (`0xbb`, unchanged); a job-30 scope needs its recording to be the active one (begun early
+    /// for the job queue, or already adopted by the regular begin: live2n).
+    pub(crate) fn admits(&self, mode: Option<u32>, active_recording: Option<FrameGeneration>) -> bool {
         match self.kind {
             UiScopeKind::Regular | UiScopeKind::AlternateOutput => mode == Some(0xbb),
-            UiScopeKind::Job30 => early_job_recording == Some(self.frame),
+            UiScopeKind::Job30 => active_recording == Some(self.frame),
         }
     }
 

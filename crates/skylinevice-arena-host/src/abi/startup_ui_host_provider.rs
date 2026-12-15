@@ -70,7 +70,7 @@ fn with_context(work: &mut dyn FnMut(&UiContext<'_>)) {
         let first_frame = context.first_frame.as_ref().map(|frame| { let job30 = job30_scope_open(frame); UiFrame {
             owner: frame.owner,
             mode: frame.mode,
-            early_job_recording: frame.early_job_recording,
+            early_job_recording: frame.commands.active().map(|active| active.key()),
             next_frame: frame.next_frame_cursor(),
             output_slot: frame.output_slot,
             pending_scissor: frame.pending_scissor,
@@ -99,7 +99,7 @@ fn with_context_mut(work: &mut dyn FnMut(&mut UiContextMut<'_>)) {
         let first_frame = context.first_frame.as_mut().map(|frame| { let job30 = job30_scope_open(frame); UiFrameMut {
             owner: frame.owner,
             mode: frame.mode,
-            early_job_recording: frame.early_job_recording,
+            early_job_recording: frame.commands.active().map(|active| active.key()),
             next_frame: frame.next_frame_cursor(),
             output_slot: frame.output_slot,
             pending_scissor: frame.pending_scissor,
