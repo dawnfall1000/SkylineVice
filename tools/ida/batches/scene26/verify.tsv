@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+036A13C5	TestWaterOpticalDepthMaskProducerGate	036A13C5	ELF_BYTES_MATCH	PASS
+036A1709	BindSceneTailMaskCompanionSemantic	036A1709	ELF_BYTES_MATCH	PASS
+036A18BF	DispatchWaterOpticalDepthMask	036A18BF	ELF_BYTES_MATCH	PASS

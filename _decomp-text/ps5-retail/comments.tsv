@@ -140947,6 +140947,9 @@ va	kind	text
 036A0A2E	line_rpt	tilebind [6b3c0cec846e:8] | Notify 009308D0 on change, clear pending length at 036A0A33. Second path calls at 036A0B1B.
 036A1161	line_rpt	call libc/libc expf, NID 8zsu04XNsZ4, target ELF VA 0x8f68870
 036A1186	line_rpt	call libc/libc expf, NID 8zsu04XNsZ4, target ELF VA 0x8f68870
+036A13C5	line_rpt	scene26 [d28a6bd0fd5e:2] | Main-view row 53 setup requires byte BF5F4DC equal to 1 and BF5F4DE bit 0 set. Both off branches rejoin at 036A198E. Consumer shared-bit selection alone does not establish a write.
+036A1709	line_rpt	scene26 [d28a6bd0fd5e:3] | BF1A4E8 companion from 036A16B5 or 036A1702. B3EFAC2 word selects the D slot at context +39C0. Zero semantic bypasses the update. The D binding is observed statically. CS289 USER[2]+50 is inferred from mounted reflection.
+036A18BF	line_rpt	scene26 [d28a6bd0fd5e:4] | Row 53 calls 00920B80 with rounded 8 by 8 groups and z=1. B3EFA88 root and B3EFA91 selector with +150 pass offset identify deferred_tiled variation 14 CS289. Static edge only. City89 reported uninitialized scene 26 at the CS2705 reader.
 036A1A80	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 036A1AF2	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 036A1B98	line_rpt	ReadRetailSceneFullResolutionR32UintWritableBinding. Static reads full-resolution companion from 0x0BF1A420.

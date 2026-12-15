@@ -1,0 +1,72 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "b2a6a2c269c76817389e4ef81a80a91d2752edb8",
+  "sources": {
+    "d28a6bd0fd5e": [
+      "docs/engine/boundary-coverage/live-anykyty/scene26-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "036A13C5",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57299909,
+      "stock": "803d10e18b080149bffff00200700000",
+      "requests": [
+        {
+          "name": "TestWaterOpticalDepthMaskProducerGate",
+          "comment": "Main-view row 53 setup requires byte BF5F4DC equal to 1 and BF5F4DE bit 0 set. Both off branches rejoin at 036A198E. Consumer shared-bit selection alone does not establish a write.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d28a6bd0fd5e:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A1709",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57300745,
+      "stock": "0fb70db2e3d4074183c6074183c70748",
+      "requests": [
+        {
+          "name": "BindSceneTailMaskCompanionSemantic",
+          "comment": "BF1A4E8 companion from 036A16B5 or 036A1702. B3EFAC2 word selects the D slot at context +39C0. Zero semantic bypasses the update. The D binding is observed statically. CS289 USER[2]+50 is inferred from mounted reflection.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d28a6bd0fd5e:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A18BF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57301183,
+      "stock": "e8bcf227fd4c8bb318210100418b06a9",
+      "requests": [
+        {
+          "name": "DispatchWaterOpticalDepthMask",
+          "comment": "Row 53 calls 00920B80 with rounded 8 by 8 groups and z=1. B3EFA88 root and B3EFA91 selector with +150 pass offset identify deferred_tiled variation 14 CS289. Static edge only. City89 reported uninitialized scene 26 at the CS2705 reader.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d28a6bd0fd5e:4"
+          ]
+        }
+      ]
+    }
+  ]
+}

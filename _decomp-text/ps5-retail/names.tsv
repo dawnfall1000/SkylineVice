@@ -90149,6 +90149,9 @@ va	name	kind
 036A0A2E	DirtyMainViewSeededConstantSlot	code
 036A1161	call_expf_36a1161	code
 036A1186	call_expf_36a1186	code
+036A13C5	TestWaterOpticalDepthMaskProducerGate	code
+036A1709	BindSceneTailMaskCompanionSemantic	code
+036A18BF	DispatchWaterOpticalDepthMask	code
 036A1A80	call_sceAgcCbReleaseMem_36a1a80	code
 036A1AF2	call_sceAgcCbReleaseMem_36a1af2	code
 036A1B98	ReadRetailSceneFullResolutionR32UintWritableBinding	code

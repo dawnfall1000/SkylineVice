@@ -1,0 +1,63 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/scene26-names.tsv
+- id: site.test-water-optical-depth-mask-producer-gate
+  name: TestWaterOpticalDepthMaskProducerGate
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.scene
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A13C5"
+  use:
+    role: Selects the main-view water optical depth pass.
+    inputs: Scene flag byte BF5F4DC and mask byte BF5F4DE.
+    outputs: Enters setup when the flag equals 1 and mask bit zero is set. Otherwise rejoins at 036A198E.
+  evidence:
+    level: static
+
+- id: site.bind-scene-tail-mask-companion-semantic
+  name: BindSceneTailMaskCompanionSemantic
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.scene
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A1709"
+  use:
+    role: Binds the writable view of the scene 26 mask.
+    inputs: Companion BF1A4E8 and the semantic word at B3EFAC2.
+    outputs: Selects the D table slot from the semantic shifted right two bits. A zero semantic skips the update.
+  evidence:
+    level: static
+
+- id: site.dispatch-water-optical-depth-mask
+  name: DispatchWaterOpticalDepthMask
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.scene
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A18BF"
+  use:
+    role: Dispatches the tiled water optical depth shader before material classification.
+    inputs: Water depth, scene tile data, camera constants and the writable scene mask. The mounted effect selects variation 14 of ComputeClassificationTechnique.
+    outputs: Requests CS289 with one group per 8 by 8 block of the selected mip and a single Z group. CS2705 samples the resulting mask.
+  evidence:
+    level: static
