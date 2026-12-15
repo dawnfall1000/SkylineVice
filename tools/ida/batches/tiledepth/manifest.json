@@ -1,0 +1,212 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "2b58cadedf63e06e363ce081a3f95ca4c2450175",
+  "sources": {
+    "785fe519afb2": [
+      "docs/engine/boundary-coverage/live-anykyty/tiledepth-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "036A663A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57321018,
+      "stock": "c784243c020000000000000f85478f01",
+      "requests": [
+        {
+          "name": "ZeroTiledCommonDiffuseMode",
+          "comment": "Write zero to rsp+23Ch, offset DCh of the common upload at 036A6712. CS2705 USER0[1288] loads this at shader offset 1948h before selecting the diffuse atomic increment.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "785fe519afb2:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A66B9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57321145,
+      "stock": "488d8c246001000031dbc5f857c0488b",
+      "requests": [
+        {
+          "name": "AddressTiledCommonPayload",
+          "comment": "rsp+160h supplies 220h bytes to 0026A900 via the request populated at 036A66F4. Contains both tile extents at offsets 10h and 18h.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "785fe519afb2:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A66CE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57321166,
+      "stock": "488d058b473008c6872421010001c706",
+      "requests": [
+        {
+          "name": "SelectTiledCommonDestination",
+          "comment": "B9AAE60 is the constant destination for the 544 byte upload. City34 graphics slot F11 contains this record. Slot identity does not establish a fresh upload.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "785fe519afb2:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FDDCA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69213642,
+      "stock": "e8b1b99cfd488905c2cd7a07488b05eb",
+      "requests": [
+        {
+          "name": "CreateInitialMaterialDepthPlane",
+          "comment": "01BC9780 uses the backing of BF6DFC8. Result becomes B9AAB98 and later CS2705 USER2 +60h, a conditional float store path.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "785fe519afb2:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FDDCF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69213647,
+      "stock": "488905c2cd7a07488b05eb01d707488b",
+      "requests": [
+        {
+          "name": "PublishInitialMaterialDepthPlane",
+          "comment": "Store the plane selector into B9AAB98. This shares the keyed attachment and is distinct from a Vulkan storage image.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "785fe519afb2:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06304E9D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103845533,
+      "stock": "488d8ccfe004000048898b9821010048",
+      "requests": [
+        {
+          "name": "SelectIndirectDiffuseSetupPass",
+          "comment": "Pass array offset 4E0h is variation 52 at stride 18h relative to selected technique. The one-group dispatch at 0630506E binds the argument view.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "785fe519afb2:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06305016",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103845910,
+      "stock": "488b05ebb30e05eb0231c00fb70dd6b4",
+      "requests": [
+        {
+          "name": "LoadIndirectDiffuseSetupArgumentView",
+          "comment": "B3F0408 feeds the class 1 slot selected by B3F04FE before 0630506E. CS2705 later uses the same view at USER2 +40h.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "785fe519afb2:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0630506E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103845998,
+      "stock": "e80dbb61fa4c8bb318210100418b06a9",
+      "requests": [
+        {
+          "name": "DispatchIndirectDiffuseArgumentSetup",
+          "comment": "Dispatch 1 by 1 by 1 via 00920B80. Observed in AnyKyTy run5. Verify the selected shader and writes before relying on counter initialization.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "785fe519afb2:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F04FE",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "IndirectDiffuseSetupArgumentSemantic",
+          "comment": "Class 1 selector loaded at 06305021. City34 value 03F5h. Slot index is the ID shifted right by two.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "785fe519afb2:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAE60",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "TiledCommonConstantRecord",
+          "comment": "Native City34 F11. The CS2705 and CS2706 address loads use USER0[1288]. Preserve the publication at 036A6712 rather than assuming a CPU pointer holds live bytes.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "785fe519afb2:5"
+          ]
+        }
+      ]
+    }
+  ]
+}

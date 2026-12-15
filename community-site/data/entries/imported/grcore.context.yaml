@@ -17613,6 +17613,54 @@
         va: "0x036A611F"
   evidence:
     level: unreviewed
+- id: site.zero-tiled-common-diffuse-mode
+  name: ZeroTiledCommonDiffuseMode
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A663A"
+  evidence:
+    level: unreviewed
+- id: site.address-tiled-common-payload
+  name: AddressTiledCommonPayload
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A66B9"
+  evidence:
+    level: unreviewed
+- id: site.select-tiled-common-destination
+  name: SelectTiledCommonDestination
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A66CE"
+  evidence:
+    level: unreviewed
 - id: site.upload-tiled-common544-byte-constants
   name: UploadTiledCommon544ByteConstants
   kind: site
@@ -18709,6 +18757,54 @@
     addresses:
       ps5-1.00:
         va: "0x06304050"
+  evidence:
+    level: unreviewed
+- id: site.select-indirect-diffuse-setup-pass
+  name: SelectIndirectDiffuseSetupPass
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x06304050"
+    id: fn.dispatch-indirect-diffuse-frame-setup
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06304E9D"
+  evidence:
+    level: unreviewed
+- id: site.load-indirect-diffuse-setup-argument-view
+  name: LoadIndirectDiffuseSetupArgumentView
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x06304050"
+    id: fn.dispatch-indirect-diffuse-frame-setup
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06305016"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-indirect-diffuse-argument-setup
+  name: DispatchIndirectDiffuseArgumentSetup
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x06304050"
+    id: fn.dispatch-indirect-diffuse-frame-setup
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0630506E"
   evidence:
     level: unreviewed
 - id: fn.dispatch-indirect-diffuse-ray-bins-and-screen-probe-inputs

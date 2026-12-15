@@ -140953,6 +140953,9 @@ va	kind	text
 036A5B9A	line_rpt	call libkernel/libkernel sceKernelWaitEventFlag, NID JTvBflhYazQ, target ELF VA 0x8f677b0
 036A60D5	line_rpt	close_20261211 [08727746fc1a:8] | Original ELF loads cell0C042D08; primary+8->backing+28->sampled+18; low32 commonBC56297B+218. Native sourceSCENE_TARGETS[13].primary; not storage companionBF1A430 or next mip rootBF1A438.
 036A611F	line_rpt	close_20261211 [08727746fc1a:9] | Original qword[rsp+378] packs C042D08 sampled index in low32 and independent BF1A438 index high32. Source record startsrsp160; +218 and+21C. Constructor source bytes are unwritten; refresh computed value follows52F9 zeroing.
+036A663A	line_rpt	tiledepth [785fe519afb2:2] | Write zero to rsp+23Ch, offset DCh of the common upload at 036A6712. CS2705 USER0[1288] loads this at shader offset 1948h before selecting the diffuse atomic increment.
+036A66B9	line_rpt	tiledepth [785fe519afb2:3] | rsp+160h supplies 220h bytes to 0026A900 via the request populated at 036A66F4. Contains both tile extents at offsets 10h and 18h.
+036A66CE	line_rpt	tiledepth [785fe519afb2:4] | B9AAE60 is the constant destination for the 544 byte upload. City34 graphics slot F11 contains this record. Slot identity does not establish a fresh upload.
 036A6712	line_rpt	close_20261211 [08727746fc1a:10] | Original RendererCopyRegion length220, CPU sourcersp160 -> &B9AAE60. Native mainview replaces this body; reveal direct binding captures native scene13 publication instead of pretending original refresh runs.
 036A699A	line_rpt	tilereset [2deca07e8d57:4] | CS2703 writes 120 records in four groups. Vertex count is common[+8] times width and height from +10h and +14h. Other three words zero. Later CS2706 stores 1 to +4 of active records.
 036A6B08	line_rpt	tileoutputs [cf1c2eea998b:2] | Bind storage view B9AAB38 through B9AAAE6 before CS2705. First of three 320 by 180 integer outputs on City32b.
@@ -169146,6 +169149,8 @@ va	kind	text
 041FD56F	line_rpt	world72zcg [60ccd748f4ee:6] | Store the 01BC6540 wrapper to 0BF03178 after publishing the storage alias.
 041FDD03	line_rpt	r21-r24: call of 0386A690 refused by keyedtarget in r23d: 'storage depth root not lowered' (caller return 041FDD08); not in menu-path-tree.tsv [ida-queue-r24-g9.json]\nr24-r25: Original bytes E8 88 C9 66 FF. Key 00550046; prior from BF6DFC8; flags C8; width/height from renderer settings and optional provider; 1 mip/layer, dimension 1, format 37 or 76 by B9AB678. The r23d refusal at return 041FDD08 is combined depth + storage, not unsupported format. GPU storage write is not yet proven. [ida-queue-r25-c5.json]\nr27: r27-t9: 0386A690 key 00550046 flags C8 (depth 0x40 + readable 0x80). Builds sampled alias 0B9AABA8 (01BCA490), depth alias 0B9AAB90 (01BCA250), plane selectors 1/2 -> 0B9AAB98/A0 (01BC9780). No storage view; 0x80 = readable-as-texture (static inference). [ida-queue-r27-t9.json]\nr28: Role alias CreateKeyedReadableDepthTargetForRendererSlots (full evidence text in target/ida-batch-r28.tsv; existing comment left no room)
 041FDD08	line_rpt	r26: r26-s11: key 00550046 flags C8 depth+storage root; stock return rax=0x10042782f0 in r25 witness (observed), keyedtarget left it stock [ida-queue-r26-s11.json]
+041FDDCA	line_rpt	tiledepth [785fe519afb2:6] | 01BC9780 uses the backing of BF6DFC8. Result becomes B9AAB98 and later CS2705 USER2 +60h, a conditional float store path.
+041FDDCF	line_rpt	tiledepth [785fe519afb2:7] | Store the plane selector into B9AAB98. This shares the keyed attachment and is distinct from a Vulkan storage image.
 041FE629	line_rpt	r66 [r62-w2-00] [rbx+0xc] = settings+0x138 selects RK/R0 (041FE9FA) vs 0386A690 block (041FF20F) and loop key/release policy.
 041FE6AB	line_rpt	CreateRow180FirstSeededRawBufferAlias. Creates the full-range alias for the 32-byte root at 0x0B9AADB8. Normal native startup reached original return 0x041FE6B0; GPU consumption was not witnessed.
 041FF2FF	line_rpt	LoadRow180ShadowMaskPreviousRootBank. Live row 180 stop at index zero. Begins CPU replacement of the prior root at 0x0B9AAD40 + 8*i, not a GPU recorder.
@@ -234062,6 +234067,9 @@ va	kind	text
 06301CF6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 06304064	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06304453	line_rpt	call libc/libc atanf, NID weDug8QD-lE, target ELF VA 0x8f68800
+06304E9D	line_rpt	tiledepth [785fe519afb2:8] | Pass array offset 4E0h is variation 52 at stride 18h relative to selected technique. The one-group dispatch at 0630506E binds the argument view.
+06305016	line_rpt	tiledepth [785fe519afb2:9] | B3F0408 feeds the class 1 slot selected by B3F04FE before 0630506E. CS2705 later uses the same view at USER2 +40h.
+0630506E	line_rpt	tiledepth [785fe519afb2:10] | Dispatch 1 by 1 by 1 via 00920B80. Observed in AnyKyTy run5. Verify the selected shader and writes before relying on counter initialization.
 0630511C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 06305201	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 063052C8	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
@@ -360423,6 +360431,7 @@ va	kind	text
 0B3F0430	line_rpt	rmap r63: rmap[effects|verified] render.lighting: Effect object pointer for "indirect_diffuse_lighting" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 062FE681; 25 code readers)\nrmap[lighting|verified] render.lighting: Retained base or BVH8 indirect-diffuse effect (evidence: 062FE686 publishes; 036A40FB and 0630D3CD read for bent cones/checkerboard and dilation; separate from deferred_tiled and ambient_map)\nrmap alt names: IndirectDiffuseLightingEffect
 0B3F0438	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Compute selector driving the IndirectDiffuseLighting variation table (evidence: 062FE6A2 compares the 5541FF88 technique hash before 062FE6B5 publishes; consumers 036A4102/0630D3D4 add variation x24)
 0B3F0439	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Byte indexing the IDL_FinalGather_Tiled technique (evidence: 062FE6BD compares 04A973A7 (JOAAT of IDL_FinalGather_Tiled) before 062FE6E4 publishes; 0630CDA8 and 0630CF58 read in 0630C720)
+0B3F04FE	line_rpt	tiledepth [785fe519afb2:11] | Class 1 selector loaded at 06305021. City34 value 03F5h. Slot index is the ID shifted right by two.
 0B3F05E0	line_rpt	g_c06GridDimensionsPacked. Static inference from stock code. Packed grid dimensions (initialised to 0x2000000020 by 062ED910; w=h=[0B3F05E0]>>2, depth uses [0B3F05E4]>>2). Source: target/handoff-survey-stop-r3b-4a.md.
 0B3F06E0	line_rpt	r340 [renderer-decomp/names-queue.tsv] | Low/high dwords supply X/Y dimensions to 0631D1A0; each rounded to groups of four. [rdecomp chunk23]
 0B3F06E8	line_rpt	r340 [renderer-decomp/names-queue.tsv] | Dword provides Z dimension to 0631D1A0; rounded to groups of two. [rdecomp chunk23]
@@ -360509,6 +360518,7 @@ va	kind	text
 0B9AAD40	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Mode-indexed backing bank used alongside shadow-offset alias (evidence: 041FF2FF/041FF328 recreation; 062FA8DC lookup; 063D14F7/063D1508 teardown refs)
 0B9AAD50	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Mode-indexed view bank for VTable offsets pass (evidence: 041FF335 publication, recreation alias call 041FF34F on selected branch; 062FA8D5 lookup; raw inline view access at 062FA8F6)
 0B9AAE58	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Dword selector loaded into ECX and used as a table index (evidence: 062F8999 loads before 062F89AD; also used at three VTableOffsets bank reads 062FA8D5/062FA8DC/062FA8E3; selected bank zero specializes native bounds path)
+0B9AAE60	line_rpt	tiledepth [785fe519afb2:5] | Native City34 F11. The CS2705 and CS2706 address loads use USER0[1288]. Preserve the publication at 036A6712 rather than assuming a CPU pointer holds live bytes.
 0B9AAEA1	line_rpt	tilereset [2deca07e8d57:6] | Nonzero chooses three vertices per tile at 036A5322. Zero chooses six.
 0B9AAED0	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Fourth display-backed tiled alias, distinct from reset trio (evidence: 041FFBF9 creation, root 0D6FF318; shared teardown 063D1CA1/063D1CFF; 062F8972 fence covers only pairs 0/1/2)
 0B9AB738	line_rpt	r340 [wk-r78-sfhal/ida-queue-r159.tsv] | dword store slot of the pixel-table texture

@@ -1,0 +1,11 @@
+va	name	kind	comment
+036A663A	ZeroTiledCommonDiffuseMode	code	Write zero to rsp+23Ch, offset DCh of the common upload at 036A6712. CS2705 USER0[1288] loads this at shader offset 1948h before selecting the diffuse atomic increment.
+036A66B9	AddressTiledCommonPayload	code	rsp+160h supplies 220h bytes to 0026A900 via the request populated at 036A66F4. Contains both tile extents at offsets 10h and 18h.
+036A66CE	SelectTiledCommonDestination	code	B9AAE60 is the constant destination for the 544 byte upload. City34 graphics slot F11 contains this record. Slot identity does not establish a fresh upload.
+0B9AAE60	TiledCommonConstantRecord	data	Native City34 F11. The CS2705 and CS2706 address loads use USER0[1288]. Preserve the publication at 036A6712 rather than assuming a CPU pointer holds live bytes.
+041FDDCA	CreateInitialMaterialDepthPlane	code	01BC9780 uses the backing of BF6DFC8. Result becomes B9AAB98 and later CS2705 USER2 +60h, a conditional float store path.
+041FDDCF	PublishInitialMaterialDepthPlane	code	Store the plane selector into B9AAB98. This shares the keyed attachment and is distinct from a Vulkan storage image.
+06304E9D	SelectIndirectDiffuseSetupPass	code	Pass array offset 4E0h is variation 52 at stride 18h relative to selected technique. The one-group dispatch at 0630506E binds the argument view.
+06305016	LoadIndirectDiffuseSetupArgumentView	code	B3F0408 feeds the class 1 slot selected by B3F04FE before 0630506E. CS2705 later uses the same view at USER2 +40h.
+0630506E	DispatchIndirectDiffuseArgumentSetup	code	Dispatch 1 by 1 by 1 via 00920B80. Observed in AnyKyTy run5. Verify the selected shader and writes before relying on counter initialization.
+0B3F04FE	IndirectDiffuseSetupArgumentSemantic	data	Class 1 selector loaded at 06305021. City34 value 03F5h. Slot index is the ID shifted right by two.

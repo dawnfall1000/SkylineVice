@@ -29187,6 +29187,19 @@
         va: "0x0B3F0439"
   evidence:
     level: unreviewed
+- id: data.indirect-diffuse-setup-argument-semantic
+  name: IndirectDiffuseSetupArgumentSemantic
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F04FE"
+  evidence:
+    level: unreviewed
 - id: data.g-c06-grid-dimensions-packed
   name: g_c06GridDimensionsPacked
   kind: data
@@ -30352,6 +30365,19 @@
     addresses:
       ps5-1.00:
         va: "0x0B9AAE58"
+  evidence:
+    level: unreviewed
+- id: data.tiled-common-constant-record
+  name: TiledCommonConstantRecord
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAE60"
   evidence:
     level: unreviewed
 - id: data.material-tile-three-vertex-mode

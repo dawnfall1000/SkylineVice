@@ -1,5 +1,50 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City34 depth and inherited state
+
+At epoch 1277, MV-08 resolved the R8_UINT B1112 input and the D551 alias of
+the keyed 2560 by 1440 D32_SFLOAT_S8_UINT attachment. The constructor at
+041FDDCA calls 01BC9780, then 041FDDCF publishes B9AAB98. This plane selector
+is later used for stores even though the keyed image has no Vulkan storage view.
+
+The keyed 0x76 C8 recipe now requests transfer source support. The optional
+input audit copied the depth aspect through a device-local buffer into R32_SFLOAT
+and restored the tracked transfer destination layout. The prior access was a
+clear. A clear does not prove scene depth. No data was copied back in the
+title. A separate Vulkan test wrote a rectangle of 15 depth values into the
+scratch, copied back and compared all 703 pixels. The 688 unaffected floats
+and all 703 stencil bytes survived. This test substitutes a transfer for
+the conditional shader stores. The native recording still needs the actual
+writer and its readers.
+
+The first MV-08 graphics table snapshot, before draining deferred publications,
+gave the following results for the 19 inherited inputs. Null slots show what
+was absent in this table at this point. Some have separate CPU or GPU owners.
+
+| Observation | Slots |
+|---|---|
+| Null | F75, F86, A285, A146, A286, B456, B488, B11, A144, F10 |
+| View records without a resolved owner at the reader choke | B10, B169 |
+| Grid buffer and texture family image | A501 (230400 bytes), B199 (R16_UINT) |
+| Native image and buffer tokens | B183, A170 |
+| Ring slice | F17 (480 bytes) |
+| Constant records without a verified current upload | F12 (BE3CE20), F11 (B9AAE60) |
+
+B10 and B169 both had null +18 and a valid +8 backlink. The backing extents
+were 2560 by 1440 and 80 by 45 with engine formats 0x1D and 0x10. Resolve the
+placed records by owner and pass lifetime before concluding their data is absent.
+A285 and A286 have known projection rows at C032590 and C036140. See
+[the frame rows](../engine/boundary-coverage/world62.md) and
+[weathering slots](../engine/ps5-weathering-tiled-generators.md) for B488.
+
+At 036A663A the original CPU writes zero at stack +23C. The payload at +160
+is uploaded by 036A6712, putting this value at common offset DC. CS2705 loads
+that field at shader offset 1948 before choosing the diffuse counter increment.
+The native setup must preserve the frame's other common fields too.
+
+City34 retired RT serials 1 through 44 through epoch 1320. The captured
+frame at epoch 1309 still showed loading art.
+
 ## City33 initial material bindings
 
 The native MV-08 audit joined the mounted tiled_lighting variation 2 to the

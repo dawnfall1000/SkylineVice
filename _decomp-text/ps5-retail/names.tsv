@@ -90154,6 +90154,9 @@ va	name	kind
 036A5B9A	call_sceKernelWaitEventFlag_36a5b9a	code
 036A60D5	ReadRevealSceneFloatPrimaryForCommonIndex	code
 036A611F	StoreTiledCommonSamplingIndexPair	code
+036A663A	ZeroTiledCommonDiffuseMode	code
+036A66B9	AddressTiledCommonPayload	code
+036A66CE	SelectTiledCommonDestination	code
 036A6712	UploadTiledCommon544ByteConstants	code
 036A699A	DispatchResetMaterialTileArguments	code
 036A6B08	LoadInitialMaterialOutput0	code
@@ -115401,6 +115404,8 @@ va	name	kind
 041FD568	PublishTiledProxyAtomicImageAlias	code
 041FD56F	PublishTiledProxyAtomicImageRoot	code
 041FDD03	call_Create041FDD_DepthReadableRoot	code
+041FDDCA	CreateInitialMaterialDepthPlane	code
+041FDDCF	PublishInitialMaterialDepthPlane	code
 041FE6AB	CreateRow180FirstSeededRawBufferAlias	code
 041FF2FF	LoadRow180ShadowMaskPreviousRootBank	code
 041FF328	RecreateRow180ShadowMaskOffsetRoot	code
@@ -168776,6 +168781,9 @@ va	name	kind
 06304050	DispatchIndirectDiffuseFrameSetup	function
 06304064	reference___stack_chk_guard_6304064	code
 06304453	call_atanf_6304453	code
+06304E9D	SelectIndirectDiffuseSetupPass	code
+06305016	LoadIndirectDiffuseSetupArgumentView	code
+0630506E	DispatchIndirectDiffuseArgumentSetup	code
 0630511C	call___stack_chk_fail_630511c	code
 063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	function
 06305201	reference___stack_chk_guard_6305201	code
@@ -269996,6 +270004,7 @@ va	name	kind
 0B3F0430	g_IndirectDiffuseLightingEffect	data
 0B3F0438	IndirectDiffuseLightingTechniqueSelector	data
 0B3F0439	IndirectDiffuseFinalGatherTechniqueSelector	data
+0B3F04FE	IndirectDiffuseSetupArgumentSemantic	data
 0B3F05E0	g_c06GridDimensionsPacked	data
 0B3F06E0	LaserProbeGridXY	data
 0B3F06E8	LaserProbeGridZ	data
@@ -270085,6 +270094,7 @@ va	name	kind
 0B9AAD40	DeferredTiledShadowOffsetRootBank	data
 0B9AAD50	DeferredTiledShadowOffsetViewBank	data
 0B9AAE58	DeferredTiledResourceBankMode	data
+0B9AAE60	TiledCommonConstantRecord	data
 0B9AAEA1	MaterialTileThreeVertexMode	data
 0B9AAED0	DeferredTiledAuxiliaryTexelAlias	data
 0B9AAED8	TiledLightingRecipeCells	data
