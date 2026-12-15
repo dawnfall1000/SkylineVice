@@ -49,6 +49,9 @@
 use std::cell::RefCell;
 use std::num::NonZeroUsize;
 
+use ash::vk;
+use crate::startup_output::startup_regular_finish::world_frame_end;
+
 use super::output_select::{
     ColorArm, DepthArm, HDR_OUTPUT_ENABLE, OPTIONAL_DISPLAY_DEPTH, ORDERED_UI_OUTPUT_POLICY, ORDERED_UI_SOURCE,
     ORDERED_UI_SOURCE_ENABLE, OutputSelection, SECONDARY_OUTPUT_ENABLE, SelectorTitle, TEMPORAL_INPUT_08,
@@ -266,22 +269,102 @@ pub(super) fn tail_route(title: &dyn SelectorTitle, saved: &OutputSelection) -> 
     TailRoute::Composite(TailRequest { source, record, hdr: title.byte(HDR_OUTPUT_ENABLE), destination, destination_cell })
 }
 
-/// Source lease for the ordinary composition arm. The title's destination cell
-/// may be null when the native frame owns the primary.
-pub(super) struct Pass92Source {
+/// The title's destination cell may be null when the native frame owns the
+/// primary. Retain both leases. Tracked access describes the last use, without
+/// establishing that the UI content was written this frame.
+pub(super) struct Pass92Endpoints {
     pub request: TailRequest,
-    pub recording: sv_frame::FrameGeneration,
     pub colour: sv_frame::startup_regular_targets::RegularTarget,
+    pub previous: sv_frame::startup_regular_pass::AttachmentAccess,
+    pub output: world_frame_end::PrimaryOutputSnapshot,
+}
+
+#[derive(Default)]
+struct EndpointIssues {
+    mask: u8,
+    reasons: Vec<String>,
+}
+
+impl EndpointIssues {
+    fn add(&mut self, bit: u8, reason: impl Into<String>) {
+        self.mask |= 1 << bit;
+        self.reasons.push(reason.into());
+    }
+
+    fn check(
+        &mut self,
+        closed: sv_frame::FrameGeneration,
+        source: Option<vk::Image>,
+        layout: Option<vk::ImageLayout>,
+        output: Option<(sv_frame::FrameGeneration, bool, vk::Image, vk::ImageUsageFlags)>,
+    ) {
+        if layout == Some(vk::ImageLayout::UNDEFINED) {
+            self.add(3, "scene 7 has undefined contents");
+        }
+        if let Some((frame, world, image, usage)) = output {
+            if frame != closed {
+                self.add(4, format!("primary recording {frame:?} differs from UI recording {closed:?}"));
+            }
+            if !world {
+                self.add(5, "primary is outside a world recording");
+            }
+            if source == Some(image) {
+                self.add(6, "scene 7 aliases the primary image");
+            }
+            if !usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT) {
+                self.add(7, format!("primary view lacks COLOR_ATTACHMENT usage ({usage:?})"));
+            }
+        }
+    }
+}
+
+/// Keep the failure set in the log-once key without including frame numbers.
+#[derive(Debug)]
+pub(super) struct Pass92Failure {
+    pub mask: u8,
+    reason: String,
+}
+
+impl std::fmt::Display for Pass92Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.reason)
+    }
 }
 
 impl TailRequest {
-    pub(super) fn pass92_source(self, closed: Option<sv_frame::FrameGeneration>) -> anyhow::Result<Pass92Source> {
-        anyhow::ensure!(self.hdr != 1, "HDR composite selected (0E7BBBB4 == 1)");
-        anyhow::ensure!(self.source == ColorArm::OrderedUiSource, "no sampled scene owner for {:?}", self.source);
-        anyhow::ensure!(matches!(self.destination, ColorArm::SelectedOutput { .. }), "unresolved destination {:?}", self.destination);
-        let recording = closed.ok_or_else(|| anyhow::anyhow!("ordered-UI scope did not close successfully"))?;
-        let colour = crate::startup_job30_ui_scope::sampled_scene_colour(self.record)?;
-        Ok(Pass92Source { request: self, recording, colour })
+    pub(super) fn pass92_endpoints(self, closed: Option<sv_frame::FrameGeneration>) -> Result<Pass92Endpoints, Pass92Failure> {
+        let route = |reason: String| Pass92Failure { mask: 0, reason };
+        if self.hdr == 1 {
+            return Err(route("HDR composite selected (0E7BBBB4 == 1)".into()));
+        }
+        if self.source != ColorArm::OrderedUiSource {
+            return Err(route(format!("no sampled scene owner for {:?}", self.source)));
+        }
+        if !matches!(self.destination, ColorArm::SelectedOutput { .. }) {
+            return Err(route(format!("unresolved destination {:?}", self.destination)));
+        }
+        let recording = closed.ok_or_else(|| route("ordered-UI scope did not close successfully".into()))?;
+        let mut issues = EndpointIssues::default();
+        let colour = crate::startup_job30_ui_scope::sampled_scene_colour(self.record)
+            .map_err(|e| issues.add(0, format!("scene 7: {e:#}"))).ok();
+        let previous = colour.as_ref().and_then(|target| target.previous_access()
+            .map_err(|e| issues.add(1, format!("scene 7 previous access: {e:#}"))).ok());
+        let output = world_frame_end::current_primary_output()
+            .map_err(|e| issues.add(2, format!("primary: {e:#}"))).ok();
+        issues.check(
+            recording,
+            colour.as_ref().map(|target| *target.binding().image),
+            previous.map(|access| access.layout),
+            output.as_ref().map(|primary| {
+                let facts = primary.facts.fact();
+                (primary.frame, primary.world_frame, facts.image, facts.view_usage)
+            }),
+        );
+        match (colour, previous, output) {
+            (Some(colour), Some(previous), Some(output)) if issues.mask == 0 =>
+                Ok(Pass92Endpoints { request: self, colour, previous, output }),
+            _ => Err(Pass92Failure { mask: issues.mask, reason: issues.reasons.join("; ") }),
+        }
     }
 }
 
@@ -552,14 +635,41 @@ mod tests {
         assert_eq!(request.destination, ColorArm::SelectedOutput { index: 2 });
         assert_eq!(request.destination_cell, 0x7654);
         assert_eq!(request.hdr, 0);
-        assert!(request.pass92_source(None).err().unwrap().to_string().contains("scope"));
+        assert!(request.pass92_endpoints(None).err().unwrap().to_string().contains("scope"));
         cells.bytes.insert(HDR_OUTPUT_ENABLE, 1);
         let TailRoute::Composite(hdr) = tail_route(&cells, &saved) else { panic!("missing HDR tail") };
-        assert!(hdr.pass92_source(None).err().unwrap().to_string().contains("HDR"));
+        assert!(hdr.pass92_endpoints(None).err().unwrap().to_string().contains("HDR"));
         for secondary in [1, 2, 255] {
             cells.bytes.insert(SECONDARY_OUTPUT_ENABLE, secondary);
             assert_eq!(tail_route(&cells, &saved), TailRoute::Secondary(secondary));
         }
+    }
+
+    #[test]
+    fn pass92_collects_independent_endpoint_failures() {
+        use ash::vk::Handle;
+        let frame = sv_frame::FrameGeneration::synthetic(1, 2);
+        let other = sv_frame::FrameGeneration::synthetic(2, 2);
+        let image = vk::Image::from_raw(1);
+        let mut issues = EndpointIssues::default();
+        issues.check(frame, Some(image), Some(vk::ImageLayout::UNDEFINED),
+            Some((other, false, image, vk::ImageUsageFlags::SAMPLED)));
+        assert_eq!(issues.mask, 0b1111_1000);
+        assert_eq!(issues.reasons.len(), 5);
+        let mut missing = EndpointIssues::default();
+        missing.check(frame, None, None, Some((frame, false, image, vk::ImageUsageFlags::COLOR_ATTACHMENT)));
+        assert_eq!(missing.mask, 1 << 5);
+    }
+
+    #[test]
+    fn pass92_allows_distinct_world_primary_and_defined_source_before_transition() {
+        use ash::vk::Handle;
+        let frame = sv_frame::FrameGeneration::synthetic(1, 2);
+        let mut issues = EndpointIssues::default();
+        issues.check(frame, Some(vk::Image::from_raw(1)), Some(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL),
+            Some((frame, true, vk::Image::from_raw(2), vk::ImageUsageFlags::COLOR_ATTACHMENT)));
+        assert_eq!(issues.mask, 0);
+        assert!(issues.reasons.is_empty());
     }
 
     #[test]

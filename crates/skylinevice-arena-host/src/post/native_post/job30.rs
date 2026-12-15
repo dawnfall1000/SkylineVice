@@ -364,16 +364,18 @@ fn run_tail(live: &dyn SelectorTitle, selection: &OutputSelection, closed: Optio
     };
     // Acquire on every selected call, even when the observation has already been logged.
     // This does not publish an output write until the pass has actually recorded.
-    let source = request.pass92_source(closed);
-    let key = job30_ui::arm_key(request.source) << 32
-        | job30_ui::arm_key(request.destination) << 16
-        | u64::from(request.hdr) << 8
-        | u64::from(closed.is_some()) << 1
-        | u64::from(source.is_ok());
-    sv_core::startup_guard_log::observe_once("job 30 tail composite", key, || match &source {
+    let endpoints = request.pass92_endpoints(closed);
+    let key = job30_ui::arm_key(request.source) << 40
+        | job30_ui::arm_key(request.destination) << 24
+        | u64::from(request.hdr) << 16
+        | u64::from(closed.is_some()) << 9
+        | u64::from(endpoints.is_ok()) << 8
+        | endpoints.as_ref().err().map_or(0, |error| u64::from(error.mask));
+    sv_core::startup_guard_log::observe_once("job 30 tail composite", key, || match &endpoints {
         Ok(pass) => format!(
-            "SkylineVice job 30 02DA797B -> 02F5F0C0 {:?}: pass 92 scene 7 sampled source {:#x} resolved on {:?}, recording pending",
-            pass.request, pass.colour.title_identity(), pass.recording
+            "SkylineVice job 30 02DA797B -> 02F5F0C0 {:?}: pass 92 scene 7 sampled source {:#x} previous layout={:?} stage={:?} access={:?}, primary generation={} extent={:?} on {:?}, recording pending",
+            pass.request, pass.colour.title_identity(), pass.previous.layout, pass.previous.stage,
+            pass.previous.access, pass.output.output_generation, pass.output.facts.fact().extent, pass.output.frame
         ),
         Err(error) => format!("SkylineVice job 30 02DA797B -> 02F5F0C0 {request:?} omitted: {error:#}"),
     });
