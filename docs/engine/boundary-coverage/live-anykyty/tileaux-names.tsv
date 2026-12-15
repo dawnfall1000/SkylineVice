@@ -1,0 +1,21 @@
+va	name	kind	comment
+00931D72	LoadAuxiliaryMaskRevealSemantic	code	C0369F4 selects the sampled alias BE85BE8 through 0092A310. CS2707 gathers from USER0+900 at AC.
+0299A9D2	ResolveAuxiliaryMaskRevealHash	code	Hash 754943FC class zero resolves via 0299ADE0 to C0369F4. The source at 00931D6B is the cascade composite sampled view.
+036B3F12	TestAuxiliaryPackedSceneAccess	code	BE85DDC and BE869C0 bit 5 gate BF1A400 bookkeeping only. Both paths reach the two auxiliary mask dispatches.
+036B4064	BindFullAuxiliaryTileWriter	code	Publish B9AABF8 via B9AAAB4 for CS2707 USER2+10 storage. B9AABF0 is the primary wrapper of this R8_UNORM image.
+036B40CA	SelectFullAuxiliaryTileStage	code	Select tiled_lighting variation 4 at pass table +60h with selector B9AAAF2. Mounted selector 1 identifies CS2707.
+036B4234	DispatchFullAuxiliaryTileMask	code	Group counts use the selected B9AABF0 mip extent. CS2707 gathers scene13 and the cascade composite, reads projection +4C and F11+30, then stores a full tile mask.
+036B430B	BindAuxiliaryTileReductionSource	code	Use the sampled view of B9AABF0 via B9AAA4E for CS2708 USER2+0. This same semantic later names the reduced mask for VS6348.
+036B43A8	BindReducedAuxiliaryTileWriter	code	Publish B9AAC08 via B9AAAB4 for CS2708 USER2+20 storage. This replaces the full-resolution writer in the preceding dispatch.
+036B440E	SelectReducedAuxiliaryTileStage	code	Select tiled_lighting variation 5 at pass table +78h with selector B9AAAF2. Mounted selector 1 identifies CS2708.
+036B4578	DispatchReducedAuxiliaryTileMask	code	Groups use B9AAC00 selected mip dimensions. CS2708 clamps source coordinates to F11+18 and +1C then computes an integer maximum across 8x8 lanes and stores R8_UNORM.
+036B6345	BindTiledLightingReducedMaskA	code	Publish B9AABB8 backing sampled view via B9AAA4C. CS2706 wrote B9AABC0. VS6348 consumes one of the two unsigned masks.
+036B639B	BindTiledLightingReducedMaskB	code	Publish B9AABE0 backing sampled view via B9AAA50. CS2706 wrote B9AABE8. VS6348 consumes the second unsigned mask.
+036B63F1	BindTiledLightingAuxiliaryMask	code	Publish B9AAC00 backing sampled view via B9AAA4E. VS6348 reads USER4+C0 at 01D8 to select the tile variant.
+041FE140	SetFullAuxiliaryTileFormat	code	Recipe format 3Dh maps to R8_UNORM. The full primary B9AABF0 and storage B9AABF8 are scoped to range 78.
+041FE3FB	SetReducedAuxiliaryTileFormat	code	Recipe format 3Dh maps to R8_UNORM. Reduced primary B9AAC00 and storage B9AAC08 span ranges 78 to 85.
+0B9AABF0	FullAuxiliaryTileMaskPrimary	data	Selected dimensions at 036B41F5 and sampled view at 036B430B. Paired with B9AABF8.
+0B9AABF8	FullAuxiliaryTileMaskStorage	data	Range 78 CS2707 output wrapper at 036B4064.
+0B9AAC00	ReducedAuxiliaryTileMaskPrimary	data	CS2708 group dimensions at 036B4539 and VS6348 sampled view at 036B63F1.
+0B9AAC08	ReducedAuxiliaryTileMaskStorage	data	Range 78 CS2708 output wrapper at 036B43A8. Primary used by VS6348 in range 80.
+0C0369F4	AuxiliaryMaskRevealSemanticId	data	Class zero semantic 754943FC from 0299A9D2 receives BE85BE8 at 00931D72 for the shadow gather in CS2707.
