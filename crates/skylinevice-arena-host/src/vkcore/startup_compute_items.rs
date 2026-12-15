@@ -139,7 +139,8 @@ impl Drop for PoolLease {
     }
 }
 
-type RouteKey = (usize, &'static str, StageId, bool);
+/// (image, effect, stage, capture owner, per-dispatch component signature; empty = all-Float default).
+type RouteKey = (usize, &'static str, StageId, bool, binder::CompSignature);
 static ROUTES: Mutex<Option<HashMap<RouteKey, Result<Arc<Route>, String>>>> = Mutex::new(None);
 
 /// Enabled shader features of the renderer device (CPU lowering policy).
@@ -180,11 +181,13 @@ fn claim_compute_strides(plan: &mut BindPlan) -> Result<Vec<(u32, u32)>> {
     Ok(strides)
 }
 
-fn build_route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId, capture: bool) -> Result<Arc<Route>> {
+fn build_route(
+    image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId, capture: bool, comps: &binder::CompSignature,
+) -> Result<Arc<Route>> {
     ensure!(id.family == 5, "{name}: stage {}-{} is not compute", id.family, id.ordinal);
     let enabled = enabled_features()?;
     let pass = PassStages::Compute(id);
-    let mut stages = binder::lower_pass(ready, &pass, enabled)
+    let mut stages = binder::lower_pass_with(ready, &pass, enabled, comps)
         .with_context(|| format!("{name} CS {} does not lower", id.ordinal))?;
     ensure!(stages.len() == 1, "{name} CS {}: expected one compute stage", id.ordinal);
     let stage = stages.remove(0);
@@ -221,18 +224,21 @@ fn build_route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, i
 }
 
 fn route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId) -> Result<Arc<Route>> {
-    route_for(image, name, ready, id, false)
+    route_for(image, name, ready, id, false, &binder::CompSignature::default())
 }
 
-fn route_for(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId, capture: bool) -> Result<Arc<Route>> {
-    let key = (image, name, id, capture);
+/// Routes of a new component signature are lowered on first use and cached like the default.
+fn route_for(
+    image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId, capture: bool, comps: &binder::CompSignature,
+) -> Result<Arc<Route>> {
+    let key = (image, name, id, capture, comps.clone());
     {
         let routes = ROUTES.lock().ok().context("compute-item routes poisoned")?;
         if let Some(known) = routes.as_ref().and_then(|m| m.get(&key)) {
             return known.clone().map_err(anyhow::Error::msg);
         }
     }
-    let built = build_route(image, name, ready, id, capture).map_err(|e| format!("{e:#}"));
+    let built = build_route(image, name, ready, id, capture, comps).map_err(|e| format!("{e:#}"));
     let mut routes = ROUTES.lock().ok().context("compute-item routes poisoned")?;
     routes
         .get_or_insert_with(HashMap::new)
@@ -251,18 +257,21 @@ pub(crate) fn prewarm(
     gpu(&route, &device).map(drop)
 }
 
+/// Resolve one capture block's descriptors on the default (all-Float) route, then select the
+/// route of the block's component signature (lowered on first use) for its bound views.
+/// The returned signature selects the same route in [`record_capture`].
 pub(crate) fn prepare_capture(
     image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId,
     mem: &crate::native_geometry::title_mem::ImageMemory, set: usize, effect: usize,
     vertex: Result<crate::startup_reader_draws::BufferSlice>, material: Result<(u8,Vec<u8>)>,
     slots: crate::native_geometry::meshlet_slots::Inputs<'_>,
-) -> Result<ComputeBinds> {
-    let route = route_for(image, name, ready, id, true)?;
-    let owner = route.capture.as_ref().context("missing capture plan")?;
+) -> Result<(ComputeBinds, binder::CompSignature)> {
+    let base = route_for(image, name, ready, id, true, &binder::CompSignature::default())?;
+    let owner = base.capture.as_ref().context("missing capture plan")?;
     let (device, limits) = crate::vk_device::with_startup_device(|instance, physical, device| {
         Ok((device.clone(), unsafe { instance.get_physical_device_properties(physical) }.limits))
     })?;
-    let mut plan = route.plan.clone();
+    let mut plan = base.plan.clone();
     let sampler = owner.sampler_writes(image, &device);
     let texture = material.and_then(|(index, bytes)| {
         let user = owner.material_user(index)?;
@@ -276,18 +285,12 @@ pub(crate) fn prepare_capture(
             Ok(slice.clone())
         })
     });
-    // Layouts require a verified inline span. Never cache a frame's resource
-    // leases on the route. Only the immutable pipeline survives the block.
-    let pipeline = match &inline {
-        Ok(_) => gpu_with_plan(&route, &device, &plan).map(drop),
-        Err(_) => Err(anyhow::anyhow!("needs vertex span")),
-    };
+    let vertex_ready = inline.is_ok();
     let mut writes = Vec::new();
     let mut shared = slots.resolve(&plan);
     let mut status = Vec::new();
     let mut failed = false;
-    for (label, result) in [("sampler", sampler), ("material", texture), ("vertex", inline),
-        ("pipeline", pipeline.map(|_| Vec::new())),
+    for (label, result) in [("sampler", sampler), ("material", texture), ("vertex", inline.map(|_| Vec::new())),
         ("slots", shared.as_mut().map(|b| std::mem::take(&mut b.writes)).map_err(|e| anyhow::anyhow!("{e:#}")))] {
         match result {
             Ok(items) => {
@@ -300,13 +303,36 @@ pub(crate) fn prepare_capture(
             }
         }
     }
+    if !vertex_ready {
+        status.push("pipeline=needs vertex span".into());
+    }
     ensure!(!failed, "{}", status.join(", "));
     let mut binds = shared?;
+    // The views this block binds decide the declared component types (VUID-vkCmdDispatch-format-07753).
+    let mut views = binder::bound_views(&writes);
+    views.extend(binds.natives.iter().filter_map(|(_, binding, native)| binder::BoundView::of_native(*binding, native)));
+    let comps = binder::component_signature(&plan, &[base.stage.program()], &views)
+        .with_context(|| format!("CS {} component signature", id.ordinal))?;
+    let route = if comps.is_empty() {
+        base.clone()
+    } else {
+        let variant = route_for(image, name, ready, id, true, &comps)
+            .with_context(|| format!("CS {} component variant {comps:?}", id.ordinal))?;
+        binder::specialize(&mut plan, &[base.stage.program()], &[variant.stage.program()])?;
+        sv_core::startup_guard_log::observe_once("meshlet capture component variant", log_key(name, id), || {
+            format!("{name} CS {} component signature {comps:?}", id.ordinal)
+        });
+        variant
+    };
+    binder::check_components(&plan, &views).with_context(|| format!("CS {} bound views", id.ordinal))?;
+    // Layouts require a verified inline span. Never cache a frame's resource
+    // leases on the route. Only the immutable pipeline survives the block.
+    gpu_with_plan(&route, &device, &plan).with_context(|| format!("pipeline ({})", status.join(", ")))?;
     ensure!(writes.len() == plan.bindings.len() && plan.bindings.iter().all(|b|
         writes.iter().filter(|w| w.set == 0 && w.binding == b.binding && w.ty == b.ty).count() == 1
     ), "CS {} incomplete or duplicate capture descriptors", id.ordinal);
     binds.writes = writes;
-    Ok(binds)
+    Ok((binds, comps))
 }
 
 #[path = "tessellation_flush.rs"]
@@ -363,10 +389,10 @@ impl CaptureFlush {
 
 pub(crate) fn record_capture(
     image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId,
-    binds: ComputeBinds, bin: u32, first: u32, count: u32,
+    binds: ComputeBinds, comps: &binder::CompSignature, bin: u32, first: u32, count: u32,
 ) -> Result<()> {
     ensure!(bin < 16 && (1..=32).contains(&count), "invalid capture bin {bin} or groups {count}");
-    let route = route_for(image, name, ready, id, true)?;
+    let route = route_for(image, name, ready, id, true, comps)?;
     // ELF 003130C2 writes two adjacent values. The linked third scalar
     // addresses the single rebased material record at index zero.
     let values = [0x44d3_c400 + bin, first, 0];

@@ -2863,4 +2863,56 @@ mod tests {
         assert!(matches!(bind_map(&r, 1, &bad), Err(BindError::ClassMismatch { .. })));
         assert!(matches!(bind_map(&r, 1, &[]), Err(BindError::NoSlot { .. })));
     }
+
+    /// AA3b: a per-draw component signature (`comp_hints`) declares a sampled image bound to an
+    /// R16_UINT view as `Uint`; the module stays valid (VUID-vkCmdDispatch-format-07753).
+    #[test]
+    fn uint_bound_sampled_image_lowers_to_uint_image_type_and_validates() {
+        let words = [
+            0xf40c_0200u32, 0xfa00_0010, // s_load_dwordx8 s[8:15], s[0:1], 0x10: T# at USER[0]+0x10
+            0xf000_0108, 0x0002_0800, // image_load v8, v[0:1], s[8:15] dmask 0x1 2D
+            0xbf81_0000,
+        ];
+        let code: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        let mut input = StageInput::new(crate::StageKey { family: 5, ordinal: 1 }, crate::Stage::Compute, &code);
+        input.user_sgprs = 2;
+        input.compute = Some(crate::ComputeIn { workgroup: [64, 1, 1], workitem_id_components: 3, ..Default::default() });
+        let path = ResourcePath::user(0, 0x10).key();
+        let image = |opts: &ReflectOptions| {
+            let lowered = crate::lower_with_reflection(&input, &crate::Options::default(), opts).unwrap();
+            let kinds: Vec<_> = lowered.descriptors.iter().filter(|d| d.source.key() == path).map(|d| d.kind.clone()).collect();
+            (lowered, kinds)
+        };
+        let (_, default) = image(&ReflectOptions::default());
+        assert_eq!(default, [DescKind::SampledImage { dim: ApiDim::D2, arrayed: false, ms: false, comp: Comp::Float }]);
+        let mut opts = ReflectOptions::default();
+        opts.comp_hints.insert(path.clone(), Comp::Uint);
+        let (lowered, typed) = image(&opts);
+        assert_eq!(typed, [DescKind::SampledImage { dim: ApiDim::D2, arrayed: false, ms: false, comp: Comp::Uint }]);
+        // OpTypeImage %uint 2D ... Sampled=1: word 2 is the sampled type, an OpTypeInt with signedness 0.
+        let mut ints = std::collections::BTreeMap::new();
+        let mut sampled_types = Vec::new();
+        let mut stream = &lowered.spirv[5..];
+        while let Some(&head) = stream.first() {
+            let (count, opcode) = ((head >> 16) as usize, head & 0xffff);
+            assert!(count != 0 && count <= stream.len(), "malformed module");
+            match opcode {
+                21 => { ints.insert(stream[1], (stream[2], stream[3])); } // OpTypeInt id width signedness
+                25 => sampled_types.push((stream[2], stream[7])), // OpTypeImage sampled-type, Sampled
+                _ => {}
+            }
+            stream = &stream[count..];
+        }
+        assert!(sampled_types.iter().any(|&(ty, sampled)| sampled == 1 && ints.get(&ty) == Some(&(32, 0))),
+            "no unsigned sampled OpTypeImage in {sampled_types:?}");
+        let check = crate::harness::spvcheck::check_module(&lowered.spirv);
+        assert!(check.ok(), "{:?}", check.errors);
+        if let Some(tool) = crate::harness::spvcheck::find_spirv_val() {
+            let file = std::env::temp_dir().join(format!("sv-aa3b-uint-sampled-{}.spv", std::process::id()));
+            std::fs::write(&file, crate::harness::spvcheck::bytes_from_words(&lowered.spirv)).unwrap();
+            let result = crate::harness::spvcheck::run_external(&tool, &file, "vulkan1.3");
+            let _ = std::fs::remove_file(&file);
+            assert!(matches!(result, crate::harness::spvcheck::ExtResult::Pass), "spirv-val: {result:?}");
+        }
+    }
 }

@@ -66,7 +66,7 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use sv_shader::{BindingDetail, DescKind, Descriptor, Lowered};
+use sv_shader::{BindingDetail, Comp, DescKind, Descriptor, Lowered};
 
 use crate::startup_reader_draws::{BufferSlice, DescriptorResource, DescriptorWrite, SlotKey, SlotTarget, Table};
 use crate::startup_state_registry as state;
@@ -1086,7 +1086,20 @@ pub(crate) fn bind_request(request: &crate::startup_reader_draws::PipelineReques
 
 /// Resolve the current view-dependent checks of an already joined link/reflect plan.
 /// The request keys must be those of `plan`, with the same stage programs.
-pub(crate) fn bind_request_views(request: &crate::startup_reader_draws::PipelineRequest<'_>, programs: &[StageProgram<'_>], mut plan: BindPlan) -> Result<BindPlan> {
+pub(crate) fn bind_request_views(request: &crate::startup_reader_draws::PipelineRequest<'_>, programs: &[StageProgram<'_>], plan: BindPlan) -> Result<BindPlan> {
+    bind_request_views_with(request, programs, plan, check_native)
+}
+
+/// [`bind_request_views`] without the component-type check: for owners that choose the draw's
+/// [`CompSignature`] from these views and then run [`check_components`] on the specialized plan.
+pub(crate) fn bind_request_views_deferred(request: &crate::startup_reader_draws::PipelineRequest<'_>, programs: &[StageProgram<'_>], plan: BindPlan) -> Result<BindPlan> {
+    bind_request_views_with(request, programs, plan, check_native_shape)
+}
+
+fn bind_request_views_with(
+    request: &crate::startup_reader_draws::PipelineRequest<'_>, programs: &[StageProgram<'_>], mut plan: BindPlan,
+    check_native: fn(&PlannedBinding, &crate::startup_reader_chokes::NativeBinding) -> Result<()>,
+) -> Result<BindPlan> {
     plan.require_automatic_images()?;
     plan.title_image = Some(request.image);
     for (key, view) in request.slots {
@@ -1187,9 +1200,20 @@ fn format_channels(format: vk::Format) -> Option<u8> {
 }
 
 /// Bind-time guard for one slot-served binding against the native view behind the slot: descriptor
-/// family, then the reflected single-slot contracts. A mismatch is a focused refusal, never a silently
-/// wrong descriptor.
+/// family, the reflected single-slot contracts, then the shared component-type check
+/// ([`check_component`]). A mismatch is a focused refusal, never a silently wrong descriptor.
 pub(crate) fn check_native(b: &PlannedBinding, native: &crate::startup_reader_chokes::NativeBinding) -> Result<()> {
+    check_native_shape(b, native)?;
+    if let Some(view) = BoundView::of_native(b.binding, native) {
+        check_component(b, &view)?;
+    }
+    Ok(())
+}
+
+/// [`check_native`] without the component-type check. Only for owners that resolve a draw's views
+/// before choosing its component signature ([`component_signature`]); they must call
+/// [`check_components`] on the specialized plan before recording.
+pub(crate) fn check_native_shape(b: &PlannedBinding, native: &crate::startup_reader_chokes::NativeBinding) -> Result<()> {
     use crate::startup_reader_chokes::NativeBinding;
     match (b.ty, native) {
         (vk::DescriptorType::SAMPLED_IMAGE, NativeBinding::Image { usage, format, range, .. }) => {
@@ -1223,6 +1247,240 @@ pub(crate) fn check_native(b: &PlannedBinding, native: &crate::startup_reader_ch
             }
         }
         (ty, native) => bail!("binding {} ({ty:?}) cannot be served by {native:?}", b.binding),
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------------ component types (VUID-*-format-07753)
+
+/// Numeric class of a view format: the `Sampled Type` the shader's `OpTypeImage` must declare for it.
+/// Depth, packed float, normalized, sRGB and compressed formats are `Float`.
+pub(crate) fn format_component(format: vk::Format) -> Comp {
+    use vk::Format as F;
+    match format {
+        F::R8_UINT | F::R8G8_UINT | F::R8G8B8_UINT | F::B8G8R8_UINT | F::R8G8B8A8_UINT | F::B8G8R8A8_UINT
+        | F::A8B8G8R8_UINT_PACK32 | F::A2R10G10B10_UINT_PACK32 | F::A2B10G10R10_UINT_PACK32
+        | F::R16_UINT | F::R16G16_UINT | F::R16G16B16_UINT | F::R16G16B16A16_UINT
+        | F::R32_UINT | F::R32G32_UINT | F::R32G32B32_UINT | F::R32G32B32A32_UINT
+        | F::R64_UINT | F::R64G64_UINT | F::R64G64B64_UINT | F::R64G64B64A64_UINT | F::S8_UINT => Comp::Uint,
+        F::R8_SINT | F::R8G8_SINT | F::R8G8B8_SINT | F::B8G8R8_SINT | F::R8G8B8A8_SINT | F::B8G8R8A8_SINT
+        | F::A8B8G8R8_SINT_PACK32 | F::A2R10G10B10_SINT_PACK32 | F::A2B10G10R10_SINT_PACK32
+        | F::R16_SINT | F::R16G16_SINT | F::R16G16B16_SINT | F::R16G16B16A16_SINT
+        | F::R32_SINT | F::R32G32_SINT | F::R32G32B32_SINT | F::R32G32B32A32_SINT
+        | F::R64_SINT | F::R64G64_SINT | F::R64G64B64_SINT | F::R64G64B64A64_SINT => Comp::Sint,
+        _ => Comp::Float,
+    }
+}
+
+/// Typed storage declaration for an integer storage view (`ReflectOptions::storage_formats`).
+pub(crate) fn storage_image_format(format: vk::Format) -> Option<sv_shader::reflect::StorageImageFormat> {
+    use sv_shader::reflect::StorageImageFormat as S;
+    Some(match format {
+        vk::Format::R8_UINT => S::R8Uint,
+        vk::Format::R16_UINT => S::R16Uint,
+        vk::Format::R32_UINT => S::R32Uint,
+        vk::Format::R32G32_UINT => S::Rg32Uint,
+        _ => return None,
+    })
+}
+
+/// Component type a descriptor declares (`None`: buffers and samplers carry none).
+pub(crate) fn declared_component(kind: &DescKind) -> Option<Comp> {
+    match kind {
+        DescKind::SampledImage { comp, .. } | DescKind::StorageImage { comp, .. } | DescKind::TexelBuffer { comp, .. } => Some(*comp),
+        _ => None,
+    }
+}
+
+fn with_component(kind: &DescKind, value: Comp) -> DescKind {
+    let mut kind = kind.clone();
+    if let DescKind::SampledImage { comp, .. } | DescKind::StorageImage { comp, .. } | DescKind::TexelBuffer { comp, .. } = &mut kind {
+        *comp = value;
+    }
+    kind
+}
+
+/// One view the draw binds at a planned binding (a single descriptor or one array element).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct BoundView {
+    pub binding: u32,
+    pub format: vk::Format,
+    pub comp: Comp,
+    pub owner: &'static str,
+}
+
+impl BoundView {
+    /// Image views (a stencil-only aspect reads unsigned integers) and typed buffer views.
+    pub(crate) fn of_native(binding: u32, native: &crate::startup_reader_chokes::NativeBinding) -> Option<Self> {
+        use crate::startup_reader_chokes::NativeBinding;
+        let (format, comp, owner) = match native {
+            NativeBinding::Image { format, range, owner, .. } => {
+                let comp = if range.aspect_mask == vk::ImageAspectFlags::STENCIL { Comp::Uint } else { format_component(*format) };
+                (*format, comp, *owner)
+            }
+            NativeBinding::Buffer { format: Some(format), owner, .. } => (*format, format_component(*format), *owner),
+            NativeBinding::Buffer { format: None, .. } => return None,
+        };
+        (format != vk::Format::UNDEFINED).then_some(Self { binding, format, comp, owner })
+    }
+}
+
+/// The set-0 image and texel views of owner-assembled descriptor writes.
+pub(crate) fn bound_views<'a>(writes: impl IntoIterator<Item = &'a DescriptorWrite>) -> Vec<BoundView> {
+    let mut out = Vec::new();
+    for w in writes.into_iter().filter(|w| w.set == 0) {
+        match &w.resource {
+            DescriptorResource::Image { binding, .. } => out.extend(BoundView::of_native(w.binding, binding)),
+            DescriptorResource::ImageArray(views) => out.extend(views.iter().filter_map(|v| BoundView::of_native(w.binding, v))),
+            DescriptorResource::Texel(texel) if texel.format != vk::Format::UNDEFINED => out.push(BoundView {
+                binding: w.binding, format: texel.format, comp: format_component(texel.format), owner: "texel view",
+            }),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The native views behind slot-served bindings of `plan`.
+pub(crate) fn slot_views(plan: &BindPlan, views: &[(SlotKey, crate::startup_reader_draws::SlotView)]) -> Vec<BoundView> {
+    let mut out = Vec::new();
+    for (key, view) in views {
+        let crate::startup_reader_draws::SlotView::Native(native) = view else { continue };
+        for b in plan.bindings.iter().filter(|b| b.slot == Some(*key)) {
+            out.extend(BoundView::of_native(b.binding, native));
+        }
+    }
+    out
+}
+
+/// Shared component-type refusal: the declared `Sampled Type` must be the numeric class of the bound
+/// view's format (VUID-vkCmdDraw*/Dispatch*-format-07753). Never submit the mismatched draw.
+pub(crate) fn check_component(b: &PlannedBinding, view: &BoundView) -> Result<()> {
+    let Some(declared) = declared_component(&b.kind) else { return Ok(()) };
+    ensure!(
+        declared == view.comp,
+        "component type refusal: binding {} ({:?}, source {:?}, slot {:?}) declares {declared:?} components; the bound {} view is {:?} ({:?})",
+        b.binding, b.ty, b.source, b.slot, view.owner, view.format, view.comp
+    );
+    Ok(())
+}
+
+/// [`check_component`] for every bound view of the draw; all mismatches are reported together.
+pub(crate) fn check_components(plan: &BindPlan, views: &[BoundView]) -> Result<()> {
+    let mut refused = Vec::new();
+    for view in views {
+        for b in plan.bindings.iter().filter(|b| b.binding == view.binding) {
+            if let Err(e) = check_component(b, view) {
+                let text = format!("{e:#}");
+                if !refused.contains(&text) {
+                    refused.push(text);
+                }
+            }
+        }
+    }
+    ensure!(refused.is_empty(), "{}", refused.join("; "));
+    Ok(())
+}
+
+/// One non-Float component a stage must declare for a resource path.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct CompHint {
+    /// `vk::ShaderStageFlags` of the planned stage.
+    pub stage: u32,
+    /// `ResourcePath::key()` of the stage's descriptor.
+    pub path: String,
+    pub comp: Comp,
+    /// Exact typed storage format for a static storage image (`ReflectOptions::storage_formats`).
+    pub storage: Option<vk::Format>,
+}
+
+/// Per-draw component signature: the resource paths whose bound view is not Float, sorted by
+/// (stage, path). Empty = the all-Float default every prewarm lowers. Part of program and pipeline keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct CompSignature(pub Vec<CompHint>);
+
+impl CompSignature {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Add this signature's hints for one stage to its owner hints (the bound type wins).
+    pub(crate) fn apply(&self, opts: &mut sv_shader::reflect::ReflectOptions, stage: vk::ShaderStageFlags) {
+        for hint in self.0.iter().filter(|h| h.stage == stage.as_raw()) {
+            opts.comp_hints.insert(hint.path.clone(), hint.comp);
+            if let Some(format) = hint.storage.and_then(storage_image_format) {
+                opts.storage_formats.insert(hint.path.clone(), format);
+            }
+        }
+    }
+
+    /// Whether any hint targets `stage`.
+    pub(crate) fn touches(&self, stage: vk::ShaderStageFlags) -> bool {
+        self.0.iter().any(|h| h.stage == stage.as_raw())
+    }
+}
+
+/// The component signature of one draw/dispatch from the views it binds to `plan`'s bindings.
+/// Views of one path in one stage must share a numeric class (one declaration serves all elements).
+pub(crate) fn component_signature(plan: &BindPlan, programs: &[StageProgram<'_>], views: &[BoundView]) -> Result<CompSignature> {
+    ensure!(programs.len() == plan.stages.len(), "component signature: {} programs for {} planned stages", programs.len(), plan.stages.len());
+    let mut hints: BTreeMap<(u32, String), (Comp, Option<vk::Format>)> = BTreeMap::new();
+    let mut conflicts = Vec::new();
+    for view in views.iter().filter(|v| v.comp != Comp::Float) {
+        let Some(b) = plan.bindings.iter().find(|b| b.binding == view.binding) else { continue };
+        if declared_component(&b.kind).is_none() {
+            continue;
+        }
+        for (program, stage) in programs.iter().zip(&plan.stages) {
+            for &(local, merged) in stage.remap.iter().filter(|(_, merged)| *merged == view.binding) {
+                let d = program.lowered.descriptors.iter().find(|d| d.binding == local).with_context(|| {
+                    format!("{}: planned binding {merged} remaps missing descriptor {local}", program.lowered.key)
+                })?;
+                let storage = (matches!(d.kind, DescKind::StorageImage { .. }) && !d.source.dynamic
+                    && storage_image_format(view.format).is_some()).then_some(view.format);
+                let key = (stage.flags.as_raw(), d.source.key());
+                match hints.get(&key) {
+                    Some(&previous) if previous != (view.comp, storage) => conflicts.push(format!(
+                        "{} {}: bound views disagree ({previous:?} and {:?} {:?})", program.lowered.key, key.1, view.comp, view.format)),
+                    Some(_) => {}
+                    None => {
+                        hints.insert(key, (view.comp, storage));
+                    }
+                }
+            }
+        }
+    }
+    ensure!(conflicts.is_empty(), "component signature: {}", conflicts.join("; "));
+    Ok(CompSignature(hints.into_iter().map(|((stage, path), (comp, storage))| CompHint { stage, path, comp, storage }).collect()))
+}
+
+/// Adopt the component types of `variant` (the same stages lowered for a [`CompSignature`]) into
+/// `plan`, which was joined against `base`. Every other descriptor and push fact must be identical,
+/// so the draw's resolved writes and layouts stay valid; anything else is a named refusal.
+pub(crate) fn specialize(plan: &mut BindPlan, base: &[StageProgram<'_>], variant: &[StageProgram<'_>]) -> Result<()> {
+    ensure!(base.len() == variant.len() && base.len() == plan.stages.len(), "component variant stage count changed");
+    let mut adopted: BTreeMap<u32, Comp> = BTreeMap::new();
+    for ((b, v), stage) in base.iter().zip(variant).zip(&plan.stages) {
+        let (bl, vl) = (b.lowered, v.lowered);
+        ensure!(b.flags == v.flags && bl.push == vl.push && bl.workgroup == vl.workgroup
+            && bl.descriptors.len() == vl.descriptors.len(),
+            "{}: component variant changed the stage interface", vl.key);
+        for (bd, vd) in bl.descriptors.iter().zip(&vl.descriptors) {
+            ensure!(bd.set == vd.set && bd.binding == vd.binding && bd.source == vd.source && bd.writable == vd.writable
+                && bd.detail == vd.detail && with_component(&bd.kind, Comp::Float) == with_component(&vd.kind, Comp::Float),
+                "{}: component variant changed descriptor {} ({:?} -> {:?})", vl.key, bd.binding, bd.kind, vd.kind);
+        }
+        for &(local, merged) in &stage.remap {
+            let Some(comp) = vl.descriptors.iter().find(|d| d.binding == local).and_then(|d| declared_component(&d.kind)) else { continue };
+            if let Some(previous) = adopted.insert(merged, comp) {
+                ensure!(previous == comp, "binding {merged}: stages declare {previous:?} and {comp:?}");
+            }
+        }
+    }
+    for b in &mut plan.bindings {
+        if let Some(&comp) = adopted.get(&b.binding) {
+            b.kind = with_component(&b.kind, comp);
+        }
     }
     Ok(())
 }
@@ -1552,6 +1810,16 @@ pub(crate) fn lower_pass(
     pass: &crate::startup_effect_readiness::PassStages,
     enabled: crate::vk_device::EnabledShaderFeatures,
 ) -> Result<Vec<LoweredStage>> {
+    lower_pass_with(readiness, pass, enabled, &CompSignature::default())
+}
+
+/// [`lower_pass`] for one per-draw component signature (empty = the all-Float default).
+pub(crate) fn lower_pass_with(
+    readiness: &crate::startup_effect_readiness::EffectReadiness,
+    pass: &crate::startup_effect_readiness::PassStages,
+    enabled: crate::vk_device::EnabledShaderFeatures,
+    comps: &CompSignature,
+) -> Result<Vec<LoweredStage>> {
     use crate::startup_effect_readiness::PassStages;
     let ids = match pass {
         PassStages::Graphics { vertex, fragment, .. } => {
@@ -1564,7 +1832,7 @@ pub(crate) fn lower_pass(
     };
     ids.into_iter()
         .map(|(flags, id)| {
-            let lowered = super::lower_pass_stage_with_features(readiness, pass, id, enabled)
+            let lowered = super::lower_pass_stage_adjusted(readiness, pass, id, enabled, &|hints| comps.apply(hints, flags))
                 .with_context(|| format!("stage {}-{}", id.family, id.ordinal))?;
             let program = readiness
                 .stage(id)
@@ -3127,5 +3395,153 @@ mod tests {
         assert_eq!(out[16], 3);
         assert_eq!(out[21], 32);
         assert!(relocate(&words, &[(1, 3)], 0).is_err());
+    }
+
+    // ---------------------------------------------------------- AA3b component types
+
+    fn comp_stage(comp: Comp) -> Lowered {
+        let mut stage = sampler_bank_stage();
+        stage.stage = sv_shader::Stage::Compute;
+        let dim = sv_shader::ImageDim::D2;
+        let mut storage = desc(7, DescKind::StorageImage { dim, arrayed: false, comp }, 2, vec![(0x10, false), (0x40, false)], 0);
+        storage.writable = true;
+        stage.descriptors = vec![
+            desc(3, DescKind::SampledImage { dim, arrayed: false, ms: false, comp }, 2, vec![(0x10, false), (0x20, false)], 0),
+            desc(5, DescKind::StorageBuffer, 2, vec![(0x10, false), (0x30, false)], 0),
+            storage,
+        ];
+        stage
+    }
+
+    fn comp_program(stage: &Lowered) -> StageProgram<'_> {
+        StageProgram { flags: vk::ShaderStageFlags::COMPUTE, lowered: stage, vertex_tables: vec![], user_end: 0 }
+    }
+
+    fn comp_image(format: vk::Format) -> crate::startup_reader_chokes::NativeBinding {
+        use ash::vk::Handle;
+        crate::startup_reader_chokes::NativeBinding::Image {
+            owner: "test", role: crate::startup_reader_chokes::ImageRole::Sampled,
+            image: vk::Image::from_raw(1), view: vk::ImageView::from_raw(2), format,
+            extent: vk::Extent3D { width: 4, height: 4, depth: 1 },
+            usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE,
+            range: vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+            dimensions: (1, 1), clear: None, lease: Arc::new(()),
+        }
+    }
+
+    fn binding_of(plan: &BindPlan, ty: vk::DescriptorType) -> u32 {
+        plan.bindings.iter().find(|b| b.ty == ty).expect("planned binding").binding
+    }
+
+    #[test]
+    fn format_component_maps_integer_formats_and_defaults_to_float() {
+        use vk::Format as F;
+        for (format, comp) in [
+            (F::R8_UINT, Comp::Uint), (F::R16_UINT, Comp::Uint), (F::R32G32_UINT, Comp::Uint),
+            (F::R16G16B16A16_UINT, Comp::Uint), (F::A2B10G10R10_UINT_PACK32, Comp::Uint), (F::S8_UINT, Comp::Uint),
+            (F::R8_SINT, Comp::Sint), (F::R16_SINT, Comp::Sint), (F::R32G32B32A32_SINT, Comp::Sint),
+            (F::R16_SFLOAT, Comp::Float), (F::R32_SFLOAT, Comp::Float), (F::R8G8B8A8_UNORM, Comp::Float),
+            (F::R8_SNORM, Comp::Float), (F::R8G8B8A8_SRGB, Comp::Float), (F::B10G11R11_UFLOAT_PACK32, Comp::Float),
+            (F::D16_UNORM, Comp::Float), (F::D32_SFLOAT_S8_UINT, Comp::Float), (F::BC1_RGBA_UNORM_BLOCK, Comp::Float),
+        ] {
+            assert_eq!(format_component(format), comp, "{format:?}");
+        }
+        // A combined depth/stencil view reads depth as Float and the stencil aspect as Uint.
+        let mut view = comp_image(F::D32_SFLOAT_S8_UINT);
+        let crate::startup_reader_chokes::NativeBinding::Image { range, .. } = &mut view else { unreachable!() };
+        range.aspect_mask = vk::ImageAspectFlags::DEPTH;
+        assert_eq!(BoundView::of_native(0, &view).map(|v| v.comp), Some(Comp::Float));
+        let crate::startup_reader_chokes::NativeBinding::Image { range, .. } = &mut view else { unreachable!() };
+        range.aspect_mask = vk::ImageAspectFlags::STENCIL;
+        assert_eq!(BoundView::of_native(0, &view).map(|v| v.comp), Some(Comp::Uint));
+        assert_eq!(BoundView::of_native(0, &comp_image(F::UNDEFINED)), None);
+        assert_eq!(storage_image_format(F::R8_UINT), Some(sv_shader::reflect::StorageImageFormat::R8Uint));
+        assert_eq!(storage_image_format(F::R16_UINT), Some(sv_shader::reflect::StorageImageFormat::R16Uint));
+        assert_eq!(storage_image_format(F::R16_SFLOAT), None);
+        // Owner texel writes carry their view format.
+        use ash::vk::Handle;
+        let write = DescriptorWrite {
+            set: 0, binding: 4, ty: vk::DescriptorType::UNIFORM_TEXEL_BUFFER, sampler: vk::Sampler::null(),
+            resource: DescriptorResource::Texel(crate::startup_reader_draws::TexelBinding {
+                view: vk::BufferView::from_raw(9), format: F::R16_UINT, lease: Arc::new(()),
+            }),
+        };
+        assert_eq!(bound_views([&write]), [BoundView { binding: 4, format: F::R16_UINT, comp: Comp::Uint, owner: "texel view" }]);
+    }
+
+    #[test]
+    fn component_mismatch_is_refused_by_name_and_the_shape_check_defers_it() -> Result<()> {
+        let stage = comp_stage(Comp::Float);
+        let plan = plan(&PassUserData::default(), &[], &[comp_program(&stage)])?;
+        let sampled = binding_of(&plan, vk::DescriptorType::SAMPLED_IMAGE);
+        let b = plan.bindings.iter().find(|b| b.binding == sampled).expect("sampled binding");
+        let uint = comp_image(vk::Format::R16_UINT);
+        let error = format!("{:#}", check_native(b, &uint).unwrap_err());
+        assert!(error.contains("component type refusal") && error.contains("R16_UINT") && error.contains("Float"), "{error}");
+        check_native_shape(b, &uint)?;
+        check_native(b, &comp_image(vk::Format::R8G8B8A8_UNORM))?;
+        let storage = binding_of(&plan, vk::DescriptorType::STORAGE_IMAGE);
+        let views = [
+            BoundView::of_native(sampled, &uint).expect("view"),
+            BoundView::of_native(storage, &comp_image(vk::Format::R8_UINT)).expect("view"),
+        ];
+        // Both mismatches are reported together.
+        let error = format!("{:#}", check_components(&plan, &views).unwrap_err());
+        assert!(error.contains("R16_UINT") && error.contains("R8_UINT"), "{error}");
+        Ok(())
+    }
+
+    #[test]
+    fn component_signature_keys_each_variant_and_specialize_adopts_it() -> Result<()> {
+        use std::hash::{Hash, Hasher};
+        let base = comp_stage(Comp::Float);
+        let programs = [comp_program(&base)];
+        let mut plan = plan(&PassUserData::default(), &[], &programs)?;
+        let sampled = binding_of(&plan, vk::DescriptorType::SAMPLED_IMAGE);
+        let storage = binding_of(&plan, vk::DescriptorType::STORAGE_IMAGE);
+        let view = |binding, format| BoundView::of_native(binding, &comp_image(format)).expect("view");
+        let float = component_signature(&plan, &programs, &[view(sampled, vk::Format::R8G8B8A8_UNORM)])?;
+        assert!(float.is_empty());
+        assert_eq!(float, CompSignature::default());
+        let uint = component_signature(&plan, &programs, &[view(sampled, vk::Format::R16_UINT)])?;
+        let sampled_path = base.descriptors[0].source.key();
+        assert_eq!(uint.0, [CompHint {
+            stage: vk::ShaderStageFlags::COMPUTE.as_raw(), path: sampled_path.clone(), comp: Comp::Uint, storage: None,
+        }]);
+        let sint = component_signature(&plan, &programs, &[view(sampled, vk::Format::R16_SINT)])?;
+        let hash = |s: &CompSignature| {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            s.hash(&mut h);
+            h.finish()
+        };
+        assert!(uint != float && uint != sint && hash(&uint) != hash(&float));
+        // One declaration serves every element bound at one path.
+        assert!(component_signature(&plan, &programs,
+            &[view(sampled, vk::Format::R16_UINT), view(sampled, vk::Format::R16_SINT)]).is_err());
+        // Storage images also select the typed storage declaration.
+        let both = component_signature(&plan, &programs,
+            &[view(sampled, vk::Format::R16_UINT), view(storage, vk::Format::R8_UINT)])?;
+        let storage_path = base.descriptors[2].source.key();
+        let mut opts = sv_shader::reflect::ReflectOptions::default();
+        both.apply(&mut opts, vk::ShaderStageFlags::COMPUTE);
+        assert_eq!(opts.comp_hints.get(&sampled_path), Some(&Comp::Uint));
+        assert_eq!(opts.comp_hints.get(&storage_path), Some(&Comp::Uint));
+        assert!(!opts.storage_formats.contains_key(&sampled_path));
+        assert_eq!(opts.storage_formats.get(&storage_path), Some(&sv_shader::reflect::StorageImageFormat::R8Uint));
+        let mut other = sv_shader::reflect::ReflectOptions::default();
+        both.apply(&mut other, vk::ShaderStageFlags::FRAGMENT);
+        assert!(other.comp_hints.is_empty() && !both.touches(vk::ShaderStageFlags::FRAGMENT));
+        // The variant lowered for the signature becomes the plan's declaration.
+        let variant = comp_stage(Comp::Uint);
+        let mut changed = comp_stage(Comp::Uint);
+        changed.descriptors[1].writable = true;
+        assert!(specialize(&mut plan.clone(), &programs, &[comp_program(&changed)]).is_err());
+        specialize(&mut plan, &programs, &[comp_program(&variant)])?;
+        let b = plan.bindings.iter().find(|b| b.binding == sampled).expect("sampled binding");
+        assert_eq!(declared_component(&b.kind), Some(Comp::Uint));
+        check_native(b, &comp_image(vk::Format::R16_UINT))?;
+        check_components(&plan, &[view(sampled, vk::Format::R16_UINT), view(storage, vk::Format::R8_UINT)])?;
+        assert!(check_components(&plan, &[view(sampled, vk::Format::R8G8B8A8_UNORM)]).is_err());
+        Ok(())
     }
 }

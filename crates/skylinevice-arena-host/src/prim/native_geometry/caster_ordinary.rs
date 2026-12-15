@@ -660,6 +660,7 @@ pub(super) fn record_prepared(
                 enabled,
                 program,
                 &storage.plan,
+                &storage.writes,
                 interned,
                 targets,
             )?);

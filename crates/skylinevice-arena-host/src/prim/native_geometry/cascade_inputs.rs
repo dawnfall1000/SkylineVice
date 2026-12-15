@@ -413,7 +413,8 @@ pub(super) fn misc_texel(
     binding: &NativeBinding,
     strides: &mut BTreeMap<u32, u32>,
 ) -> Result<DescriptorWrite> {
-    binder::check_native(b, binding)?;
+    // mesh_route::cascade_pipeline checks component types for the draw's signature.
+    binder::check_native_shape(b, binding)?;
     // The retained alias pins the object. Validate both the
     // initialized range and actual owner usage before caching.
     let alias =
@@ -441,7 +442,8 @@ pub(super) fn native_write(
     strides: &mut BTreeMap<u32, u32>,
     limits: &vk::PhysicalDeviceLimits,
 ) -> Result<DescriptorWrite> {
-    binder::check_native(b, &native)?;
+    // mesh_route::{cascade,depth}_pipeline check component types for the draw's signature.
+    binder::check_native_shape(b, &native)?;
     if let NativeBinding::Buffer { element_stride, .. } = &native {
         if let Some(stride) =
             element_stride.or_else(|| sv_prim::startup_ctx_inline_buffer::inline_stride(&native))

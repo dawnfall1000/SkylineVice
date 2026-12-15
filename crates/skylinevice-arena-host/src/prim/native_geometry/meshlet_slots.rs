@@ -143,6 +143,7 @@ impl Inputs<'_> {
                     out.strides.push((binding, pool.uint_stride()?));
                     DescriptorResource::Texel(TexelBinding {
                         view: pool.uint_view().context("missing UINT pool")?,
+                        format: vk::Format::R32_UINT,
                         lease: pool,
                     })
                 } else {
@@ -225,7 +226,8 @@ impl Inputs<'_> {
                         .iter()
                         .find(|p| p.binding == *index)
                         .context("capture binding")?;
-                    binder::check_native(slot, native)?;
+                    // prepare_capture checks component types after choosing the block's signature.
+                    binder::check_native_shape(slot, native)?;
                 }
                 Ok(b)
             });

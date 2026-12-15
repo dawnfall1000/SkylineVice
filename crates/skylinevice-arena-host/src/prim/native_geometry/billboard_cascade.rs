@@ -127,6 +127,7 @@ pub(crate) fn prepare(
         technique,
         variation: 0,
         selection: mesh_draw::Selection::Direct,
+        comps: Default::default(),
     };
     let cached = CACHE
         .lock()

@@ -138,7 +138,8 @@ pub(super) fn prepare(image: usize, plan: &BindPlan, first: u32, count: u32) -> 
                 "CS674 output {hash:08X} needs a UINT storage texel buffer");
             binds.strides.push((binding, lease.uint_stride()?));
             DescriptorResource::Texel(TexelBinding {
-                view: lease.uint_view().context("missing CS674 UINT view")?, lease,
+                view: lease.uint_view().context("missing CS674 UINT view")?,
+                format: vk::Format::R32_UINT, lease,
             })
         };
         binds.writes.push(DescriptorWrite { set: 0, binding, ty, resource, sampler: vk::Sampler::null() });
