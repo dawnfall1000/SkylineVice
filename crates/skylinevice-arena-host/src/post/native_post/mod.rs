@@ -18,6 +18,7 @@
 //! - `live_env`: the recorders' live recording environment from the frame-graph services (AL2);
 //! - `po16`: the row sites of PO-16, seq 90-98 (AP1).
 //! - `po25`: the PO-25 row sites (rows 166-180, AP2).
+//! - `po20_27`: the row sites of the output passes PO-20 and PO-27 (AP3).
 //!
 //! Interface contract (wave 2-B): `native_passes()` returns one
 //! `NativePass` per PO id; the MainView owner's registry looks them up by
@@ -37,6 +38,7 @@ pub(crate) mod ordered_hdr;
 pub(crate) mod output_select;
 pub(crate) mod po16;
 pub(crate) mod po25;
+pub(crate) mod po20_27;
 pub(crate) mod producer_state;
 pub(crate) mod rec_blur;
 pub(crate) mod rec_postfx;
@@ -67,6 +69,7 @@ mod po16_tests;
 pub(crate) fn register_output_sites() -> anyhow::Result<()> {
     po16::register_sites()?;
     po25::register_po25_sites()?;
+    po20_27::register_sites()?;
     Ok(())
 }
 

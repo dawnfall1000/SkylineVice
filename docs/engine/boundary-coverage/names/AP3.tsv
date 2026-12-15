@@ -1,0 +1,12 @@
+va	name	kind	comment
+038380EE	RenderFrameWithTemporalReconstruction_StoreViewSettingsRow	line	AP3 [R ELF]: the only store of rsp+18 (V); r12 = UiCompositePostBank 0CD4E270 + 0x11E50 * i32 [0E6B6FEC] (03837ED4..03837EF6).
+0BED1F90	g_postFxBankRouteRows	data	AP3 [R ELF 0384BA43/0384C175]: 0x38-byte rows indexed by i32 [0E6B6F90 + 0x58 or 0x5C] (0x5C when fs:-F0 & 6 or & 0x20); +0x10 / +0x12 admission bytes, +0x1C..0x33 the 24 B EntityMask rectangle of seq 122.
+0BED2000	g_postFxImRectangleRows	data	AP3 [R ELF 0384BA67..BAAF]: 48-byte rows selected by u32 [BED2060] ^ 1; +0x20 xmm (r0..r3) admits seq 117/118 when -r0 <= r2 and -r1 <= r3 (ordered).
+0BED2060	g_postFxImRectangleRowSelect	data	AP3 [R ELF 0384BA61]: u32 row selector of BED2000 (xor 1).
+0BF0BFC0	g_postFxCaptureRectangleMode	data	AP3 [R ELF 0384AD2C..AD55]: u32 mode; 1 -> seq 119 (+ seq 120 descriptor copy), 2 -> seq 121; with byte BF0BFC4.
+0BF0BFC4	g_postFxCaptureRectangleFlags	data	AP3 [R ELF 0384AD32]: byte; nonzero admits seq 119/121; bit 0 with mode 1 stores dword 4 into [[C31D4A8]] (0384BF29).
+0BF0F0F0	g_postFxMenuScaleTarget	data	AP3 [R ELF 038567A1, 038568B8]: keyed wrapper; seq 194/195b colour destination, seq 195a(ii) source back(BF0F0F0) -> P. Creator not mapped [?].
+0C0664EC	g_postFxCaptureState	data	AP3 [R ELF 03855BDE..03855C89]: u32 capture/footage state; == 2 with back(S) != 0 -> stores 3 and [BF6DBE8] = [E7BB964]; read by 065272F0 (seq 192).
+0C0664F0	g_postFxCaptureWrapper	data	AP3 [R ELF 03855C82]: capture destination wrapper (062BBE30 arg3); null skips the footage/IM capture arms.
+0BF6DBE8	g_postFxCaptureEpoch	data	AP3 [R ELF 03855C93]: u32 epoch stamp from [E7BB964] when the capture arm arms.
+082129A0	RecordPostFxDrawableRecordsOverlay	func	AP3 [R ELF 082129B4..08212A0B]: entry gate bank D51A7B0 + 0x7B0*(1 - u32 [D51B760]) byte +0x10 == 1 and (a1 == 0 or dword [D51A448 + 0xD0*u32(i8 bank+0x1C)] != 0), else returns at 08213616. Name is an inference from AO3 (drawable records + SubmitDrawableGeometryVariants).
