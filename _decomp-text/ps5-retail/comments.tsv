@@ -36037,6 +36037,7 @@ va	kind	text
 00931162	line_rpt	world66q [1fa8eb87cdc1:8] | Class 0 78262FB4. PS5996 USER[2]+7C0h feeds image_sample_c_lz at PC5EC.
 009311AD	line_rpt	world66q [1fa8eb87cdc1:9] | Selected texture +28h to the changed context slot. 0093141D clears the record when a present wrapper has no child.
 00931475	line_rpt	world66q [1fa8eb87cdc1:10] | Either low bit absent at scene +61B0h selects RetailDefaultZeroScalar2dSlot in all three texture positions.
+00931D72	line_rpt	tileaux [d522e9a5c8f5:2] | C0369F4 selects the sampled alias BE85BE8 through 0092A310. CS2707 gathers from USER0+900 at AC.
 00931DBF	line_rpt	ReadRetailPackedColorForSampleBinding. Static sampled path selects the packed primary when ELF 0x0BE85DDC equals 1 and ELF 0x0BE869C0 bit 0x20 is set. Its first dereference requires a live target.\nReadRetailPackedColorForSampleBinding. Static active sampled backing through class-0 semantic 0x07B0, hash 0x1609AB73. Actual shader/sampler association and sampling precision remain open.
 00932074	line_rpt	world72zj [497e4f9a7344:4] | Mode exactly one, flags bit zero set and ordered 1.0 greater than BF5F4F0 select BF69330+8, otherwise default E3D1C40. CS3146 binding 9.
 0093209D	line_rpt	world72zj [497e4f9a7344:5] | VUCOMISS then JBE takes fallback for equality, higher threshold or NaN. Preserve the comparison missing in pseudo-C.
@@ -113647,6 +113648,7 @@ va	kind	text
 0299A91F	line_rpt	r51-t6: ShallowWaterSim v39 (VS2607/PS2919); writes 0B177698 for reader 02498FBE. | [ida-queue-r48-o2.json]
 0299A948	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0299A98D	line_rpt	world66q [1fa8eb87cdc1:14] | 0299A973 selects hash 78262FB4 and class 0. Store returned AX into 0C0369E8. Mounted ID 0414h.
+0299A9D2	line_rpt	tileaux [d522e9a5c8f5:3] | Hash 754943FC class zero resolves via 0299ADE0 to C0369F4. The source at 00931D6B is the cascade composite sampled view.
 0299AA7E	line_rpt	world70za [249e1a2d6d4f:7] | Technique hash 606542F0. Full mounted FXDB OceanWaveSim variation 0 through 5 maps to CS725 through CS730.
 0299AB08	line_rpt	world70za [249e1a2d6d4f:8] | Class 3 hash 706B7D48 to B17757E, 70h byte block from 061546C9.
 0299ADE0	line_rpt	LookupClassedFxdbSemanticId. Queries class tables at 0x0E3A6AF8 then 0x0E3A6B38. Returns zero if both miss. Offline declaration evidence alone does not establish a native live ID.\nQueryRetailNumericSemanticRegistry. CPU query uses u32 key and class, primary descriptor first then the separate fallback descriptor. Zero is the empty-key sentinel and miss result. Registry query has no lookup-side lock.\nLookupClassedFxdbSemanticId. Static inference from stock code. FXDB semantic id lookup (about 100 calls inside the full-effect job 0654D070, ~30 in the weathering scan). Existing meaningful name kept. Source: target/handoff-row180-next.md, target/handoff-blocked-jobs.md.\nLookupClassedFxdbSemanticId: Static stock classed semantic registry lookup used by 0851FE00; native full-FXDB semantic IDs have separate ownership. [effect-params; r14-1b]
@@ -141012,6 +141014,17 @@ va	kind	text
 036B1C37	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 036B2070	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 036B2A8F	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
+036B3F12	line_rpt	tileaux [d522e9a5c8f5:4] | BE85DDC and BE869C0 bit 5 gate BF1A400 bookkeeping only. Both paths reach the two auxiliary mask dispatches.
+036B4064	line_rpt	tileaux [d522e9a5c8f5:5] | Publish B9AABF8 via B9AAAB4 for CS2707 USER2+10 storage. B9AABF0 is the primary wrapper of this R8_UNORM image.
+036B40CA	line_rpt	tileaux [d522e9a5c8f5:6] | Select tiled_lighting variation 4 at pass table +60h with selector B9AAAF2. Mounted selector 1 identifies CS2707.
+036B4234	line_rpt	tileaux [d522e9a5c8f5:7] | Group counts use the selected B9AABF0 mip extent. CS2707 gathers scene13 and the cascade composite, reads projection +4C and F11+30, then stores a full tile mask.
+036B430B	line_rpt	tileaux [d522e9a5c8f5:8] | Use the sampled view of B9AABF0 via B9AAA4E for CS2708 USER2+0. This same semantic later names the reduced mask for VS6348.
+036B43A8	line_rpt	tileaux [d522e9a5c8f5:9] | Publish B9AAC08 via B9AAAB4 for CS2708 USER2+20 storage. This replaces the full-resolution writer in the preceding dispatch.
+036B440E	line_rpt	tileaux [d522e9a5c8f5:10] | Select tiled_lighting variation 5 at pass table +78h with selector B9AAAF2. Mounted selector 1 identifies CS2708.
+036B4578	line_rpt	tileaux [d522e9a5c8f5:11] | Groups use B9AAC00 selected mip dimensions. CS2708 clamps source coordinates to F11+18 and +1C then computes an integer maximum across 8x8 lanes and stores R8_UNORM.
+036B6345	line_rpt	tileaux [d522e9a5c8f5:12] | Publish B9AABB8 backing sampled view via B9AAA4C. CS2706 wrote B9AABC0. VS6348 consumes one of the two unsigned masks.
+036B639B	line_rpt	tileaux [d522e9a5c8f5:13] | Publish B9AABE0 backing sampled view via B9AAA50. CS2706 wrote B9AABE8. VS6348 consumes the second unsigned mask.
+036B63F1	line_rpt	tileaux [d522e9a5c8f5:14] | Publish B9AAC00 backing sampled view via B9AAA4E. VS6348 reads USER4+C0 at 01D8 to select the tile variant.
 036B663F	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 036B664D	line_rpt	tilelights [e6d23987f456:3] | Thirty calls in order 0 through 12 then 29 then 13 through 28. Targets include BF1A3A0 scene colour.
 036B7B6C	line_rpt	r33/r34: cmp [BDAF814],0 ; jz 036B9071 skips the box block [ida-queue-r33-z3.json]
@@ -169186,6 +169199,8 @@ va	kind	text
 041FDD08	line_rpt	r26: r26-s11: key 00550046 flags C8 depth+storage root; stock return rax=0x10042782f0 in r25 witness (observed), keyedtarget left it stock [ida-queue-r26-s11.json]
 041FDDCA	line_rpt	tiledepth [785fe519afb2:6] | 01BC9780 uses the backing of BF6DFC8. Result becomes B9AAB98 and later CS2705 USER2 +60h, a conditional float store path.
 041FDDCF	line_rpt	tiledepth [785fe519afb2:7] | Store the plane selector into B9AAB98. This shares the keyed attachment and is distinct from a Vulkan storage image.
+041FE140	line_rpt	tileaux [d522e9a5c8f5:15] | Recipe format 3Dh maps to R8_UNORM. The full primary B9AABF0 and storage B9AABF8 are scoped to range 78.
+041FE3FB	line_rpt	tileaux [d522e9a5c8f5:16] | Recipe format 3Dh maps to R8_UNORM. Reduced primary B9AAC00 and storage B9AAC08 span ranges 78 to 85.
 041FE629	line_rpt	r66 [r62-w2-00] [rbx+0xc] = settings+0x138 selects RK/R0 (041FE9FA) vs 0386A690 block (041FF20F) and loop key/release policy.
 041FE6AB	line_rpt	CreateRow180FirstSeededRawBufferAlias. Creates the full-range alias for the 32-byte root at 0x0B9AADB8. Normal native startup reached original return 0x041FE6B0; GPU consumption was not witnessed.
 041FF2FF	line_rpt	LoadRow180ShadowMaskPreviousRootBank. Live row 180 stop at index zero. Begins CPU replacement of the prior root at 0x0B9AAD40 + 8*i, not a GPU recorder.
@@ -360545,6 +360560,10 @@ va	kind	text
 0B9AABD0	line_rpt	tilereset [2deca07e8d57:9] | Sampled through B9AAA50 at 036A777F. Reference 160 by 90 R8_UINT before reduction.
 0B9AABD8	line_rpt	tileviews [0fe975452659:15] | City32b +8 shares B9AABD0 backing. B9AAAB6 binds this R8_UINT view at 036A6C7E before CS2705.
 0B9AABE8	line_rpt	tilereset [2deca07e8d57:10] | Storage through B9AAAB6 at 036A789D. Reference 20 by 12 R8_UINT after reduction.
+0B9AABF0	line_rpt	tileaux [d522e9a5c8f5:17] | Selected dimensions at 036B41F5 and sampled view at 036B430B. Paired with B9AABF8.
+0B9AABF8	line_rpt	tileaux [d522e9a5c8f5:18] | Range 78 CS2707 output wrapper at 036B4064.
+0B9AAC00	line_rpt	tileaux [d522e9a5c8f5:19] | CS2708 group dimensions at 036B4539 and VS6348 sampled view at 036B63F1.
+0B9AAC08	line_rpt	tileaux [d522e9a5c8f5:20] | Range 78 CS2708 output wrapper at 036B43A8. Primary used by VS6348 in range 80.
 0B9AACB0	line_rpt	r66 [r62-w2-00] Two cells each; r13-indexed 041FF2FB loop; teardown 063D0820.
 0B9AACC0	line_rpt	r66 [r62-w2-00] Two cells each; r13-indexed 041FF2FB loop; teardown 063D0820.
 0B9AACD0	line_rpt	r66 [r62-w2-00] Two cells each; r13-indexed 041FF2FB loop; teardown 063D0820.
@@ -361001,6 +361020,7 @@ va	kind	text
 0C0369D0	line_rpt	world72n [645d0a1cd33f:14] | 4CE94B63 class zero at 0654DC56..70. Frame pair binder 00927560 first wrapper BF1A428. CS280 binding 3.
 0C0369D6	line_rpt	world72n [645d0a1cd33f:15] | AAB0CCB1 class zero at 0654DC8F..A9. Frame pair binder 00927560 raw record D6FABF8. CS280 binding 2.
 0C0369E8	line_rpt	world66q [1fa8eb87cdc1:28] | Class 0 78262FB4 at 0299A98D. PS5996 uses comparison sampler S48 with this view.
+0C0369F4	line_rpt	tileaux [d522e9a5c8f5:21] | Class zero semantic 754943FC from 0299A9D2 receives BE85BE8 at 00931D72 for the shadow gather in CS2707.
 0C036A00	line_rpt	+0x10 (0xc036a10): RetailPostDefaultCpuContextTableValue. Retained original CPU transform returned with 0x1FFF across the captured indexed table.\nRetailFrameDirtyPhaseMasks. Final selected index zero changes 0x1FFF to 0x6F0 after constants and 0xC0 after roots. Other checked rows remain 0x1FFF.\nrmap r63: rmap[sweep-90|verified] render.phase: Final selected index zero changes 0x1FFF to 0x6F0 after constants and 0xC0 after roots. Other checked rows remain 0x1FFF. (evidence: ELF RIP xref 0318CB8D; IDA refs 0012C258 (EmitRetailDrawIndexedWithCameraStateFlush), 0012CFF8 (EmitRetailDrawIndexedWithCameraStateFlush), 0012D12A (EmitRetailDrawIndexedWithCameraStateFlush), 0012D364 (EmitRetailDrawIn)\nrmap r63 +0x10 (0C036A10): RetailPostDefaultCpuContextTableValue rmap[sweep-90|verified] grcore.context: Retained original CPU transform returned with 0x1FFF across the captured indexed table. (evidence: ELF RIP xref 039506D3)
 0C036A94	line_rpt	RetailEarlyImSemanticSecondId. Mounted registry replay ID 0x0248.\ng_frameBoundsSemantic. Static frame-bounds semantic near 06547443 classed lookup. Source: target/handoff-ambient-classify.md.\nrmap r63: rmap[sweep-90|verified] grcore.shader: Mounted registry replay ID 0x0248. (evidence: ELF RIP xref 06547472; IDA refs 012083C1 (BindRetailRotatingFrameConstantRows_1208090), 0120980E (SelectRetailFrameRotatingRootBindings), 06547472, 06549C67)
 0C036A96	line_rpt	RetailEarlyImSemanticThirdId. Mounted registry replay ID 0x0240.\nrmap r63: rmap[sweep-90|verified] grcore.shader: Mounted registry replay ID 0x0240. (evidence: ELF RIP xref 06547485; IDA refs 01207BEA (UploadRetailRotatingFrameConstantRows), 01207E03 (UploadRetailRotatingFrameConstantRows), 01207F21 (UploadRetailRotatingFrameConstantRows), 01208E80 (BindRetailRotatingFrameConst)

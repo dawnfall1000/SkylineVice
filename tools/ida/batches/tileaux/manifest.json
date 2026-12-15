@@ -1,0 +1,412 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "d0d3edaadbdf5b79c0ff19d0ead16223130a7979",
+  "sources": {
+    "d522e9a5c8f5": [
+      "docs/engine/boundary-coverage/live-anykyty/tileaux-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "00931D72",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9657714,
+      "stock": "0fb73d7b4c700b488b7008e88e85ffff",
+      "requests": [
+        {
+          "name": "LoadAuxiliaryMaskRevealSemantic",
+          "comment": "C0369F4 selects the sampled alias BE85BE8 through 0092A310. CS2707 gathers from USER0+900 at AC.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0299A9D2",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 43641298,
+      "stock": "bffc43497531f666890516c06909e8fb",
+      "requests": [
+        {
+          "name": "ResolveAuxiliaryMaskRevealHash",
+          "comment": "Hash 754943FC class zero resolves via 0299ADE0 to C0369F4. The source at 00931D6B is the cascade composite sampled view.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B3F12",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57376530,
+      "stock": "803dc31e7d080175698a059f2a7d0824",
+      "requests": [
+        {
+          "name": "TestAuxiliaryPackedSceneAccess",
+          "comment": "BE85DDC and BE869C0 bit 5 gate BF1A400 bookkeeping only. Both paths reach the two auxiliary mask dispatches.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B4064",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57376868,
+      "stock": "488b058d6b2f080fb70d426a2f084885",
+      "requests": [
+        {
+          "name": "BindFullAuxiliaryTileWriter",
+          "comment": "Publish B9AABF8 via B9AAAB4 for CS2707 USER2+10 storage. B9AABF0 is the primary wrapper of this R8_UNORM image.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B40CA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57376970,
+      "stock": "488d4ccf6048898b98210100488b8060",
+      "requests": [
+        {
+          "name": "SelectFullAuxiliaryTileStage",
+          "comment": "Select tiled_lighting variation 4 at pass table +60h with selector B9AAAF2. Mounted selector 1 identifies CS2707.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B4234",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57377332,
+      "stock": "e847c926fd4c8bb318210100418b06a9",
+      "requests": [
+        {
+          "name": "DispatchFullAuxiliaryTileMask",
+          "comment": "Group counts use the selected B9AABF0 mip extent. CS2707 gathers scene13 and the cascade composite, reads projection +4C and F11+30, then stores a full tile mask.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B430B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57377547,
+      "stock": "488b05de682f08488b50080fb7053167",
+      "requests": [
+        {
+          "name": "BindAuxiliaryTileReductionSource",
+          "comment": "Use the sampled view of B9AABF0 via B9AAA4E for CS2708 USER2+0. This same semantic later names the reduced mask for VS6348.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B43A8",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57377704,
+      "stock": "488b0559682f080fb70dfe662f084885",
+      "requests": [
+        {
+          "name": "BindReducedAuxiliaryTileWriter",
+          "comment": "Publish B9AAC08 via B9AAAB4 for CS2708 USER2+20 storage. This replaces the full-resolution writer in the preceding dispatch.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B440E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57377806,
+      "stock": "488d4ccf7848898b98210100488b8060",
+      "requests": [
+        {
+          "name": "SelectReducedAuxiliaryTileStage",
+          "comment": "Select tiled_lighting variation 5 at pass table +78h with selector B9AAAF2. Mounted selector 1 identifies CS2708.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B4578",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57378168,
+      "stock": "e803c626fd4c8bb318210100418b06a9",
+      "requests": [
+        {
+          "name": "DispatchReducedAuxiliaryTileMask",
+          "comment": "Groups use B9AAC00 selected mip dimensions. CS2708 clamps source coordinates to F11+18 and +1C then computes an integer maximum across 8x8 lanes and stores R8_UNORM.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B6345",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57385797,
+      "stock": "488b0d6c482f084189c641c1ee02488b",
+      "requests": [
+        {
+          "name": "BindTiledLightingReducedMaskA",
+          "comment": "Publish B9AABB8 backing sampled view via B9AAA4C. CS2706 wrote B9AABC0. VS6348 consumes one of the two unsigned masks.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B639B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57385883,
+      "stock": "488b0d3e482f084189c641c1ee02488b",
+      "requests": [
+        {
+          "name": "BindTiledLightingReducedMaskB",
+          "comment": "Publish B9AABE0 backing sampled view via B9AAA50. CS2706 wrote B9AABE8. VS6348 consumes the second unsigned mask.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B63F1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57385969,
+      "stock": "488b0d08482f084189c641c1ee02488b",
+      "requests": [
+        {
+          "name": "BindTiledLightingAuxiliaryMask",
+          "comment": "Publish B9AAC00 backing sampled view via B9AAA4E. VS6348 reads USER4+C0 at 01D8 to select the tile variant.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FE140",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69214528,
+      "stock": "c74106013dff0066c7410b0000c6410d",
+      "requests": [
+        {
+          "name": "SetFullAuxiliaryTileFormat",
+          "comment": "Recipe format 3Dh maps to R8_UNORM. The full primary B9AABF0 and storage B9AABF8 are scoped to range 78.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:15"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FE3FB",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69215227,
+      "stock": "c74106013dff0066c7410b0000c6410d",
+      "requests": [
+        {
+          "name": "SetReducedAuxiliaryTileFormat",
+          "comment": "Recipe format 3Dh maps to R8_UNORM. Reduced primary B9AAC00 and storage B9AAC08 span ranges 78 to 85.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d522e9a5c8f5:16"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AABF0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "FullAuxiliaryTileMaskPrimary",
+          "comment": "Selected dimensions at 036B41F5 and sampled view at 036B430B. Paired with B9AABF8.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d522e9a5c8f5:17"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AABF8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "FullAuxiliaryTileMaskStorage",
+          "comment": "Range 78 CS2707 output wrapper at 036B4064.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d522e9a5c8f5:18"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAC00",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "ReducedAuxiliaryTileMaskPrimary",
+          "comment": "CS2708 group dimensions at 036B4539 and VS6348 sampled view at 036B63F1.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d522e9a5c8f5:19"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAC08",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "ReducedAuxiliaryTileMaskStorage",
+          "comment": "Range 78 CS2708 output wrapper at 036B43A8. Primary used by VS6348 in range 80.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d522e9a5c8f5:20"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0C0369F4",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "AuxiliaryMaskRevealSemanticId",
+          "comment": "Class zero semantic 754943FC from 0299A9D2 receives BE85BE8 at 00931D72 for the shadow gather in CS2707.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d522e9a5c8f5:21"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -15516,6 +15516,7 @@ va	name	kind
 00931475	SelectRetailDefaultCascadeTextures	code
 009316C0	BindStandardRdpTexture9970316D	function
 00931B10	PublishRenderPhaseSceneResources	function
+00931D72	LoadAuxiliaryMaskRevealSemantic	code
 00931DBF	ReadRetailPackedColorForSampleBinding	code
 00932074	SelectWaterGridSampleFor759CFE6F	code
 0093209D	TestWaterGridThresholdOrUnordered	code
@@ -69400,6 +69401,7 @@ va	name	kind
 0299A91F	InternShallowWaterSampleHigherGridConfig	code
 0299A948	call___stack_chk_fail_299a948	code
 0299A98D	PublishRetailCascadeComparisonSemantic	code
+0299A9D2	ResolveAuxiliaryMaskRevealHash	code
 0299AA7E	PublishOceanWaveSimSelector	code
 0299AB08	PublishOceanWaveConstantSemantic	code
 0299ADE0	LookupClassedFxdbSemanticId	function
@@ -90212,6 +90214,17 @@ va	name	kind
 036B1C37	call_sceAgcCbReleaseMem_36b1c37	code
 036B2070	call_sceAgcCbReleaseMem_36b2070	code
 036B2A8F	call_sceAgcCbReleaseMem_36b2a8f	code
+036B3F12	TestAuxiliaryPackedSceneAccess	code
+036B4064	BindFullAuxiliaryTileWriter	code
+036B40CA	SelectFullAuxiliaryTileStage	code
+036B4234	DispatchFullAuxiliaryTileMask	code
+036B430B	BindAuxiliaryTileReductionSource	code
+036B43A8	BindReducedAuxiliaryTileWriter	code
+036B440E	SelectReducedAuxiliaryTileStage	code
+036B4578	DispatchReducedAuxiliaryTileMask	code
+036B6345	BindTiledLightingReducedMaskA	code
+036B639B	BindTiledLightingReducedMaskB	code
+036B63F1	BindTiledLightingAuxiliaryMask	code
 036B663F	call_sceAgcCbReleaseMem_36b663f	code
 036B664D	BeginTiledLightingTileCalls	code
 036B7B6C	unlitProxyBoxCountGate1	code
@@ -115441,6 +115454,8 @@ va	name	kind
 041FDD03	call_Create041FDD_DepthReadableRoot	code
 041FDDCA	CreateInitialMaterialDepthPlane	code
 041FDDCF	PublishInitialMaterialDepthPlane	code
+041FE140	SetFullAuxiliaryTileFormat	code
+041FE3FB	SetReducedAuxiliaryTileFormat	code
 041FE6AB	CreateRow180FirstSeededRawBufferAlias	code
 041FF2FF	LoadRow180ShadowMaskPreviousRootBank	code
 041FF328	RecreateRow180ShadowMaskOffsetRoot	code
@@ -270121,6 +270136,10 @@ va	name	kind
 0B9AABD0	MaterialTileGroupSource	data
 0B9AABD8	InitialMaterialGroupStorageView	data
 0B9AABE8	MaterialTileGroupStorage	data
+0B9AABF0	FullAuxiliaryTileMaskPrimary	data
+0B9AABF8	FullAuxiliaryTileMaskStorage	data
+0B9AAC00	ReducedAuxiliaryTileMaskPrimary	data
+0B9AAC08	ReducedAuxiliaryTileMaskStorage	data
 0B9AACB0	g_DeferredTiledLoopRootA	data
 0B9AACC0	g_DeferredTiledLoopViewA	data
 0B9AACD0	g_DeferredTiledLoopRootB	data
@@ -270595,6 +270614,7 @@ va	name	kind
 0C0369D0	g_frameDepthWrapperSemantic	data
 0C0369D6	g_frameTextureRecordSemantic	data
 0C0369E8	RetailCascadeComparisonSemanticId	data
+0C0369F4	AuxiliaryMaskRevealSemanticId	data
 0C036A00	RetailFrameDirtyPhaseMasks	data
 0C036A94	RetailEarlyImSemanticSecondId	data
 0C036A96	RetailEarlyImSemanticThirdId	data

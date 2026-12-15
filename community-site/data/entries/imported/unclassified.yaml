@@ -30263,6 +30263,58 @@
         va: "0x0B9AABE8"
   evidence:
     level: unreviewed
+- id: data.full-auxiliary-tile-mask-primary
+  name: FullAuxiliaryTileMaskPrimary
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AABF0"
+  evidence:
+    level: unreviewed
+- id: data.full-auxiliary-tile-mask-storage
+  name: FullAuxiliaryTileMaskStorage
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AABF8"
+  evidence:
+    level: unreviewed
+- id: data.reduced-auxiliary-tile-mask-primary
+  name: ReducedAuxiliaryTileMaskPrimary
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAC00"
+  evidence:
+    level: unreviewed
+- id: data.reduced-auxiliary-tile-mask-storage
+  name: ReducedAuxiliaryTileMaskStorage
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAC08"
+  evidence:
+    level: unreviewed
 - id: data.g-deferred-tiled-loop-root-a
   name: g_DeferredTiledLoopRootA
   kind: data
@@ -36721,6 +36773,19 @@
     addresses:
       ps5-1.00:
         va: "0x0C0369E8"
+  evidence:
+    level: unreviewed
+- id: data.auxiliary-mask-reveal-semantic-id
+  name: AuxiliaryMaskRevealSemanticId
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0C0369F4"
   evidence:
     level: unreviewed
 - id: data.frame-dirty-phase-masks

@@ -1653,6 +1653,22 @@
         va: "0x0299A98D"
   evidence:
     level: unreviewed
+- id: site.resolve-auxiliary-mask-reveal-hash
+  name: ResolveAuxiliaryMaskRevealHash
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x0299A950"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0299A9D2"
+  evidence:
+    level: unreviewed
 - id: site.publish-ocean-wave-sim-selector
   name: PublishOceanWaveSimSelector
   kind: site

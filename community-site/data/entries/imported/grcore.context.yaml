@@ -11910,6 +11910,22 @@
         va: "0x00931B10"
   evidence:
     level: unreviewed
+- id: site.load-auxiliary-mask-reveal-semantic
+  name: LoadAuxiliaryMaskRevealSemantic
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00931B10"
+    id: fn.publish-render-phase-scene-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00931D72"
+  evidence:
+    level: unreviewed
 - id: site.read-packed-color-for-sample-binding
   name: ReadPackedColorForSampleBinding
   aliases:
@@ -18331,6 +18347,182 @@
     addresses:
       ps5-1.00:
         va: "0x036ABC5A"
+  evidence:
+    level: unreviewed
+- id: site.test-auxiliary-packed-scene-access
+  name: TestAuxiliaryPackedSceneAccess
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B3F12"
+  evidence:
+    level: unreviewed
+- id: site.bind-full-auxiliary-tile-writer
+  name: BindFullAuxiliaryTileWriter
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B4064"
+  evidence:
+    level: unreviewed
+- id: site.select-full-auxiliary-tile-stage
+  name: SelectFullAuxiliaryTileStage
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B40CA"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-full-auxiliary-tile-mask
+  name: DispatchFullAuxiliaryTileMask
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B4234"
+  evidence:
+    level: unreviewed
+- id: site.bind-auxiliary-tile-reduction-source
+  name: BindAuxiliaryTileReductionSource
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B430B"
+  evidence:
+    level: unreviewed
+- id: site.bind-reduced-auxiliary-tile-writer
+  name: BindReducedAuxiliaryTileWriter
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B43A8"
+  evidence:
+    level: unreviewed
+- id: site.select-reduced-auxiliary-tile-stage
+  name: SelectReducedAuxiliaryTileStage
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B440E"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-reduced-auxiliary-tile-mask
+  name: DispatchReducedAuxiliaryTileMask
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B4578"
+  evidence:
+    level: unreviewed
+- id: site.bind-tiled-lighting-reduced-mask-a
+  name: BindTiledLightingReducedMaskA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B6345"
+  evidence:
+    level: unreviewed
+- id: site.bind-tiled-lighting-reduced-mask-b
+  name: BindTiledLightingReducedMaskB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B639B"
+  evidence:
+    level: unreviewed
+- id: site.bind-tiled-lighting-auxiliary-mask
+  name: BindTiledLightingAuxiliaryMask
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B63F1"
   evidence:
     level: unreviewed
 - id: site.begin-tiled-lighting-tile-calls
