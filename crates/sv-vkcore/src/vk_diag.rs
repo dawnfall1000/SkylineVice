@@ -1,0 +1,239 @@
+//! Opt-in GPU breadcrumbs and one-shot device-lost report (`SKYLINEVICE_GPU_BREADCRUMBS=1`).
+//!
+//! Off (the default) nothing is requested from the driver and every entry point here is a relaxed
+//! atomic load. On, the device requests `VK_NV_device_diagnostic_checkpoints` and
+//! `VK_EXT_device_fault` when supported. A checkpoint marker is a monotonically increasing
+//! sequence number cast to the `pCheckpointMarker` pointer; the sequence indexes a ring of
+//! [`Crumb`]s so a lost device can be reported with the producer label, invocation and frame
+//! generation of the last executed markers (`vkGetQueueCheckpointData2NV`), followed by
+//! `vkGetDeviceFaultInfoEXT` (counts first, then data).
+
+use std::ffi::{CStr, c_char, c_void};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+use ash::{Device, Instance, vk};
+
+pub const ENV: &str = "SKYLINEVICE_GPU_BREADCRUMBS";
+pub const CHECKPOINTS_NAME: &CStr = ash::nv::device_diagnostic_checkpoints::NAME;
+pub const DEVICE_FAULT_NAME: &CStr = vk::EXT_DEVICE_FAULT_NAME;
+
+/// Whether the environment asks for breadcrumbs (read once).
+pub fn env_requested() -> bool {
+    static REQUESTED: OnceLock<bool> = OnceLock::new();
+    *REQUESTED.get_or_init(|| std::env::var(ENV).is_ok_and(|value| !value.is_empty() && value != "0"))
+}
+
+/// What the logical device actually enabled.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DiagnosticFeatures {
+    pub checkpoints: bool,
+    pub device_fault: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Phase {
+    Enter,
+    Exit,
+    Submit,
+    Present,
+}
+
+/// What one checkpoint marker names.
+#[derive(Clone, Copy, Debug)]
+pub struct Crumb {
+    pub label: &'static str,
+    /// ELF VA for `Job` / `StockJob` / `Region`, else 0.
+    pub va: u32,
+    pub invocation: u64,
+    pub frame_generation: u64,
+    pub phase: Phase,
+}
+
+const RING: usize = 1 << 16;
+
+struct Entry {
+    seq: u64,
+    crumb: Crumb,
+}
+
+struct State {
+    device: vk::Device,
+    queue: vk::Queue,
+    features: DiagnosticFeatures,
+    set_checkpoint: Option<vk::PFN_vkCmdSetCheckpointNV>,
+    queue_checkpoints2: Option<vk::PFN_vkGetQueueCheckpointData2NV>,
+    fault_info: Option<vk::PFN_vkGetDeviceFaultInfoEXT>,
+}
+
+static STATE: OnceLock<State> = OnceLock::new();
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+static NEXT_SEQ: AtomicU64 = AtomicU64::new(1);
+static REPORTED: AtomicBool = AtomicBool::new(false);
+static TABLE: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
+
+/// True once the device enabled checkpoints (never true while the env is unset).
+#[inline]
+pub fn active() -> bool {
+    ACTIVE.load(Ordering::Relaxed)
+}
+
+/// Load the entry points after device creation. `queue` is the single graphics/compute/upload
+/// queue (queue 0 of the renderer family).
+///
+/// # Safety
+/// `device` was created from `instance` with the extensions `features` names.
+pub unsafe fn install(instance: &Instance, device: &Device, queue: vk::Queue, features: DiagnosticFeatures) {
+    if !features.checkpoints && !features.device_fault {
+        return;
+    }
+    let handle = device.handle();
+    let load = |name: &CStr| unsafe { instance.get_device_proc_addr(handle, name.as_ptr()) };
+    let state = unsafe {
+        State {
+            device: handle,
+            queue,
+            features,
+            set_checkpoint: features
+                .checkpoints
+                .then(|| load(c"vkCmdSetCheckpointNV"))
+                .flatten()
+                .map(|f| std::mem::transmute::<unsafe extern "system" fn(), vk::PFN_vkCmdSetCheckpointNV>(f)),
+            queue_checkpoints2: features
+                .checkpoints
+                .then(|| load(c"vkGetQueueCheckpointData2NV"))
+                .flatten()
+                .map(|f| {
+                    std::mem::transmute::<unsafe extern "system" fn(), vk::PFN_vkGetQueueCheckpointData2NV>(f)
+                }),
+            fault_info: features
+                .device_fault
+                .then(|| load(c"vkGetDeviceFaultInfoEXT"))
+                .flatten()
+                .map(|f| std::mem::transmute::<unsafe extern "system" fn(), vk::PFN_vkGetDeviceFaultInfoEXT>(f)),
+        }
+    };
+    let checkpoints = state.set_checkpoint.is_some();
+    if STATE.set(state).is_ok() {
+        ACTIVE.store(checkpoints, Ordering::Relaxed);
+    }
+    eprintln!(
+        "SkylineVice GPU breadcrumbs: checkpoints {} (marker + queue data2 {}), device fault {}",
+        features.checkpoints,
+        checkpoints && STATE.get().is_some_and(|s| s.queue_checkpoints2.is_some()),
+        features.device_fault && STATE.get().is_some_and(|s| s.fault_info.is_some()),
+    );
+}
+
+/// Record `crumb` as the next checkpoint of `command`. No-op unless breadcrumbs are active.
+///
+/// # Safety
+/// `command` is in the recording state, externally synchronized by the caller, on a queue family
+/// that supports graphics, compute or transfer (VUID-vkCmdSetCheckpointNV-commandBuffer-cmdpool).
+#[inline]
+pub unsafe fn mark(command: vk::CommandBuffer, crumb: Crumb) {
+    if !active() {
+        return;
+    }
+    let Some(set) = STATE.get().and_then(|s| s.set_checkpoint) else { return };
+    let seq = NEXT_SEQ.fetch_add(1, Ordering::Relaxed);
+    {
+        let mut table = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+        if table.is_empty() {
+            table.extend((0..RING).map(|_| Entry { seq: 0, crumb }));
+        }
+        table[(seq as usize) % RING] = Entry { seq, crumb };
+    }
+    unsafe { set(command, seq as usize as *const c_void) };
+}
+
+fn resolve(marker: usize) -> Option<Crumb> {
+    let table = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+    table.get(marker % RING).filter(|e| e.seq == marker as u64).map(|e| e.crumb)
+}
+
+/// Observe a Vulkan result; the first `ERROR_DEVICE_LOST` prints the report.
+pub fn note_result(result: vk::Result) {
+    if result == vk::Result::ERROR_DEVICE_LOST {
+        report_device_lost();
+    }
+}
+
+/// Convenience for `Result<_, vk::Result>` call sites.
+pub fn note<T>(result: &Result<T, vk::Result>) {
+    if let Err(error) = result {
+        note_result(*error);
+    }
+}
+
+fn describe(desc: &[c_char]) -> String {
+    let bytes: Vec<u8> = desc.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// Print checkpoint data of the renderer queue and the device-fault info, once per process.
+pub fn report_device_lost() {
+    let Some(state) = STATE.get() else { return };
+    if REPORTED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    eprintln!("SkylineVice GPU device lost: report (checkpoints {}, device fault {})", state.features.checkpoints, state.features.device_fault);
+    if let Some(get) = state.queue_checkpoints2 {
+        let mut count = 0u32;
+        unsafe { get(state.queue, &mut count, std::ptr::null_mut()) };
+        let mut data = vec![vk::CheckpointData2NV::default(); count as usize];
+        unsafe { get(state.queue, &mut count, data.as_mut_ptr()) };
+        data.truncate(count as usize);
+        eprintln!("SkylineVice GPU device lost: queue checkpoints {count}");
+        for entry in &data {
+            let marker = entry.p_checkpoint_marker as usize;
+            match resolve(marker) {
+                Some(crumb) => eprintln!(
+                    "SkylineVice GPU device lost: checkpoint stage {:?} marker {marker}: {:?} {} va {:#010x} invocation {} frame generation {}",
+                    entry.stage, crumb.phase, crumb.label, crumb.va, crumb.invocation, crumb.frame_generation
+                ),
+                None => eprintln!(
+                    "SkylineVice GPU device lost: checkpoint stage {:?} marker {marker}: unresolved (ring overwritten or foreign)",
+                    entry.stage
+                ),
+            }
+        }
+    }
+    if let Some(get) = state.fault_info {
+        unsafe {
+            let mut counts = vk::DeviceFaultCountsEXT::default();
+            let first = get(state.device, &mut counts, std::ptr::null_mut());
+            if first != vk::Result::SUCCESS && first != vk::Result::INCOMPLETE {
+                eprintln!("SkylineVice GPU device lost: vkGetDeviceFaultInfoEXT counts failed: {first:?}");
+                return;
+            }
+            let mut addresses = vec![vk::DeviceFaultAddressInfoEXT::default(); counts.address_info_count as usize];
+            let mut vendors = vec![vk::DeviceFaultVendorInfoEXT::default(); counts.vendor_info_count as usize];
+            let mut info = vk::DeviceFaultInfoEXT::default();
+            info.p_address_infos = addresses.as_mut_ptr();
+            info.p_vendor_infos = vendors.as_mut_ptr();
+            // Vendor binary not requested: pVendorBinaryData stays null.
+            let second = get(state.device, &mut counts, &mut info);
+            eprintln!(
+                "SkylineVice GPU device lost: fault info {second:?}: \"{}\" ({} address infos, {} vendor infos)",
+                describe(&info.description),
+                counts.address_info_count,
+                counts.vendor_info_count
+            );
+            for a in &addresses {
+                eprintln!(
+                    "SkylineVice GPU device lost: fault address type {:?} reported {:#018x} precision {:#x}",
+                    a.address_type, a.reported_address, a.address_precision
+                );
+            }
+            for v in &vendors {
+                eprintln!(
+                    "SkylineVice GPU device lost: fault vendor \"{}\" code {:#x} data {:#x}",
+                    describe(&v.description),
+                    v.vendor_fault_code,
+                    v.vendor_fault_data
+                );
+            }
+        }
+    }
+}

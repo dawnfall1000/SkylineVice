@@ -127,6 +127,30 @@ fn forget_owner(owner: u64) {
         .retain(|(known, _), _| *known != owner);
 }
 
+/// Breadcrumb command buffers of the open recordings (only populated when breadcrumbs are active).
+static BREADCRUMB_COMMANDS: Mutex<Vec<(FrameGeneration, vk::CommandBuffer)>> = Mutex::new(Vec::new());
+
+/// The primary command buffer recording `frame`, when breadcrumbs are active.
+pub fn breadcrumb_command(frame: FrameGeneration) -> Option<vk::CommandBuffer> {
+    if !sv_vkcore::vk_diag::active() {
+        return None;
+    }
+    BREADCRUMB_COMMANDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|(known, _)| *known == frame)
+        .map(|(_, command)| *command)
+}
+
+fn open_breadcrumb(frame: FrameGeneration, command: vk::CommandBuffer) {
+    if sv_vkcore::vk_diag::active() {
+        let mut open = BREADCRUMB_COMMANDS.lock().unwrap_or_else(|e| e.into_inner());
+        open.retain(|(known, _)| *known != frame);
+        open.push((frame, command));
+    }
+}
+
 fn open_recording(frame: FrameGeneration) {
     OPEN_RECORDINGS.with_borrow_mut(|open| {
         open.retain(|known| *known != frame);
@@ -135,6 +159,9 @@ fn open_recording(frame: FrameGeneration) {
 }
 
 fn close_recording(frame: FrameGeneration) {
+    if sv_vkcore::vk_diag::active() {
+        BREADCRUMB_COMMANDS.lock().unwrap_or_else(|e| e.into_inner()).retain(|(known, _)| *known != frame);
+    }
     OPEN_RECORDINGS.with_borrow_mut(|open| open.retain(|known| *known != frame));
 }
 
@@ -389,6 +416,7 @@ impl FrameCommands {
         self.declaration_coverage = Some(crate::resource_access::CoverageScope::begin(frame.key()));
         self.active = Some(frame);
         record_state(frame.key, SubmissionState::Recording);
+        open_breadcrumb(frame.key, frame.command);
         open_recording(frame.key);
         if self.completion_stamps && crate::startup_frame_completion::ledger_lock_free() {
             // Release handed-off owners whose stamps completed since the last frame.
@@ -530,6 +558,7 @@ impl FrameCommands {
                 &vk::DependencyInfo::default().memory_barriers(&barriers));
         }
         self.active = Some(RecordingFrame { key: frame, command: slot.command });
+        open_breadcrumb(frame, slot.command);
         open_recording(frame);
         Ok(())
     }
@@ -640,6 +669,16 @@ impl FrameCommands {
         let slot = &mut self.slots[frame.slot];
         let submitted = unsafe {
             (|| -> Result<()> {
+                sv_vkcore::vk_diag::mark(
+                    recording.command,
+                    sv_vkcore::vk_diag::Crumb {
+                        label: if segment { "frame segment submit" } else { "frame submit" },
+                        va: 0,
+                        invocation: 0,
+                        frame_generation: frame.generation,
+                        phase: sv_vkcore::vk_diag::Phase::Submit,
+                    },
+                );
                 self.device
                     .end_command_buffer(recording.command)
                     .context("end frame command buffer")?;
@@ -667,6 +706,7 @@ impl FrameCommands {
                         self.device.queue_submit(self.graphics_queue, &[sync, signal], slot.fence)
                     }
                 }
+                .inspect_err(|e| sv_vkcore::vk_diag::note_result(*e))
                 .context("submit frame command buffer")
             })()
         };
@@ -768,9 +808,13 @@ impl FrameCommands {
             Some(ns) => match unsafe { self.device.wait_for_fences(&[slot.fence], true, ns) } {
                 Ok(()) => true,
                 Err(vk::Result::TIMEOUT) => false,
-                Err(error) => return Err(error).context("wait for frame completion"),
+                Err(error) => {
+                    sv_vkcore::vk_diag::note_result(error);
+                    return Err(error).context("wait for frame completion");
+                }
             },
             None => unsafe { self.device.get_fence_status(slot.fence) }
+                .inspect_err(|e| sv_vkcore::vk_diag::note_result(*e))
                 .context("poll frame completion")?,
         };
         if complete {
@@ -807,7 +851,8 @@ impl Drop for FrameCommands {
                     .device
                     .wait_for_fences(&fences[..count], true, u64::MAX)
                 {
-                    Ok(()) | Err(vk::Result::ERROR_DEVICE_LOST) => {}
+                    Ok(()) => {}
+                    Err(vk::Result::ERROR_DEVICE_LOST) => sv_vkcore::vk_diag::report_device_lost(),
                     // Pending work could still execute. Leave the Vulkan
                     // objects allocated on this exceptional path.
                     Err(_) => {

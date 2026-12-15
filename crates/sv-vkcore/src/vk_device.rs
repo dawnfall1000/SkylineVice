@@ -1568,6 +1568,28 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                 device_extensions.push(name);
             }
         }
+        // Opt-in GPU breadcrumbs (SKYLINEVICE_GPU_BREADCRUMBS=1): nothing is requested when unset.
+        let mut diagnostics = crate::vk_diag::DiagnosticFeatures::default();
+        let mut enable_fault = vk::PhysicalDeviceFaultFeaturesEXT::default().device_fault(true);
+        if crate::vk_diag::env_requested() {
+            if supports(crate::vk_diag::CHECKPOINTS_NAME)
+                && !device_extensions.iter().any(|&e| CStr::from_ptr(e) == crate::vk_diag::CHECKPOINTS_NAME)
+            {
+                device_extensions.push(crate::vk_diag::CHECKPOINTS_NAME.as_ptr());
+                diagnostics.checkpoints = true;
+            }
+            if supports(crate::vk_diag::DEVICE_FAULT_NAME) {
+                let mut probe_fault = vk::PhysicalDeviceFaultFeaturesEXT::default();
+                let mut query = vk::PhysicalDeviceFeatures2::default().push_next(&mut probe_fault);
+                instance.get_physical_device_features2(physical, &mut query);
+                if probe_fault.device_fault == vk::TRUE
+                    && !device_extensions.iter().any(|&e| CStr::from_ptr(e) == crate::vk_diag::DEVICE_FAULT_NAME)
+                {
+                    device_extensions.push(crate::vk_diag::DEVICE_FAULT_NAME.as_ptr());
+                    diagnostics.device_fault = true;
+                }
+            }
+        }
         (extras.apply_core_features)(&extras.plan, &mut core_features, &mut enabled12);
         let mut enabled_shader_features = enabled_shader_features
             .with_enabled_core_features(&core_features)
@@ -1623,9 +1645,13 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         if swapchain_maintenance1 {
             device_info = device_info.push_next(&mut enable_maintenance1);
         }
+        if diagnostics.device_fault {
+            device_info = device_info.push_next(&mut enable_fault);
+        }
         let device = instance
             .create_device(physical, &device_info, None)
             .with_context(|| format!("create Vulkan device on {name}"))?;
+        crate::vk_diag::install(instance, &device, device.get_device_queue(family, 0), diagnostics);
         enabled_shader_features.null_descriptor = enable_robustness2.is_some();
         enabled_shader_features.maintenance5 = maintenance5_enabled;
         *TEXEL_VIEW_ENV.lock().unwrap_or_else(|e| e.into_inner()) = Some((instance.clone(), physical, maintenance5_enabled));
@@ -1684,6 +1710,12 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     enabled_shader_features.uniform_texel_buffer_array_non_uniform_indexing(),
                     enabled_shader_features.maintenance5(),
                 );
+                if crate::vk_diag::env_requested() {
+                    eprintln!(
+                        "SkylineVice Vulkan diagnostic features: device_diagnostic_checkpoints {}, deviceFault {}",
+                        diagnostics.checkpoints, diagnostics.device_fault,
+                    );
+                }
                 match enabled_shader_features.ray_tracing {
                     RayTracingSupport::Enabled(caps) => eprintln!(
                         "SkylineVice Vulkan ray tracing: enabled (accelerationStructure + rayQuery; maxInstanceCount {}, maxPrimitiveCount {}, maxGeometryCount {}, scratch alignment {})",

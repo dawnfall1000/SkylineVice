@@ -215,6 +215,7 @@ impl Drop for PendingSampledImage {
         if self.submitted {
             // Abandoned startup or shutdown only. Normal retirement polls.
             let result = unsafe { atlas.device.wait_for_fences(&[self.fence], true, u64::MAX) };
+            crate::vk_diag::note(&result);
             if !matches!(result, Ok(()) | Err(vk::Result::ERROR_DEVICE_LOST)) {
                 // Completion is unknown. Leave these handles for device teardown.
                 std::mem::forget(self.staging.take());
