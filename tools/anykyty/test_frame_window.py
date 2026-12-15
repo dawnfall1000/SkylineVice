@@ -26,6 +26,22 @@ class FrameWindowTests(unittest.TestCase):
     def write(self, *rows, tail=b""):
         self.path.write_bytes(b"".join(json.dumps(row).encode() + b"\n" for row in rows) + tail)
 
+    def test_label_waits_separate_timer_and_notified_paths(self):
+        first, second = frame(1), frame(2)
+        waits = dict(label_external_us=901, label_external_count=10, label_timer_count=8,
+                     label_notify_us=3711, label_notify_count=3)
+        first["counts"].update(waits)
+        second["counts"].update(dict.fromkeys(waits, 0))
+        self.write(first, second, frame(3))
+        report = summarize(self.path, last=3)
+        self.assertEqual(report["label_profile_frames"], 2)
+        self.assertEqual(report["mean_label_counts"], {k: v / 2 for k, v in waits.items()})
+        self.assertEqual(summarize(self.path, last=1)["mean_label_counts"], {})
+        del first["counts"]["label_notify_us"]
+        self.write(first)
+        with self.assertRaisesRegex(ValueError, "label_notify_us"):
+            summarize(self.path, last=1)
+
     def test_partial_snapshots_and_interrupted_tail(self):
         self.write({"meta": {"version": 3}}, frame(1), frame(2, partial=True),
                    frame(2, gpu_ms=5), frame(3, wall_ms=30, stages={"idle": 18}),

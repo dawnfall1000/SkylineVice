@@ -6,11 +6,11 @@
 
 Apply patches 0003 through 0006 in order with `git apply` in the AnyKyty tree and rebuild with `build-win.cmd`. The reuse and replay diagnostics ran in city-ab1. The city-ab2 build includes the settings warning fix, label polling comparison and stamp failure counts.
 
-For city-ab2 use `KYTY_AB=30:KYTY_FAST_LABEL_POLL`, `KYTY_AB_START=1460`, `KYTY_AB_SETTLE=6` and `KYTY_DCC_REUSE_PROFILE=1` in measure mode. A uses the original 1 ms host retry interval and B uses 100 µs. Both arms still wait for the comparison to pass. The start present was chosen to exclude the workload transition near present 1340 in city-ab1. Confirm this on the new capture. Read `[kyty-dcc-stamp]` to distinguish failures constructing an alias stamp from failures reusing one.
+For city-ab2 use `KYTY_AB=30:KYTY_FAST_LABEL_POLL`, `KYTY_AB_START=1460`, `KYTY_AB_SETTLE=6` and `KYTY_DCC_REUSE_PROFILE=1` in measure mode. A uses the original 1 ms host retry interval and B uses 100 Âµs. Both arms still wait for the comparison to pass. The start present was chosen to exclude the workload transition near present 1340 in city-ab1. Confirm this on the new capture. Read `[kyty-dcc-stamp]` to distinguish failures constructing an alias stamp from failures reusing one.
 
 * Set `KYTY_DCC_REUSE_PROFILE=1` for per-thread summaries after 65,536 checks. Read retry and post-resolve counts separately. Clear failure reasons overlap the other counts.
 * Use `KYTY_AB=40:KYTY_REPLAY_GPU_PAGE_READS` and `KYTY_AB_SETTLE=8` in measure mode to alternate replay in the same process. Delay the comparison until gameplay with `KYTY_AB_START`. Replay defaults on. Check phase transitions and output before interpreting `tools/kyty_ab_report.py` from the external tree.
-* The unpatched trace-free baseline for city-measure1 frames 1900–1999 was 1.296 FPS with zero compiles. Match draw and dispatch counts before comparing separate runs.
+* The unpatched trace-free baseline for city-measure1 frames 1900â€“1999 was 1.296 FPS with zero compiles. Match draw and dispatch counts before comparing separate runs.
 
 Run `py -3.12 -B tools/anykyty/ab_windows.py RUN.log frames.jsonl` from the project root. For a settled interval between presents N and M the tool uses completed frames N+1 through M and checks their total time against the log. In city-ab1 all ten phases matched. Only the last pair had nearly identical work with no compiles (about 3,345 draws and 3,300 dispatches per frame). Replay on delivered 1.235 FPS and off 1.333 FPS in that pair. The earlier phases included a 35-second stall and a large scene change. Repeat on a steady scene and verify output before changing the default.
 
@@ -143,3 +143,11 @@ Apply [0012](0012-heap-phases.patch) after 0011 and rebuild with build-win.cmd. 
 * heap_pending_us covers repointing, requeue, pending work and descriptor writes. heap_pending counts entries after requeue. heap_rebind_calls counts invocations.
 
 The pre-0012 capture 2026-12-15_11-06-25, frames 1240 through 1292, averaged 0.947 FPS and 117.79 ms of execute/image_heap per frame. Of 215.74 forced callbacks per frame, producer decisions averaged 135.87 host waits and 62.60 rewinds. These are counts, not time shares. The local G:/ak tree also splits the earlier DCC address and extent miss classification into consecutive checks. Clean patch replay retains the nested check from 0006. Both paths classify address changes first.
+
+### External label polling on Windows
+
+Apply [0013](0013-external-label-poll.patch) after 0012 and rebuild. With KYTY_FAST_LABEL_POLL=1 the external predicate path requests a 100 microsecond high-resolution waitable timer. A queue notification can now be deferred until that wait ends. Timer creation or arming failure falls back to the condition variable. The default and GPU notification-only paths retain their existing waits.
+
+In measure mode, frame_window.py reports label_profile_frames and mean_label_counts. Compare label_external_us and label_notify_us per frame alongside their respective counts. label_timer_count counts signalled timer returns within external waits. Older frames are excluded from these means. Partial counter sets fail validation.
+
+An isolated Windows probe on December 15 alternated 500 uncontended SleepConditionVariableCS timeouts (1 ms) with 500 timer waits (100 us, unlock and relock included). Median and p95 were 15.043 and 15.723 ms for the condition variable and 0.521 and 0.549 ms for the timer. No notifications were sent. Process timer resolution and workload can change these values. Measure matched frames before drawing conclusions about FPS.

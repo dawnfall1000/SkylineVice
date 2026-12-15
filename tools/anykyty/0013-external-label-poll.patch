@@ -1,0 +1,98 @@
+--- a/core/kyty/common/frameProfile.h
++++ b/core/kyty/common/frameProfile.h
+@@ -161,6 +161,11 @@
+ 	HeapChanges,
+ 	HeapResolves,
+ 	HeapPending,
++	LabelExternalUs,
++	LabelExternalCount,
++	LabelTimerCount,
++	LabelNotifyUs,
++	LabelNotifyCount,
+ 	Count
+ };
+ 
+--- a/core/kyty/common/frameProfile.cpp
++++ b/core/kyty/common/frameProfile.cpp
+@@ -98,7 +98,8 @@
+     "guest_force_yield", "guest_force_complete", "guest_force_host", "guest_force_rewind", "guest_force_blocked",
+     "guest_force_pending", "guest_force_suspend",
+     "heap_update_us", "heap_retry_us", "heap_pending_us", "heap_rebind_calls", "heap_changes", "heap_resolves",
+-    "heap_pending"};
++    "heap_pending", "label_external_us", "label_external_count", "label_timer_count",
++    "label_notify_us", "label_notify_count"};
+ 
+ constexpr std::array<std::string_view, GaugeCount> GaugeNames {"vram_mib", "vram_budget_mib", "mirror_mib",
+                                                                "pipelines"};
+--- a/core/kyty/common/threads.h
++++ b/core/kyty/common/threads.h
+@@ -76,6 +76,8 @@
+ 	void Wait(Mutex* mutex) KYTY_NO_THREAD_SAFETY_ANALYSIS;
+ 	bool WaitFor(Mutex* mutex, uint32_t micros) KYTY_NO_THREAD_SAFETY_ANALYSIS;
+ #if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
++	// Only for external predicates that are polled again after every timeout.
++	bool PollExternal(Mutex* mutex, uint32_t micros) KYTY_NO_THREAD_SAFETY_ANALYSIS;
+ 	void Signal();
+ 	void SignalAll();
+ #else
+--- a/core/kyty/common/threads.cpp
++++ b/core/kyty/common/threads.cpp
+@@ -455,6 +455,26 @@
+ 	g_cond_wait_poll_callback = callback;
+ }
+ 
++#if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
++bool CondVar::PollExternal(Mutex* mutex, uint32_t micros) {
++	// SleepConditionVariableCS only accepts whole milliseconds. Arm before
++	// unlocking so failure can fall back to the ordinary notification path.
++	thread_local const std::unique_ptr<void, decltype(&CloseHandle)> timer {
++	    CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
++	                           TIMER_MODIFY_STATE | SYNCHRONIZE), &CloseHandle};
++	LARGE_INTEGER due {};
++	due.QuadPart = -static_cast<LONGLONG>(micros) * 10;
++	if (!timer || !SetWaitableTimerEx(timer.get(), &due, 0, nullptr, nullptr, nullptr, 0)) {
++		WaitFor(mutex, micros);
++		return false;
++	}
++	mutex->Unlock();
++	const auto status = WaitForSingleObject(timer.get(), 1);
++	mutex->Lock();
++	return status == WAIT_OBJECT_0;
++}
++#endif
++
+ bool CondVar::WaitFor(Mutex* mutex, uint32_t micros) {
+ #if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
+ 	return SleepConditionVariableCS(ToCv(&m_cv), ToCs(mutex->m_cs),
+--- a/core/kyty/graphics/guest_gpu/graphicsRun.cpp
++++ b/core/kyty/graphics/guest_gpu/graphicsRun.cpp
+@@ -2343,9 +2343,28 @@
+ 							                     Pm4Execution::WaitResult::Pending;
+ 						});
+ 						KYTY_FRAME_STAGE(WaitLabel);
++						using Common::FrameProfile::Counter;
++						using Common::FrameProfile::Count;
++						using Common::FrameProfile::TimedCount;
+ 						if (poll_external) {
+-							gpu->m_work_available.WaitFor(&gpu->m_queue_mutex, ExternalLabelPollUs());
++							TimedCount elapsed(Counter::LabelExternalUs);
++							Count(Counter::LabelExternalCount);
++							const auto micros = ExternalLabelPollUs();
++#if defined(ANYPS5_KYTY) && KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
++							// Only the opt-in external poll can defer a signal until the timer.
++							// The next iteration rechecks all queues and blocked probes.
++							if (micros < 1000) {
++								if (gpu->m_work_available.PollExternal(&gpu->m_queue_mutex, micros)) {
++									Count(Counter::LabelTimerCount);
++								}
++							} else
++#endif
++							{
++								gpu->m_work_available.WaitFor(&gpu->m_queue_mutex, micros);
++							}
+ 						} else {
++							TimedCount elapsed(Counter::LabelNotifyUs);
++							Count(Counter::LabelNotifyCount);
+ 							gpu->m_work_available.Wait(&gpu->m_queue_mutex);
+ 						}
+ 					}

@@ -31,6 +31,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - AnyKyTy external label waits
+[0013 and measurement notes](tools/anykyty/README.md#external-label-polling-on-windows) separate host polling from notification waits. Windows build passed and 36 Python tests passed.
+The opt-in timer reduced median isolated timeout duration from 15.043 to 0.521 ms. Matched gameplay FPS is unverified. City21b still covers 3,124 of 5,116 boundary sites.
+
 ### 2026-12-15 - City21b particle integration
 [Emitter order](docs/engine/boundary-coverage/live-anykyty/particle-order.md), [trails](docs/engine/boundary-coverage/live-anykyty/trail-bindings.md) and [viewports](docs/engine/boundary-coverage/live-anykyty/particle-viewport-bindings.md). F4BEF167 is the CPU manager table. The output bank is independent.
 City21 was staged only. City21b separates the ranked component from TLS in the viewport CPU adapter. Both installer tests passed. The staged PE contains the corrected load. All 25 particle tests passed. The first live batch logged 22 CS1125 pairs with no viewport work. Trail and viewport execution remain unverified.
