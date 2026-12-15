@@ -1,0 +1,4 @@
+va	name	kind	comment
+0274E430	InitializePostFxLutDictionaryAndBanks	function	Searches dictionary chain for LUT inputs, publishes O+20 fallback at 0274E641. Calls scratch bank 0386AA00 and writable LUT bank 0398B0A0 before effect setup 029A0700 and bake context 03F70B80. O+20 dictionary volume is distinct from primary bake context O+9EC8.
+0274E5B5	ComparePostFxLutFallbackDictionaryHash	code	Binary search for 2AB4354C in hashes at dictionary+20, count u16 +28. Follow parent +10 on miss then retry global dictionary at 0274E5E1. Hit at 0274E635 loads value table +30 and indexes it by eight.
+0274E641	PublishPostFxLutFallback33	code	Stores dictionary texture or null at receiver+20 after hash 2AB4354C search. RecordPostFxLutBake 06492830 selects this cell when the layer is absent at edge 33. City2 PO16 row 94 at 03848176 selected fallback for CS952. Native image readiness remains separate.

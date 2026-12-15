@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0274E430	InitializePostFxLutDictionaryAndBanks	0274E430	ELF_BYTES_MATCH	PASS
+0274E5B5	ComparePostFxLutFallbackDictionaryHash	0274E5B5	ELF_BYTES_MATCH	PASS
+0274E641	PublishPostFxLutFallback33	0274E641	ELF_BYTES_MATCH	PASS

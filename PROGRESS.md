@@ -8,7 +8,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [cityroutes](tools/ida/batches/cityroutes/README.md) pin 277c6ba0. Four labels and comments verified on reopen. Eight query copies refreshed, 32 pseudo-C bodies and two header fallbacks, Zword revision 104.
+- **Canonical IDA** [lutdict](tools/ida/batches/lutdict/README.md) pin 3b38a21d. Three labels and comments verified on reopen. Eight query copies refreshed, ten pseudo-C bodies, Zword revision 105.
 - **Latest boot** city2 recorded MV-15 horizon P10 at epoch 1391. PO-16 selected mounted CS952 but lacks the fallback volume. Device loss surfaced at geometry rotation before the screenshot. No GPU completion or portal retest established.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 2,796/5,116 (54.65%) PE isolation on city2. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - dictionary fallback and replay comparison
+0274E5B5 searches hash 2AB4354C, 0274E641 publishes O+20. The startup primary at O+9EC8 is separate. b27536ec0 joins the texture, record and token to a mounted 3D view. 18 focused tests passed. Live validation pending.
+AnyKyty city-ab1 ran five 30 s phases per arm with 6 s settling. GPU page read replay on averaged 0.87 FPS, off 1.07. Longest frames were 35.20 s and 6.77 s. Unmatched draw counts and stalls preclude a speedup claim. Default unchanged.
+Engine Map now checks original ELF windows against installer records. 2,592 anchored entries of 14,047, including 1,275 installed hooks. Production build passed.
 
 ### 2026-12-15 - city2 and pinned-build Engine Map
 Staged 7597f882c with diagnostic caster skip. 450 movie frames, 429 effects. MV-15 horizon P10 recorded. Device loss reported at geometry rotation with zero queue checkpoints. Enable SKYLINEVICE_GPU_FAULT_INFO=1 for the next diagnosis. See target/ps5-kyty-city2.log.err.

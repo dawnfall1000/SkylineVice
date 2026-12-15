@@ -1,0 +1,72 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "9ad25571f06704c4ac10d55a0a674dab910cb435",
+  "sources": {
+    "e0341f0ac25e": [
+      "docs/engine/boundary-coverage/live-anykyty/lutdict-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0274E430",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 41231408,
+      "stock": "554889e54156534883ec604c8b3566bb",
+      "requests": [
+        {
+          "name": "InitializePostFxLutDictionaryAndBanks",
+          "comment": "Searches dictionary chain for LUT inputs, publishes O+20 fallback at 0274E641. Calls scratch bank 0386AA00 and writable LUT bank 0398B0A0 before effect setup 029A0700 and bake context 03F70B80. O+20 dictionary volume is distinct from primary bake context O+9EC8.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "e0341f0ac25e:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0274E5B5",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 41231797,
+      "stock": "4181f84c35b42a7477448d4affffc241",
+      "requests": [
+        {
+          "name": "ComparePostFxLutFallbackDictionaryHash",
+          "comment": "Binary search for 2AB4354C in hashes at dictionary+20, count u16 +28. Follow parent +10 on miss then retry global dictionary at 0274E5E1. Hit at 0274E635 loads value table +30 and indexes it by eight.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e0341f0ac25e:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0274E641",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 41231937,
+      "stock": "48894b20e836dfffffc6838097000000",
+      "requests": [
+        {
+          "name": "PublishPostFxLutFallback33",
+          "comment": "Stores dictionary texture or null at receiver+20 after hash 2AB4354C search. RecordPostFxLutBake 06492830 selects this cell when the layer is absent at edge 33. City2 PO16 row 94 at 03848176 selected fallback for CS952. Native image readiness remains separate.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e0341f0ac25e:4"
+          ]
+        }
+      ]
+    }
+  ]
+}

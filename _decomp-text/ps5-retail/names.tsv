@@ -65684,7 +65684,10 @@ va	name	kind
 0274C054	reference___stack_chk_guard_274c054	code
 0274C0E2	call_strchr_274c0e2	code
 0274C41D	call___stack_chk_fail_274c41d	code
+0274E430	InitializePostFxLutDictionaryAndBanks	function
 0274E43B	reference___stack_chk_guard_274e43b	code
+0274E5B5	ComparePostFxLutFallbackDictionaryHash	code
+0274E641	PublishPostFxLutFallback33	code
 0274E671	BuildRetailPostfxScratchBank	code
 0274E68C	CallRetailRequiredPostFxLutEffectSetup	code
 0274E69C	CallRetailPostFxLutBakeContext	code
