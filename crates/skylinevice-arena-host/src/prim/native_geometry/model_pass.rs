@@ -330,6 +330,14 @@ pub unsafe extern "sysv64" fn skylinevice_model_material_step(
     };
     match std::panic::catch_unwind(|| step(image, phase, tls, frame, set, variation)) {
         Ok(Ok(status)) => status,
+        // Emission phases (2: 0009B250, 5: 00301320): a read slot without a native view omits
+        // this draw by name before it records anything; the walker continues (AGENTS).
+        Ok(Err(err)) if matches!(phase, 2 | 5) && super::mesh_route::is_input_omission(&err) => {
+            crate::native_geometry::depth_lists::draw_break::skipped("model mesh draw skipped", (family, phase, variation, err.root_cause().to_string()), || {
+                format!("{family} phase {phase}: draw omitted (no command recorded), stock draw not run: {err:#}")
+            });
+            HANDLED
+        }
         Ok(Err(err)) => {
             sv_vkcore::vk_device::checkpoint_pipelines();
             // The trap immediately follows the return. Send the root cause and
