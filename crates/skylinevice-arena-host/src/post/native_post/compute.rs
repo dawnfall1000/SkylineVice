@@ -44,7 +44,7 @@
 //! fields, depth-compare sampling, unnormalized / min-max / (without the feature) anisotropic
 //! samplers, sampler uses without a proved `OpSampledImage` pairing, required subgroup sizes
 //! (generic programs; temporal programs need enabled `subgroupSizeControl` and its limits),
-//! non-2D / arrayed / multisampled / non-optimal images, storage views over several mips,
+//! 1D / cube / arrayed / multisampled / non-optimal images, storage views over several mips,
 //! storage images with a declared (non-Unknown) SPIR-V format outside the typed table of
 //! [`spirv_storage_format`] (generic programs never admit a typed format), `REMAINING_*` view
 //! ranges, buffer slices with a nonzero shader offset, and view formats / aspects outside
@@ -1267,11 +1267,6 @@ impl Contract {
                     f.view_range
                 );
                 ensure!(
-                    f.image_type == vk::ImageType::TYPE_2D,
-                    "image type {:?} is not 2D",
-                    f.image_type
-                );
-                ensure!(
                     f.samples == vk::SampleCountFlags::TYPE_1,
                     "image has {:?} samples",
                     f.samples
@@ -1282,8 +1277,8 @@ impl Contract {
                     f.tiling
                 );
                 ensure!(
-                    extent.width != 0 && extent.height != 0 && extent.depth == 1,
-                    "image extent {extent:?} is not a 2D image"
+                    extent.width != 0 && extent.height != 0 && extent.depth != 0,
+                    "empty image extent {extent:?}"
                 );
                 ensure!(
                     explicit(range),
@@ -1322,20 +1317,44 @@ impl Contract {
                     DescKind::StorageImage { dim, arrayed, comp } => (*dim, *arrayed, *comp),
                     other => bail!("descriptor {other:?} on an image"),
                 };
-                ensure!(
-                    dim == ImageDim::D2 && !arrayed,
-                    "{dim:?} (arrayed {arrayed}) image binding: only non-arrayed 2D bindings are admitted"
-                );
-                ensure!(
-                    f.view_type == vk::ImageViewType::TYPE_2D,
-                    "2D binding over a {:?} view",
-                    f.view_type
-                );
+                ensure!(!arrayed, "arrayed {dim:?} image binding");
                 ensure!(
                     range.layer_count == 1,
-                    "2D binding over {} layers",
+                    "{dim:?} binding over {} layers",
                     range.layer_count
                 );
+                match dim {
+                    ImageDim::D2 => {
+                        ensure!(
+                            f.image_type == vk::ImageType::TYPE_2D && extent.depth == 1,
+                            "image type {:?} with extent {extent:?} is not 2D",
+                            f.image_type
+                        );
+                        ensure!(
+                            f.view_type == vk::ImageViewType::TYPE_2D,
+                            "2D binding over a {:?} view",
+                            f.view_type
+                        );
+                    }
+                    ImageDim::D3 => {
+                        // LUT depth slices are part of each mip. The view and dependency
+                        // therefore cover one Vulkan array layer, even for a 33-deep LUT.
+                        ensure!(
+                            f.image_type == vk::ImageType::TYPE_3D
+                                && f.view_type == vk::ImageViewType::TYPE_3D,
+                            "3D binding over a {:?} image with a {:?} view",
+                            f.image_type,
+                            f.view_type
+                        );
+                        ensure!(
+                            f.layers == 1 && range.base_array_layer == 0,
+                            "3D binding at layer {} of {}",
+                            range.base_array_layer,
+                            f.layers
+                        );
+                    }
+                    _ => bail!("unsupported {dim:?} image binding"),
+                }
                 ensure!(
                     comp == have,
                     "shader reads {comp:?} texels, the view format {format:?} (aspect {aspect:?}) is {have:?}"
@@ -4584,6 +4603,106 @@ mod tests {
                 proposed: None
             })
         );
+    }
+
+    fn lut_dispatch() -> (Contract, DispatchInput<TestFrame>) {
+        let mut c = contract();
+        c.required[0].planned.kind = DescKind::SampledImage {
+            dim: ImageDim::D3,
+            arrayed: false,
+            ms: false,
+            comp: Comp::Float,
+        };
+        c.required[1].planned.kind = DescKind::StorageImage {
+            dim: ImageDim::D3,
+            arrayed: false,
+            comp: Comp::Float,
+        };
+        let mut i = input();
+        i.groups = [5, 5, 33];
+        for (_, snapshot) in &mut i.resources[..2] {
+            let NativeBinding::Image { extent, .. } = &mut snapshot.binding else {
+                panic!("image")
+            };
+            *extent = vk::Extent3D {
+                width: 33,
+                height: 33,
+                depth: 33,
+            };
+            let ResourceOwner::Image { facts, .. } = &mut snapshot.owner else {
+                panic!("image owner")
+            };
+            let volume = ImageFacts {
+                extent: *extent,
+                image_type: vk::ImageType::TYPE_3D,
+                view_type: vk::ImageViewType::TYPE_3D,
+                ..*facts.fact()
+            };
+            // SAFETY: test-only identities. The dependency still spans one mip and layer.
+            *facts = unsafe { volume.attest() };
+        }
+        (c, i)
+    }
+
+    #[test]
+    fn admits_sampled_and_storage_lut_volumes_with_dependency_proofs() {
+        let (c, mut i) = lut_dispatch();
+        let admitted = admit(&c, &i).unwrap();
+        assert_eq!(
+            admitted.resources[0].state.layout,
+            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+        );
+        assert_eq!(admitted.resources[1].state.layout, vk::ImageLayout::GENERAL);
+        let ResourceOwner::Image { readiness, .. } = &mut i.resources[0].1.owner else {
+            panic!("image owner")
+        };
+        *readiness = None;
+        assert!(err(admit(&c, &i)).contains("no recorded dependency proof"));
+    }
+
+    #[test]
+    fn refuses_mismatched_lut_dimension_view_depth_and_layers() {
+        let (mut c, i) = lut_dispatch();
+        assert!(err(admit(&c, &input())).contains("3D binding"));
+        assert!(err(admit(&contract(), &i)).contains("not 2D"));
+        c.required[1].planned.kind = DescKind::StorageImage {
+            dim: ImageDim::D3,
+            arrayed: true,
+            comp: Comp::Float,
+        };
+        assert!(err(admit(&c, &i)).contains("arrayed"));
+
+        let tweak = |edit: fn(&mut ImageFacts)| {
+            let (c, mut i) = lut_dispatch();
+            let snapshot = &mut i.resources[1].1;
+            let ResourceOwner::Image { facts, .. } = &mut snapshot.owner else {
+                panic!("image owner")
+            };
+            let mut changed = *facts.fact();
+            edit(&mut changed);
+            let NativeBinding::Image { extent, range, .. } = &mut snapshot.binding else {
+                panic!("image")
+            };
+            *extent = changed.extent;
+            *range = changed.view_range;
+            // SAFETY: malformed test fixture, never passed to Vulkan.
+            *facts = unsafe { changed.attest() };
+            err(admit(&c, &i))
+        };
+        assert!(tweak(|f| f.image_type = vk::ImageType::TYPE_2D).contains("3D binding"));
+        assert!(tweak(|f| f.view_type = vk::ImageViewType::TYPE_2D).contains("3D binding"));
+        assert!(tweak(|f| f.extent.depth = 0).contains("empty image extent"));
+        assert!(tweak(|f| f.layers = 2).contains("3D binding at layer"));
+        assert!(tweak(|f| {
+            f.layers = 2;
+            f.view_range.base_array_layer = 1;
+        })
+        .contains("3D binding at layer"));
+        assert!(tweak(|f| {
+            f.layers = 2;
+            f.view_range.layer_count = 2;
+        })
+        .contains("over 2 layers"));
     }
 
     #[test]
