@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [spanjoin](tools/ida/batches/spanjoin/README.md) pin baa5371e. Verified 000B4853 on reopen. Eight query copies refreshed, one Hex-Rays body, Zword revision 105.
-- **Latest boot** City14 executed a native C0 clear at slot 1266 and captured loading artwork before Vulkan allocation failed on a hair-bank copy. City13 captured loading artwork at epoch 1389, passed both alternate camera slots and stopped at two-scene RT assembly at epoch 1572. Gameplay, native 3D output and uninterrupted audio remain unverified.
+- **Latest boot** City15 retired both RT scenes at epochs 1514 and 1515. The earlier acquired frame at epoch 1444 was black. Job 62 subsequently stopped at 06F686BD without an active recording. Gameplay, native 3D output and uninterrupted audio remain unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,046/5,116 (59.54%) PE isolation on city16. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,277 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City15 multi-scene receipts and City16 placement
+
+- [RT receipts](docs/howto/boot-howto.md#verifying-multi-scene-rt-submissions) matched 122 complete submissions to retirements. Two interrupted records at the stop remain unresolved. All 8,294,400 pixels of the epoch 1444 capture had zero RGB. No image verifies the two later multi-scene frames.
+- Job 62 calls RunInitialFrameSetup at 06F684EA and continues without testing its result. At 06F686BD the existing child 10175AD2E0 needed whole-chain ordering with no active primary. The previous frame had submission messages and no retirement yet. Confirm the pending predecessor with the required-begin diagnostic.
+- At scene 0 serial 52, cumulative type 4 block allocations were 13,248 MiB on City15 and 128 MiB on City16. City16 used 9,600 MiB through host type 3. These are allocation totals across different workloads, not peak residency.
 
 ### 2026-12-15 - City16 host upload placement
 

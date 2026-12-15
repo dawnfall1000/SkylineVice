@@ -99,3 +99,13 @@ Window log lines to look for: `SkylineVice windowed output: window WxH ...`, `Sk
 ## Not part of this flow
 
 DynamoRIO, TTD and `tools/boot/coverage-capture.ps1`/`run-menu-batch.ps1` (cdb boots of an AnyPS5 stage) are not used: DynamoRIO must never be run on this machine, and observed edges now come from svtrace probes and the unattended Kyty boot. `tools/boot/r53-w1-boot.ps1` and the `r25`/`r5x` cdb witnesses belong to the AnyPS5 stage and are history.
+
+## Verifying multi-scene RT submissions
+
+Set `SKYLINEVICE_DIAG_RT_RECEIPTS=1` for one boot. Run
+`py -3.12 -B tools/boot/rt_receipts.py target/ps5-kyty-city15.log.err`
+with that boot's stderr log. Keep separate processes in separate files because owner and serial numbers restart.
+
+The report pairs each submission with a later retirement using scene, serial, frame owner, epoch, slot and generation. A multi-scene frame must have at least two distinct submitted scenes and matching retirements for every parsed submission. Check incomplete records, duplicates, pending submissions and unmatched retirements before interpreting the count. Interrupted writes cannot establish completion. The report cannot infer an entirely missing scene or demonstrate that a shader consumed the structures.
+
+City15 retired scenes 0 and 1 together at epochs 1514 and 1515. Two interrupted submission lines at the stop prevent a complete accounting of the final frame. The 3840 × 2160 capture at epoch 1444 was black and preceded both verified multi-scene frames.
