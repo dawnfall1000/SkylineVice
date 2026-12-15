@@ -496,6 +496,39 @@ pub struct MemoryAllocation {
     coherent: bool,
     atom: u64,
     placement: Placement,
+    /// Creating call site (memory-growth report).
+    site: (&'static str, u32),
+}
+
+/// Live allocation bytes per creating call site (memory-growth report).
+static LIVE_SITES: std::sync::Mutex<Option<std::collections::HashMap<(&'static str, u32), (u64, u64)>>> =
+    std::sync::Mutex::new(None);
+
+fn live_site_add(site: (&'static str, u32), size: u64, sign: i64) {
+    if let Ok(mut map) = LIVE_SITES.lock() {
+        let e = map.get_or_insert_with(Default::default).entry(site).or_default();
+        if sign > 0 {
+            e.0 += 1;
+            e.1 += size;
+        } else {
+            e.0 = e.0.saturating_sub(1);
+            e.1 = e.1.saturating_sub(size);
+        }
+    }
+}
+
+/// Live device-memory allocation bytes by creating call site (buffers, images, acceleration
+/// structures through this allocator), largest first.
+pub fn live_memory_report(top: usize) -> String {
+    let Ok(map) = LIVE_SITES.lock() else { return "memory registry poisoned".into() };
+    let mut rows: Vec<_> = map.iter().flat_map(|m| m.iter()).filter(|(_, v)| v.0 != 0).map(|(k, v)| (*k, *v)).collect();
+    rows.sort_by(|a, b| b.1.1.cmp(&a.1.1));
+    let total: u64 = rows.iter().map(|r| r.1.1).sum();
+    let mut out = format!("live allocations {} MiB in {} sites:", total >> 20, rows.len());
+    for ((file, line), (count, bytes)) in rows.into_iter().take(top) {
+        out.push_str(&format!(" [{file}:{line} x{count} {} MiB]", bytes >> 20));
+    }
+    out
 }
 
 impl MemoryAllocation {
@@ -562,6 +595,7 @@ impl MemoryAllocation {
 
 impl Drop for MemoryAllocation {
     fn drop(&mut self) {
+        live_site_add(self.site, self.size, -1);
         let mut registry = registry();
         let Some(state) = registry.devices.get_mut(&self.device_key) else {
             return;
@@ -673,6 +707,7 @@ pub enum DedicatedTarget {
 /// # Safety
 /// `memory` must describe the physical device of `device`; `target` must be
 /// a live resource of `device`; the device must outlive the allocation.
+#[track_caller]
 pub unsafe fn allocate(
     device: &Device,
     memory: &vk::PhysicalDeviceMemoryProperties,
@@ -693,6 +728,7 @@ pub unsafe fn allocate(
 /// # Safety
 /// See [`allocate`]; with `AddressMode::Device` the device has `bufferDeviceAddress` enabled.
 #[allow(clippy::too_many_arguments)]
+#[track_caller]
 pub unsafe fn allocate_addressed(
     device: &Device,
     memory: &vk::PhysicalDeviceMemoryProperties,
@@ -730,6 +766,9 @@ pub unsafe fn allocate_addressed(
             block_size,
         );
     let epoch = state.epoch;
+    let caller = std::panic::Location::caller();
+    let site = (caller.file(), caller.line());
+    live_site_add(site, size, 1);
     let allocation = |memory, offset, memory_size, mapped, placement| MemoryAllocation {
         device_key,
         epoch,
@@ -741,6 +780,7 @@ pub unsafe fn allocate_addressed(
         coherent,
         atom,
         placement,
+        site,
     };
     if !dedicated {
         let key = PoolKey { type_index, tiling, device_address };
@@ -761,7 +801,7 @@ pub unsafe fn allocate_addressed(
                     state.blocks.insert(id, block);
                     // Memory-growth report every 25 blocks (which call sites own the live buffers).
                     if id % 25 == 0 && id != 0 {
-                        eprintln!("SkylineVice vk memory: at block {id} {}", crate::vk_buffers::live_buffer_report(12));
+                        eprintln!("SkylineVice vk memory: at block {id} {}", live_memory_report(14));
                     }
                     let pool = state.pools.get_mut(&key).expect("pool created above");
                     pool.add_block(id, block_size);
@@ -774,7 +814,7 @@ pub unsafe fn allocate_addressed(
                     );
                     static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
                     if !REPORTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                        eprintln!("SkylineVice vk memory: at first refusal {}", crate::vk_buffers::live_buffer_report(25));
+                        eprintln!("SkylineVice vk memory: at first refusal {} | {}", live_memory_report(25), crate::vk_buffers::live_buffer_report(10));
                     }
                 }
             }
@@ -860,6 +900,7 @@ unsafe fn create_block(
 ///
 /// # Safety
 /// See [`allocate`].
+#[track_caller]
 pub unsafe fn allocate_buffer(
     device: &Device,
     memory: &vk::PhysicalDeviceMemoryProperties,
@@ -874,6 +915,7 @@ pub unsafe fn allocate_buffer(
 ///
 /// # Safety
 /// See [`allocate_addressed`].
+#[track_caller]
 pub unsafe fn allocate_buffer_addressed(
     device: &Device,
     memory: &vk::PhysicalDeviceMemoryProperties,
@@ -905,6 +947,7 @@ pub unsafe fn allocate_buffer_addressed(
 ///
 /// # Safety
 /// See [`allocate`].
+#[track_caller]
 pub unsafe fn allocate_image(
     device: &Device,
     memory: &vk::PhysicalDeviceMemoryProperties,
