@@ -9,9 +9,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [spanjoin](tools/ida/batches/spanjoin/README.md) pin baa5371e. Verified 000B4853 on reopen. Eight query copies refreshed, one Hex-Rays body, Zword revision 105.
-- **Latest boot** City12 reached sampled presentation at generation 1284 and saved full-color loading artwork at epoch 1304. Gameplay, native 3D output and uninterrupted audio remain unverified.
+- **Latest boot** City13 reached sampled presentation at generation 1308 and resolved both queued exposure rows. City12 saved full-color loading artwork at epoch 1304. Gameplay, native 3D output and uninterrupted audio remain unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 2,796/5,116 (54.65%) PE isolation on city13. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,275 installed hooks.
+- **Coverage** 3,040/5,116 (59.42%) PE isolation on city14. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,277 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Verify the two-layer fabric path, alternate UI camera and the next non-loading frame. Complete the LUT dispatch and verify its next reader.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City14 direct C0 clears
+
+- [C0 handoff](docs/engine/boundary-coverage/slot-ref-continuations.md#direct-c0-clears-on-the-native-thread-block) moved 244 of the 256 remaining texture-slot release sites to native pending clears on verified empty references. All 5,116 site identities remained stable. Exactly 244 switched from uncovered to site-arm, including 125 main-view and 81 post calls. No census rules changed.
+- Ten Rust tests and two Python tests passed, including Unicorn branch checks. Staging resolved all armed imports. Community build passed with 1,277 installed hooks and 14,057 anchored entries. Live C0 execution pending.
+- City12 stopped at the same camera activation as City11, epoch 1403. City13 observed both A4 queued selections with current index opposite the selected one. Camera restore and gameplay remain under verification.
 
 ### 2026-12-15 - City12 sampled textures and alternate camera
 
@@ -64,7 +70,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - [Flo PSVI](tools/anykyty/README.md#flo-psvi-observer) ABI 8 runs behind --psvi. [City-flo4](docs/engine/boundary-coverage/live-anykyty/spanjoin.md) drained 36,748 events with zero drops. Rewind releases bypass fresh DCB submission. Tail mismatches remain. City-force2 frames 1219-1258 averaged 0.925 FPS, 137 host and 65 rewind forced flushes per frame.
 - City8 reported device loss with no queue checkpoints at readback generation 529. The host then faulted outside the staged PE. Leave the optional fault query off next run. Tree readback words are mixed into group maxima. No culprit identified.
-- The horizon F17 projection and cull recording receipt passed 28 tests. Live verification pending. Community refresh built 14,057 anchored entries and 1,275 installed hooks.
+- The horizon F17 projection and cull recording receipt passed 28 tests. Live verification pending. Community refresh built 14,057 anchored entries and 1,277 installed hooks.
 
 ### 2026-12-15 - City6 stop and horizon light inputs
 
@@ -116,7 +122,7 @@ AnyKyty phase join verified all ten wall totals. The last two phases had closely
 ### 2026-12-15 - dictionary fallback and replay comparison
 0274E5B5 searches hash 2AB4354C, 0274E641 publishes O+20. The startup primary at O+9EC8 is separate. b27536ec0 joins the texture, record and token to a mounted 3D view. 18 focused tests passed. Live validation pending.
 AnyKyty city-ab1 ran five 30 s phases per arm with 6 s settling. GPU page read replay on averaged 0.87 FPS, off 1.07. Longest frames were 35.20 s and 6.77 s. Unmatched draw counts and stalls preclude a speedup claim. Default unchanged.
-Engine Map now checks original ELF windows against installer records. 2,592 anchored entries of 14,047, including 1,275 installed hooks. Production build passed.
+Engine Map now checks original ELF windows against installer records. 2,592 anchored entries of 14,047, including 1,277 installed hooks. Production build passed.
 
 ### 2026-12-15 - city2 and pinned-build Engine Map
 Staged 7597f882c with diagnostic caster skip. 450 movie frames, 429 effects. MV-15 horizon P10 recorded. Device loss reported at geometry rotation with zero queue checkpoints. Enable SKYLINEVICE_GPU_FAULT_INFO=1 for the next diagnosis. See target/ps5-kyty-city2.log.err.

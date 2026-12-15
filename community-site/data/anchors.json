@@ -1,6 +1,6 @@
 {
   "baseline_sha256": "f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4",
-  "staged_sha256": "7247e122d8cc379bf8d094272c7dbf3f2e19f15805285301e60b21508e89e570",
+  "staged_sha256": "973ffb9d2abed6358d78e7531f18823364474d00fe96d433c131d1e62c8c4b69",
   "hooks": [
     {
       "va": 112,
@@ -2708,8 +2708,18 @@
       "kind": "jump"
     },
     {
+      "va": 57273951,
+      "target": 269257893,
+      "kind": "jump"
+    },
+    {
       "va": 57376229,
       "target": 268750882,
+      "kind": "jump"
+    },
+    {
+      "va": 57390577,
+      "target": 269329412,
       "kind": "jump"
     },
     {
@@ -3054,7 +3064,7 @@
     },
     {
       "va": 67902432,
-      "target": 269261549,
+      "target": 269412341,
       "kind": "jump"
     },
     {
