@@ -39,12 +39,22 @@ SECONDARY_OUTPUT = sym("RendererConfiguredSecondaryOutputEnable")  # ELF VA, Ren
 
 (OP_RANGE, OP_TAKE_DIRTY, OP_PEEK_PUSH, OP_POP, OP_BIND, OP_FADE, OP_COMPOSITE,
  OP_MOVIE_BEGIN, OP_MOVIE_END, OP_ORDERED_POST, OP_QR_DRAW, OP_ABSENT_CONTEXT) = range(12)
+OP_ORDERED_HDR_BODY = 15  # ops 12..14 belong to other packages of the same export
+
+# AI2: CompositeRetailOrderedUiHdrOutput 018E4F80 body entry LABEL_7 (reached only with
+# g_retailActiveRenderCallbackRecord 0E6B7038 empty, after the stock scheduler once-guard)
+# and the stack-guard epilogue it rejoins (RBX still holds the guard slot from 018E4F94).
+ORDERED_HDR_BODY = 0x018E5003  # cmp qword [ThirdFinishWeakCell], 0
+ORDERED_HDR_EXIT = 0x018E612F  # mov rax, [rbx]; cmp rax, [rbp-0x30]
 
 
 # (name, ELF VA, original bytes, kind, extra)
 #   skip    : reg==0 -> native op, resume at `rejoin`; else stock replay
 #   call    : like skip, but the stock replay is the original call
 SITES = (
+    # 018E4F80 LABEL_7: with an absent context the whole body is the native owner
+    # (native_post::ordered_hdr); a live context replays the RIP-relative compare.
+    ("ordered_hdr_body", ORDERED_HDR_BODY, "48833db54cb00800", "body_cut", dict(op=OP_ORDERED_HDR_BODY, rejoin=ORDERED_HDR_EXIT, rip=(3, 8))),
     # 018E4F80 -> 011F5120(TLS-0x28, 0xB8): range boundary of the legacy command context.
     ("range_b8", sym("UiContextLegacyFrontiersAnchor25"), "e8f40091ff", "call", dict(reg="rdi", callee=sym("SwitchRetailLegacyCommandRange"), op=OP_RANGE, args="range")),
     ("range_b9", sym("UiCompositeSitesSite4"), "e831f890ff", "call", dict(reg="rdi", callee=sym("SwitchRetailLegacyCommandRange"), op=OP_RANGE, args="range")),
@@ -255,6 +265,16 @@ def build(base, row, iat):
         t.image()
         t.call("state")
         t.rel("e9", "reject")  # no native continuation exists; the export always refuses
+    elif kind == "body_cut":
+        _tls_context(t)
+        t.emit("488d9040130000")  # p0 = TLS + 0x1340
+        t.emit(b"\xbe" + struct.pack("<I", extra["op"]))
+        t.image()
+        t.call("state")
+        t.emit("83f802")
+        t.rel("0f84", "reject")
+        t.restore()
+        t.resume(extra["rejoin"])
     elif kind == "composite":
         _tls_context(t)
         t.emit(_move("rdx", "rdi") + _move("rcx", "rsi") + bytes.fromhex("4c8d8040130000"))
@@ -273,6 +293,8 @@ def build(base, row, iat):
         _exact_call(t, extra["callee"])
     elif kind in ("tail", "movie_end"):
         t.rel("e9", extra["callee"] + SHIFT)
+    elif "rip" in extra:
+        t.replay(*extra["rip"])
     else:
         t.replay()
     return t

@@ -121,6 +121,10 @@ pub(crate) mod op {
     pub const FADE_MARK_DIRTY: u32 = 13;
     /// Deferred W3 frontier: log ELF site (p0) and requested mode byte (p1) before UD2.
     pub const STOP_STARTUP_CALLBACK: u32 = 14;
+    /// `018E5003` (AI2): the body of `CompositeRetailOrderedUiHdrOutput` 018E4F80 from `LABEL_7`
+    /// on (`native_post::ordered_hdr`); p0 = TLS pointer. Returns 0; the thunk resumes at the
+    /// stack-guard epilogue `018E612F`.
+    pub const ORDERED_HDR_BODY: u32 = 15;
 }
 
 use sv_frame::renderer_context::{Bound, ThreadRenderState, with_thread_render_state};
@@ -270,6 +274,12 @@ pub(super) unsafe fn dispatch(image: *const u8, operation: u32, p: [usize; 4]) -
         op::QR_DRAW => {
             unsafe { context_absent(p[0] as *const u8)? };
             unsafe { refuse_qr_draw(image) }
+        }
+        op::ORDERED_HDR_BODY => {
+            unsafe { context_absent(p[0] as *const u8)? };
+            let mut range = |range: u32| unsafe { switch_ordered_range(image, range as usize) }.map(|_| ());
+            // SAFETY: the byte-checked 018E5003 cut on the thread whose legacy context is absent.
+            unsafe { crate::native_post::ordered_hdr::run_live(image, &mut range) }
         }
         op::ABSENT_CONTEXT => {
             unsafe { context_absent(p[0] as *const u8)? };
