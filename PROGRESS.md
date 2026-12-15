@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - MV-14 mounted graphics pairs, offline
+- [Tiled lighting](docs/design/ps5-upscaler-boundary.md#tiled-lighting-before-exposure) now checks the selected recipe and indirect range, projects the vertex constants, links typed stages and locates both image arrays and counts.
+- 67/240 pairs linked, up from 60. Standard 34, wetness 7, underwater 26, glints 0. All 134 linked modules passed spirv-val for Vulkan 1.3. Local city55 logs show 156 host and 61 shader tests passed.
+- Five instruction sites verified after IDA reopen and published to the Engine Map. 14,521 anchors. No new PE or title boot. Live banks, pixel F11, rectangle handling and command recording remain open.
+
 ### 2026-12-15 - Range 157 exposure recorders, offline
 - [PO-17](docs/design/ps5-upscaler-boundary.md#exposure-dependencies) now binds CS57 and VS523/PS608 independently. PO-18 checks the current draw and both allocation generations.
 - 148 focused tests passed in target/city46-gpu.log including mounted linking and lowering. The four sampled source paths still need producer evidence. No title boot or PO-17 GPU completion claimed.

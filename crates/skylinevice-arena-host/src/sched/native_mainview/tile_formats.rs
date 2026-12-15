@@ -245,6 +245,10 @@ pub(super) mod retail {
     use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
 
     pub(in super::super) fn mounted_effect() -> Result<EffectReadiness> {
+        mounted_named("tiled_lighting")
+    }
+
+    pub(in super::super) fn mounted_named(name: &'static str) -> Result<EffectReadiness> {
         let mut file = sv_core::dump::open_shaders_rpf()?;
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0e90_0dbf];
@@ -260,8 +264,8 @@ pub(super) mod retail {
             bytes,
         )
         .map_err(|e| anyhow::anyhow!("decode mounted FXDB: {e:?}"))?;
-        EffectReadiness::build_for_effect(Arc::new(db), false, "tiled_lighting")
-            .map_err(|e| anyhow::anyhow!("tiled_lighting at {:#x}: {:?}", e.offset, e.reason))
+        EffectReadiness::build_for_effect(Arc::new(db), false, name)
+            .map_err(|e| anyhow::anyhow!("{name} at {:#x}: {:?}", e.offset, e.reason))
     }
 
     #[test]

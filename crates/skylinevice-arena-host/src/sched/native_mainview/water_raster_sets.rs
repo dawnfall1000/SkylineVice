@@ -3,9 +3,10 @@
 use super::{water_patch_record, water_raster_resources::Inputs};
 use crate::{
     startup_deferred_tiled_vk::Resource,
-    startup_reader_chokes::NativeBinding,
+    startup_reader_chokes::{Lease, NativeBinding},
     startup_reader_draws as draws,
     startup_sv_pixel_binding::binder::{self, BindPlan, PlannedBinding},
+    startup_texel_views,
 };
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk::{self, DescriptorType as Ty};
@@ -18,6 +19,7 @@ pub(crate) struct Sets {
     pool: vk::DescriptorPool,
     pub(crate) set: vk::DescriptorSet,
     _count: Option<draws::BufferSlice>,
+    _texels: Vec<Lease>,
 }
 
 impl Drop for Sets {
@@ -59,11 +61,53 @@ fn buffer_info(buffer: vk::Buffer, offset: u64, range: u64) -> Result<vk::Descri
         .range(range))
 }
 
-fn scalar(b: &PlannedBinding, inputs: &Inputs) -> Result<Payload> {
+// MV-14 PS6175 binding 23 (USER2+40h). The provider folds the shader bias
+// into the view. Reject a partial final element before it can be truncated.
+fn sampled_texel_format(native: &NativeBinding) -> Result<vk::Format> {
+    let NativeBinding::Buffer {
+        buffer,
+        offset,
+        range,
+        shader_offset,
+        element_stride,
+        format,
+        ..
+    } = native
+    else {
+        bail!("expected a sampled texel buffer")
+    };
+    let format = format.context("untyped sampled texel buffer")?;
+    let bytes = startup_texel_views::texel_bytes(format)
+        .with_context(|| format!("unknown texel size for {format:?}"))?;
+    let bias = u64::from(*shader_offset);
+    let stride = u64::from(bytes);
+    ensure!(
+        *buffer != vk::Buffer::null()
+            && element_stride.is_none_or(|s| s == bytes)
+            && *range > bias
+            && offset.checked_add(*range).is_some()
+            && (*offset + bias).is_multiple_of(stride)
+            && (*range - bias).is_multiple_of(stride),
+        "invalid sampled {format:?} window {offset}+{bias} range {range} stride {element_stride:?}"
+    );
+    Ok(format)
+}
+
+fn scalar(b: &PlannedBinding, inputs: &Inputs, texels: &mut Vec<Lease>) -> Result<Payload> {
     let key = b.binding;
     if let Some(native) = inputs.native.get(&key) {
         binder::check_native(b, native)?;
         return match native {
+            NativeBinding::Buffer { .. } if b.ty == Ty::UNIFORM_TEXEL_BUFFER => {
+                let format = sampled_texel_format(native)?;
+                let typed = startup_texel_views::provide(native, b.ty)?;
+                ensure!(
+                    typed.format == format && typed.view != vk::BufferView::null(),
+                    "invalid sampled texel view for {format:?}"
+                );
+                texels.push(typed.lease);
+                Ok(Payload::Texel(typed.view))
+            }
             NativeBinding::Buffer {
                 buffer,
                 offset,
@@ -188,6 +232,7 @@ pub(crate) fn write(
     let mut totals = BTreeMap::<i32, u32>::new();
     let mut seen = BTreeSet::new();
     let mut payloads = Vec::new();
+    let mut texels = Vec::new();
     let (mut arrays, mut counts, mut scalars) = (0, 0, 0usize);
     for b in &plan.bindings {
         ensure!(
@@ -231,7 +276,7 @@ pub(crate) fn write(
             _ => {
                 ensure!(n == 1 && b.slot.is_some(), "unserved binding {}", b.binding);
                 scalars += 1;
-                scalar(b, inputs)
+                scalar(b, inputs, &mut texels)
                     .with_context(|| format!("water binding {} {:?}", b.binding, b.slot))?
             }
         };
@@ -255,6 +300,7 @@ pub(crate) fn write(
             pool: vk::DescriptorPool::null(),
             set: vk::DescriptorSet::null(),
             _count: None,
+            _texels: texels,
         });
     }
     let count = if counts > 0 {
@@ -294,6 +340,7 @@ pub(crate) fn write(
         pool,
         set: vk::DescriptorSet::null(),
         _count: count,
+        _texels: texels,
     };
     let alloc = vk::DescriptorSetAllocateInfo::default()
         .descriptor_pool(pool)
@@ -324,6 +371,38 @@ pub(crate) fn write(
 mod tests {
     use super::*;
     use ash::vk::Handle;
+
+    #[test]
+    fn sampled_texels_require_a_typed_whole_element_window() {
+        let make = |format, element_stride, offset, range, shader_offset| NativeBinding::Buffer {
+            owner: "test",
+            buffer: vk::Buffer::from_raw(1),
+            offset,
+            range,
+            shader_offset,
+            element_stride,
+            format,
+            lease: std::sync::Arc::new(()),
+        };
+        let pair = Some(vk::Format::R32G32_UINT);
+        let biased = make(pair, Some(8), 256, 24, 8);
+        assert_eq!(
+            sampled_texel_format(&biased).unwrap(),
+            vk::Format::R32G32_UINT
+        );
+        assert!(sampled_texel_format(&make(Some(vk::Format::R32_UINT), None, 0, 4, 0)).is_ok());
+        for invalid in [
+            make(None, Some(8), 0, 8, 0),
+            make(Some(vk::Format::UNDEFINED), None, 0, 8, 0),
+            make(pair, Some(4), 0, 8, 0),
+            make(pair, Some(8), 0, 12, 0),
+            make(pair, Some(8), 0, 12, 4),
+            make(pair, Some(8), 0, 8, 8),
+            make(pair, Some(8), u64::MAX - 7, 8, 0),
+        ] {
+            assert!(sampled_texel_format(&invalid).is_err(), "{invalid:?}");
+        }
+    }
 
     #[test]
     fn only_bank_sentinel_can_have_a_null_image_view() {

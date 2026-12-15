@@ -1,0 +1,286 @@
+//! MainView 234. Match the retained 0252C542 recipes to the selected
+//! mounted graphics pairs before constructing any indirect command.
+use super::{tile_indirect::Arguments, tile_plan::Draw};
+use crate::{
+    native_geometry::title_mem::TitleMemory,
+    native_lighting::range81_raster::{Program, linked_program},
+    startup_deferred_cpu_recipes::{DeferredRecipe, deferred_recipe},
+    startup_deferred_declarations::DeferredEffect::{self, *},
+    startup_effect_readiness::{EffectReadiness, PassStages},
+    startup_native_pass_slots::engine_semantic_id,
+    vk_device::EnabledShaderFeatures,
+};
+use anyhow::{Context, Result, ensure};
+use ash::vk;
+use sv_effects::startup_effect_db::name_hash;
+
+const GROUPS: [(DeferredEffect, &str); 4] = [
+    (TiledStandard, "tiled_lighting_standard"),
+    (TiledWetness, "tiled_lighting_wetness"),
+    (TiledUnderwater, "tiled_lighting_underwater"),
+    (TiledGlobalGlints, "tiled_lighting_global_glints"),
+];
+const TECHNIQUES: [u32; 2] = [0x93e87960, 0xea8f56de];
+
+pub(super) fn recipe(image: usize, mem: &dyn TitleMemory, d: Draw) -> Result<DeferredRecipe> {
+    let g = d.group as usize;
+    let (kind, name) = GROUPS.get(g).context("invalid lighting group")?;
+    let selector = mem.u8_at(mem.global(0x0b9a_aaf5) + 2 * g + d.variant as usize)?;
+    let r = deferred_recipe(image, mem.global(0x0b9a_aed8) + 8 * d.recipe as usize)?
+        .context("missing lighting recipe")?;
+    ensure!(
+        r.kind == *kind && r.selector == Some(selector) && r.variation == d.tile as usize,
+        "unexpected {:?} selector {:?} (expected {selector}) variation {}",
+        r.kind,
+        r.selector,
+        r.variation
+    );
+    let (db, p) = r.pass().context("missing lighting pass")?;
+    let index = pass_index(db, name, selector as usize, d.variant as usize, r.variation)?;
+    ensure!(index == p.ordinal, "lighting recipe changed");
+    Ok(r)
+}
+
+fn pass_index(
+    db: &EffectReadiness,
+    name: &'static str,
+    selector: usize,
+    variant: usize,
+    tile: usize,
+) -> Result<usize> {
+    let effect = db.effect(name).context("missing lighting effect")?;
+    let technique = effect
+        .techniques
+        .get(selector)
+        .context("invalid lighting selector")?;
+    ensure!(
+        name_hash(&db.catalog().bytes()[technique.name.clone()])
+            == *TECHNIQUES.get(variant).context("lighting variant")?,
+        "wrong {name} technique for variant {variant}"
+    );
+    let pass = effect
+        .pass(selector, tile)
+        .context("missing tile variation")?;
+    ensure!(
+        matches!(pass.stages,PassStages::Graphics{vertex,fragment:Some(_),..} if vertex.family==0 && vertex.ordinal==6348),
+        "unexpected {name} pass {}",
+        pass.ordinal
+    );
+    Ok(pass.ordinal)
+}
+
+pub(super) struct Selection {
+    pub(super) recipe: DeferredRecipe,
+    pub(super) draw: Draw,
+    pub(super) command: vk::DescriptorBufferInfo,
+}
+
+impl Selection {
+    pub(super) fn new(args: &Arguments, draw: Draw, recipe: DeferredRecipe) -> Result<Self> {
+        Ok(Self {
+            recipe,
+            draw,
+            command: args.command(draw)?,
+        })
+    }
+    pub(super) fn program(&self, image: usize, enabled: EnabledShaderFeatures) -> Result<Linked> {
+        let (db, p) = self.recipe.pass().context("missing mounted pair")?;
+        let name = GROUPS[self.draw.group as usize].1;
+        let mut semantic = |class, hash| engine_semantic_id(image, class, hash);
+        link(db, name, p.ordinal, enabled, &mut semantic)
+    }
+}
+
+fn link(
+    db: &EffectReadiness,
+    name: &'static str,
+    index: usize,
+    enabled: EnabledShaderFeatures,
+    semantic: &mut dyn FnMut(u8, u32) -> u16,
+) -> Result<Linked> {
+    let program = linked_program(db, name, index, enabled, true, semantic)?;
+    let plan = &program.plan;
+    let banks = bank_slots(&program)?;
+    let v = vk::ShaderStageFlags::VERTEX;
+    ensure!(
+        plan.value_dwords.len() == 2 && [6, 7].iter().all(|i| plan.value_dwords.contains(&(v, *i))),
+        "unexpected {name} {index} scalar layout {:?}",
+        plan.value_dwords
+    );
+    Ok(Linked { program, banks })
+}
+
+/// Relocated descriptor numbers. Keep the four claims on the plan until the
+/// live descriptor owner supplies both indexed arrays and their count buffers.
+pub(super) struct Linked {
+    pub(super) program: Program,
+    pub(super) banks: [Bank; 2],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Bank {
+    pub(super) images: u32,
+    pub(super) count: u32,
+}
+
+fn bank_slots(program: &Program) -> Result<[Bank; 2]> {
+    use crate::startup_sv_pixel_binding::binder::Source;
+    use sv_shader::{BindingDetail as Detail, Comp, DescKind, ImageDim};
+    let plan = &program.plan;
+    let flags = vk::ShaderStageFlags::FRAGMENT;
+    let stage = plan
+        .stages
+        .iter()
+        .find(|s| s.flags == flags)
+        .context("missing lighting PS")?;
+    let shader = &program
+        .stages
+        .iter()
+        .find(|s| s.flags == flags)
+        .context("missing lowered PS")?
+        .lowered;
+    let mut arrays = [None; 2];
+    let mut counts = std::collections::BTreeMap::new();
+    let mut pending = plan.owner_claims.clone();
+    for &(local, relocated) in &stage.remap {
+        let b = plan
+            .bindings
+            .get(relocated as usize)
+            .context("missing relocated slot")?;
+        let Source::Owner(what) = &b.source else {
+            continue;
+        };
+        let d = shader
+            .descriptors
+            .iter()
+            .find(|d| d.binding == local)
+            .context("missing PS descriptor")?;
+        ensure!(
+            b.stages == flags
+                && b.binding == relocated
+                && b.slot.is_none()
+                && b.kind == d.kind
+                && b.detail == d.detail
+                && d.set == 0
+                && !d.writable
+                && d.source.user_sgpr == 0
+                && d.source.chain == [(0x10, true)]
+                && d.source.byte == 0
+                && d.source.dynamic,
+            "unexpected PS bank {local} -> {relocated} {d:?}"
+        );
+        match (&d.kind, d.detail) {
+            (
+                DescKind::SampledImage {
+                    dim,
+                    arrayed: false,
+                    ms: false,
+                    comp: Comp::Float,
+                },
+                Detail::RuntimeSampledImageArray {
+                    entry_bytes: 32,
+                    dim: kind,
+                },
+            ) if *dim == kind => {
+                let i = match kind {
+                    ImageDim::D2 => 0,
+                    ImageDim::Cube => 1,
+                    _ => anyhow::bail!("unexpected tile bank {kind:?}"),
+                };
+                ensure!(
+                    arrays[i].replace((local, relocated)).is_none(),
+                    "duplicate tile bank"
+                );
+            }
+            (DescKind::StorageBuffer, Detail::RuntimeSampledImageCount { array_binding }) => {
+                ensure!(
+                    counts.insert(array_binding, relocated).is_none(),
+                    "duplicate tile bank count"
+                );
+            }
+            _ => anyhow::bail!("unknown lighting owner {what}"),
+        }
+        let claim = (flags, format!("binding {local}: {what}"));
+        let i = pending
+            .iter()
+            .position(|v| v == &claim)
+            .context("bank has no owner claim")?;
+        pending.swap_remove(i);
+    }
+    ensure!(
+        pending.is_empty() && counts.len() == 2,
+        "missing or unexpected lighting claims {pending:?}"
+    );
+    let mut resolve = |i: usize| -> Result<Bank> {
+        let (local, images) = arrays[i].context("missing tile bank")?;
+        Ok(Bank {
+            images,
+            count: counts.remove(&local).context("missing bank count")?,
+        })
+    };
+    Ok([resolve(0)?, resolve(1)?])
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "reads the mounted PS5 FXDB and lowers 240 lighting pairs"]
+fn mounted_lighting_pairs() -> Result<()> {
+    // A lowerer refusal stays a failure of that individual recipe. Exercise
+    // all 240, pin each previously working pair and fail on ANY link error.
+    let baseline: [&[usize]; 4] = [
+        &[
+            0, 1, 2, 3, 4, 5, 6, 7, 9, 13, 16, 18, 19, 23, 24, 28, 29, 30, 31, 33, 34, 35, 36, 37,
+            39, 42, 43, 44, 48, 49, 53, 54, 58, 59,
+        ],
+        &[1, 13, 15, 31, 44, 45, 46],
+        &[
+            0, 2, 3, 4, 5, 6, 13, 16, 18, 23, 24, 29, 32, 33, 35, 36, 37, 39, 41, 42, 43, 46, 48,
+            53, 54, 59,
+        ],
+        &[],
+    ];
+    let mut count = 0;
+    let mut errors = vec![];
+    for (g, (_, name)) in GROUPS.into_iter().enumerate() {
+        let db = super::tile_formats::retail::mounted_named(name)?;
+        for variant in 0..2 {
+            for tile in 0..30 {
+                let mut ids = std::collections::BTreeMap::new();
+                let mut semantic = |class, hash| {
+                    let next = 4 * (ids.len() + 1) as u16;
+                    *ids.entry((class, hash)).or_insert(next)
+                };
+                let result = pass_index(&db, name, variant, variant, tile)
+                    .and_then(|i| link(&db, name, i, Default::default(), &mut semantic));
+                match result {
+                    Ok(pair) => {
+                        let [a, b] = pair.banks;
+                        assert_eq!(
+                            [a.images, a.count, b.images, b.count]
+                                .into_iter()
+                                .collect::<std::collections::BTreeSet<_>>()
+                                .len(),
+                            4
+                        );
+                        assert_eq!(pair.program.plan.owner_claims.len(), 4);
+                        count += 1;
+                    }
+                    Err(e)
+                        if !baseline[g].contains(&(variant * 30 + tile))
+                            && format!("{e:#}").contains("paired pixel lowering:") =>
+                    {
+                        eprintln!("MV-14 unsupported {name}/{variant}/{tile}: {e:#}");
+                    }
+                    Err(e) => errors.push(format!("{name}/{variant}/{tile}: {e:#}")),
+                }
+            }
+        }
+    }
+    eprintln!("MV-14 linked {count}/240 shader pairs before live bank acquisition");
+    ensure!(
+        errors.is_empty(),
+        "{count}/240 mounted graphics pairs linked. First failures {:?}",
+        &errors[..errors.len().min(5)]
+    );
+    Ok(())
+}

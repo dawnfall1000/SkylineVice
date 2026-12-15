@@ -775,6 +775,14 @@ fn range81_stride_binding(stage: &StagePlan, name: &str) -> Result<u32> {
 /// only for a single storage buffer whose aliases all read that same slot.
 /// The byte stride itself belongs to the per-draw snapshot, never the pipeline.
 pub(crate) fn range81_plan(user: &PassUserData, slots: &[SlotKey], programs: &[StageProgram<'_>]) -> Result<BindPlan> {
+    graphics_stride_plan(user, slots, programs, false)
+}
+
+/// PS6175 and siblings also read typed views (e.g. USER2+40).
+/// The mapped native format must supply that view's byte stride.
+pub(crate) fn graphics_stride_plan(
+    user: &PassUserData, slots: &[SlotKey], programs: &[StageProgram<'_>], texels: bool,
+) -> Result<BindPlan> {
     let mut plan = plan_with_inline(user, slots, programs)?;
     let mut keys = std::collections::BTreeSet::new();
     for stage in &plan.stages {
@@ -782,7 +790,12 @@ pub(crate) fn range81_plan(user: &PassUserData, slots: &[SlotKey], programs: &[S
             ensure!(keys.insert((stage.flags.as_raw(), *at)), "range-81 {:?} duplicate stride dword {at}", stage.flags);
             let binding = range81_stride_binding(stage, name)?;
             let slot = plan.bindings[binding as usize].slot.with_context(|| format!("range-81 {name} lacks a table slot"))?;
-            ensure!(read_only_storage_buffer(&plan, programs, slot), "range-81 {name} requires read-only storage at {slot:?}");
+            let typed = texels && plan.bindings[binding as usize].ty == vk::DescriptorType::UNIFORM_TEXEL_BUFFER
+                && plan.bindings.iter().filter(|b| b.slot == Some(slot)).all(|b|
+                    b.detail == BindingDetail::Single && b.ty == vk::DescriptorType::UNIFORM_TEXEL_BUFFER
+                        && reflected_buffer_reads(&plan, programs, b.binding, true));
+            ensure!(typed || read_only_storage_buffer(&plan, programs, slot),
+                "range-81 {name} requires read-only storage at {slot:?}");
             let claim = (stage.flags, stride_claim(name, *at));
             let index = plan.owner_claims.iter().position(|c| c == &claim)
                 .with_context(|| format!("range-81 missing claim {claim:?}"))?;
@@ -792,10 +805,10 @@ pub(crate) fn range81_plan(user: &PassUserData, slots: &[SlotKey], programs: &[S
     Ok(plan)
 }
 
-pub(crate) fn range81_push(
+fn range81_stride_values(
     plan: &BindPlan,
     native: &BTreeMap<u32, crate::startup_reader_chokes::NativeBinding>,
-) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
+) -> Result<BTreeMap<(u32, u32), u32>> {
     use crate::startup_reader_chokes::NativeBinding;
     let mut values = BTreeMap::new();
     for stage in &plan.stages {
@@ -804,9 +817,49 @@ pub(crate) fn range81_push(
             let Some(NativeBinding::Buffer { element_stride: Some(stride), .. }) = native.get(&binding) else {
                 bail!("range-81 {:?} {name} has no typed stride at binding {binding}", stage.flags);
             };
+            if plan.bindings.get(binding as usize).is_some_and(|b| b.ty == vk::DescriptorType::UNIFORM_TEXEL_BUFFER) {
+                let Some(NativeBinding::Buffer { format: Some(format), .. }) = native.get(&binding) else {
+                    bail!("missing texel format at binding {binding}");
+                };
+                ensure!(crate::startup_texel_views::texel_bytes(*format) == Some(*stride),
+                    "texel binding {binding}: {format:?} stride {stride}");
+            }
             ensure!(values.insert((stage.flags.as_raw(), *at), *stride).is_none(),
                 "range-81 {:?} duplicate stride dword {at}", stage.flags);
         }
+    }
+    Ok(values)
+}
+
+pub(crate) fn range81_push(
+    plan: &BindPlan,
+    native: &BTreeMap<u32, crate::startup_reader_chokes::NativeBinding>,
+) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
+    let values = range81_stride_values(plan, native)?;
+    plan.push(|stage, word| values.get(&(stage.as_raw(), u32::from(word))).copied())
+}
+
+/// MV-14: 063D4B97 calls 00920E20 before the indirect draw at 063D4BA9.
+/// VS6348 reads [30 * group + tile, variant + 1] from USER6/7 (s14/s15).
+pub(crate) fn tiled_lighting_push(
+    plan: &BindPlan,
+    native: &BTreeMap<u32, crate::startup_reader_chokes::NativeBinding>,
+    scalar: [u32; 2],
+) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
+    let vertex = vk::ShaderStageFlags::VERTEX;
+    ensure!(scalar[0] < 120 && (1..=2).contains(&scalar[1]), "invalid tiled lighting scalars {scalar:?}");
+    ensure!(
+        plan.value_dwords.len() == 2 && [6, 7].iter().all(|&word| plan.value_dwords.contains(&(vertex, word))),
+        "unexpected tiled lighting scalar inputs {:?}", plan.value_dwords
+    );
+    let reflected = plan.stages.iter().flat_map(|stage| {
+        stage.user.iter().enumerate().filter_map(move |(word, source)| source.is_none().then_some((stage.flags, word)))
+    });
+    ensure!(reflected.eq([(vertex, 6), (vertex, 7)]), "tiled lighting needs exactly VS USER6 and USER7");
+    let mut values = range81_stride_values(plan, native)?;
+    for (word, value) in [(6, scalar[0]), (7, scalar[1])] {
+        ensure!(values.insert((vertex.as_raw(), word), value).is_none(),
+            "tiled lighting stride collides with vertex USER{word}");
     }
     plan.push(|stage, word| values.get(&(stage.as_raw(), u32::from(word))).copied())
 }
@@ -3182,6 +3235,71 @@ mod tests {
         let mut stage = sampler_bank_stage();
         stage.descriptors.pop();
         assert!(plan_for(&stage).and_then(|p| p.require_complete()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn tiled_lighting_preserves_stage_local_strides_and_orders_vertex_scalars() -> Result<()> {
+        use crate::startup_reader_chokes::NativeBinding;
+        use ash::vk::Handle;
+        use sv_shader::PushField;
+        use vk::ShaderStageFlags as Flags;
+        let user = PassUserData {
+            tables: [Some(0), Some(2), Some(4), None],
+            value_range: Some((6, 2)),
+            ..Default::default()
+        };
+        let slots = [SlotKey { stage: 0, table: Table::A, slot: 143, dword: 10 }];
+        let mut vs = sampler_bank_stage();
+        vs.stage = sv_shader::Stage::Vertex;
+        vs.descriptors = vec![desc(3, DescKind::StorageBuffer, 0, vec![], 0x50)];
+        vs.push.dwords = 9;
+        vs.push.fields = vec![
+            PushField { name: "user".into(), at: 0, dwords: 8 },
+            PushField { name: "buffer_stride_3".into(), at: 8, dwords: 1 },
+        ];
+        let mut ps = sampler_bank_stage();
+        ps.descriptors = vec![desc(0, DescKind::StorageBuffer, 0, vec![], 0x50)];
+        ps.push.dwords = 7;
+        ps.push.fields = vec![
+            PushField { name: "user".into(), at: 0, dwords: 6 },
+            PushField { name: "buffer_stride_0".into(), at: 6, dwords: 1 },
+        ];
+        let mut plan = range81_plan(&user, &slots, &[
+            StageProgram { flags: Flags::VERTEX, lowered: &vs, vertex_tables: vec![], user_end: 8 },
+            StageProgram { flags: Flags::FRAGMENT, lowered: &ps, vertex_tables: vec![], user_end: 6 },
+        ])?;
+        let native = BTreeMap::from([(0, NativeBinding::Buffer {
+            owner: "tiled test", buffer: vk::Buffer::from_raw(1), offset: 0, range: 2048,
+            shader_offset: 0, element_stride: Some(32), format: None, lease: Arc::new(()),
+        })]);
+        plan.value_dwords.reverse();
+        assert!(range81_push(&plan, &native).is_err());
+        for scalar in [[0, 1], [119, 2]] {
+            let pushes = tiled_lighting_push(&plan, &native, scalar)?;
+            assert_eq!(&pushes[0].2[24..28], &scalar[0].to_le_bytes());
+            assert_eq!(&pushes[0].2[28..32], &scalar[1].to_le_bytes());
+            assert_eq!(&pushes[0].2[32..36], &32u32.to_le_bytes());
+            assert_eq!(pushes[1].1, 36);
+            assert_eq!(&pushes[1].2[24..28], &32u32.to_le_bytes());
+        }
+        for invalid in [[120, 1], [1, 0], [1, 3]] {
+            assert!(tiled_lighting_push(&plan, &native, invalid).is_err());
+        }
+        assert!(tiled_lighting_push(&plan, &BTreeMap::new(), [0, 1]).is_err());
+        let v6 = (Flags::VERTEX, 6);
+        let v7 = (Flags::VERTEX, 7);
+        let f6 = (Flags::FRAGMENT, 6);
+        for wrong in [vec![v6], vec![v6, v6], vec![f6, v7], vec![v6, v7, f6]] {
+            let mut other = plan.clone();
+            other.value_dwords = wrong;
+            assert!(tiled_lighting_push(&other, &native, [0, 1]).is_err());
+        }
+        let mut hidden = plan.clone();
+        hidden.stages[0].user[6] = Some("pointer");
+        assert!(tiled_lighting_push(&hidden, &native, [0, 1]).is_err());
+        plan.stages[0].strides[0].1 = 7;
+        assert!(tiled_lighting_push(&plan, &native, [0, 1]).is_err());
         Ok(())
     }
 

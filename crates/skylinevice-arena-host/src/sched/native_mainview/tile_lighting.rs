@@ -1,13 +1,7 @@
 //! Audit the incoming light batch before attempting any GPU work. A recipe
 //! hit does not prove that MV-08 wrote the indirect buffer this frame.
-use super::{tile_plan, tile_targets};
-use crate::{
-    native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory},
-    startup_deferred_cpu_recipes::deferred_recipe,
-    startup_deferred_declarations::DeferredEffect::*,
-    startup_effect_readiness::PassStages,
-    startup_row180_mode2_buffers::acquire_tiled_arguments,
-};
+use super::{tile_graphics, tile_indirect, tile_plan, tile_targets};
+use crate::native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory};
 use anyhow::{Context, Result, ensure};
 use std::sync::OnceLock;
 
@@ -24,26 +18,45 @@ pub(super) fn observe(image: usize, frame: Option<sv_frame::FrameGeneration>) {
     });
 }
 
+impl tile_targets::Targets {
+    fn vertex_constants(&self, mem: &dyn TitleMemory) -> Result<[u8; 0x40]> {
+        let crate::startup_reader_chokes::NativeBinding::Image { extent, .. } = &self.colour else {
+            anyhow::bail!("MV-14 missing colour image")
+        };
+        super::tile_common::project_vertex(
+            mem,
+            mem.global(0x0b9a_ae60),
+            [extent.width, extent.height],
+        )
+    }
+}
+
 fn inspect(image: usize, frame: Option<sv_frame::FrameGeneration>) -> Result<String> {
     let mem = ImageMemory::live()?;
     ensure!(mem.global(0) == image + PE_BIAS, "wrong title image");
     let targets = match tile_targets::acquire(image, &mem) {
-        Ok(t) => format!(
-            "colour={:?} secondary={:?} depth={:?}",
-            t.colour, t.secondary, t.depth
-        ),
+        Ok(t) => {
+            let vertex = t.vertex_constants(&mem).map(|data| {
+                data.chunks_exact(4)
+                    .take(3)
+                    .map(|w| u32::from_le_bytes(w.try_into().unwrap()))
+                    .collect::<Vec<_>>()
+            });
+            format!(
+                "colour={:?} secondary={:?} depth={:?} VS6348={vertex:x?}",
+                t.colour, t.secondary, t.depth
+            )
+        }
         Err(err) => format!("targets={err:#}"),
     };
-    let args = match acquire_tiled_arguments(image) {
-        Ok(b) => format!(
-            "argument_bytes={} writer={:?}",
-            b.binding().range,
-            frame
-                .context("no recording")
-                .and_then(|f| super::tile_mask_receipt::require(image, f, &b))
-        ),
-        Err(err) => format!("arguments={err:#}"),
+    let arguments = frame
+        .context("no recording")
+        .and_then(|f| tile_indirect::acquire(image, f));
+    let args = match &arguments {
+        Ok(_) => "MV-08 indirect producer ready".to_string(),
+        Err(e) => format!("arguments={e:#}"),
     };
+    let mut indirect = 0;
     let x = mem.f32_at(mem.global(0x0d79_ae88))?;
     let y = mem.f32_at(mem.global(0x0d79_ae8c))?;
     let mut resolved = [0; 4];
@@ -53,35 +66,15 @@ fn inspect(image: usize, frame: Option<sv_frame::FrameGeneration>) -> Result<Str
         let g = d.group as usize;
         planned[g] += 1;
         let check = (|| -> Result<()> {
-            let selector = mem.u8_at(mem.global(0x0b9a_aaf5) + 2 * g + d.variant as usize)?;
-            let r = deferred_recipe(image, mem.global(0x0b9a_aed8) + 8 * d.recipe as usize)?
-                .context("missing recipe")?;
-            ensure!(
-                r.kind
-                    == [
-                        TiledStandard,
-                        TiledWetness,
-                        TiledUnderwater,
-                        TiledGlobalGlints
-                    ][g]
-                    && r.selector == Some(selector)
-                    && r.variation == d.tile as usize,
-                "unexpected {:?} selector {:?} (expected {selector}) variation {}",
-                r.kind,
-                r.selector,
-                r.variation
-            );
-            let (_, p) = r.pass().context("missing mounted pass")?;
-            ensure!(
-                matches!(
-                    p.stages,
-                    PassStages::Graphics {
-                        fragment: Some(_),
-                        ..
-                    }
-                ),
-                "missing graphics stages"
-            );
+            let recipe = tile_graphics::recipe(image, &mem, d)?;
+            if let Ok(args) = &arguments {
+                let selection = tile_graphics::Selection::new(args, d, recipe)?;
+                ensure!(
+                    selection.command.range == 16,
+                    "invalid tiled indirect command"
+                );
+                indirect += 1;
+            }
             Ok(())
         })();
         match check {
@@ -92,6 +85,6 @@ fn inspect(image: usize, frame: Option<sv_frame::FrameGeneration>) -> Result<Str
         }
     }
     Ok(format!(
-        "gate={x},{y} {targets} {args} planned={planned:?} recipes={resolved:?} first_errors={first:?}"
+        "gate={x},{y} {targets} {args} planned={planned:?} recipes={resolved:?} indirect={indirect} first_errors={first:?}"
     ))
 }

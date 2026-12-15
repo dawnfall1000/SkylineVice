@@ -39,9 +39,9 @@ use sv_prim::bind_tables::{Bound, SlotClass, resolve::transient_binding};
 use sv_shader::{Options, fxdb::pass_stage_input};
 
 /// A linked graphics pass: its bind plan and lowered VS/PS.
-pub(super) struct Program {
-    pub(super) plan: BindPlan,
-    pub(super) stages: Vec<binder::LoweredStage>,
+pub(crate) struct Program {
+    pub(crate) plan: BindPlan,
+    pub(crate) stages: Vec<binder::LoweredStage>,
 }
 
 /// Lower and link pass `ordinal` of effect `name` (a VS/PS pair).
@@ -52,6 +52,18 @@ pub(super) fn program(
     ordinal: usize,
     enabled: EnabledShaderFeatures,
 ) -> Result<Program> {
+    linked_program(db, name, ordinal, enabled, false, &mut |class, hash| engine_semantic_id(image, class, hash))
+}
+
+/// MV-14 and MV-15 use the same paired VS/PS lowering and stride relocation.
+pub(crate) fn linked_program(
+    db: &EffectReadiness,
+    name: &'static str,
+    ordinal: usize,
+    enabled: EnabledShaderFeatures,
+    tiled: bool,
+    semantic: &mut dyn FnMut(u8, u32) -> u16,
+) -> Result<Program> {
     let effect = db.effect(name).with_context(|| format!("{name}: effect not in the mounted readiness"))?;
     let pass = effect.passes.get(ordinal).with_context(|| format!("{name}: no pass {ordinal}"))?;
     let PassStages::Graphics { vertex, fragment: Some(pixel), .. } = pass.stages else {
@@ -60,7 +72,18 @@ pub(super) fn program(
     let v = pass_stage_input(db, &pass.stages, vertex)?;
     let p = pass_stage_input(db, &pass.stages, pixel)?;
     let defaults = Options::default();
-    let (vs, ps) = lower_stage(&p, &defaults, enabled, |pixel, opts| sv_shader::lower_graphics_pair(&v, pixel, &defaults, opts))
+    let mut vertex_views = sv_shader::reflect::ReflectOptions::default();
+    if tiled {
+        // VS6348 tests the group and material bit masks with v_and_b32 at
+        // 017C and 0198. The third image participates in a float comparison.
+        ensure!(vertex.ordinal == 6348 && sv_shader::fnv1a64(v.code) == 0x1af98648138fbbd0,
+            "unexpected tile vertex program");
+        for byte in [0x60, 0x80] {
+            vertex_views.comp_hints.insert(sv_shader::ResourcePath::user(4, byte).key(), sv_shader::Comp::Uint);
+        }
+    }
+    let (vs, ps) = lower_stage(&p, &defaults, enabled, |pixel, opts|
+        sv_shader::lower_graphics_pair_with_reflection(&v, pixel, &defaults, opts, &vertex_views, &Default::default()))
         .with_context(|| format!("{name} pass {ordinal} {vertex:?}/{pixel:?}"))?;
     let mut stages = Vec::with_capacity(2);
     for (id, flags, shader) in [(vertex, vk::ShaderStageFlags::VERTEX, vs), (pixel, vk::ShaderStageFlags::FRAGMENT, ps)] {
@@ -76,10 +99,14 @@ pub(super) fn program(
             vertex_tables: [8usize, 10].iter().filter_map(|&k| reflection.direct_user_dwords[k]).collect(),
         });
     }
-    let link = link_graphics_pass(db, effect, name, ordinal, &mut |class, hash| engine_semantic_id(image, class, hash))?;
+    let link = link_graphics_pass(db, effect, name, ordinal, semantic)?;
     let user = PassUserData::from_link_bytes(link.user)?;
     let programs = stages.iter().map(binder::LoweredStage::program).collect::<Vec<_>>();
-    let plan = binder::range81_plan(&user, &link.keys(), &programs)?;
+    let plan = if tiled {
+        binder::graphics_stride_plan(&user, &link.keys(), &programs, true)?
+    } else {
+        binder::range81_plan(&user, &link.keys(), &programs)?
+    };
     Ok(Program { plan, stages })
 }
 

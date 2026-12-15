@@ -24,6 +24,8 @@
 mod water;
 pub(crate) mod range81_targets;
 mod tile_lighting;
+mod tile_indirect;
+mod tile_graphics;
 mod tile_plan;
 mod tile_depth;
 mod tile_depth_stage;
