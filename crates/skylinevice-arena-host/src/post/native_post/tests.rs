@@ -261,7 +261,9 @@ fn run_chain_with(
     let mut ranges = RangeRecorder::<ash::vk::CommandBuffer>::new();
     let result = {
         let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 0 }, globals, &mut ranges);
-        let result = PostChain::run_with(-1, record, &mut ctx, title, lookup);
+        // An explicit empty site table: `run_scoped` tests register the built-in row sites
+        // (blur, PO-25) in the process-wide table, which must not change these results.
+        let result = PostChain::run_with_sites(-1, record, &mut ctx, title, lookup, &super::chain::SiteTable::default());
         ctx.end_job();
         result
     };

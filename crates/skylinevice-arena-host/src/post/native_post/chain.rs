@@ -166,6 +166,10 @@ fn ensure_builtin_sites() {
         if let Err(error) = super::rec_blur::register_blur_sites() {
             eprintln!("SkylineVice native post: blur row sites not registered: {error:#}");
         }
+        // AP: the output-pass row sites (PO-25 rows 166-180).
+        if let Err(error) = super::register_output_sites() {
+            eprintln!("SkylineVice native post: output pass row sites not registered: {error:#}");
+        }
         // AL2: the BlurFilters raster backend on the rec_postfx raster core.
         if let Err(error) = super::live_env::install_blur_raster() {
             eprintln!("SkylineVice native post: BlurFilters raster backend not installed: {error:#}");
