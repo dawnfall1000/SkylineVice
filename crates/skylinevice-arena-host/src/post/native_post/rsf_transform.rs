@@ -119,7 +119,8 @@ pub(super) fn capture_with_owner(
     let [world_to_view, jittered_view_to_clip, view_to_world] = matrices;
     ensure!(
         inverse_pair(&world_to_view, &view_to_world),
-        "RSF camera view and basis disagree"
+        "RSF camera view and basis disagree index={} bank={} +40={world_to_view:?} +C0={view_to_world:?}",
+        camera.index, camera.bank
     );
     let normalized_jitter = projection_jitter(mem, camera, owner, row)?;
     let mut p = jittered_view_to_clip;
@@ -335,7 +336,15 @@ mod tests {
         let addr = mem.g(CAMERA_ROWS) + 0x730 + 0xc0;
         for bad in [0.0, f32::NAN] {
             mem.write(addr, &bad.to_le_bytes()).unwrap();
-            assert!(capture(&mem, &camera).is_err());
+            let reason = capture(&mem, &camera).unwrap_err().to_string();
+            if bad.is_finite() {
+                assert!(
+                    reason.contains("index=1 bank=0 +40=") && reason.contains("+C0="),
+                    "{reason}"
+                );
+            } else {
+                assert!(reason.contains("nonfinite"), "{reason}");
+            }
         }
     }
 

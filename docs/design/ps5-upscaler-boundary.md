@@ -1,5 +1,27 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City88 world frames
+
+The staged run reached epoch 1818 with the wind-tree caster skip. The window
+still showed loading art in the 205-second capture. At epoch 1338 scene 26
+resolved. CS2705 alone failed its material inputs. Its C557 storage view
+at USER[2]+0x50 uses the keyed list published at 06301225 and aliased by
+0630124D. The allocation already requested both Vulkan texel usages. The
+keyed root adapter now registers those capabilities against the allocation's
+weak lease. Verify both dispatches and the dependent MV-14 masks together.
+The missing mask prevented 145 eligible lighting draws in the first frame.
+
+The PO-17 default at 0E769EF0 held backing 0x1001a2ae00. Looking that value
+up as a sampled record failed. The job now follows the backing's +0x28
+publication and checks its generation. PO-18 needs the resulting A and D
+publications in the same frame. Neither draw was proven in City88.
+
+PO-13 reported 2560 by 1440 colour, depth and motion for 3840 by 2160
+output. Camera index 1 bank 1 passed with vertical FOV 0.83644855 radians
+and zero projection jitter. Index 0 bank 0 failed the view and basis inverse
+check. Capture both matrices on rejection before changing the tolerance.
+No RSF provider dispatch or history reuse was demonstrated.
+
 ## Material dispatch and exposure after City38
 
 The normal MV-08 row now prepares both material stages after the 120-command reset.

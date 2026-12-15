@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 — [City88 material and exposure follow-up](docs/design/ps5-upscaler-boundary.md#city88-world-frames)
+- City88 advanced through epoch 1818 before timeout. Camera index 1 passed. Index 0 failed the view and basis check. The diagnostic now reports both matrices without changing acceptance.
+- Registered the existing keyed buffer lease for typed views. PO-17 now follows the opaque black backing to its +0x28 record. All 232 focused host tests passed including mounted lighting, generation and camera checks. No new PE entry cuts.
+- Verified that the public Engine Map bundle matched the local build byte for byte.
+
 ### 2026-12-15 City88 — [typed grid retirement](docs/engine/boundary-coverage/live-anykyty/grid-retire.md)
 - Isolated 25 additional calls through 002F0BE0. The staged comparison against City87 changed only those calls. Six lifetime tests, 29 census tests, release branch checks and the loader gate passed.
 - Normal startup with the wind-tree caster skip and RSF diagnostics reached epoch 1338. PO-13 published scene 26, depth and motion. CS2705 USER[2]+0x50 failed texel capability lookup and PO-17 could not resolve 0E769EF0. Local evidence in target/ps5-kyty-city88.log.err and target/city88-frame.png.
