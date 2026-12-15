@@ -383,6 +383,62 @@ pub unsafe extern "sysv64" fn skylinevice_slot_ref_leaf_null(image: usize, class
     std::panic::catch_unwind(|| leaf_null(class, slot, legacy_ref, return_va, STANDALONE_RELEASES)).unwrap_or(STOP)
 }
 
+/// The caller has already published the C0 view and dirty bits. At 0092E0DE
+/// an empty legacy cell bypasses release, queue insertion and rollover. Combine
+/// the leaf's replacement store with the caller's immediate pending-length clear.
+///
+/// # Safety
+/// The ownership predicate must only accept an exclusively held render block
+/// containing the complete C0 legacy and pending arrays.
+unsafe fn finalize_texture_slot(
+    ctx: usize, slot: usize, legacy: usize, pending_ctx: usize, pending_slot: usize,
+    owns: impl FnOnce(usize) -> bool,
+) -> u32 {
+    if ctx == 0 || ctx != pending_ctx || slot != pending_slot || slot >= SlotClass::C0.slots()
+        || legacy != 0 || !owns(ctx)
+    {
+        return 0;
+    }
+    let old = (ctx + 0xe780 + slot * 8) as *mut u64;
+    let pending = (ctx + 0x6200 + slot * 2) as *mut u16;
+    // SAFETY: this thread owns both cells and the slot is in bounds.
+    unsafe {
+        if old.read_unaligned() != 0 {
+            return 0;
+        }
+        old.write_unaligned(0);
+        pending.write_unaligned(0);
+    }
+    CONTINUE
+}
+
+/// 1 resumes after the pending clear with RAX zero. 0 replays the original
+/// leaf and caller store, including any legacy refcount work.
+///
+/// # Safety
+/// Called at the checked 0092E0D0 call windows on the owning render thread.
+/// The final two arguments are the base and index of the following store.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_finalize_texture_slot(
+    ctx: usize, slot: usize, legacy: usize, pending_ctx: usize, pending_slot: usize,
+) -> u32 {
+    use sv_frame::thread_render_state;
+    // SAFETY: only the current thread's installed native block is eligible.
+    let disposition = unsafe {
+        finalize_texture_slot(ctx, slot, legacy, pending_ctx, pending_slot, |block| {
+            thread_render_state::current() == Some(block) && thread_render_state::is_state_block(block)
+        })
+    };
+    if disposition == CONTINUE {
+        static FIRST: std::sync::Once = std::sync::Once::new();
+        FIRST.call_once(|| {
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), "SkylineVice native C0 slot finalized: ctx={ctx:#x} slot={slot} old=0 new=0 pending=0");
+        });
+    }
+    disposition
+}
+
 /// Checked receipt construction for the publishers.
 pub(crate) fn receipt(owner: ReceiptOwner, domain: Domain, class: SlotClass, semantic: u16, publication: Publication, scope: Option<RecordingScope>, publisher_return: Option<u32>) -> Result<SlotRefReceipt> {
     let slot = semantic >> 2;
@@ -404,6 +460,48 @@ mod tests {
     use super::*;
     use sv_frame::recording_scope::{BindOwner, Producer, ScopeRequest, with_native_recording};
     use sv_prim::bind_tables::Bound;
+
+    #[test]
+    fn texture_slot_finalize_preserves_view_dirty_bits_and_adjacent_cells() {
+        for slot in [0, SlotClass::C0.slots() - 1] {
+            let mut block = vec![0xabu8; 0x12100];
+            let ctx = block.as_mut_ptr() as usize;
+            let old = 0xe780 + slot * 8;
+            let pending = 0x6200 + slot * 2;
+            block[old..old + 8].fill(0);
+            let mut expected = block.clone();
+            expected[pending..pending + 2].fill(0);
+            // SAFETY: the synthetic block includes both arrays and is private.
+            assert_eq!(unsafe { finalize_texture_slot(ctx, slot, 0, ctx, slot, |p| p == ctx) }, CONTINUE);
+            assert_eq!(block, expected);
+        }
+    }
+
+    #[test]
+    fn texture_slot_finalize_replays_without_mutating_foreign_or_legacy_state() {
+        let mut block = vec![0u8; 0x12100];
+        block[0x6200..0x7080].fill(0xff);
+        block[0xe780 + 8] = 1;
+        let ctx = block.as_mut_ptr() as usize;
+        let before = block.clone();
+        let end = SlotClass::C0.slots();
+        for (base, slot, incoming, pending_base, pending_slot) in [
+            (0, 0, 0, 0, 0),
+            (ctx + 8, 0, 0, ctx + 8, 0),
+            (ctx, 0, 0, ctx + 8, 0),
+            (ctx, 0, 0, ctx, 1),
+            (ctx, end, 0, ctx, end),
+            (ctx, 0, 1, ctx, 0),
+            (ctx, 1, 0, ctx, 1),
+        ] {
+            // SAFETY: only the complete private block can pass the predicate.
+            let handled = unsafe {
+                finalize_texture_slot(base, slot, incoming, pending_base, pending_slot, |p| p == ctx)
+            };
+            assert_eq!(handled, 0);
+            assert_eq!(block, before);
+        }
+    }
 
     fn request() -> ScopeRequest {
         ScopeRequest { image: 0x4000_0000, frame: None, domain: Domain::Unspecified, bind_owner: BindOwner::ActiveFrame, producer: Producer::StockJob { fn_va: 0x0318_0380, serial: 7 } }

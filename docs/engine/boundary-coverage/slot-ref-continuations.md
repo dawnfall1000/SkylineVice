@@ -136,3 +136,13 @@ through null globals of the ELF view are allowed at the same instruction and add
 Rust unit tests (director runs): `sv-prim bind_tables::tests::slot_ref_finalize_*`,
 `skylinevice-arena-host startup_slot_ref_release::tests`, `startup_compute_item::tests::typed_view_*`,
 `startup_boundary_constant_upload::tests`, `startup_transient_constants::tests`.
+
+## Direct C0 clears on the native thread block
+
+The City13 uncovered set contained 256 direct calls to 0092E0D0 from 11 functions. These are separate from the null-context publisher receipts above. 244 have a zero incoming reference and an immediate 11-byte store of zero to the matching pending length. The other 12 require a different continuation. Six in 0318C870 publish the view after the call, four in 0369E590 reload stack values and two in 03837D00 broadcast shader constants.
+
+At 0092E0DE the original leaf reads the old reference at +E780h plus eight times the slot. An empty cell branches to 0092E117, which stores the incoming reference and returns zero. There is no retirement chain or rollover on that path. The direct installer checks the original call target and decodes the pending store's base and index independently. It changes only the call. A branch to the original pending store still executes it.
+
+The Rust owner combines the two writes only for the current thread's native state block, with matching address operands, a C0 slot below 1840 and both legacy references zero. The new view and dirty lanes stay intact. All other cases replay the release leaf and its original pending store. The replay call originates in the thunk, so its return PC is synthetic. No publisher receipt is consumed on this path. An original nonzero reference still takes the existing refcount, retirement and rollover logic.
+
+The census counts direct branches to these continuations. It does not mark the shared entry as a whole-body replacement. A staged branch does not establish a live call. Look for `SkylineVice native C0 slot finalized` in the verification log. The Unicorn test exercises both control paths and register arguments, skipping unsupported AVX save/restore instructions. Rust tests check the writes and rejection cases separately.

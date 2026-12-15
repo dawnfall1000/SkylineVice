@@ -203,6 +203,7 @@ from installers.prim.attach_ps5_terrain_cpu_binds import EXPORTS as TERRAIN_CPU_
 from installers.sched.attach_ps5_weathering_tiled_draw import EXPORTS as WEATHERING_TILED_DRAW, install_weathering_tiled_draw
 from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, install_menu_emitters
 from installers.prim.attach_ps5_transient_constants import EXPORTS as TRANSIENT_CONSTANTS, install_transient_constants
+from installers.prim.attach_ps5_texture_slot_finalize import EXPORTS as TEXTURE_SLOT_FINALIZE, install_texture_slot_finalize
 from installers.prim.attach_ps5_slot_ref_continuations import EXPORTS as SLOT_REF_CONTINUATIONS, ENTRY_CUT_BODIES as SLOT_REF_CUT_BODIES, install_slot_ref_continuations
 from installers.prim.attach_ps5_state_flush import EXPORTS as STATE_FLUSH, install_state_flush
 from installers.frame.attach_ps5_agc_cells import install_agc_cells
@@ -750,6 +751,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + TOP_DOWN_PAIR
         + (MODE7_PACK_EXPORT,)
         + THIRD_FINISH_EXPORTS  # U2 world-frame end owners at 06F70AF5 / 06F70B41; append only
+        + TEXTURE_SLOT_FINALIZE
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4830,6 +4832,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # unreachable and stay stock (their body-stock tests).
     install_slot_ref_continuations(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions,
                                    cut_bodies=SLOT_REF_CUT_BODIES)
+    install_texture_slot_finalize(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
     camera_guards = []
     for slot in range(6):
