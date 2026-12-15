@@ -29,7 +29,10 @@
 //!
 //! AD5: inside a native job 30 the job-scoped override (`native_post::job30_ui`) replaces the
 //! regular selection; without an engine view record for its target the cut takes the stock
-//! null-context route (named, logged once).
+//! null-context route (named, logged once). AD5b: the override carries the step-4 records
+//! resolved to native scene attachments by identity (colour `[0BF1A5C0]` = attachment 7, depth
+//! `[0BF1A5C8]` = attachment 3 or `[0BF1A428]` = attachment 5); stock `0050E700` builds the
+//! RenderTarget from them and its holder retains/releases them as for the regular records.
 
 use std::num::NonZeroUsize;
 

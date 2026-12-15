@@ -29,6 +29,8 @@ mod composite;
 #[path = "startup_bink_ui_frame.rs"]
 pub(crate) mod bink_ui_frame;
 pub(crate) use composite::prebuild_fade_pipeline;
+/// AD5b: the `08C10070` fade inside the native job 30 (`native_post::job30_ui` step 8).
+pub(crate) use composite::record_job30_fade;
 /// r436 alternate output 05308C40, cut K2 (05308F72): stock binds the selected colour
 /// (`011EBD40(ctx, 1, &r15, 1)`) and depth (`011EB9D0(ctx, rbx, 1, 0)`) and stores the
 /// target-bound flag `+0x1222C = 1` (05309009). The absent context's CPU fields are the
