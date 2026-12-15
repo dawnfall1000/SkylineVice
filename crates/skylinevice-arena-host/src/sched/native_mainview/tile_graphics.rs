@@ -70,6 +70,7 @@ fn pass_index(
 }
 
 pub(super) struct Selection {
+    pub(super) written: std::sync::Arc<super::tile_mask_receipt::Masks>,
     pub(super) constants: super::tile_pixel::Snapshot,
     pub(super) grid: super::tile_mask_receipt::Grid,
     pub(super) recipe: DeferredRecipe,
@@ -80,6 +81,7 @@ pub(super) struct Selection {
 impl Selection {
     pub(super) fn new(args: &Arguments, draw: Draw, recipe: DeferredRecipe) -> Result<Self> {
         Ok(Self {
+            written: args.written.clone(),
             constants: args.constants.clone(),
             grid: args.grid(),
             recipe,
@@ -106,12 +108,20 @@ pub(super) fn light_inputs(
 
 fn check_light_reader(db: &EffectReadiness, stages: &PassStages) -> Result<()> {
     let PassStages::Graphics {
+        vertex,
         fragment: Some(pixel),
         ..
     } = *stages
     else {
         anyhow::bail!("missing tiled fragment program")
     };
+    let vs = sv_shader::fxdb::pass_stage_input(db, stages, vertex)?;
+    ensure!(
+        vertex.family == 0
+            && vertex.ordinal == 6348
+            && sv_shader::fnv1a64(vs.code) == 0x1af98648138fbbd0,
+        "unverified tile corner generator {vertex:?}"
+    );
     let input = sv_shader::fxdb::pass_stage_input(db, stages, pixel)?;
     ensure!(
         pixel.family == 1
@@ -300,6 +310,14 @@ fn mounted_lighting_pairs() -> Result<()> {
                     .and_then(|i| link(&db, name, i, Default::default(), &mut semantic));
                 match result {
                     Ok(pair) => {
+                        use crate::native_geometry::title_mem::FakeMemory;
+                        let [a, b, c] = super::tile_vertex_slots::paths(&pair)?;
+                        let mut m = FakeMemory::default();
+                        for (cell, id) in [(0x0b9a_aa4c, b), (0x0b9a_aa50, a), (0x0b9a_aa4e, c)] {
+                            m.write(m.g(cell), &(id << 2).to_le_bytes())?;
+                        }
+                        let slots = super::tile_vertex_slots::slots(&pair, &m)?;
+                        assert_ne!(slots[0], slots[1]);
                         let [a, b] = pair.banks;
                         assert_eq!(
                             [a.images, a.count, b.images, b.count]

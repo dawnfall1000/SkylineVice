@@ -20,7 +20,30 @@ pub(super) struct Grid {
     pub(super) multiplier: u32,
 }
 
+impl Grid {
+    /// VS6348 0220..0274 maps local IDs 0,1,2 to the three corners
+    /// and 3,4,5 to corners 1,2,3. Its own six-ID path supplies the
+    /// missing half of each rectangle on a triangle-list device.
+    pub(super) fn native_multiplier(self) -> Result<u32> {
+        ensure!(
+            matches!(self.multiplier, 3 | 6),
+            "invalid tile source multiplier {}",
+            self.multiplier
+        );
+        Ok(6)
+    }
+
+    pub(super) fn native_constants(self, source: &[u8; 0x218]) -> Result<[u8; 0x218]> {
+        self.check_vertex(source[..64].try_into().unwrap())?;
+        let mut data = *source;
+        data[8..12].copy_from_slice(&self.native_multiplier()?.to_le_bytes());
+        Ok(data)
+    }
+}
+
+pub(super) type Masks = [crate::startup_reader_chokes::NativeBinding; 2];
 struct Receipt<T> {
+    written: Weak<Masks>,
     constants: super::tile_pixel::Snapshot,
     image: usize,
     frame: FrameGeneration,
@@ -83,6 +106,7 @@ pub(super) fn publish(
     args: &Arc<Row180Mode2Buffer>,
     grid: Grid,
     constants: super::tile_pixel::Snapshot,
+    written: &Arc<Masks>,
 ) -> Result<()> {
     let mut receipts = RECORDED
         .lock()
@@ -92,6 +116,7 @@ pub(super) fn publish(
     receipts.insert(
         frame.slot(),
         Receipt {
+            written: Arc::downgrade(written),
             constants,
             image,
             frame,
@@ -106,19 +131,60 @@ pub(super) fn require(
     image: usize,
     frame: FrameGeneration,
     args: &Arc<Row180Mode2Buffer>,
-) -> Result<(Grid, super::tile_pixel::Snapshot)> {
+) -> Result<(Grid, super::tile_pixel::Snapshot, Arc<Masks>)> {
     let receipts = RECORDED
         .lock()
         .ok()
         .context("tiled mask receipt lock poisoned")?;
     recording(frame)?;
     let grid = check(&receipts, image, frame, args)?;
-    Ok((grid, receipts[&frame.slot()].constants.clone()))
+    let receipt = &receipts[&frame.slot()];
+    let masks = receipt
+        .written
+        .upgrade()
+        .context("MV-08 mask views retired")?;
+    Ok((grid, receipt.constants.clone(), masks))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rectangle_expansion_is_private_and_preserves_every_pixel_field() -> Result<()> {
+        for multiplier in [3u32, 6] {
+            let grid = Grid {
+                extent: [10, 20],
+                multiplier,
+            };
+            let mut source = [0xab; 0x218];
+            for (at, value) in [(8, multiplier), (16, 10), (20, 20)] {
+                source[at..at + 4].copy_from_slice(&value.to_le_bytes());
+            }
+            let data = grid.native_constants(&source)?;
+            assert_eq!(source[8], multiplier as u8);
+            assert_eq!(&data[8..12], &6u32.to_le_bytes());
+            assert_eq!(data[..8], source[..8]);
+            assert_eq!(data[12..], source[12..]);
+            assert!(
+                Grid {
+                    multiplier: 9 - multiplier,
+                    ..grid
+                }
+                .native_constants(&source)
+                .is_err()
+            );
+        }
+        assert!(
+            Grid {
+                extent: [1, 1],
+                multiplier: 4
+            }
+            .native_multiplier()
+            .is_err()
+        );
+        Ok(())
+    }
 
     #[test]
     fn only_the_recorded_owner_generation_image_and_allocation_match() -> Result<()> {
@@ -133,6 +199,7 @@ mod tests {
         receipts.insert(
             frame.slot(),
             Receipt {
+                written: Weak::new(),
                 constants: Arc::new(Ok([0; 0x218])),
                 image: 10,
                 frame,

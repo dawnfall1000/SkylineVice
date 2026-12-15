@@ -42,8 +42,11 @@ variant. The graphics binder keeps those words separate from buffer strides.
 The [F11 stores](../engine/boundary-coverage/live-anykyty/tilevertex-names.tsv)
 use the selected colour mip and both mask extents. VS6348 reads a private
 64-byte projection. The multiplier is an integer even though the engine moves
-its bits with VMOVSS. A value of three requires rectangle expansion before a
-triangle-list draw. For six vertices the packet builder resolves the retained
+its bits with VMOVSS. The receipt preserves the source multiplier. In the
+native indirect buffer and the private upload, both modes use six vertices.
+VS6348 (FNV-1a 1af98648138fbbd0) divides by that multiplier at 00DC..0110.
+At 0220..0274 the corner IDs become 0,1,2 then 1,2,3. Opposite windings
+require culling to be off. The packet builder resolves the retained
 recipe's blend, raster and depth IDs, including the optional integer target.
 Effective depth writes and nontrivial stencil operations would conflict with
 the read-only attachment and still prevent this packet from being built.
@@ -67,6 +70,12 @@ The indirect receipt carries the grid, multiplier and a distinct snapshot per
 reset. A projection error stays local to the pixel consumer. Both stage
 relocations use one upload. Reusing the same indirect buffer or vertex count
 cannot establish that the original grid or snapshot survived a second reset.
+
+The command owner retains the two CS2706 storage views. At range 80 the
+vertex reader matches B9AABB8 and B9AABE0 to those exact images and selected
+subresources through their primary wrappers. It joins the B9AAA4C and
+B9AAA50 publications by semantic ID, so a change in descriptor order cannot
+swap the two masks. B9AAA4E selects a separate floating-point mask from MV-13.
 
 The mounted test links VS6348 with each pixel variant. The two vertex masks
 are unsigned, as required by the bitwise consumers at 17C and 198. The

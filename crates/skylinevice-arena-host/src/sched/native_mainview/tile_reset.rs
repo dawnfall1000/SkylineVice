@@ -21,9 +21,12 @@ fn reset(extent: [u32; 2], triangle: bool) -> Result<(Grid, [u8; 1920])> {
     };
     let [x, y] = extent;
     ensure!(x > 0 && y > 0, "empty tile extent");
+    // VS6348 +0220..0274 expands each rectangle to two triangles when
+    // its private constant +8 is six. Keep the engine mode in the receipt.
+    let vertices_per_tile = grid.native_multiplier()?;
     let count = x
         .checked_mul(y)
-        .and_then(|n| n.checked_mul(grid.multiplier))
+        .and_then(|n| n.checked_mul(vertices_per_tile))
         .context("tile vertex count overflow")?;
     let mut bytes = [0; 1920];
     for cmd in bytes.chunks_exact_mut(16) {
@@ -75,8 +78,9 @@ pub(super) fn record(
     })?;
     super::job::log_once("material-reset", || {
         format!(
-            "MV-08 CS2703 reset recorded {frame:?} extent={extent:?} vertices={} commands=120",
-            u32::from_le_bytes(bytes[..4].try_into().unwrap())
+            "MV-08 CS2703 reset recorded {frame:?} extent={extent:?} vertices={} commands=120 source_multiplier={}",
+            u32::from_le_bytes(bytes[..4].try_into().unwrap()),
+            grid.multiplier
         )
     });
     super::tile_dispatch::record(&m, image, frame, ctx, &db, selector, &owner, grid)
@@ -133,13 +137,13 @@ mod tests {
     use super::*;
     #[test]
     fn both_topologies_reset_all_commands() {
-        for (tri, n) in [(true, 720u32), (false, 1440)] {
+        for tri in [true, false] {
             let (grid, bytes) = reset([20, 12], tri).unwrap();
             assert_eq!(grid.extent, [20, 12]);
             assert_eq!(grid.multiplier, if tri { 3 } else { 6 });
             assert_eq!(bytes.len(), 120 * 16);
             for c in bytes.chunks_exact(16) {
-                assert_eq!(c[..4], n.to_le_bytes());
+                assert_eq!(c[..4], 1440u32.to_le_bytes());
                 assert_eq!(c[4..], [0; 12]);
             }
         }
@@ -150,11 +154,22 @@ mod tests {
     #[test]
     fn equal_command_bytes_keep_distinct_reset_inputs() -> Result<()> {
         let (grid, commands) = reset([20, 12], true)?;
-        for (extent, triangle) in [([12, 20], true), ([10, 12], false)] {
+        for (extent, triangle) in [([12, 20], true), ([20, 12], false)] {
             let (other, bytes) = reset(extent, triangle)?;
             assert_eq!(commands, bytes);
             assert_ne!(grid, other);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn expansion_checks_native_count_even_when_three_vertices_fit() -> Result<()> {
+        let limit = u32::MAX / 6;
+        let (_, bytes) = reset([limit, 1], true)?;
+        assert_eq!(bytes[..4], (limit * 6).to_le_bytes());
+        assert!((limit + 1).checked_mul(3).is_some());
+        assert!(reset([limit + 1, 1], true).is_err());
+        assert!(reset([u32::MAX, 2], false).is_err());
         Ok(())
     }
 }

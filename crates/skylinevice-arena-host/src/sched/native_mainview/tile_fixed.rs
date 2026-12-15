@@ -15,7 +15,7 @@ fn topology(layout: usize, multiplier: u32) -> Result<vk::PrimitiveTopology> {
     );
     match multiplier {
         6 => Ok(vk::PrimitiveTopology::TRIANGLE_LIST),
-        3 => bail!("VS6348 three-vertex tiles require rectangle expansion"),
+        3 => bail!("VS6348 received an unexpanded source count"),
         _ => bail!("VS6348 unknown tile vertex multiplier {multiplier}"),
     }
 }
@@ -166,6 +166,12 @@ pub(super) fn with_fixed<T>(
         state.rasterizer
     );
     let depth = read_only(&depth)?;
+    // VS6348 emits 0,1,2 then 1,2,3. One half has opposite winding.
+    ensure!(
+        raster.cull_mode == vk::CullModeFlags::NONE,
+        "MV-14 tile pairs require both windings, got {:?}",
+        raster.cull_mode
+    );
     let (_, enabled) = crate::vk_device::try_shader_device().context("MV-14 graphics device")?;
     let blend = attachments(&color, &formats, enabled.independent_blend())?;
     callback(&binder::FixedGraphics {

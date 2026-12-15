@@ -194,6 +194,8 @@ pub(super) fn layout(link: &Linked, capacity: u32) -> Result<BindPlan> {
 
 // The layout and pipeline must use this exact plan (including capacity).
 pub(super) struct Prepared {
+    mask_slots: [u32; 3],
+    masks: [NativeBinding; 2],
     constants: super::tile_pixel::Snapshot,
     common: [u32; 2],
     state: crate::startup_deferred_cpu_recipes::PipelineState,
@@ -220,9 +222,18 @@ impl Selection {
         let lights = super::tile_graphics::light_inputs(&self.recipe, key)?;
         let views = light_views(&lights, enabled.null_descriptor())?;
         let link = self.program(image, enabled)?;
+        let m = crate::native_geometry::title_mem::ImageMemory::live()?;
+        let slots = super::tile_vertex_slots::slots(&link, &m);
+        let sampled = super::tile_vertex_masks::acquire(image, &m, &self.written);
+        let (mask_slots, masks) = match (slots, sampled) {
+            (Ok(s), Ok(v)) => (s, v),
+            (s, v) => bail!("VS6348 slots {:?}, CS2706 masks {:?}", s, v),
+        };
         let light_binding = light_slot(&link)?;
         let plan = layout(&link, u32::try_from(views[0].len())?)?;
         Ok(Prepared {
+            mask_slots,
+            masks,
             constants: self.constants.clone(),
             common: common_slots(&link)?,
             state: self.recipe.state,
@@ -261,6 +272,17 @@ impl Prepared {
             "MV-14 device or light slot changed"
         );
         let mem = crate::native_geometry::title_mem::ImageMemory::live()?;
+        let [first, second, third] = self.mask_slots;
+        for (binding, sampled) in [first, second].into_iter().zip(self.masks) {
+            ensure!(
+                binding != self.light_binding && native.insert(binding, sampled).is_none(),
+                "VS6348 mask slot {binding} already occupied"
+            );
+        }
+        ensure!(
+            native.contains_key(&third),
+            "VS6348 missing MV-13 B9AAC00 at binding {third}"
+        );
         let vertex = targets.vertex_constants(&mem)?;
         self.grid.check_vertex(&vertex)?;
         ensure!(
@@ -278,7 +300,8 @@ impl Prepared {
             data[..0x30] == vertex[..0x30] && data[0x3c..0x40] == vertex[0x3c..],
             "MV-14 vertex inputs changed since MV-08"
         );
-        let common = draws::upload(self.image, data, vk::BufferUsageFlags::STORAGE_BUFFER)?;
+        let projected = self.grid.native_constants(data)?;
+        let common = draws::upload(self.image, &projected, vk::BufferUsageFlags::STORAGE_BUFFER)?;
         ensure!(
             common.range == data.len() as u64,
             "tiled F11 upload range changed"
@@ -324,7 +347,7 @@ impl Prepared {
         let pipeline = super::tile_fixed::with_fixed(
             self.image,
             &self.state,
-            self.grid.multiplier,
+            self.grid.native_multiplier()?,
             &targets,
             |fixed| unsafe {
                 binder::build_graphics(device, &self.plan, &self.stages, fixed, self.enabled)

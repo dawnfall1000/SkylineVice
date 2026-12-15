@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-15 - MV-14 rectangle expansion and mask inputs, offline
+
+Both source modes use [six native vertices](docs/design/ps5-upscaler-boundary.md#tiled-lighting-before-exposure) per tile. The indirect buffer and VS6348 projection agree. CS2706 retains its two mask writers for the range-80 sampled views.
+City70 passed 195 checks including both GPU reset modes and the mounted semantic joins. MV-13 supplies the third mask. No title run.
+
 ### 2026-12-15 - MV-08 to MV-14 material constants, offline
 
 MV-08 now captures the [VS6348/PS6175 projection](docs/design/ps5-upscaler-boundary.md#tiled-lighting-before-exposure) with the reset grid. The packet builder uses a single F11 upload and six-vertex recipe state. A second reset invalidates the first snapshot.

@@ -28,6 +28,8 @@ mod tile_indirect;
 mod tile_graphics;
 mod tile_descriptors;
 mod tile_fixed;
+mod tile_vertex_masks;
+mod tile_vertex_slots;
 mod tile_pixel;
 mod tile_pixel_curve;
 mod tile_pixel_tail;

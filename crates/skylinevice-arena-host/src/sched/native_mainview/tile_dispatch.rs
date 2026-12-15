@@ -22,6 +22,7 @@ use sv_frame::FrameGeneration;
 use sv_shader::ResourcePath;
 
 struct Batch {
+    written: Arc<tile_mask_receipt::Masks>,
     initial: Packet,
     reduce: Packet,
     scratch: Arc<Scratch>,
@@ -234,6 +235,7 @@ fn prepare(
         format: None,
         lease: args.clone(),
     };
+    let written = Arc::new([planes.bindings[2].clone(), planes.bindings[3].clone()]);
     for (key, value) in next
         .into_iter()
         .zip(planes.bindings.into_iter().chain([dest]))
@@ -256,6 +258,7 @@ fn prepare(
     let right = tile_packet::prepare(base, &reduce, &q, second, planes.groups, None);
     match (left, right) {
         (Ok(initial), Ok(reduce)) => Ok(Batch {
+            written,
             initial,
             reduce,
             scratch,
@@ -335,7 +338,8 @@ pub(super) fn record(
         )?;
         unsafe { batch.reduce.encode(rec, base) }?;
         dependency(rec, true);
-        tile_mask_receipt::publish(base, frame, args, grid, constants.clone())?;
+        (rec.retain)(batch.written.clone())?;
+        tile_mask_receipt::publish(base, frame, args, grid, constants.clone(), &batch.written)?;
         super::job::log_once("material-dispatched", || {
             format!(
                 "MV-08 CS2705 and CS2706 recorded {frame:?} indirect {:?}",

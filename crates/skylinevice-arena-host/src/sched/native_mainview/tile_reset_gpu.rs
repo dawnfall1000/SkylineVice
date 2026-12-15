@@ -158,9 +158,9 @@ fn run(instance: &Instance) -> Result<()> {
     };
     // Both sides of the descriptor window must survive. Change the offset
     // and poison all four words before each submission on the same allocation.
-    for (triangle, offset, vertices, poison) in
-        [(true, 256usize, 720u32, 0xa5), (false, 128, 1440, 0x5a)]
-    {
+    // VS6348 consumes six vertices per native tile in both source modes.
+    let vertices = 1440u32;
+    for (triangle, offset, poison) in [(true, 256usize, 0xa5), (false, 128, 0x5a)] {
         let binding = vk::DescriptorBufferInfo::default()
             .buffer(buffer.handle())
             .offset(offset as u64)
@@ -175,7 +175,7 @@ fn run(instance: &Instance) -> Result<()> {
         submit(&|| unsafe { update(device, command, binding, &bytes) })?;
         ensure!(
             unsafe { buffer.readback_matches(&expected)? },
-            "tile reset contents or sentinels differ at offset {offset} for {vertices} vertices"
+            "tile reset contents or sentinels differ at offset {offset} for {vertices} vertices (source triangle={triangle})"
         );
     }
 
