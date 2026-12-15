@@ -1,0 +1,590 @@
+[
+  {
+    "va": "0x08F68D50",
+    "role": "Checks the first argument of sceAgcGetRegisterDefaults2 before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 0. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB460 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68D60",
+    "role": "Checks the first argument of sceAgcInit_0090 before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 1. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB468 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68D70",
+    "role": "Checks the first argument of sceAgcGetRegisterDefaults2Internal before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 2. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB470 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68D80",
+    "role": "Checks the first argument of sceAgcGetIsTrinityMode before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 3. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB478 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68D90",
+    "role": "Checks the first argument of sceAgcDriverSubmitDcb before forwarding the call to libSceAgcDriver.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 4. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB480 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68DA0",
+    "role": "Checks the first argument of sceAgcDriverSubmitAcb before forwarding the call to libSceAgcDriver.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 5. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB488 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68DB0",
+    "role": "Checks the first argument of sceAgcSuspendPoint before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 6. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB490 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68DC0",
+    "role": "Checks the first argument of sceAgcJumpPatchSetTarget_0300 before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 7. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB498 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68DD0",
+    "role": "Checks the first argument of sceAgcSetCxRegIndirectPatchSetAddress before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 8. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB4A0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68DE0",
+    "role": "Checks the first argument of sceAgcSetCxRegIndirectPatchAddRegisters before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 9. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB4A8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68DF0",
+    "role": "Checks the first argument of sceAgcSetUcRegIndirectPatchSetAddress before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 10. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB4B0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68E00",
+    "role": "Checks the first argument of sceAgcSetUcRegIndirectPatchAddRegisters before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 11. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB4B8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68E10",
+    "role": "Checks the first argument of sceAgcCondExecPatchSetEnd before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 12. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB4C0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68E20",
+    "role": "Checks the first argument of sceAgcAsyncCondExecPatchSetEnd before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 13. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB4C8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68E30",
+    "role": "Checks the first argument of sceAgcRewindPatchSetRewindState before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 14. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB4D0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68E40",
+    "role": "Checks the first argument of sceAgcSetNop before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 15. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB4D8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68E50",
+    "role": "Checks the first argument of sceAgcGetDataPacketPayloadAddress_0090 before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 16. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB4E0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68E60",
+    "role": "Checks the first argument of sceAgcQueueEndOfPipeActionPatchAddress before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 17. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB4E8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68E70",
+    "role": "Checks the first argument of sceAgcQueueEndOfPipeActionPatchData before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 18. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB4F0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68E80",
+    "role": "Checks the first argument of sceAgcAcquireMemSetEngine before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 19. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB4F8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68E90",
+    "role": "Checks the first argument of sceAgcDriverRegisterOwner before forwarding the call to libSceAgcDriver.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 20. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB500 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68EA0",
+    "role": "Checks the first argument of sceAgcDriverRegisterResource before forwarding the call to libSceAgcDriver.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 21. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB508 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68EB0",
+    "role": "Checks the first argument of sceAgcDriverSetTFRing before forwarding the call to libSceAgcDriver.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 22. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB510 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68EC0",
+    "role": "Checks the first argument of sceAgcDriverSetHsOffchipParam before forwarding the call to libSceAgcDriver.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 23. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB518 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68ED0",
+    "role": "Checks the first argument of sceAgcDebugRaiseException before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 24. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB520 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68EE0",
+    "role": "Checks the first argument of sceAgcCreateShader before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 25. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB528 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68EF0",
+    "role": "Checks the first argument of sceAgcGetFusedShaderSize_0080 before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 26. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB530 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68F00",
+    "role": "Checks the first argument of sceAgcFuseShaderHalves_0200 before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 27. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB538 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68F10",
+    "role": "Checks the first argument of sceAgcCreateInterpolantMapping_10000 before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 28. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB540 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68F20",
+    "role": "Checks the first argument of sceAgcCreatePrimState before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 29. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB548 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68F30",
+    "role": "Checks the first argument of sceAgcCbDispatch before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 30. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB550 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68F40",
+    "role": "Routes sceAgcCbReleaseMem to the native synchronization owner when the console label base is zero. Otherwise the original provider handles the call.",
+    "inputs": "Command buffer, action, cache control, destination, cache policy, label address, data selector and value, GDS offset and size, interrupt mode and context.",
+    "outputs": "Returns a patchable release record in RAX. Nonzero cache control adds a memory barrier. A valid label write is staged for retirement, via the worker log when needed. Unsupported GDS data or interrupts trigger a refusal and UD2.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F68F50",
+    "role": "Checks the first argument of sceAgcCbNop before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 32. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB560 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68F60",
+    "role": "Handles sceAgcCbSetShRegisterRangeDirect on a native render state block. The title already stored the shader values in its user data mirror.",
+    "inputs": "Command buffer (RDI), starting register (ESI), pointer to 32-bit values (RDX) and count (ECX). The hook adds the return address and image base to identify the caller.",
+    "outputs": "On a native block it counts the call, logs once per site and returns a null packet pointer, leaving the mirror intact. Otherwise it forwards the original call through GOT slot 0x0A3EB568 and preserves the provider's return.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68F70",
+    "role": "Checks the first argument of sceAgcCbSetShRegistersDirect before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 34. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB570 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68F80",
+    "role": "Checks the first argument of sceAgcCbNopGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 35. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB578 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68F90",
+    "role": "Checks the first argument of sceAgcCbQueueEndOfPipeActionGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 36. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB580 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68FA0",
+    "role": "Checks the first argument of sceAgcAcbAcquireMem before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 37. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB588 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68FB0",
+    "role": "Checks the first argument of sceAgcAcbCondExec before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 38. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB590 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68FC0",
+    "role": "Checks the first argument of sceAgcAcbDispatchIndirect before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 39. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB598 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68FD0",
+    "role": "Checks the first argument of sceAgcAcbEventWrite before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 40. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB5A0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68FE0",
+    "role": "Checks the first argument of sceAgcAcbJump before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 41. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB5A8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F68FF0",
+    "role": "Checks the first argument of sceAgcAcbWriteData before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 42. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB5B0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69000",
+    "role": "Handles an asynchronous compute label wait through sceAgcAcbWaitRegMem when the console label base is zero and native asynchronous compute synchronization is enabled. Otherwise it forwards the original call to the provider.",
+    "inputs": "Command buffer, width selector, comparison function, cache policy, address, reference, mask and poll interval. The native comparison uses the width, function, address, reference and mask.",
+    "outputs": "Returns a wait record in RAX and adds an ordering barrier. An unmet recorded comparison triggers UD2. Without a recorded producer, a supported monotonic comparison becomes a host check before submission. Unsupported waits also trigger UD2.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F69010",
+    "role": "Checks the first argument of sceAgcAcbAcquireMemGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 44. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB5C0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69020",
+    "role": "Checks the first argument of sceAgcAcbAtomicMemGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 45. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB5C8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69030",
+    "role": "Checks the first argument of sceAgcAcbCondExecGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 46. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB5D0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69040",
+    "role": "Checks the first argument of sceAgcAcbJumpGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 47. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB5D8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69050",
+    "role": "Checks the first argument of sceAgcAcbEventWriteGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 48. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB5E0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69060",
+    "role": "Checks the first argument of sceAgcAcbRewindGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 49. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB5E8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69070",
+    "role": "Checks the first argument of sceAgcDcbAcquireMem before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 50. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB5F0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69080",
+    "role": "Checks the first argument of sceAgcDcbContextStateOp_0100 before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 51. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB5F8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69090",
+    "role": "Checks the first argument of sceAgcDcbCondExec before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 52. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB600 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F690A0",
+    "role": "Checks the first argument of sceAgcDcbJump before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 53. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB608 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F690B0",
+    "role": "Checks the first argument of sceAgcDcbDmaData before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 54. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB610 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F690C0",
+    "role": "Checks the first argument of sceAgcDcbWriteData before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 55. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB618 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F690D0",
+    "role": "Checks the first argument of sceAgcDcbSetShRegistersIndirect before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 56. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB620 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F690E0",
+    "role": "Checks the first argument of sceAgcDcbSetCxRegistersIndirect before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 57. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB628 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F690F0",
+    "role": "Checks the first argument of sceAgcDcbSetUcRegistersIndirect before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 58. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB630 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69100",
+    "role": "Checks the first argument of sceAgcDcbSetUcRegisterDirect before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 59. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB638 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69110",
+    "role": "Checks the first argument of sceAgcDcbSetCxRegisterDirect before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 60. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB640 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69120",
+    "role": "Checks the first argument of sceAgcDcbDispatchIndirect before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 61. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB648 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69130",
+    "role": "Checks the first argument of sceAgcDcbDrawIndexAuto before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 62. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB650 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69140",
+    "role": "Checks the first argument of sceAgcDcbDrawIndex before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 63. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB658 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69150",
+    "role": "Checks the first argument of sceAgcDcbDrawIndirect before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 64. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB660 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69160",
+    "role": "Checks the first argument of sceAgcDcbDrawIndexIndirect before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 65. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB668 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69170",
+    "role": "Checks the first argument of sceAgcDcbEventWrite before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 66. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB670 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69180",
+    "role": "Checks the first argument of sceAgcDcbSetBaseIndirectArgs before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 67. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB678 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69190",
+    "role": "Checks the first argument of sceAgcDcbSetIndexSize_0600 before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 68. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB680 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F691A0",
+    "role": "Checks the first argument of sceAgcDcbSetIndexBuffer before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 69. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB688 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F691B0",
+    "role": "Checks the first argument of sceAgcDcbSetIndexCount before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 70. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB690 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F691C0",
+    "role": "Checks the first argument of sceAgcDcbSetNumInstances before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 71. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB698 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F691D0",
+    "role": "Checks the first argument of sceAgcDcbStallCommandBufferParser before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 72. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB6A0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F691E0",
+    "role": "Handles a graphics label wait through sceAgcDcbWaitRegMem when the console label base is zero. Otherwise it forwards the original call to the provider.",
+    "inputs": "Command buffer, width selector, comparison function, operation, cache policy, address, reference, mask and poll interval. The native comparison uses the width, function, address, reference and mask.",
+    "outputs": "Returns a wait record in RAX and adds an ordering barrier. An unmet recorded comparison triggers UD2. Without a recorded producer, a supported monotonic comparison becomes a host check before submission. Unsupported waits also trigger UD2.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F691F0",
+    "role": "Checks the first argument of sceAgcDcbRewind before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 74. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB6B0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69200",
+    "role": "Checks the first argument of sceAgcDcbWaitUntilSafeForRendering before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 75. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB6B8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69210",
+    "role": "Checks the first argument of sceAgcDcbSetFlip before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 76. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB6C0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69220",
+    "role": "Checks the first argument of sceAgcDcbAcquireMemGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 77. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB6C8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69230",
+    "role": "Checks the first argument of sceAgcDcbAtomicMemGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 78. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB6D0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69240",
+    "role": "Checks the first argument of sceAgcDcbCondExecGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 79. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB6D8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69250",
+    "role": "Checks the first argument of sceAgcDcbJumpGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 80. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB6E0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69260",
+    "role": "Checks the first argument of sceAgcDcbEventWriteGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 81. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB6E8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69270",
+    "role": "Checks the first argument of sceAgcDcbStallCommandBufferParserGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 82. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB6F0 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  },
+  {
+    "va": "0x08F69280",
+    "role": "Checks the first argument of sceAgcDcbRewindGetSize before forwarding the call to libSceAgc.prx. A native render state block has no console command cursor.",
+    "inputs": "The hook compares RDI against the native block bounds [lo, hi). On a match it takes the caller's return address, image base, import name and table index 83. Other arguments pass through untouched.",
+    "outputs": "Outside the block range the hook jumps through GOT slot 0x0A3EB6F8 and the provider returns directly to the caller. Inside the range it logs once per import and call site, then aborts without calling the provider.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_render_state_imports.rs"
+  }
+]

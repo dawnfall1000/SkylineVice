@@ -17597,6 +17597,22 @@
         va: "0x036A6712"
   evidence:
     level: unreviewed
+- id: site.dispatch-tiled-lighting-classification
+  name: DispatchTiledLightingClassification
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A7AA6"
+  evidence:
+    level: unreviewed
 - id: site.main-view-row99-shadow-tile-balance-call
   name: MainViewRow99_ShadowTileBalanceCall
   kind: site
@@ -17643,6 +17659,22 @@
     addresses:
       ps5-1.00:
         va: "0x036ABC5A"
+  evidence:
+    level: unreviewed
+- id: site.begin-tiled-lighting-tile-calls
+  name: BeginTiledLightingTileCalls
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B664D"
   evidence:
     level: unreviewed
 - id: site.unlit-proxy-box-count-gate1

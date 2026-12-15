@@ -1,0 +1,394 @@
+[
+  {
+    "va": "0x017519DE",
+    "role": "Stages pending PC quality edits on the engine thread before the game checks its settings flag.",
+    "inputs": "Image and app identity, engine thread, pending settings and queued overlay or plugin edits.",
+    "outputs": "Eligible edits enter the staged settings. The game still compares app+0x22F0 and applies its own update. Other callers leave the queue untouched.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_quality_live.rs"
+  },
+  {
+    "va": "0x03F7126C",
+    "role": "Checks that the app can use the active Vulkan SDR surface. Early settings calls keep the original mode query.",
+    "inputs": "App colour request at +0x1C, title mode, output format and colour space.",
+    "outputs": "Admits the SDR path for RGBA8 UNORM with nonlinear sRGB. Rejects HDR or a mismatched surface before the game stores its colour policy.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x03F73CF2",
+    "role": "Observes the app settings listener list before invoking the original CPU walker.",
+    "inputs": "Original listener list and settings arguments in RDI, RSI and RDX.",
+    "outputs": "Logs list shape and changed words once, restores the arguments and runs the original callbacks for every caller.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x03F73CF7",
+    "role": "Routes display mode selection after the settings callbacks.",
+    "inputs": "Caller return address, saved reselection flag, app mode request at +0xE00 and +0xE04, active display mode.",
+    "outputs": "Early calls keep the game’s adapter branch. The native path retains a matching mode and resumes extent publication at 0x03F73DB4. A mode mismatch stops the update.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x03F73DF6",
+    "role": "Supplies the display width metric after settings application.",
+    "inputs": "Title mode, configured width, active output extent and the game’s fallback monitor density.",
+    "outputs": "Returns the floating-point width divided by the fallback density, normally 96, for the game’s ratio calculation. Early calls use the original query. The native query rejects a mode or extent mismatch.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x03F73E03",
+    "role": "Supplies the display height metric after settings application.",
+    "inputs": "Title mode, configured height, active output extent and the game’s fallback monitor density.",
+    "outputs": "Returns the floating-point height divided by the fallback density, normally 96, for the game’s ratio calculation. Early calls use the original query. The native query rejects a mode or extent mismatch.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x065978F9",
+    "role": "Resolves selector 1 in the mounted immediate-mode effect for the startup texture dictionary.",
+    "inputs": "Selector 1, attachment formats, vertex recipe, raster and packed colour state, mounted effect catalogue.",
+    "outputs": "Keeps the selected technique, pass, stages and draw state in the native recipe bank. Returns 1 when retained, 0 for the legacy constructor or 2 on failure.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_txd_im_recipes.rs"
+  },
+  {
+    "va": "0x0659791B",
+    "role": "Resolves selector 9 in the mounted immediate-mode effect for the startup texture dictionary.",
+    "inputs": "Selector 9, attachment formats, vertex recipe, raster and packed colour state, mounted effect catalogue.",
+    "outputs": "Keeps the selected technique, pass, stages and draw state in the native recipe bank. Returns 1 when retained, 0 for the legacy constructor or 2 on failure.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_txd_im_recipes.rs"
+  },
+  {
+    "va": "0x06F66BEA",
+    "role": "Releases the startup meshlet buffer and view bank at renderer shutdown.",
+    "inputs": "Title image and the registered meshlet resource owner.",
+    "outputs": "Clears the publication mask and drops the bank. Returns true if already empty or released, false on an owner or lock failure.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_meshlet_resources.rs"
+  },
+  {
+    "va": "0x06F67E5A",
+    "role": "Retires the rotating frame constant buffers at shutdown.",
+    "inputs": "The rotating buffer shell and its native owner.",
+    "outputs": "Drops the matching owner and clears the published shell. An empty bank succeeds. A different shell or failed lock returns false.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_full_rotating_buffer.rs"
+  },
+  {
+    "va": "0x06F68569",
+    "role": "Selects the deferred lighting image used for frame access without reading an absent guest wrapper.",
+    "inputs": "Lighting child in RAX, native ownership status and the flags for the next conditional branch.",
+    "outputs": "A native child travels as its bitwise complement in RBX with flags intact. Otherwise the game loads the +0x7FE8 wrapper and its backing. An invalid status traps.",
+    "source": "tools/title-startup/installers/post/attach_ps5_deferred_lighting_runtime.py"
+  },
+  {
+    "va": "0x06F68675",
+    "role": "Orders access to the format 0x1C deferred lighting image in job 62.",
+    "inputs": "The tagged lighting child in RBX, image registry and active recording. Untagged backings use the game’s frame record.",
+    "outputs": "Retains the target and orders all six mip levels when declarations are enabled. Missing native ownership or recording fails. This operation writes no pixels.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_lighting_targets.rs"
+  },
+  {
+    "va": "0x06F69FED",
+    "role": "Orders graphics access to the selected frame record buffer.",
+    "inputs": "Title image, rotating shell, slot index and current recording.",
+    "outputs": "Records a whole-buffer barrier and retains the populated slot. Returns 1 also for an unwritten slot or disabled declarations, 0 for a foreign shell and 2 on failure.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_frame_record_buffer_facade.rs"
+  },
+  {
+    "va": "0x06F6A04E",
+    "role": "Snapshots the 128-row hair key bank so the next CPU edit cannot race the upload.",
+    "inputs": "Job 62 copy site, image, 128-row bank owner, active shadow generation and primary recording.",
+    "outputs": "Records a full-bank upload and returns 1. An unowned bank returns 0 for original handling. An inconsistent owner, pending update or missing recording refuses the transfer.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x06F6A05D",
+    "role": "Snapshots the 150-row hair key bank so the next CPU edit cannot race the upload.",
+    "inputs": "Job 62 copy site, image, 150-row bank owner, active shadow generation and primary recording.",
+    "outputs": "Records a full-bank upload and returns 1. An unowned bank returns 0 for original handling. An inconsistent owner, pending update or missing recording refuses the transfer.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x06F6A06C",
+    "role": "Snapshots the 320-row hair key bank so the next CPU edit cannot race the upload.",
+    "inputs": "Job 62 copy site, image, 320-row bank owner, active shadow generation and primary recording.",
+    "outputs": "Records a full-bank upload and returns 1. An unowned bank returns 0 for original handling. An inconsistent owner, pending update or missing recording refuses the transfer.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x06F6A433",
+    "role": "Draws the deferred lighting lookup group for the first three lookup tables when the primary console context is absent.",
+    "inputs": "Group 0, guest TLS camera selectors, rotating frame constants, target publications and mounted lighting recipes.",
+    "outputs": "After a successful recording the original flush at 0x06F6AE0A publishes readiness. Failure stops before publication. A live console context keeps the original draw path.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_cpu_recipes.rs"
+  },
+  {
+    "va": "0x06F6AE43",
+    "role": "Draws the deferred lighting lookup group for the 64 × 2 strip with PS305 when the primary console context is absent.",
+    "inputs": "Group 1, guest TLS camera selectors, rotating frame constants, target publications and mounted lighting recipes.",
+    "outputs": "After a successful recording the original flush at 0x06F6B1E7 publishes readiness. Failure stops before publication. A live console context keeps the original draw path.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_cpu_recipes.rs"
+  },
+  {
+    "va": "0x06F6B220",
+    "role": "Draws the deferred lighting lookup group for the 127 × 128 rectangle with PS307 when the primary console context is absent.",
+    "inputs": "Group 2, guest TLS camera selectors, rotating frame constants, target publications and mounted lighting recipes.",
+    "outputs": "After a successful recording the original flush at 0x06F6B5AD publishes readiness. Failure stops before publication. A live console context keeps the original draw path.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_cpu_recipes.rs"
+  },
+  {
+    "va": "0x06F6B5E6",
+    "role": "Draws the deferred lighting lookup group for the 64 × 64 square with PS306 when the primary console context is absent.",
+    "inputs": "Group 3, guest TLS camera selectors, rotating frame constants, target publications and mounted lighting recipes.",
+    "outputs": "After a successful recording the original flush at 0x06F6B987 publishes readiness. Failure stops before publication. A live console context keeps the original draw path.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_cpu_recipes.rs"
+  },
+  {
+    "va": "0x06F6BA1F",
+    "role": "Marks console work pending before the post-lookup access declaration.",
+    "inputs": "Optional renderer context in RBX.",
+    "outputs": "Writes 1 at context+0x12124 only for a live context. Both branches resume the original 0x81 access declaration.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x06F6C45C",
+    "role": "Marks console work pending before the renderer key upload.",
+    "inputs": "Optional renderer context in RDI.",
+    "outputs": "Writes 1 at context+0x12124 only for a live context. Both branches resume the original source and destination record setup.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x06F6C49B",
+    "role": "Transfers renderer keys into the native structured buffer.",
+    "inputs": "Context and queue state, destination and source records, 256 keys of 36 bytes each at 0x0BF0FEF0.",
+    "outputs": "Submits the 0x2400-byte upload and retains its generation and completion point for consumers. Foreign transfers use original handling. Unsafe queue or range combinations stop.",
+    "source": "crates/skylinevice-arena-host/src/startup_crenderer_init.rs"
+  },
+  {
+    "va": "0x06F6D282",
+    "role": "Clears particle append state when the game has no console wrapper lane.",
+    "inputs": "Context in RAX, title image and active native particle recording.",
+    "outputs": "A live context supplies the lane at +0x12110. Native success resumes at 0x06F6D3D8 after the 8 × 1 × 1 dispatch region. Failed recording traps.",
+    "source": "tools/title-startup/installers/post/attach_ps5_deferred_cpu_recipes.py"
+  },
+  {
+    "va": "0x06F6D5CC",
+    "role": "Isolates the first direct hair bind and dispatch pair in its own compute recording scope.",
+    "inputs": "Item object, caller frame and binding owner, original target and dispatch arguments.",
+    "outputs": "Replays both calls in order, exits the new scope when a token was issued and resumes at 0x06F6D5ED. Item state stays separate from the enclosing job.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_compute_items.py"
+  },
+  {
+    "va": "0x06F6D897",
+    "role": "Binds the world frame shared view to the C12 slot selected by its semantic.",
+    "inputs": "AX semantic and RDX view, title image, binding site and optional console context.",
+    "outputs": "Native binding resumes past the compare and dirty-bit update on success. A failed bind traps to avoid a stale input. A live context runs the original comparison.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x06F6DAF2",
+    "role": "Declares job 62 compute access to the VFX visibility buffer.",
+    "inputs": "Image and tracker site, row 189 visibility owner and active recording.",
+    "outputs": "Orders the entire 4096 × 12-byte buffer in mode 0x85 when enabled. The original guest load still runs and follows its null branch for a native view.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row189_vfx_vbuffer.rs"
+  },
+  {
+    "va": "0x06F6E539",
+    "role": "Binds the hair pass A shared view to the C12 slot selected by its semantic.",
+    "inputs": "AX semantic and RCX view, title image, binding site and optional console context.",
+    "outputs": "Native binding resumes past the compare and dirty-bit update on success. A failed bind traps to avoid a stale input. A live context runs the original comparison.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x06F6E5ED",
+    "role": "Selects the third triangle-clip technique pass for hair path A.",
+    "inputs": "Pass record address in RAX, renderer context in RDI and current recording scope.",
+    "outputs": "Saves the pass in the scope’s compute state or writes context+0x12198 for a live context. A missing scope is logged.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_hair_select.rs"
+  },
+  {
+    "va": "0x06F6E603",
+    "role": "Checks whether hair path A can reuse the bound compute stage.",
+    "inputs": "Candidate stage in RAX and bound stage from context+0x10 or the recording scope.",
+    "outputs": "Loads RCX and restores comparison flags. Equal stages continue to the group count calculation. Other cases keep the original rebind logic. A missing scope reads as zero.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_hair_select.rs"
+  },
+  {
+    "va": "0x06F6E70A",
+    "role": "Binds the hair pass B rotating view to the C12 slot selected by its semantic.",
+    "inputs": "SI semantic and RAX ring view, title image, binding site and optional console context.",
+    "outputs": "Native binding resumes past the compare and dirty-bit update on success. A failed bind traps to avoid a stale input. A live context runs the original comparison.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x06F6E828",
+    "role": "Binds the hair pass B secondary view to the C12 slot selected by its semantic.",
+    "inputs": "AX semantic and RCX view, title image, binding site and optional console context.",
+    "outputs": "Native binding resumes past the compare and dirty-bit update on success. A failed bind traps to avoid a stale input. A live context runs the original comparison.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x06F6E881",
+    "role": "Binds the hair pass B shared view to the C12 slot selected by its semantic.",
+    "inputs": "AX semantic and RCX view, title image, binding site and optional console context.",
+    "outputs": "Native binding resumes past the compare and dirty-bit update on success. A failed bind traps to avoid a stale input. A live context runs the original comparison.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x06F6E933",
+    "role": "Selects the first triangle-clip technique pass for hair path B.",
+    "inputs": "Pass record address in RAX, renderer context in RDI and current recording scope.",
+    "outputs": "Saves the pass in the scope’s compute state or writes context+0x12198 for a live context. A missing scope is logged.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_hair_select.rs"
+  },
+  {
+    "va": "0x06F6E949",
+    "role": "Checks whether hair path B can reuse the bound compute stage.",
+    "inputs": "Candidate stage in RAX and bound stage from context+0x10 or the recording scope.",
+    "outputs": "Loads RCX and restores comparison flags. Equal stages continue to the table gate. Other cases keep the original rebind logic. A missing scope reads as zero.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_hair_select.rs"
+  },
+  {
+    "va": "0x06F6EA64",
+    "role": "Updates the bound compute stage for hair path A.",
+    "inputs": "Stage object in RAX, dirty mask in RDX, selected pass record and mounted effect.",
+    "outputs": "The native scope stores the stage, merges dirty bits and resolves the compute item program. A live context updates +0x10 and +0x20 directly.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_hair_select.rs"
+  },
+  {
+    "va": "0x06F6EB64",
+    "role": "Updates the bound compute stage for hair path B.",
+    "inputs": "Stage object in RAX, dirty mask in RDX, selected pass record and mounted effect.",
+    "outputs": "The native scope stores the stage, merges dirty bits and resolves the compute item program. A live context updates +0x10 and +0x20 directly.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_hair_select.rs"
+  },
+  {
+    "va": "0x06F6EBC7",
+    "role": "Isolates the second direct hair bind and dispatch pair in its own compute recording scope.",
+    "inputs": "Item object, caller frame and binding owner, original target and dispatch arguments.",
+    "outputs": "Replays both calls in order, exits the new scope when a token was issued and resumes at 0x06F6EBEB. Item state stays separate from the enclosing job.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_compute_items.py"
+  },
+  {
+    "va": "0x06F6EDC6",
+    "role": "Dispatches the selected hair item and handles the console command-space check.",
+    "inputs": "Context in R14 and the original dispatch arguments for 0x00920B80.",
+    "outputs": "With no context, calls the native dispatch entry then resumes at 0x06F6EE1E. A live context gets the pending byte and keeps the original rollover check.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x06F6F02F",
+    "role": "Marks console work pending before the job 62 rotating buffer copy.",
+    "inputs": "Optional renderer context in RDI.",
+    "outputs": "Writes 1 at context+0x12124 only for a live context. Both branches resume the original copy setup and recording call.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x06F70AD2",
+    "role": "Checks whether job 64 can enter the optional console context wrapper at frame end.",
+    "inputs": "Weak hook pointer at 0x0A3E9CC0 and active command state on the renderer worker.",
+    "outputs": "A null pointer falls through. A present hook follows the original branch if the worker has no active command span. Failed admission traps.",
+    "source": "tools/title-startup/installers/frame/attach_ps5_third_finish.py"
+  },
+  {
+    "va": "0x06F70AF5",
+    "role": "Selects world frame end range 192 for job 64.",
+    "inputs": "Image, range 0xC0, job 62 begin marker and current world frame.",
+    "outputs": "Stores the end mode on the active world frame. A missing begin or duplicate selection fails. A live console context uses the original range switch.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_world_frame_end.rs"
+  },
+  {
+    "va": "0x06F70B22",
+    "role": "Checks scheduler cleanup object 0 before job 64 calls it.",
+    "inputs": "Title image, root index 0, object at 0x0AF8D9F0 and its virtual table.",
+    "outputs": "A live object allows the original load into RDI and cleanup call, including an unfamiliar class. An invalid root traps before dereference.",
+    "source": "crates/sv-prim/src/startup_prim_agcdirect.rs"
+  },
+  {
+    "va": "0x06F70B2E",
+    "role": "Checks scheduler cleanup object 1 before job 64 calls it.",
+    "inputs": "Title image, root index 1, object at 0x0AF8D9F8 and its virtual table.",
+    "outputs": "A live object allows the original load into RDI and cleanup call, including an unfamiliar class. An invalid root traps before dereference.",
+    "source": "crates/sv-prim/src/startup_prim_agcdirect.rs"
+  },
+  {
+    "va": "0x06F70B41",
+    "role": "Finishes the world frame and presents the primary swapchain image acquired by job 62.",
+    "inputs": "Title image, timing owner, tick callback, frame range and selected primary lease.",
+    "outputs": "Presents the last primary write, or the initial clear with a diagnostic if no pass wrote it. Returns a success flag. A live console context keeps the original finish call.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_world_frame_end.rs"
+  },
+  {
+    "va": "0x06F780E3",
+    "role": "Obtains the primary output extent for app settings and retains the renderer’s output snapshot.",
+    "inputs": "Image, renderer worker binding, title display mode and active SDL and Vulkan output.",
+    "outputs": "Returns width in the low 32 bits and height in the high 32 bits. Failure returns zero. This query does not acquire a frame.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x06F78153",
+    "role": "Supplies the display width metric before settings application.",
+    "inputs": "Title mode, configured width, active output extent and the game’s fallback monitor density.",
+    "outputs": "Returns the floating-point width divided by the fallback density, normally 96, for the game’s ratio calculation. Early calls use the original query. The native query rejects a mode or extent mismatch.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x06F78160",
+    "role": "Supplies the display height metric before settings application.",
+    "inputs": "Title mode, configured height, active output extent and the game’s fallback monitor density.",
+    "outputs": "Returns the floating-point height divided by the fallback density, normally 96, for the game’s ratio calculation. Early calls use the original query. The native query rejects a mode or extent mismatch.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x081A8A40",
+    "role": "Records the video layer’s textured quad using the selected Bink script recipe.",
+    "inputs": "Frame texture and sampled view, rectangle, vertex colour, variation, TLS state and active colour and depth targets.",
+    "outputs": "Records a four-vertex triangle strip. Returns 1 for native handling, 0 to replay with a live guest context and effect, or 2 on failure.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_bink_ui_frame.rs"
+  },
+  {
+    "va": "0x081D80BC",
+    "role": "Creates the shared particle grid storage buffer from the engine’s seed data.",
+    "inputs": "32 records with 12-byte stride, flags 0x88, selector 0x2D and a 384-byte source on the stack.",
+    "outputs": "Copies the seed bytes and registers a native buffer generation under the root cell. The guest pointer stays null. An existing guest root keeps the original factory.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row189_rest.rs"
+  },
+  {
+    "va": "0x081D80EE",
+    "role": "Adds the full-range raw view of the shared particle grid.",
+    "inputs": "Native grid root, empty view cell and the range descriptor [0, 0xFFFFFFFF, 0].",
+    "outputs": "Registers a 384-byte alias on the existing backing. An absent native root uses the original view constructor. Duplicate or incompatible aliases fail.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row189_rest.rs"
+  },
+  {
+    "va": "0x081D8739",
+    "role": "Retires the standalone VFX visibility view and backing during particle cleanup.",
+    "inputs": "Image and row 189 visibility bank for lifecycle mode 1.",
+    "outputs": "Removes the native owner and forgets tracked buffer access. The bridge clears the word at 0x0D0B51B0 and resumes neighboring cleanup. A missing native bank preserves stock destruction.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row189_vfx_vbuffer.rs"
+  },
+  {
+    "va": "0x082043C0",
+    "role": "Binds triangle-clip records and requests the selected VFX compute pass.",
+    "inputs": "CPU buffer, record count, pass low byte, mounted effect, technique and buffer semantic.",
+    "outputs": "Binds count × 52 bytes and requests dispatch dimensions (1, 1, count). A failed item is logged and skipped. Both paths return zero.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_compute_item_entries.rs"
+  },
+  {
+    "va": "0x08210AAD",
+    "role": "Resets both particle light mode buffers with Vulkan fills equivalent to CS1136.",
+    "inputs": "Renderer wrapper in R12, pending callback state, two native views and an active recording.",
+    "outputs": "Zeroes eight words in each buffer. Returns 1 when recorded, 0 for original handling or 2 if a callback would be lost or recording fails.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_ptx_reset.rs"
+  },
+  {
+    "va": "0x08210E40",
+    "role": "Checks ownership before the game loads the particle prerender begin stage for CS1124.",
+    "inputs": "Title image and prerender ownership status at the first guest stage load.",
+    "outputs": "Replays the original load for guest ownership. The native guard stops before stale bindings can be used. This hook does not dispatch CS1124.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row188_189.py"
+  },
+  {
+    "va": "0x08217870",
+    "role": "Retires the shared grid before the game reinitializes particle render resources.",
+    "inputs": "Image, grid root cell and retirement flag.",
+    "outputs": "Removes the grid and alias from the native registry if present, then replays the original root comparison. The game retains its own reinitialization branch.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row189_rest.rs"
+  }
+]

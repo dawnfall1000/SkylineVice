@@ -1,0 +1,275 @@
+[
+  {
+    "va": "0x01A210EF",
+    "role": "Record the blend colour state chosen for a prepared Scaleform batch when its console context is absent.",
+    "inputs": "HAL in R12, the draw frame and the 16-bit state ID in CX.",
+    "outputs": "Updates the active child state and any current material. A live context follows the original colour comparison.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_hal_draw.rs"
+  },
+  {
+    "va": "0x01A211E2",
+    "role": "Check and retain the mesh streams used by the next native indexed UI draw.",
+    "inputs": "Batch in RBX, cache entry in R8, vertex and index page records, vertex byte offset and stride.",
+    "outputs": "Saves the matching streams for one submit. Mismatched pages or a missing index record stop the native path. A live context binds normally.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_hal_draw.rs"
+  },
+  {
+    "va": "0x01A21269",
+    "role": "Submit a prepared, non-instanced UI batch through the native renderer when the HAL lacks a console context.",
+    "inputs": "HAL and batch, saved streams, count in ESI, first UINT16 index in EDX, selected material and child state.",
+    "outputs": "Consumes the stream binding and checks the cache range before recording the indexed draw. Resumes at 0x01A21290. A live context takes the original draw path.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_hal_draw.rs"
+  },
+  {
+    "va": "0x01A21276",
+    "role": "Publish the live-context Scaleform material capture for one indexed draw.",
+    "inputs": "Image, draw frame, captured material and original indexed draw arguments.",
+    "outputs": "Consumes the matching capture and passes control to RendererDrawIndexed with the original return address. The native null-context draw bypasses this call.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_publish.rs"
+  },
+  {
+    "va": "0x01A2127B",
+    "role": "Retire the live-context draw capture before the command buffer rollover check.",
+    "inputs": "Returning draw frame, image, pending texture and sampler records, graphics context in R14.",
+    "outputs": "Discards plane events and clears any unconsumed receipt for this frame. Replays the header pointer load from context + 0x12118 into R15.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_publish.rs"
+  },
+  {
+    "va": "0x01A22184",
+    "role": "Capture the solid fill colour before Scaleform stages its constants.",
+    "inputs": "Current material capture, draw frame and RCX pointing to normalized RGBA floats.",
+    "outputs": "Makes the colour available to the matching solid draw and continues to the original constant staging call.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_publish.rs"
+  },
+  {
+    "va": "0x01A22245",
+    "role": "Catch type 2 instanced batches before they access an absent graphics context.",
+    "inputs": "Prepared batch in RBX and the HAL context at R12 + 0x9BA0.",
+    "outputs": "A live context continues to the original instanced submission. The unsupported native path reports operation 6 and stops without issuing a draw.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_hal_draw.rs"
+  },
+  {
+    "va": "0x01A22D20",
+    "role": "Capture the texture planes selected by each Scaleform bind while preserving the original binding routine.",
+    "inputs": "Texture wrapper in RDI, first slot in ESI and the active fill capture if present.",
+    "outputs": "Starts a per-thread plane record and updates a matching textured fill. Subsequent slot stores and clears determine what the sampler sees.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_publish.rs"
+  },
+  {
+    "va": "0x01C34714",
+    "role": "Copy a mapped glyph rectangle into its native A8 atlas during the original map lifetime.",
+    "inputs": "Glyph entry in R14, CPU pixels in RBX, byte pitch in ECX and four packed 16-bit coordinates and dimensions in XMM0.",
+    "outputs": "Uploads the specified rectangle only. An empty rectangle succeeds without copying. Unowned textures retain the original writer.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_texture.rs"
+  },
+  {
+    "va": "0x02979DE0",
+    "role": "Withdraw cached UI geometry as the title retires a mesh entry.",
+    "inputs": "Image and retiring cache entry in RDI with its vertex and index page ranges.",
+    "outputs": "Removes the entry ranges from the native mirror before stock unlink and accounting. Outstanding recordings retain their page leases.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_cache_mirror.rs"
+  },
+  {
+    "va": "0x02BB3BA0",
+    "role": "Process decoration scene lists in engine order under the calling job's lock.",
+    "inputs": "Decoration manager, residency checks, frame epoch, grouped entries and export records.",
+    "outputs": "Updates retirement flags, epochs, constant words and resource indices. Callers ignore the return value. The CPU walk alone leaves logged GPU stages undrawn.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_decoration_scene_lists.rs"
+  },
+  {
+    "va": "0x02FE2B29",
+    "role": "Mirror a newly packed UI mesh at the common cache miss return.",
+    "inputs": "Original success byte in AL and saved batch with a populated cache entry and CPU geometry pages.",
+    "outputs": "Copies converted vertices and rebased UINT16 indices to matching page offsets on success. Preserves the original return value and skips failed fills.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_cache_mirror.rs"
+  },
+  {
+    "va": "0x03023698",
+    "role": "Prepare the QR effect against the mounted shader catalog before the required lookup.",
+    "inputs": "Title image, legacy effect pointer and current full effect catalog.",
+    "outputs": "Publishes native effect readiness and selectors on success. An existing legacy effect or absent catalog entry keeps the original required lookup. Invalid preparation stops startup.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_qr_effect.rs"
+  },
+  {
+    "va": "0x030237FC",
+    "role": "Create the rotating QR payload buffers for the native effect.",
+    "inputs": "Image and title-owned QR data shell. The legacy effect still uses the original child constructor.",
+    "outputs": "Writes mode 1 and allocates two 0xF50-byte lanes without an initial upload. Returns 1 on success or 0 on allocation refusal. Invalid input stops the bridge.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_qr_resources.rs"
+  },
+  {
+    "va": "0x0302389A",
+    "role": "Allocate the named QR colour attachment for later promotion into the procedural dictionary.",
+    "inputs": "Image, key 0x00BC00B2, previous handle, 14-byte descriptor, clear tuple and usage flags.",
+    "outputs": "Retains the 896 × 896 attachment in native slot 0. Allocation refusal leaves it empty. The native call returns a null guest handle. Legacy mode keeps the original constructor.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_qr_resources.rs"
+  },
+  {
+    "va": "0x030238D9",
+    "role": "Allocate the anonymous QR colour attachment used for the initial dictionary link.",
+    "inputs": "Image, zero key, previous handle, 14-byte descriptor, clear tuple and usage flags.",
+    "outputs": "Retains the 896 × 896 attachment in native slot 1. Allocation refusal leaves it empty. The native call returns a null guest handle. Legacy mode keeps the original constructor.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_qr_resources.rs"
+  },
+  {
+    "va": "0x03023A25",
+    "role": "Link the first procedural QR dictionary row to the anonymous native attachment after title insertion.",
+    "inputs": "Image, dictionary object and name, texture hash 0x7EDC58CB, seed texture and target slot 1.",
+    "outputs": "Clears the seed pointer and retains the native row by name and hash. Returns 1 to rejoin registration, 0 for the legacy link or 2 for invalid input.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_qr_resources.rs"
+  },
+  {
+    "va": "0x03023A97",
+    "role": "Associate the actual title-assigned registry ID with the linked QR dictionary.",
+    "inputs": "Image, registered ID and registry slot after the original store.",
+    "outputs": "Checks the slot against the linked object and saves the ID for promotion. Rejects a mismatched object or invalid ID.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_qr_resources.rs"
+  },
+  {
+    "va": "0x035AAAC0",
+    "role": "Guard the map draw producer against reading a missing legacy UI map effect after mode two initialization.",
+    "inputs": "Map readiness byte, legacy UI map effect pointer and the original producer arguments.",
+    "outputs": "Replays the original prologue unless the map is ready and its effect pointer is null. That combination traps before the producer uses the missing effect.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x039CEDA0",
+    "role": "Switch the registered procedural QR texture from the anonymous target to the named target.",
+    "inputs": "Title image, registered dictionary and retained named attachment in slot 0.",
+    "outputs": "Changes the row to slot 0 and drops the owner's slot 1 reference. Returns 1 on success, 0 without a native owner or 2 for an invalid link.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_qr_resources.rs"
+  },
+  {
+    "va": "0x05210A60",
+    "role": "Enter the direct movie target scope before the wrapper dispatches the movie.",
+    "inputs": "Selected target, clear flags, packed blue and alpha values and the current ordered UI attachment.",
+    "outputs": "Checks the target and conditionally clears it. Returns the original target in RAX and 0x100 combined with the push bit in RDX for restoration.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_bink_draw.rs"
+  },
+  {
+    "va": "0x05210AA1",
+    "role": "Restore UI state at the end of the wrapped direct movie path.",
+    "inputs": "Saved target and metadata containing the prior push bit.",
+    "outputs": "Checks the matching scope, consumes the dirty flag and pops only a pushed state. Accepts the no-begin pair of a zero target and 0x100. Returns to the wrapper caller.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x05210AAF",
+    "role": "Choose the target-save branch for a non-direct video layer when the console context is missing.",
+    "inputs": "Current thread's UI state and dirty flag. A live context uses its original flag.",
+    "outputs": "Pushes the current state only if dirty, then takes the corresponding video branch. A clean layer continues without a push.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x05210B5D",
+    "role": "Balance the state push after drawing a dirty non-direct video layer.",
+    "inputs": "Current thread's saved UI target state and the original context argument.",
+    "outputs": "Pops the previous target state and resumes the caller. An invalid pop fails the bridge. A live context uses the original pop routine.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x05210BC3",
+    "role": "Handle a wrapped movie whose target selection returned no attachment.",
+    "inputs": "Title image and the current thread's logical UI bindings.",
+    "outputs": "Unbinds colour and depth, clears the dirty flag and rejoins the video return without drawing or invoking console teardown.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_context.rs"
+  },
+  {
+    "va": "0x05210D87",
+    "role": "Verify that the direct movie can use the native UI renderer after camera activation.",
+    "inputs": "Title image, thread control block, layer record, context at TLS − 0x28 and instrumentation callback slot.",
+    "outputs": "On success skips console state stores and continues at the HDR gate. Missing inputs, an active legacy context or instrumentation callback stop the bridge.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_bink_draw.rs"
+  },
+  {
+    "va": "0x052112AD",
+    "role": "Choose whether to run console cache writebacks for the selected movie.",
+    "inputs": "Image, movie in R15, native CPU-plane registration and the authored LUT in R8.",
+    "outputs": "Skips writebacks for native planes already snapshotted at completion. Other codecs keep the original cache loop. Preserves the LUT and traps on an invalid plane query.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x05211447",
+    "role": "Finish and record the direct Bink draw using the rectangle and tint authored by the title.",
+    "inputs": "Prepared UI draw, ARGB tint, frame-local position at RBP − 0x70 and packed width and height in XMM0.",
+    "outputs": "Consumes the prepared draw, builds textured vertices and records the movie pass before camera restoration. A missing or mismatched draw stops the bridge.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_bink_draw.rs"
+  },
+  {
+    "va": "0x05211586",
+    "role": "Preserve the presenter's false result without touching legacy state that was never bound.",
+    "inputs": "Control on the rejected direct movie branch after the presenter declined the draw.",
+    "outputs": "Jumps to the original camera restore at 0x05211782. No draw or console state restoration is issued.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x052520A1",
+    "role": "Select the fade fallback branch from the current UI target state when RBX has no graphics context.",
+    "inputs": "Thread-local dirty flag and the engine's secondary output enable byte.",
+    "outputs": "Saves dirty state and rejoins the secondary-output check at 0x0525212C. Clean state goes to 0x05252231. A live context reads its own flag.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_composite.py"
+  },
+  {
+    "va": "0x05252171",
+    "role": "Bind the fade colour target on the branch that saved dirty UI state.",
+    "inputs": "Address of the selected colour slot in RDX and the graphics context argument in RDI.",
+    "outputs": "With no context, binds colour without depth, marks the logical target dirty and rejoins at 0x0525219C. A live context keeps the original bind.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_composite.py"
+  },
+  {
+    "va": "0x052521D5",
+    "role": "Restore the saved UI target scope after the fade fallback.",
+    "inputs": "Context argument in RDI and the saved thread-local target stack.",
+    "outputs": "With no context, pops the logical state and continues after the call. A failed pop stops the bridge. A live context calls the original stack routine.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_composite.py"
+  },
+  {
+    "va": "0x0525227D",
+    "role": "Bind the fade colour target on the clean-state branch.",
+    "inputs": "Address of the selected colour slot in RDX and the graphics context argument in RDI.",
+    "outputs": "With no context, binds colour without depth, marks the logical target dirty and rejoins at 0x052522A8. A live context keeps the original bind.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_composite.py"
+  },
+  {
+    "va": "0x08CF7C50",
+    "role": "Apply the Scaleform mask mode and stencil reference when the HAL has no console context.",
+    "inputs": "HAL in RDI, mode in ESI, reference in EDX and the HAL state tables.",
+    "outputs": "An unchanged pair returns immediately. Changes update the HAL cache and active depth state, refreshing colour on a mode class change. A live context uses the original method.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_child_begin.rs"
+  },
+  {
+    "va": "0x08CF8012",
+    "role": "Keep the indexed mesh page checks while bypassing console stream setup for the native mesh fill caller.",
+    "inputs": "HAL context loaded from R14 + 0x9BA0 and the caller return address at RBP + 8.",
+    "outputs": "Returns the loaded context in RDX. A null context from 0x08D05B56 resumes at 0x08CF8068. Other calls keep the original path.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_sf_hal_draw.py"
+  },
+  {
+    "va": "0x08CF8E0C",
+    "role": "Decide whether a Scaleform mesh cache parameter change should rebuild the cache.",
+    "inputs": "Mesh object in R15, context at mesh + 0xB0 and the native image and cache registration.",
+    "outputs": "Selects the rebuild branch for a live context or matching native cache. An unregistered null-context cache follows the parameter-store-only branch.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_hal_init.rs"
+  },
+  {
+    "va": "0x08D054C8",
+    "role": "Replace the console constant publication, stream binding and draw for a solid Scaleform child surface.",
+    "inputs": "Active HAL interface, selected solid material, two position rows, normalized RGBA and child viewport.",
+    "outputs": "Replays the CPU publication stores and records the six-vertex fill into the temporary surface. The original code restores blend state after the draw.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_surface_fill.rs"
+  },
+  {
+    "va": "0x08D063B2",
+    "role": "Record an indexed Scaleform mesh fill after its material, texture planes and uniforms have been selected.",
+    "inputs": "Interface in RDI, active fill frame, cache entry, vertex offset and selected index subrange.",
+    "outputs": "Checks the range against the cache entry and records the native indexed fill. Rejoins at 0x08D063D1 for counters and iteration. A live context follows stock publication.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_mesh_fill.rs"
+  },
+  {
+    "va": "0x08EE288B",
+    "role": "Flush pending software glyph atlas updates before the console map lock.",
+    "inputs": "Resolved texture shell, glyph entry with pending count, 56-byte update records and source atlas plane.",
+    "outputs": "Uploads the recorded rectangles to the native backing and leaves queue cleanup to the caller. Unowned backings fall through to the original mapper.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_texture.rs"
+  }
+]

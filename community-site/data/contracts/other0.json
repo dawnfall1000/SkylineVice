@@ -1,0 +1,387 @@
+[
+  {
+    "va": "0x00124A98",
+    "role": "Checks the F-table slot before the descriptor loop reads a stage-3 uniform through its console shell.",
+    "inputs": "Shell pointer in RDX from the indexed table at context +0x5540 and the native seeded uniform owner.",
+    "outputs": "A null or unowned slot resumes the original +0x18 address calculation. The native shell traps here because its console field is empty.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_seeded_uniform_guards.py"
+  },
+  {
+    "va": "0x001279C0",
+    "role": "Intercepts an indexed indirect draw before it packages console state.",
+    "inputs": "Renderer context, indirect argument object and byte offset.",
+    "outputs": "Within a native job block the hook counts the skipped draw, logs it once and returns without drawing. Other contexts execute the original emitter.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_menu_emitters.rs"
+  },
+  {
+    "va": "0x00128504",
+    "role": "Checks the F-table slot before the descriptor loop reads a stage-3 uniform through its console shell.",
+    "inputs": "Shell pointer in RDX from the indexed table at context +0x5540 and the native seeded uniform owner.",
+    "outputs": "A null or unowned slot resumes the original +0x18 address calculation. The native shell traps here because its console field is empty.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_seeded_uniform_guards.py"
+  },
+  {
+    "va": "0x00129BB0",
+    "role": "Checks whether the current emitter already owns the pending draw state.",
+    "inputs": "Renderer context, dirty mask, thread-local native emitter scope and deferred operation count at +0x1E690.",
+    "outputs": "A matching scope bypasses register packing and leaves dirty flags and caches intact. A null context or pending deferred work inside that scope stops execution. Other calls run the original flush.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_state_flush.rs"
+  },
+  {
+    "va": "0x0012A5B4",
+    "role": "Checks the legacy CX register list on the draw path without a target.",
+    "inputs": "The pointer at 0x0E3BF138 for 17 indirect CX register pairs.",
+    "outputs": "Loads RSI and resumes with flags preserved when the pointer exists. A null pointer traps at this reader.",
+    "source": "tools/title-startup/installers/frame/attach_ps5_agc_cells.py"
+  },
+  {
+    "va": "0x00134EA8",
+    "role": "Checks the F-table slot before the descriptor loop reads a stage-3 uniform through its console shell.",
+    "inputs": "Shell pointer in RDX from the indexed table at context +0x5540 and the native seeded uniform owner.",
+    "outputs": "A null or unowned slot resumes the original +0x18 address calculation. The native shell traps here because its console field is empty.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_seeded_uniform_guards.py"
+  },
+  {
+    "va": "0x00147BBF",
+    "role": "Checks whether the later consumer can still read the row 180 default structured buffer through its console slot.",
+    "inputs": "Title image, reader address and current native default-buffer registration.",
+    "outputs": "The original read runs only when no native buffer is registered. An owned buffer or failed lookup logs the missing native binding and stops the reader.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_default_buffer.rs"
+  },
+  {
+    "va": "0x011DA9C0",
+    "role": "Restores the last saved renderer state on the calling thread.",
+    "inputs": "Current title epoch and the native thread state stack. The legacy context argument is unused.",
+    "outputs": "Pops the saved state. Callers ignore the return value. A failed restore reports a bridge error.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_renderer_targets.rs"
+  },
+  {
+    "va": "0x011E0630",
+    "role": "Resets the frame default constant and clears the active camera’s reflected constant vectors.",
+    "inputs": "Thread index and selector, frame masks, constant source, current thread camera and reflected vector count.",
+    "outputs": "Updates dirty masks and resets affected source values to 1.0. With a camera, clears its values and marks vectors for update. A native job can publish the zero record for a defined camera semantic. Returns zero, including when thread storage is absent.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_renderer_context.rs"
+  },
+  {
+    "va": "0x011E986C",
+    "role": "Checks the nonempty hair extent branch before it enters the console recording path.",
+    "inputs": "Title image, hair target shell and the row 180 bank ownership state.",
+    "outputs": "Unclaimed shells resume the original branch. A native bank or failed native owner stops here before legacy access.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_target_bank.rs"
+  },
+  {
+    "va": "0x011EA1A8",
+    "role": "Records which tiled hair attachment the current recorder selected at shell +0x30.",
+    "inputs": "Image, hair target shell, recorder context and active tiled plane generation.",
+    "outputs": "Stores a recorder receipt with generation, slot and extent, then clears R12 for the original zero-target path. Unclaimed shells use the original load. Missing native recorder state fails the request. The receipt alone establishes no GPU bind.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_target_bank.rs"
+  },
+  {
+    "va": "0x011EB9D0",
+    "role": "Selects the current depth attachment in thread-local CPU state.",
+    "inputs": "Nullable depth view, two selection flags and frame epoch. A live view supplies backing dimensions, mip, format and sample count.",
+    "outputs": "Updates depth selection and flags for later preparation. A null view clears the selection. A view without backing reports an error.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_renderer_targets.rs"
+  },
+  {
+    "va": "0x011EBD40",
+    "role": "Trims trailing empty colour targets while retaining gaps between selected views.",
+    "inputs": "View count, view pointer array, selection flag and frame epoch. Each live view supplies its mip dimensions, format and sample count.",
+    "outputs": "Updates up to eight colour slots in thread-local CPU state. An oversized trimmed span, missing array or missing backing fails selection. GPU binding occurs later.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_renderer_targets.rs"
+  },
+  {
+    "va": "0x011ECC84",
+    "role": "Finalizes the immediate blit constant publication at the slot-reference release call.",
+    "inputs": "Context in RDI, constant slot in RSI, legacy reference in RDX and the publisher return site 0x011ECC7B.",
+    "outputs": "A live context runs the original release. A null context finalizes pending CPU metadata and skips the legacy pending-word store. An invalid receipt or unexpected legacy reference stops execution.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_slot_ref_continuations.py"
+  },
+  {
+    "va": "0x011EE9E0",
+    "role": "Checks a graphics state record before the legacy comparison against context +0x121E0.",
+    "inputs": "Title image and candidate record in RSI, checked against the render configuration registry.",
+    "outputs": "A native configuration stops at the guard. Other records replay the comparison and continue through the original state binding.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_intern_alt.py"
+  },
+  {
+    "va": "0x011F5120",
+    "role": "Selects the logical command range for the active render job.",
+    "inputs": "Range in ESI and the current thread’s job. The original context pointer carries no native recording state.",
+    "outputs": "Queues range selection on the native job. Outside a job the single primary recording needs no switch and the hook logs once. Returns zero.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_renderer_context.rs"
+  },
+  {
+    "va": "0x011F6070",
+    "role": "Begins a render phase by running the engine callback and establishing per-thread phase and shadow work state.",
+    "inputs": "Phase object in RDI, type in ESI, wait flag in DL and guest thread-local storage.",
+    "outputs": "Sets the phase index, thread flags and access metadata. The serialized native path skips the legacy camera ticket wait. Returns zero, logging and doing nothing if the phase or thread storage is absent.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_render_phase.rs"
+  },
+  {
+    "va": "0x011F61E0",
+    "role": "Closes the current render phase and reconciles submission credits according to the phase flags.",
+    "inputs": "Thread-local phase state, installed native context and submission accounting owner.",
+    "outputs": "Clears the phase flags and type, resets the thread phase index to -1 and returns zero. Missing thread storage logs a no-op. A required console rollover stops execution.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_render_phase.rs"
+  },
+  {
+    "va": "0x011F7180",
+    "role": "Closes the current primary recording and rolls it over through the native output owner.",
+    "inputs": "Renderer context, child flag, caller, console label base and active recording with its deferred work.",
+    "outputs": "Returns a real lane-zero completion stamp on success and invalidates rollover state. A live console label base selects stock handling. Unowned or unsupported spans stop without a fabricated stamp.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_command_span.rs"
+  },
+  {
+    "va": "0x01202760",
+    "role": "Invalidates frame constant bindings for a thread or all lanes according to the selector.",
+    "inputs": "Renderer context, thread index, TLS selector, dirty phase masks and frame constant row table.",
+    "outputs": "A null context updates masks, sets affected row entries to -1, marks frame bindings dirty for a running job and returns thread index plus selector. A live context uses the original flush.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_boundary_frame_flush.rs"
+  },
+  {
+    "va": "0x01207AB0",
+    "role": "Selects the rotating frame upload path and marks the Third semantic for native binding.",
+    "inputs": "Row and optional shell, thread index, selector, frame dirty bit 3 and the frame constant pool.",
+    "outputs": "Clears bit 3 on the null-row path when set and marks the applicable native lane. Returns zero on success. No legacy ring copy, shell copy or descriptor write occurs.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_rotating_rows.rs"
+  },
+  {
+    "va": "0x01208090",
+    "role": "Binds the indexed rotating constant row for the current frame and applies the bank-zero phase updates.",
+    "inputs": "Row index in ESI, frame bank, bound flag, row table, callback table and phase masks.",
+    "outputs": "Updates row and phase flags, marks required native lanes and returns 0x1011 shifted left by the two-bit row class. A missing required row stops the bind. Console descriptor copies are skipped.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_rotating_rows.rs"
+  },
+  {
+    "va": "0x01208A4E",
+    "role": "Checks the F-table slot before the descriptor loop reads a stage-3 uniform through its console shell.",
+    "inputs": "Shell pointer in RAX from the indexed table at context +0x5540 and the native seeded uniform owner.",
+    "outputs": "A null or unowned slot resumes the original +0x18 address calculation. The native shell traps here because its console field is empty.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_seeded_uniform_guards.py"
+  },
+  {
+    "va": "0x01208D26",
+    "role": "Checks the F-table slot before the descriptor loop reads a stage-3 uniform through its console shell.",
+    "inputs": "Shell pointer in RAX from the indexed table at context +0x5540 and the native seeded uniform owner.",
+    "outputs": "A null or unowned slot resumes the original +0x18 address calculation. The native shell traps here because its console field is empty.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_seeded_uniform_guards.py"
+  },
+  {
+    "va": "0x012094F0",
+    "role": "Reads the small rotating constant row layout and marks its native binding lanes.",
+    "inputs": "Row in RSI, record at row +8 and thread frame index. The old context is unused.",
+    "outputs": "Returns zero after marking the native lanes. A missing row or record triggers a refusal. The hook leaves console descriptor bytes untouched.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_rotating_rows.rs"
+  },
+  {
+    "va": "0x01209658",
+    "role": "Checks the F-table slot before the descriptor loop reads a stage-3 uniform through its console shell.",
+    "inputs": "Shell pointer in RAX from the indexed table at context +0x5540 and the native seeded uniform owner.",
+    "outputs": "A null or unowned slot resumes the original +0x18 address calculation. The native shell traps here because its console field is empty.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_seeded_uniform_guards.py"
+  },
+  {
+    "va": "0x01209740",
+    "role": "Processes pending rotating root phases in order 4, 9 and 10.",
+    "inputs": "Thread index plus selector and the mask bits 0x10, 0x200 and 0x400 for that frame.",
+    "outputs": "Clears each selected bit and marks its corresponding native root lane dirty. Returns zero without reading resource payloads.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_rotating_rows.rs"
+  },
+  {
+    "va": "0x01209E40",
+    "role": "Selects the graphics or compute rotating row path from the interface vtable.",
+    "inputs": "Interface pointer in RDI, row index in ESI, current bank, bound flags and per-thread phase masks.",
+    "outputs": "Updates the selected bank’s row and phase state and returns the shifted 0x1011 class mask. An invalid interface or required row stops the request. The console callback sites are skipped.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_rotating_rows.rs"
+  },
+  {
+    "va": "0x0120E17A",
+    "role": "Obtains the stream-zero stride without reading a native vertex record as a console descriptor.",
+    "inputs": "Row 181 vertex record, CPU shell and current native ownership status.",
+    "outputs": "Native record zero supplies the leased stride to the original stream bookkeeping. Unclaimed records use the original descriptor. Other owned records stop at this reader.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row181_vertices.py"
+  },
+  {
+    "va": "0x01317D61",
+    "role": "Stops at the first instruction of the nonempty colour picker raster branch.",
+    "inputs": "Colour picker receiver with explicit, scene, tile and fixed queue counts.",
+    "outputs": "Reports the pending queues and refuses the unimplemented entity raster pass. This branch produces no colour picker image.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_color_picker.rs"
+  },
+  {
+    "va": "0x0131A02D",
+    "role": "Checks for native meshlet resources before the legacy culling dispatch reads the effect.",
+    "inputs": "Native meshlet resource mask and aggregate compute effect pointer.",
+    "outputs": "If any bit in 0x1FF is set, the reader traps. Otherwise it loads the original pointer into RBX, preserves flags and resumes at 0x0131A034.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x0132110E",
+    "role": "Refreshes the native buffer after the LOD frame writes through byte +0xF7.",
+    "inputs": "Selected child in RDX and mapped CPU destination at RSP +0x5A0, checked against the child’s +0x18 backing.",
+    "outputs": "Null follows the original short branch. An owned lane mirrors its backing into the native buffer, preserving any outstanding recording. Unowned lanes continue through the original checks. A failed refresh stops the reader.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_misc.py"
+  },
+  {
+    "va": "0x013212B1",
+    "role": "Refreshes the native buffer after the 44-byte billboard frame write for CS624.",
+    "inputs": "Selected child in RDX and mapped CPU destination at RSP +0x5A0, checked against the child’s +0x18 backing.",
+    "outputs": "Null follows the original short branch. An owned lane mirrors its backing into the native buffer, preserving any outstanding recording. Unowned lanes continue through the original checks. A failed refresh stops the reader.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_misc.py"
+  },
+  {
+    "va": "0x01328383",
+    "role": "Handles the pending flag before the frame writer’s primary access declaration.",
+    "inputs": "Renderer context in RBX. The pending byte is at context +0x12124.",
+    "outputs": "Writes 1 for a live context and skips only that store for a null context. The original access bookkeeping at 0x0023F890 still runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x013283C7",
+    "role": "Handles the pending flag before the frame writer’s companion access declaration.",
+    "inputs": "Renderer context in R14. The pending byte is at context +0x12124.",
+    "outputs": "Writes 1 for a live context and skips only that store for a null context. The original access bookkeeping at 0x0023F890 still runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x01333A9B",
+    "role": "Refreshes the native buffer after the first rotating root’s frame writes.",
+    "inputs": "Selected child in RDX and mapped CPU destination at RSP +0x560, checked against the child’s +0x18 backing.",
+    "outputs": "Null follows the original short branch. An owned lane mirrors its backing into the native buffer, preserving any outstanding recording. Unowned lanes continue through the original checks. A failed refresh stops the reader.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_misc.py"
+  },
+  {
+    "va": "0x01333C9C",
+    "role": "Refreshes the native buffer after the second rotating root’s 0x140-byte copy.",
+    "inputs": "Selected child in RDX and mapped CPU destination at RSP +0x560, checked against the child’s +0x18 backing.",
+    "outputs": "Null follows the original short branch. An owned lane mirrors its backing into the native buffer, preserving any outstanding recording. Unowned lanes continue through the original checks. A failed refresh stops the reader.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_misc.py"
+  },
+  {
+    "va": "0x0133454F",
+    "role": "Refreshes the native buffer after the third rotating root’s final qword store at +0x214.",
+    "inputs": "Selected child in RDX and mapped CPU destination at RSP +0x5A0, checked against the child’s +0x18 backing.",
+    "outputs": "Null follows the original short branch. An owned lane mirrors its backing into the native buffer, preserving any outstanding recording. Unowned lanes continue through the original checks. A failed refresh stops the reader.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_misc.py"
+  },
+  {
+    "va": "0x0133607A",
+    "role": "Handles the pending flag before closing the first rotating root after its range check.",
+    "inputs": "Renderer context in RBX. The pending byte is at context +0x12124.",
+    "outputs": "Writes 1 for a live context and skips only that store for a null context. The original access bookkeeping at 0x0023F890 still runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x01336258",
+    "role": "Handles the pending flag before closing the second rotating root after its range check.",
+    "inputs": "Renderer context in RBX. The pending byte is at context +0x12124.",
+    "outputs": "Writes 1 for a live context and skips only that store for a null context. The original access bookkeeping at 0x0023F890 still runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x013362A2",
+    "role": "Handles the pending flag before closing the third rotating root after its range check.",
+    "inputs": "Renderer context in RBX. The pending byte is at context +0x12124.",
+    "outputs": "Writes 1 for a live context and skips only that store for a null context. The original access bookkeeping at 0x0023F890 still runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x013394FE",
+    "role": "Publishes the colour picker C17 buffer alias for a graphics semantic.",
+    "inputs": "Live C17 root and alias token, semantic at 0x0C036AD4 and the thread’s primary and secondary contexts.",
+    "outputs": "A nonzero semantic receives the alias through the primary context or a native thread block and any distinct secondary context. Zero skips the bind. No native root replays stock. Missing required alias or thread storage stops publication.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_ph_g4.rs"
+  },
+  {
+    "va": "0x0133FEE0",
+    "role": "Refreshes the native image from streamed texture pages before the original view rebuild.",
+    "inputs": "Texture backing in RDI, view request in RSI, mapped image and original caller return address.",
+    "outputs": "The native handler attempts to upload the detiled mip chain. The thunk ignores its result, restores the registers and always runs the original rebuild from its saved prologue.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_streamed_texture_view.py"
+  },
+  {
+    "va": "0x01345197",
+    "role": "Handles the pending flag before the frame index destination declaration of kind 0x99.",
+    "inputs": "Renderer context in R12. The pending byte is at context +0x12124.",
+    "outputs": "Writes 1 for a live context and skips only that store for a null context. The original access bookkeeping at 0x0023F890 still runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x013451BA",
+    "role": "Handles the pending flag before the frame index copy from CPU memory to the destination buffer.",
+    "inputs": "Renderer context in R12. The pending byte is at context +0x12124.",
+    "outputs": "Writes 1 for a live context and skips only that store for a null context. The original copy setup and call to 0x0026A900 still run.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x0134523B",
+    "role": "Handles the pending flag before the registered frame index read of kind 0x83 after upload.",
+    "inputs": "Renderer context in R12. The pending byte is at context +0x12124.",
+    "outputs": "Writes 1 for a live context and skips only that store for a null context. The original access bookkeeping at 0x0023F890 still runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x01345624",
+    "role": "Handles the pending flag before the first rotating row read declaration.",
+    "inputs": "Renderer context in R12. The pending byte is at context +0x12124.",
+    "outputs": "Writes 1 for a live context and skips only that store for a null context. The original access bookkeeping at 0x0023F890 still runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x0134564C",
+    "role": "Handles the pending flag before the second rotating row read declaration.",
+    "inputs": "Renderer context in R12. The pending byte is at context +0x12124.",
+    "outputs": "Writes 1 for a live context and skips only that store for a null context. The original access bookkeeping at 0x0023F890 still runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x01345674",
+    "role": "Handles the pending flag before the third rotating row read declaration.",
+    "inputs": "Renderer context in R12. The pending byte is at context +0x12124.",
+    "outputs": "Writes 1 for a live context and skips only that store for a null context. The original access bookkeeping at 0x0023F890 still runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x013457BF",
+    "role": "Handles the pending flag before the optional rotating row read declaration.",
+    "inputs": "Renderer context in RDI. The pending byte is at context +0x12124.",
+    "outputs": "Writes 1 for a live context and skips only that store for a null context. The original access bookkeeping at 0x0023F890 still runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x0134F1F6",
+    "role": "Checks whether the post-drain weathering effect can be read by the legacy frame path.",
+    "inputs": "Effect cell at 0x0B3F4EB8, pass-table ownership and reader address.",
+    "outputs": "A missing or unowned effect replays the original load into RBX. A native effect logs this site once and stops because this reader lacks a native recorder.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_weathering3.rs"
+  },
+  {
+    "va": "0x0134F3F4",
+    "role": "Checks whether the post-drain weathering effect can be read by the legacy frame path.",
+    "inputs": "Effect cell at 0x0B3F4EB8, pass-table ownership and reader address.",
+    "outputs": "A missing or unowned effect replays the original load into RBX. A native effect logs this site once and stops because this reader lacks a native recorder.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_weathering3.rs"
+  },
+  {
+    "va": "0x0134F8B4",
+    "role": "Chooses the billboard job’s streaming feedback write view before access bookkeeping.",
+    "inputs": "Shell in RDI and lane in RDX. The three alias pointers start at shell +0x58.",
+    "outputs": "A registered native alias branches to 0x0134F931. A missing shell, out-of-range lane or unowned alias replays the original R15 load. An ownership lookup error stops the branch.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_ph_g2.rs"
+  },
+  {
+    "va": "0x0134F931",
+    "role": "Handles the billboard technique bind when the native tail owns the effect and the guest effect cell is empty.",
+    "inputs": "Native ownership flag, guest effect at 0x0BF20EA8, retained effect metadata, technique selector and frame count in R14D.",
+    "outputs": "A valid technique and zero records skip the bind to 0x0134FB9C. Invalid selectors or a nonempty native batch stop here. Stock effects follow the original path.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_billboard_readers.rs"
+  },
+  {
+    "va": "0x013531E1",
+    "role": "Checks the whole depth pyramid before the legacy post-dispatch access bookkeeping.",
+    "inputs": "Whole-view record at 0x0B3EFCA0 and the native world record owner.",
+    "outputs": "A native view stops before console access. Other records replay the original load into RAX and continue through the original null check.",
+    "source": "tools/title-startup/installers/vkcore/attach_ps5_depth_pyramid_companion.py"
+  }
+]

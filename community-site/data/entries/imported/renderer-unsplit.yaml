@@ -32528,6 +32528,83 @@
         va: "0x063D2850"
   evidence:
     level: unreviewed
+- id: fn.emit-tiled-lighting-indirect-groups
+  name: EmitTiledLightingIndirectGroups
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063D4AF0"
+  evidence:
+    level: unreviewed
+- id: site.emit-standard-tiled-lighting-first
+  name: EmitStandardTiledLightingFirst
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063D4AF0"
+    id: fn.emit-tiled-lighting-indirect-groups
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063D4BA9"
+  evidence:
+    level: unreviewed
+- id: site.emit-glints-tiled-lighting-first
+  name: EmitGlintsTiledLightingFirst
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063D4AF0"
+    id: fn.emit-tiled-lighting-indirect-groups
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063D4E09"
+  evidence:
+    level: unreviewed
+- id: site.emit-wetness-tiled-lighting-first
+  name: EmitWetnessTiledLightingFirst
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063D4AF0"
+    id: fn.emit-tiled-lighting-indirect-groups
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063D5122"
+  evidence:
+    level: unreviewed
+- id: site.emit-underwater-tiled-lighting-first
+  name: EmitUnderwaterTiledLightingFirst
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063D4AF0"
+    id: fn.emit-tiled-lighting-indirect-groups
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063D5443"
+  evidence:
+    level: unreviewed
 - id: fn.destroy-stage-cell-bank-object
   name: DestroyStageCellBankObject
   kind: function

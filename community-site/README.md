@@ -93,3 +93,18 @@ The map accepts an installed hook as a verified anchor on the pinned build. Sele
 
 From community-site in the Windows workspace after staging a renderer and exporting IDA, run `npm run refresh` followed by `npm run build`. The refresh reruns the boundary census, checks both PE hashes, imports renderer coverage and the engine map, and validates entries. To name the receipt directory use `npm run refresh -- ../target/city1-coverage`. Commit the generated data with the corresponding renderer changes. The public builder only needs the checked-in snapshots.
 
+
+### Installed hook documentation
+
+The PS5 build joins each verified installed call or jump to a reviewed row in
+`data/contracts/*.json` by original ELF VA. The generated IDA files can be
+refreshed independently. Each row gives the eight-digit hex `va`, what the
+installed handler does in `role`, its `inputs` and `outputs`, and the repository
+path of the implementation in `source`. Include skipped work, continuation,
+side effects and failure returns where applicable. A verified installation
+does not establish that a path ran or produced visible output.
+
+Run `node --test scripts/contracts.test.mjs` to test the loader and
+`npm run check -- --require-contracts` to check publication coverage. Missing
+hooks are listed by address. Inactive rows are retained for review and never
+attached to a stock location. Existing engine descriptions remain in Notes.

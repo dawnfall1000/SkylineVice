@@ -1,0 +1,387 @@
+[
+  {
+    "va": "0x000115B0",
+    "role": "Intercepts an indirect draw before the engine flushes state into a console command buffer.",
+    "inputs": "Renderer context and argument object and byte offset.",
+    "outputs": "Inside a native job the hook logs the unsupported draw once and returns without emitting it. Other contexts run the original emitter.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_menu_emitters.rs"
+  },
+  {
+    "va": "0x00011AB8",
+    "role": "Checks a stock descriptor copy in draw emitter 0x000115B0 before the vector load.",
+    "inputs": "View in RAX and its descriptor pointer at offset +0x18.",
+    "outputs": "A valid pointer allows the original 16-byte load. A missing descriptor records the unresolved read and any native binding, then traps before the copy.",
+    "source": "crates/sv-prim/src/startup_reader_chokes.rs"
+  },
+  {
+    "va": "0x00012114",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x00014620",
+    "role": "Intercepts an indirect draw before the engine flushes state into a console command buffer.",
+    "inputs": "Renderer context and argument address.",
+    "outputs": "Inside a native job the hook logs the unsupported draw once and returns without emitting it. Other contexts run the original emitter.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_menu_emitters.rs"
+  },
+  {
+    "va": "0x00014B17",
+    "role": "Checks a stock descriptor copy in draw emitter 0x00014620 before the vector load.",
+    "inputs": "View in RAX and its descriptor pointer at offset +0x18.",
+    "outputs": "A valid pointer allows the original 16-byte load. A missing descriptor records the unresolved read and any native binding, then traps before the copy.",
+    "source": "crates/sv-prim/src/startup_reader_chokes.rs"
+  },
+  {
+    "va": "0x00015164",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x0001F280",
+    "role": "Routes direct, non-indexed geometry to the mesh path for a native thread render state block and to the direct draw reader otherwise.",
+    "inputs": "Renderer context and vertex count. The direct reader uses one instance and first vertex zero.",
+    "outputs": "The mesh path handles the world draw in the native block. The reader can record a native draw or resume a stock draw outside the block. The thunk traps on refusal.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_menu_emitters.rs"
+  },
+  {
+    "va": "0x00020000",
+    "role": "Checks a stock descriptor copy in draw emitter 0x0001F280 before the vector load.",
+    "inputs": "View in RDX and its descriptor pointer at offset +0x18.",
+    "outputs": "A valid pointer allows the original 32-byte load. A missing descriptor records the unresolved read and any native binding, then traps before the copy.",
+    "source": "crates/sv-prim/src/startup_reader_chokes.rs"
+  },
+  {
+    "va": "0x00020104",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x00022DF0",
+    "role": "Interprets a nonempty group of sorted, normalized deferred renderer operations before the console decoder.",
+    "inputs": "Image, draw command buffer at context +0x12610, record array and count. Retile and present checks use the selected primary.",
+    "outputs": "Records a memory barrier when required and invalidates the engine target cache on retile. Native handling rejoins the epilogue. Legacy labels allow stock replay unless a native recorder conflicts.",
+    "source": "crates/sv-prim/src/startup_reader_deferred.rs"
+  },
+  {
+    "va": "0x0002DDBC",
+    "role": "Checks the deferred colour clear before calling the console fast-clear materializer.",
+    "inputs": "Copied clear record and the first word identifying the attachment body.",
+    "outputs": "Calls the original materializer for a stock record. A missing record or native texture token stops before the console path can read it.",
+    "source": "crates/sv-prim/src/startup_reader_chokes.rs"
+  },
+  {
+    "va": "0x00052D38",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x0006B7D0",
+    "role": "Matches the C09 weathering argument buffer to its tile bin, linked pass and generator output in the current recording.",
+    "inputs": "Context, indirect argument object and byte offset. Each bin uses a 16-byte record.",
+    "outputs": "Records a non-indexed indirect draw when the pipeline and argument record are ready and drawing is enabled. Outside a native job an unclaimed operation replays stock and errors trap. In a native block an unhandled operation is logged and skipped.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_weathering_tiled_draw.rs"
+  },
+  {
+    "va": "0x0006C364",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x0006E830",
+    "role": "Resolves the bound pass, resources and draw-enable state for a non-indexed draw.",
+    "inputs": "Renderer context, vertex count and first vertex.",
+    "outputs": "Records an enabled native draw into the active recording. A disabled draw emits no command. Outside a native job an unclaimed operation replays stock and errors trap. In a native block an unhandled operation is logged and skipped.",
+    "source": "crates/sv-prim/src/startup_reader_draws.rs"
+  },
+  {
+    "va": "0x0006F424",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x00071980",
+    "role": "Intercepts an indexed indirect draw before the engine flushes state into a console command buffer.",
+    "inputs": "Renderer context and argument address.",
+    "outputs": "Inside a native job the hook logs the unsupported draw once and returns without emitting it. Other contexts run the original emitter.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_menu_emitters.rs"
+  },
+  {
+    "va": "0x00072504",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x00074A50",
+    "role": "Resolves the bound pass, resources and draw-enable state for a rectangle draw.",
+    "inputs": "Renderer context, count, instance count and user configuration offset.",
+    "outputs": "Records an enabled native draw into the active recording. A disabled draw emits no command. Outside a native job an unclaimed operation replays stock and errors trap. In a native block an unhandled operation is logged and skipped.",
+    "source": "crates/sv-prim/src/startup_reader_draws.rs"
+  },
+  {
+    "va": "0x00075674",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x0008DF30",
+    "role": "Resolves the bound pass, resources and draw-enable state for an indexed draw.",
+    "inputs": "Renderer context, index count, first index and vertex offset.",
+    "outputs": "Records an enabled native draw into the active recording. A disabled draw emits no command. Outside a native job an unclaimed operation replays stock and errors trap. In a native block an unhandled operation is logged and skipped.",
+    "source": "crates/sv-prim/src/startup_reader_draws.rs"
+  },
+  {
+    "va": "0x0008EB34",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x00090520",
+    "role": "Publishes a transient class 3 constant for the current recording and tracks the caller’s release obligation.",
+    "inputs": "Context, semantic ID, source bytes, byte count and return address. The active recording selects the domain.",
+    "outputs": "Compute publishes or clears the binding and retains a receipt. Graphics records a no-binding receipt. Native calls return no legacy reference. A live title context replays stock and invalid publications trap.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_transient_constants.rs"
+  },
+  {
+    "va": "0x00090C10",
+    "role": "Copies temporary data while the caller still owns it and publishes a typed buffer view to the render job.",
+    "inputs": "Context, slot, source pointer, byte count, stride and format.",
+    "outputs": "With a null context the hook uses the native constant ring and returns zero. Without a render job it logs the missing publication. A live context runs the original upload.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_boundary_constant_upload.rs"
+  },
+  {
+    "va": "0x0009B44A",
+    "role": "Binds the selected model variation before the engine calls its item callback.",
+    "inputs": "Binding set in R13, variation in R15D, frame and thread-local render context.",
+    "outputs": "Replaces the material cached for this frame and context with the selected pass payload when available. Resumes at 0x0009BB00. Non-native contexts follow stock.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/model_pass.rs"
+  },
+  {
+    "va": "0x0009BB48",
+    "role": "Prepares the model item after the engine callback and pairs it with a material only when their passes match.",
+    "inputs": "Model group and output ordinal from the stack frame, thread-local context and material from 0x0009B44A.",
+    "outputs": "Queues the draw for this invocation or takes the no-draw route to 0x000A1B60. Outside the native block the stock selection runs.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/model_pass.rs"
+  },
+  {
+    "va": "0x0009E134",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x000A0E98",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x000A2F98",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x000A4CDF",
+    "role": "Consumes the prepared model item and chooses direct, tessellated or culled indirect work as required by the draw.",
+    "inputs": "Pending geometry and matching material for the frame and context, plus the active thread state.",
+    "outputs": "Records the selected operation, finishes any tessellation span and resumes primitive restoration at 0x000A615D. A missing native input omits the draw with a diagnostic. Other contexts replay stock.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/model_pass.rs"
+  },
+  {
+    "va": "0x000A5282",
+    "role": "Guards the graphics consumer of the legacy visibility-buffer effect.",
+    "inputs": "Native visibility-buffer ownership flag and the stock effect cell.",
+    "outputs": "When the flag is clear the original load supplies RAX and execution resumes at 0x000A5289. Native ownership traps before the stock consumer reads the effect.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x000B0968",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x000B44E0",
+    "role": "Checks whether the engine may submit a closed graphics command span through the legacy device.",
+    "inputs": "Span receiver, image label base and caller return address.",
+    "outputs": "With legacy labels the original submit routine runs. A native span at this entry has no published owner, so the hook logs the receiver and caller and stops without submitting.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_command_span.rs"
+  },
+  {
+    "va": "0x000B4528",
+    "role": "Checks a completion node before projecting its address into the legacy slot bank.",
+    "inputs": "Linked-list shell in RAX, node word at +0x50, legacy base in RDX and native named-scope registry.",
+    "outputs": "A stock node yields the slot index in ESI by subtracting the base and shifting right five bits. A native node, registry error or missing base traps before the bank read.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_named_scopes.py"
+  },
+  {
+    "va": "0x000B55E0",
+    "role": "Runs the vehicle two-layer material compute step after frame admission, preserving the engine gates, bank updates and end-of-frame resets.",
+    "inputs": "Mapped image, caller return address, vehicle material bank, enable flags and current thread recording.",
+    "outputs": "Records required uploads and dispatches for standard_vehicle_2lyr_compute, then returns directly to the caller. A refusal traps before any console command path.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_c25_frame.rs"
+  },
+  {
+    "va": "0x000B68C8",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x000F5018",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x000F9E58",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x001517C8",
+    "role": "Checks the F-table slot before the stock emitter reads a stage 3 uniform descriptor.",
+    "inputs": "Record in RDX from the buffer address table at context +0x5540 and the image used to resolve native ownership.",
+    "outputs": "An unowned record replays the original descriptor address calculation at +0x18. A native uniform stops here because its shell has no console descriptor.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x001537B0",
+    "role": "Writes scalar arguments into the selected compute item using the linked stage layout.",
+    "inputs": "Context, source dwords, count, base offset and selected compute program.",
+    "outputs": "For a null context the hook copies the values and limits writes to the available scalar window. Zero count does nothing. Missing required inputs stop the write. A live context replays stock.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_compute_item_entries.rs"
+  },
+  {
+    "va": "0x001FDB60",
+    "role": "Decodes a projection visitor’s code and flag and selects the pipe from the access kind.",
+    "inputs": "Resource backing, packed range, 16-bit code and flag byte. The bridge replaces the legacy context with the image base.",
+    "outputs": "Projects the access into the active job or frame recording. Returns zero on success or when declarations are disabled. Without an active recording it logs once and returns zero. Errors trap.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_resource_access_bridge.rs"
+  },
+  {
+    "va": "0x00219C9B",
+    "role": "Preserves the optional read declaration in 0x00219B00 when the console context is absent.",
+    "inputs": "Renderer context in R14 on the selected 0x81 access arm.",
+    "outputs": "A live context receives byte 1 at +0x12124. A null context skips only that store. Both paths continue to the engine resource declaration.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x00219CDD",
+    "role": "Preserves the optional read declaration in 0x00219B00 when the console context is absent.",
+    "inputs": "Renderer context in R14 on the selected 0x81 access arm.",
+    "outputs": "A live context receives byte 1 at +0x12124. A null context skips only that store. Both paths continue to the engine resource declaration.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x00219D04",
+    "role": "Preserves the optional read declaration in 0x00219B00 when the console context is absent.",
+    "inputs": "Renderer context in R14 on the selected 0x81 access arm.",
+    "outputs": "A live context receives byte 1 at +0x12124. A null context skips only that store. Both paths continue to the engine resource declaration.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x00219D23",
+    "role": "Preserves the optional read declaration in 0x00219B00 when the console context is absent.",
+    "inputs": "Renderer context in RBX on the selected 0x81 access arm.",
+    "outputs": "A live context receives byte 1 at +0x12124. A null context skips only that store. Both paths continue to the engine resource declaration.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x00219D56",
+    "role": "Preserves the optional read declaration in 0x00219B00 when the console context is absent.",
+    "inputs": "Renderer context in R14 on the selected 0x81 access arm.",
+    "outputs": "A live context receives byte 1 at +0x12124. A null context skips only that store. Both paths continue to the engine resource declaration.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x00220730",
+    "role": "Converts a declaration visitor’s code and flag into a fresh compute access declaration.",
+    "inputs": "Resource backing, packed range, 16-bit code and flag byte. The bridge replaces the legacy holder with the image base.",
+    "outputs": "Stages the declaration on the current job or frame recording. Returns zero on success or when declarations are disabled. Without an active recording it logs once and returns zero. Errors trap.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_resource_access_bridge.rs"
+  },
+  {
+    "va": "0x002266F0",
+    "role": "Selects the compute stage for a graphics or compute context wrapper in a native producer scope.",
+    "inputs": "Wrapper, stage identity and return address matched against the active scope and context.",
+    "outputs": "Marks the scoped stage selected without writing a Rust pointer to the title cache. Ordinary legacy selection replays stock. An unscoped native stage or conflicting selection stops.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_ctx_interface.rs"
+  },
+  {
+    "va": "0x00226E30",
+    "role": "Handles direct compute dispatch through the graphics context vtable at +0x168.",
+    "inputs": "Wrapper, X/Y/Z group counts, selected stage, 16 user words and dirty flags.",
+    "outputs": "The enabled path records through the scoped producer. Both enabled and disabled native paths set the pending byte at +0x12124. Legacy work replays stock. An unowned callback or missing required recording traps.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_ctx_interface.rs"
+  },
+  {
+    "va": "0x002272E0",
+    "role": "Handles direct compute dispatch through the compute context vtable at +0x168.",
+    "inputs": "Wrapper, X/Y/Z group counts, selected stage, 16 user words and masked dirty flags and deferred dirty bits.",
+    "outputs": "The enabled path records through the scoped producer. Both enabled and disabled native paths set the pending byte at +0x12124. Legacy work replays stock. An unowned callback or missing required recording traps.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_ctx_interface.rs"
+  },
+  {
+    "va": "0x0023F890",
+    "role": "Declares the engine resource range for the selected pipe without dereferencing a legacy context.",
+    "inputs": "Pipe byte, backing record, packed range and raw 32-bit access code.",
+    "outputs": "Updates access tracking in the current job or frame recording. Returns zero on success or when declarations are disabled. Without an active recording it logs once and returns zero. Errors trap.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_resource_access_bridge.rs"
+  },
+  {
+    "va": "0x00240C50",
+    "role": "Decodes a registry access request and projects it into the active recording.",
+    "inputs": "Pipe byte, backing, packed range and 16-bit projection code 0x21, 0x25 or 0x9C.",
+    "outputs": "Applies the decoded access to the selected resource range. Returns zero on success or when declarations are disabled. Without an active recording it logs once and returns zero. Errors trap.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_resource_access_bridge.rs"
+  },
+  {
+    "va": "0x00255CC0",
+    "role": "Waits for a renderer completion stamp. Aggregate tickets wait for their predecessors and physical stamps use the Vulkan timeline outside the ledger lock.",
+    "inputs": "Image and 64-bit engine stamp. The bridge supplies a result slot.",
+    "outputs": "Returns the retired logical cursor for an aggregate or completion delta for a physical stamp. Legacy labels replay stock. An unknown native stamp or missing GPU gate stops the wait.",
+    "source": "crates/sv-frame/src/startup_frame_completion.rs"
+  },
+  {
+    "va": "0x0025B260",
+    "role": "Guards the stock context group entry against use of the native row 180 hair compute graph.",
+    "inputs": "The row 180 hair graph ownership mask, specifically bit 0x02. Original arguments are preserved.",
+    "outputs": "A clear bit replays the original prologue. A set bit traps because this entry cannot dispatch the native graph.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_compute_graph.py"
+  },
+  {
+    "va": "0x0026A900",
+    "role": "Routes region copies through the transfer owner and resolves native texture operands before the console copy path.",
+    "inputs": "Renderer context, destination and source region records, source kind and caller return address.",
+    "outputs": "Records a supported transfer or native image copy. The reserved interior handler and stock-only copies with a live context keep their original path. Unsupported mixed ownership and pending deferred work on the native image path trap.",
+    "source": "crates/sv-prim/src/startup_reader_draws.rs"
+  }
+]

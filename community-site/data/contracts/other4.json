@@ -1,0 +1,387 @@
+[
+  {
+    "va": "0x064B16EE",
+    "role": "Bind both 1×1 post-FX history views after the display bank is ready.",
+    "inputs": "Title image, history owner and its two existing image roots.",
+    "outputs": "Retains both backings and clears the two view flags. No owner replays the original bind. A missing root in an active pair stops the bind.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_postfx_history_pair.rs"
+  },
+  {
+    "va": "0x064B17A8",
+    "role": "Create the ACES output lookup volume and store its shaping recipe.",
+    "inputs": "Live owner, 20 normalization bytes and 37 shaper bytes.",
+    "outputs": "Publishes the 64³ RGBA16F volume and available sampled and writable views. Stores the recipe even on a null allocation. Baking happens separately.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_postfx_aces_volume.rs"
+  },
+  {
+    "va": "0x064B2CB2",
+    "role": "Retire job footage after the engine releases the original backing.",
+    "inputs": "Title image and parent object containing the footage receiver.",
+    "outputs": "Drops the matching native owner and resumes the teardown. A different parent leaves the current receiver alive.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_job_footage.rs"
+  },
+  {
+    "va": "0x064B33C4",
+    "role": "Retire the common post-effects recipes before the TrailIntersect slot checks.",
+    "inputs": "Title image and the retained row 179 recipe generation.",
+    "outputs": "Retires TrailIntersect, clears the matching recipe owner and resumes the original comparison. An image mismatch fails the check.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row179_recipe_states.rs"
+  },
+  {
+    "va": "0x064B37F1",
+    "role": "Release the first C62 display root after the alias releases.",
+    "inputs": "Title image and the first root slot of the six-entry display bank.",
+    "outputs": "Retires the transient backing, clears that root and drops an empty bank. An absent bank returns 0 for stock handling.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_display_context.rs"
+  },
+  {
+    "va": "0x064D2B11",
+    "role": "Resolve the weathering effect for row 180 from the mounted shader catalog.",
+    "inputs": "Title image, legacy effect cell, mounted weathering declaration and volume technique hash.",
+    "outputs": "Retains the linked effect and resolves its volume selector. A missing technique yields 0xFF. An existing stock effect or catalog miss runs the engine lookup.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_weathering.rs"
+  },
+  {
+    "va": "0x064D33A1",
+    "role": "Open adjacent mapped banks and supply the first geometry bank for mode two.",
+    "inputs": "Title image, caller frame and engine geometry plan with empty legacy ranges.",
+    "outputs": "Places the mapped base in RBX. Other callers or a stock bank use the original load. A conflicting native generation stops the substitution.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_mode2_geometry.rs"
+  },
+  {
+    "va": "0x064D33F7",
+    "role": "Supply the shared origin for relative geometry offsets for mode two.",
+    "inputs": "Title image, caller frame and current unpublished arena.",
+    "outputs": "Places the mapped base in RAX. Other callers or a stock bank use the original load. A conflicting native generation stops the substitution.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_mode2_geometry.rs"
+  },
+  {
+    "va": "0x064D3487",
+    "role": "Supply the second geometry bank for mode two.",
+    "inputs": "Title image, caller frame and current unpublished arena.",
+    "outputs": "Places the mapped base in R14. Other callers or a stock bank use the original load. A conflicting native generation stops the substitution.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_mode2_geometry.rs"
+  },
+  {
+    "va": "0x064D350E",
+    "role": "Compare first-bank geometry demand against the mapped capacity.",
+    "inputs": "Title image, active startup frame and requested byte count in RSI.",
+    "outputs": "Supplies the capacity to the original unsigned comparison. Overflow retains the engine trap at 064D3517. Without a native arena the original comparison runs.",
+    "source": "tools/title-startup/installers/effects/attach_ps5_mode2_geometry.py"
+  },
+  {
+    "va": "0x064D3519",
+    "role": "Compare second-bank geometry demand against the mapped capacity.",
+    "inputs": "Title image, active startup frame and requested byte count in RCX.",
+    "outputs": "Supplies the capacity to the original unsigned comparison. Overflow retains the engine trap at 064D3522. Without a native arena the original comparison runs.",
+    "source": "tools/title-startup/installers/effects/attach_ps5_mode2_geometry.py"
+  },
+  {
+    "va": "0x064D3B9D",
+    "role": "Confirm the geometry aliases after the engine publishes its subranges.",
+    "inputs": "Title image, mode-two caller frame, staged layout and published CPU pointers.",
+    "outputs": "Validates the mapping, registers rotation and marks the generation published. The original continuation runs on success or on the stock path.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_mode2_geometry.rs"
+  },
+  {
+    "va": "0x064D3E26",
+    "role": "Resolve the bvh_skinning compute declaration for BVH skinning.",
+    "inputs": "Title image, lane 0, technique hash 0x08DB_C0D5 and 4 classed semantic hashes.",
+    "outputs": "Writes a selector byte and 4 semantic words. Missing values use 0xFF and zero respectively. Existing stock effects or catalog misses use the original lookup.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_bvh_skinning.rs"
+  },
+  {
+    "va": "0x064D3EBF",
+    "role": "Resolve the bvh_skinning_smh compute declaration for BVH skinning. The installed lane 1 handles skinning despite the historical alpha-resolve label.",
+    "inputs": "Title image, lane 1, technique hash 0x864B_03AE and 3 classed semantic hashes.",
+    "outputs": "Writes a selector byte and 3 semantic words. Missing values use 0xFF and zero respectively. Existing stock effects or catalog misses use the original lookup.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_bvh_skinning.rs"
+  },
+  {
+    "va": "0x064D3F43",
+    "role": "Resolve the row 180 instance_rotation_fixup declaration before binning.",
+    "inputs": "Title image, lookup site, prior BL selector and mounted effect catalog.",
+    "outputs": "Stores the selector at root +8 and semantic words from +10. A missing technique uses 0xFF. A populated stock root or absent effect returns to stock lookup.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_binning.rs"
+  },
+  {
+    "va": "0x064D3FC6",
+    "role": "Resolve the row 180 shader_binning_utils declaration before binning.",
+    "inputs": "Title image, lookup site, prior BL selector and mounted effect catalog.",
+    "outputs": "Stores the selector at root +8 and semantic words from +10. A missing technique uses the incoming BL byte. A populated stock root or absent effect returns to stock lookup.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_binning.rs"
+  },
+  {
+    "va": "0x064D41FD",
+    "role": "Register the deferred BVH callbacks during row 180 startup.",
+    "inputs": "Title image, existing effect registration and full mounted effect catalog.",
+    "outputs": "Retains the callback declaration for the image and resumes marker setup. A stock registration or missing effect leaves registration to the engine. Callback execution is separate.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_bvh_callbacks.rs"
+  },
+  {
+    "va": "0x064D4248",
+    "role": "Register the second BVH completion label in declaration order.",
+    "inputs": "Title image, destination cell, hash 0x41710FF6, kind 2 and policy 1.",
+    "outputs": "Stores the native label recipe after its predecessor. A stock completion pool uses the engine path. Registration alone does not signal completion.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_bvh_markers.rs"
+  },
+  {
+    "va": "0x064D5BE1",
+    "role": "Resolve the late alphaResolve declaration and retain its mounted generation.",
+    "inputs": "Title image, alphaResolve owner and full effect catalog.",
+    "outputs": "Retains the linked effect or rebuilds it on a catalog change. A missing catalog or effect falls back to the original lookup. Configuration creation follows separately.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_alpha_resolve.rs"
+  },
+  {
+    "va": "0x064D74B0",
+    "role": "Declare the late immediate-mode effect for row 180.",
+    "inputs": "Title image, lane 1, im root, stock effect registry and full catalog.",
+    "outputs": "Retains im and its selectors while skipping the stock pointer store. Both TLS cleanup paths remain available. Existing stock ownership or a catalog miss uses the original lookup.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_late_effects.rs"
+  },
+  {
+    "va": "0x064D8A69",
+    "role": "Build the unlit immediate-mode warmup configurations.",
+    "inputs": "Effect owner, selector, topology 4, optional aligned vertex layout and worker return address.",
+    "outputs": "Retains keys derived from passes and fixed state and resumes CPU cleanup at 064D8A8A. Missing ownership runs stock. Mismatched inputs return status 2.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_unlit_warmup.rs"
+  },
+  {
+    "va": "0x064DD277",
+    "role": "Retire the ripple and puddle image bank before freeing the deferred-lighting child.",
+    "inputs": "Title image and child object from R15.",
+    "outputs": "Removes and retires the matching generation before the engine frees the child. No match returns 0 for stock per-view release. Errors return 2.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_lighting_targets.rs"
+  },
+  {
+    "va": "0x064DECB9",
+    "role": "Retire the 4-byte stride hair buffer alias before the roots.",
+    "inputs": "Title image, pair index 0 and alias selector 0.",
+    "outputs": "Updates the native pair and replays the guest load. A null native cell skips engine release. An absent pair uses stock teardown. Mixed ownership is rejected.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_global_buffers.rs"
+  },
+  {
+    "va": "0x064DED23",
+    "role": "Retire the 36-byte stride hair buffer alias before the roots.",
+    "inputs": "Title image, pair index 1 and alias selector 0.",
+    "outputs": "Updates the native pair and replays the guest load. A null native cell skips engine release. An absent pair uses stock teardown. Mixed ownership is rejected.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_global_buffers.rs"
+  },
+  {
+    "va": "0x064DED76",
+    "role": "Retire the 4-byte stride hair buffer root after alias teardown.",
+    "inputs": "Title image, pair index 0 and root selector 1.",
+    "outputs": "Updates the native pair and replays the guest load. A null native cell skips engine release. An absent pair uses stock teardown. Mixed ownership is rejected.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_global_buffers.rs"
+  },
+  {
+    "va": "0x064DED82",
+    "role": "Retire the 36-byte stride hair buffer root after alias teardown.",
+    "inputs": "Title image, pair index 1 and root selector 1.",
+    "outputs": "Updates the native pair and replays the guest load. A null native cell skips engine release. An absent pair uses stock teardown. Mixed ownership is rejected.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_global_buffers.rs"
+  },
+  {
+    "va": "0x064DEDD5",
+    "role": "Retire the extent-dependent hair bank before calling the shell destructor.",
+    "inputs": "Title image and hair resource shell with its guest slots.",
+    "outputs": "Clears plane attachments, releases the native bank and marks it retired before stock cleanup. A pending build or mixed ownership blocks retirement.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_target_bank.rs"
+  },
+  {
+    "va": "0x064E0495",
+    "role": "Retire the first sampled C11 weathering alias before releasing its root.",
+    "inputs": "Title image, teardown site and current root wrapper in R14.",
+    "outputs": "Drops the matching alias and replays the guest load. A null cell skips engine destruction. A mismatched root or overlapping guest alias fails the check.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_post_weather.rs"
+  },
+  {
+    "va": "0x064E4FEB",
+    "role": "Detach the mapped geometry arena after stock teardown.",
+    "inputs": "Title image, caller frame and current arena generation if present.",
+    "outputs": "Retires rotation, detaches owned CPU pointers and clears the startup owner. Returns 0 to replay the original slot clear even when no native generation exists.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_mode2_geometry.rs"
+  },
+  {
+    "va": "0x064E6DC5",
+    "role": "Retire the full-resolution R8 target pair during scene teardown.",
+    "inputs": "Scene target 9, its primary and companion cells and any outstanding leases.",
+    "outputs": "Clears the matching pair and drops the native owner. An external lease blocks release. Stock ownership replays the original release path.",
+    "source": "crates/sv-frame/src/startup_scene_retire.rs"
+  },
+  {
+    "va": "0x064E70D1",
+    "role": "Detach the adopted reconstruction depth attachment before stock frees its records.",
+    "inputs": "Depth root at 0x0BF1A428 and the record key of native scene attachment 5.",
+    "outputs": "Drops only the matching attachment. A different record is logged and retained. Both paths return 0 so stock releases the depth record.",
+    "source": "crates/sv-frame/src/startup_scene_retire.rs"
+  },
+  {
+    "va": "0x064E71B1",
+    "role": "Retire the two writable scene mips and their sampled chain during scene teardown.",
+    "inputs": "Mip 0 and 1 cells at 0x0BF1A440 and 0x0BF1A448, sampled chain at 0x0BF1A438 and native publication tokens.",
+    "outputs": "Clears matching cells and tokens, then drops the root. Stale tokens without a root fail the check. Stock ownership replays the original release path.",
+    "source": "crates/sv-frame/src/startup_scene_retire.rs"
+  },
+  {
+    "va": "0x064E7485",
+    "role": "Retire the scene bitfield storage pair during scene teardown.",
+    "inputs": "Published scene storage companion and primary identities and the corresponding guest cells.",
+    "outputs": "Clears the matching companion and primary cells and drops the storage owner. Stock ownership replays the original release path.",
+    "source": "crates/sv-frame/src/startup_scene_retire.rs"
+  },
+  {
+    "va": "0x064E78BC",
+    "role": "Keep reconstruction depth alias destruction in the original texture lifecycle.",
+    "inputs": "Sampled depth alias at 0x0D6FABF8 and the three stock attachment aliases.",
+    "outputs": "Returns 0 to replay stock release of all four records. The native attachment was handled separately at 064E70D1.",
+    "source": "crates/sv-frame/src/startup_scene_retire.rs"
+  },
+  {
+    "va": "0x064E8074",
+    "role": "Retire the first half-resolution scene target during scene teardown.",
+    "inputs": "Scene target 2 and its primary, storage and sampled cells at 0x0BF1A3B0 through 0x0BF1A3C0.",
+    "outputs": "Clears all three cells and drops the matching owner. Outstanding leases block release. Stock ownership replays the original release path.",
+    "source": "crates/sv-frame/src/startup_scene_retire.rs"
+  },
+  {
+    "va": "0x0650872B",
+    "role": "Check the first C11 sampled alias before the weathering access tests.",
+    "inputs": "Title image, access site and first published alias under pass selector 0x3D.",
+    "outputs": "Replays the load into R13. Native ownership requires a null guest alias so the stock console hazard branch skips it. Stock ownership leaves the pointer intact.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_post_weather.rs"
+  },
+  {
+    "va": "0x0653AA63",
+    "role": "Load the synthesized 256-element view before the engine compares its C0 slot.",
+    "inputs": "Title image, native mask bit 3 and view record for member 3.",
+    "outputs": "Supplies the record in RCX or replays the load from 0x0C08BB08 for stock ownership. A missing native record stops the load. Comparison, publication and release remain in the engine.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py"
+  },
+  {
+    "va": "0x0653BE1E",
+    "role": "Supply the origin used by the stock geometry free-list allocator.",
+    "inputs": "Title image and retained mode-two geometry mapping.",
+    "outputs": "Places the mapped origin in RBX. A zero result replays the original origin load. The engine still builds the free-list links.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_arena_consumers.py"
+  },
+  {
+    "va": "0x0654027D",
+    "role": "Load the synthesized 256-element view before the engine compares its C0 slot.",
+    "inputs": "Title image, native mask bit 3 and view record for member 3.",
+    "outputs": "Supplies the record in RAX or replays the load from 0x0C08BB08 for stock ownership. A missing native record stops the load. Comparison, publication and release remain in the engine.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py"
+  },
+  {
+    "va": "0x065473D2",
+    "role": "Publish the immediate-mode shader state before auxiliary target construction.",
+    "inputs": "Ready CPU effect database, im declaration, image-binding semantic and position and textured-position techniques.",
+    "outputs": "Retains the native im owner and continues to auxiliary targets. A failed publication takes the startup assertion.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x0654DB44",
+    "role": "Prepare immediate-mode views after the full effect database loads.",
+    "inputs": "Title image, mounted im effect and existing startup immediate-mode owner.",
+    "outputs": "Stores three linked view recipes on the owner, replacing earlier recipes when repeated. A missing im effect uses the original view initializer.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_full_im_views.rs"
+  },
+  {
+    "va": "0x0654DBA1",
+    "role": "Resolve standard_rdp_base and publish the first block of shader semantics.",
+    "inputs": "Title image, full mounted catalog and requested semantic identifiers.",
+    "outputs": "Retains the linked binding, marks native ownership and writes the prefix words. A catalog miss returns 0 for the original lookup.",
+    "source": "crates/sv-frame/src/startup_standard_rdp.rs"
+  },
+  {
+    "va": "0x0654DBD8",
+    "role": "Complete standard_rdp_base semantics after the intervening engine CPU operation.",
+    "inputs": "Title image and the remaining semantic IDs from the retained binding.",
+    "outputs": "Writes the remaining words except the last and returns the final ID in AX for the engine store. An absent binding selects the stock semantic path.",
+    "source": "crates/sv-frame/src/startup_standard_rdp.rs"
+  },
+  {
+    "va": "0x0654E543",
+    "role": "Publish context-constant identifiers after the standard RDP block.",
+    "inputs": "Ready full effect catalog and the suffix table of semantic classes, hashes and destinations.",
+    "outputs": "Writes each 16-bit identifier or zero on a lookup miss. Returns true on completion. Missing startup state returns false and stops the bridge.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_meshlet_tessellation.rs"
+  },
+  {
+    "va": "0x0654E577",
+    "role": "Initialize the visibility-buffer effect after meshlet setup.",
+    "inputs": "Title image, full-ready byte, visibility effect key and mounted catalog.",
+    "outputs": "Retains the linked binding for this catalog generation. A missing effect returns 0 for stock initialization. Conflicting ownership fails the check.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_visibility_buffer.rs"
+  },
+  {
+    "va": "0x0654E6F2",
+    "role": "Link the effect named by a mounted SPS1 preset row.",
+    "inputs": "Allocated 0x48-byte preset shell, null-terminated effect name and length including its terminator.",
+    "outputs": "Registers the effect by shell address, keeps +0x38 null and writes defaults at +0x40 through +0x43 before overrides. An unresolved name runs stock lookup.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_presets.rs"
+  },
+  {
+    "va": "0x0654E947",
+    "role": "Supply the canonical preset name to the engine mask union.",
+    "inputs": "Preset shell in R15, linked effect or stock pointer at +0x38 and 16-bit mask at +0x42.",
+    "outputs": "Supplies the native name in RAX and loads the mask into R15D. Without a native name the stock effect path runs. Missing both stops the union.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x08513E62",
+    "role": "Check that the legacy renderer descriptor bank exists before indexing its 32-byte records.",
+    "inputs": "The bank pointer at 0x0E3BF120.",
+    "outputs": "Loads RCX without changing flags. A nonzero pointer continues the engine lookup. Null stops at UD2 before dereference.",
+    "source": "tools/title-startup/installers/frame/attach_ps5_agc_cells.py"
+  },
+  {
+    "va": "0x08514DC0",
+    "role": "Observe the shader combination created by the original stage interner.",
+    "inputs": "Caller identity and original stage arguments in six integer registers, two SIMD lanes and a stack slot.",
+    "outputs": "Calls the original interner, attempts to register its result and returns the original record in RAX even when publication fails. Unrecognized callers stay on stock code.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_prim_keyedextra.rs"
+  },
+  {
+    "va": "0x08517340",
+    "role": "Bind a prepared whole-image color view to a standalone target wrapper.",
+    "inputs": "Color record in RDI, backing at +8 and a matching view request and format in RSI.",
+    "outputs": "Releases the previous body, stores a token at +32 and registers the Vulkan view. Stock keeps wrapper ownership. Missing native backing replays stock. Token allocation failure rejects the operation.",
+    "source": "crates/sv-prim/src/startup_prim_texfamily.rs"
+  },
+  {
+    "va": "0x08521AA0",
+    "role": "Unpublish a deferred raw texture view before its record is freed.",
+    "inputs": "Title image and the view record reaching the stock destroyer.",
+    "outputs": "Removes the native identity before replaying the engine unlink and release. Stock retains responsibility for freeing the record.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_rawview.py"
+  },
+  {
+    "va": "0x0852FABE",
+    "role": "Invalidate the native view lists at the start of transient reset.",
+    "inputs": "Title image and original global slot count.",
+    "outputs": "On success replays the comparison with zero, preserving the flags for the engine branch after the ready byte is cleared. Invalidation failure stops reset.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_viewlists.py"
+  },
+  {
+    "va": "0x0852FE10",
+    "role": "Open a row 252 view-list drain for either scheduler dispatch or reset.",
+    "inputs": "Title image and original drain call frame.",
+    "outputs": "Admits one active drain per image and replays the original prologue to enter the slot loop. Failed admission stops before placement.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_viewlists.py"
+  },
+  {
+    "va": "0x0852FEF2",
+    "role": "Place one transient slot on native memory during the row 252 drain.",
+    "inputs": "Slot in RDI, scratch rows of 24 bytes each in RSI and row count in RDX.",
+    "outputs": "Status 1 publishes placement and rejoins the next slot at 08530BC3. Allocation failure takes INT 41. Other failures stop before any legacy table walk.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row252_placement.py"
+  },
+  {
+    "va": "0x08530BEA",
+    "role": "Commit the native view lists before the renderer announces transient readiness.",
+    "inputs": "Title image and current drain after all slot placements, including an empty job.",
+    "outputs": "Success replays the store of 1 at 0x0E384158. Rebuild failure follows the engine fatal branch. Other errors stop before the ready byte changes.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_viewlists.py"
+  }
+]

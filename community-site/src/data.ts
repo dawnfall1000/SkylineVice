@@ -24,7 +24,7 @@ export interface Entry {
   importTrace?: { siteCalls: number; producerCalls: number; sites: number };
   anchors: Anchor[];
   addresses: Record<string, { va: string; related: { label: string; va: string }[] }>;
-  use: { role: string | null; inputs: string | null; outputs: string | null; gates: string[]; notes: string | null };
+  use: { implementation: string | null; contractFile: string | null; role: string | null; inputs: string | null; outputs: string | null; gates: string[]; notes: string | null };
   calls: Call[];
   evidence: { level: EvidenceLevel; limits: string | null };
   topics: string[];

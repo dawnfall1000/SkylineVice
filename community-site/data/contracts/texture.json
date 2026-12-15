@@ -1,0 +1,401 @@
+[
+  {
+    "va": "0x01BC4897",
+    "role": "Stage the colour half of the auxiliary render target pair. Depth creation consumes this recipe later.",
+    "inputs": "Key 0xAD8DF9F665B4D922, 1 by 1 format 0x1C image, selected sample mode, usage 0x28 and a white clear value. No upload source.",
+    "outputs": "Returns true after retaining the colour description in the renderer. Duplicate or invalid input returns false. The original guest backing store is disabled.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x01BC48D6",
+    "role": "Use the staged colour recipe and the incoming depth recipe to allocate both auxiliary images and their Vulkan views.",
+    "inputs": "Key 0x0521E36B36FFACF9, 1 by 1 format 0x14 depth, matching sample mode, usage 0x48 and zero depth and stencil.",
+    "outputs": "Publishes the native pair and clears the pending colour recipe. Returns false if colour is missing, validation fails or creation fails. No guest depth view is stored.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x01BC4FDB",
+    "role": "Select the existing grid release path during recreation even when native ownership leaves the guest root empty.",
+    "inputs": "Title image and the live typed-grid registry entries for the list and argument roots.",
+    "outputs": "Either native root selects the release branch. Otherwise the engine compares the original root against zero. Registry errors stop the hook.",
+    "source": "crates/sv-prim/src/startup_prim_typedgrid.rs"
+  },
+  {
+    "va": "0x01BC600E",
+    "role": "Guard the extra luminance pyramid allocation on the quality-five branch after the engine selects that quality.",
+    "inputs": "Caller return address, native luminance bank status and the original arguments for the secondary level factory at 0x01BC6540.",
+    "outputs": "For return address 0x03868CAD and a native first bank the hook stops before the unsupported allocation. Otherwise it calls the stock factory and preserves its root or null return.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_luminance_pyramid.py"
+  },
+  {
+    "va": "0x01BC6540",
+    "role": "Build an immediate render-target root for a zero key. A nonzero key keeps the transient planner on the original engine path.",
+    "inputs": "Key, resource tag, prior record, image description, clear value, configuration and usage flags combined with 0x88.",
+    "outputs": "Returns a root record backed by the native image on success. Exhaustion on a fresh allocation returns null. Unsupported recipes can replay the original factory.",
+    "source": "crates/sv-prim/src/startup_prim_texfamily.rs"
+  },
+  {
+    "va": "0x01BC6691",
+    "role": "Register the transient backing returned by the keyed planner before the factory completes its wrapper.",
+    "inputs": "Stock backing in RAX, pass interval from its planner node, 14-byte description at backing +0x38, prior wrapper in RBX and the factory frame.",
+    "outputs": "Publishes the native backing when supported and always continues stock. Dedicated caller hooks retain their own publications to avoid duplicates.",
+    "source": "crates/sv-prim/src/startup_prim_keyedtarget.rs"
+  },
+  {
+    "va": "0x01BC71C0",
+    "role": "Create or refresh a auxiliary colour attachment view of an existing image. Standalone colour images keep the stock wrapper and publish their native descriptor later.",
+    "inputs": "Image backing in RDI, view request in RSI with format and subresource range, and optional previous record in RDX.",
+    "outputs": "Returns the 1056-byte engine view record in RAX for a handled request. A missing request or declined view replays the original constructor.",
+    "source": "crates/sv-prim/src/startup_prim_texfamily.rs"
+  },
+  {
+    "va": "0x01BC7E10",
+    "role": "Construct colour-target image storage and associate the engine backing with its Vulkan image.",
+    "inputs": "Tag, logical image description, usage flags, configuration or seed data, clear tuple and optional existing backing.",
+    "outputs": "Returns the backing record for an admitted recipe, with an embedded sampled view where requested. Unsupported recipes can continue through the engine constructor.",
+    "source": "crates/sv-prim/src/startup_prim_texfamily.rs"
+  },
+  {
+    "va": "0x01BC9780",
+    "role": "Create or replace a separate texture view without allocating a second backing.",
+    "inputs": "Title image, backing, 28-byte view request, old record and caller return address.",
+    "outputs": "Returns the new view record or follows the null failure path. Unmatched stock resources use the engine constructor. An unsupported native backing stops before a console descriptor read.",
+    "source": "crates/sv-prim/src/startup_prim_textureview.rs"
+  },
+  {
+    "va": "0x01BCA250",
+    "role": "Create or refresh a depth attachment view of an existing image. Deferred views retain the stock planner route.",
+    "inputs": "Image backing in RDI, view request in RSI with format and subresource range, and optional previous record in RDX.",
+    "outputs": "Returns the 168-byte engine view record in RAX for a handled request. A missing request or declined view replays the original constructor.",
+    "source": "crates/sv-prim/src/startup_prim_texfamily.rs"
+  },
+  {
+    "va": "0x01BCA490",
+    "role": "Create or refresh a sampled texture view of an existing image. Sampled slots are mirrored into the bindless descriptor set.",
+    "inputs": "Image backing in RDI, view request in RSI with format and subresource range, and optional previous record in RDX.",
+    "outputs": "Returns the 32-byte engine view record in RAX for a handled request. A missing request or declined view replays the original constructor.",
+    "source": "crates/sv-prim/src/startup_prim_texfamily.rs"
+  },
+  {
+    "va": "0x01BCADB0",
+    "role": "Resolve a normalized inline image view after the engine selects the subresource range.",
+    "inputs": "Backing in RDI, normalized request in RSI and view mode in EDX. The route also checks the destination record and descriptor pool.",
+    "outputs": "Returns the native descriptor slot for an admitted record. A foreign record or unhandled request continues through the original descriptor builder.",
+    "source": "crates/sv-prim/src/startup_prim_texfamily.rs"
+  },
+  {
+    "va": "0x01BCB3A0",
+    "role": "Initialize per-subresource state for an image or buffer before the engine registry free list is available.",
+    "inputs": "Backing address, mip count, slice count and flags selecting the initial state table entry.",
+    "outputs": "Stores one state per mip and slice in a generation-tracked host block and returns zero. An active guest free list, absent backing or unsupported new count selects the original allocator.",
+    "source": "crates/sv-prim/src/startup_prim_texfamily.rs"
+  },
+  {
+    "va": "0x01BCBAB0",
+    "role": "Retire native view associations before the engine releases or reuses the inline descriptor.",
+    "inputs": "Title image and view record with the descriptor slot at offset 0x18.",
+    "outputs": "Unpublishes the tracked native view. The stock release path handles the guest descriptor slot. Retirement errors stop the hook.",
+    "source": "crates/sv-prim/src/startup_prim_rawview.rs"
+  },
+  {
+    "va": "0x01BCBD6D",
+    "role": "Route storage cleanup while the texture constructor reuses a backing object.",
+    "inputs": "Existing backing in RBX, ownership flags, storage address, allocator and pool bounds.",
+    "outputs": "Skips console storage release for native ownership and rejoins the constructor. Safe stock storage follows the original release path. Unsafe releases stop.",
+    "source": "crates/sv-prim/src/startup_prim_texfamily.rs"
+  },
+  {
+    "va": "0x02D75983",
+    "role": "Check ownership before the engine reads the ambient classification list descriptor.",
+    "inputs": "Live title image and the direct typed-grid list binding.",
+    "outputs": "A native binding skips console bookkeeping and resumes at the argument access at 0x02D759CC. The compute recording supplies the dependency. An absent binding replays stock and a resolution error stops.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_ambient_compute.rs"
+  },
+  {
+    "va": "0x02D759CC",
+    "role": "Check ownership before the engine reads the ambient classification argument descriptor.",
+    "inputs": "Live title image and the direct typed-grid argument binding.",
+    "outputs": "A native binding skips console bookkeeping and resumes at the end of the argument access block. The compute recording supplies the dependency. An absent binding replays stock and a resolution error stops.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_ambient_compute.rs"
+  },
+  {
+    "va": "0x02D75B5E",
+    "role": "Record ambient list clearing, quality-selected classification and two indirect sky passes in engine order.",
+    "inputs": "Mode 1, title image, renderer wrapper, thread state, grid and argument views, live constants, image resources and the selected quality.",
+    "outputs": "Records compute work and barriers into the active command buffer and retains the resources. Stock cells replay the original arm. Missing native inputs stop before console descriptor access.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_ambient_compute.rs"
+  },
+  {
+    "va": "0x03745536",
+    "role": "Record BC1 compression of mip zero into the terrain warmup atlas.",
+    "inputs": "Title image, destination job, sampled source, mip zero, optional extent override and caller identity.",
+    "outputs": "Returns the destination backing on success. A missing selected mip view follows the null return without recording. Other callers can replay stock and unsupported native work stops.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_texture_compression_dispatch.rs"
+  },
+  {
+    "va": "0x03745721",
+    "role": "Copy compressed terrain atlas blocks to the BC page on the warmup path without a callback.",
+    "inputs": "Renderer context, source and destination region records, atlas shell and the current page backing and image layouts.",
+    "outputs": "Records a Vulkan image copy and sets the context work byte. Two stock resources replay the engine copy. Mixed ownership or a stale atlas stops the operation.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_terrain_copy.rs"
+  },
+  {
+    "va": "0x03745CA4",
+    "role": "Copy compressed terrain atlas blocks to the BC page on the warmup path with a callback.",
+    "inputs": "Renderer context, source and destination region records, atlas shell and the current page backing and image layouts.",
+    "outputs": "Records a Vulkan image copy and sets the context work byte. Two stock resources replay the engine copy. Mixed ownership or a stale atlas stops the operation.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_terrain_copy.rs"
+  },
+  {
+    "va": "0x03745D20",
+    "role": "Guard the original texture compression work consumer against using native compression state.",
+    "inputs": "The startup texture compression ownership byte and the original consumer registers.",
+    "outputs": "A nonzero native flag stops execution before the guest loads. Otherwise the hook restores flags, replays both loads and resumes at 0x03745D28. This site dispatches no work.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x0408F826",
+    "role": "Upload a title-generated easing curve as a 128 by 1 R8_UNORM texture.",
+    "inputs": "Curve owner, index 0 through 25, 14-byte description, source record pointing to 128 samples, clear tuple and empty prior slot.",
+    "outputs": "Waits for upload, stores the texture in the native bank and sets its ready bit. Invalid input, an occupied slot or upload failure returns false and stops the hook.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_curve_textures.rs"
+  },
+  {
+    "va": "0x04236C3C",
+    "role": "Register half-resolution transient scene target 0 and provide the storage view requested by the planner.",
+    "inputs": "Factory wrapper for 0x0BF1A4F0, backing at wrapper +8, image description with format 0x0A and half the scene extent, and a zero clear tuple.",
+    "outputs": "Retains the native attachment and storage view by backing. A null wrapper or registered backing succeeds without a new allocation. Invalid backing or creation failure returns false.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_transient_transition.rs"
+  },
+  {
+    "va": "0x04236C7B",
+    "role": "Register half-resolution transient scene target 1 and provide the storage view requested by the planner.",
+    "inputs": "Factory wrapper for 0x0BF1A4F8, backing at wrapper +8, image description with format 0x0A and half the scene extent, and a zero clear tuple.",
+    "outputs": "Retains the native attachment and storage view by backing. A null wrapper or registered backing succeeds without a new allocation. Invalid backing or creation failure returns false.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_transient_transition.rs"
+  },
+  {
+    "va": "0x04237622",
+    "role": "Create or reuse the full-resolution scene mip chain in SCENE_MIPS[0].",
+    "inputs": "Previous sampled view token and a 14-byte image description with the current extent, format 0x1A, 6 levels, final option byte 0x10 and usage 0x88.",
+    "outputs": "Returns the sampled view token for the entire B10G11R11_UFLOAT_PACK32 image. The owner retains sampled and writable views per level. A foreign token or creation error returns usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x042376A9",
+    "role": "Create or reuse the first half-resolution mip chain in SCENE_MIPS[1].",
+    "inputs": "Previous sampled view token and a 14-byte image description with the current extent, format 0x1A, 5 levels, final option byte 0x10 and usage 0x88.",
+    "outputs": "Returns the sampled view token for the entire B10G11R11_UFLOAT_PACK32 image. The owner retains sampled and writable views per level. A foreign token or creation error returns usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04237787",
+    "role": "Create or reuse the second half-resolution mip chain in SCENE_MIPS[2].",
+    "inputs": "Previous sampled view token and a 14-byte image description with the current extent, format 0x1A, 5 levels, final option byte zero and usage 0x88.",
+    "outputs": "Returns the sampled view token for the entire B10G11R11_UFLOAT_PACK32 image. The owner retains sampled and writable views per level. A foreign token or creation error returns usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x042377FC",
+    "role": "Create the full-resolution scene depth attachment or reuse the matching image in SCENE_ATTACHMENTS[1].",
+    "inputs": "Prior title token, single-level image description with format 0x14 and engine extent, usage 0x48 and a clear value of depth 1 and stencil 7.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x0423793C",
+    "role": "Create the full-resolution float attachment or reuse the matching image in SCENE_ATTACHMENTS[2].",
+    "inputs": "Prior title token, single-level image description with format 0x29 and engine extent, usage 0x28 and a clear value of zero RGBA.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x042379B7",
+    "role": "Create or reuse the first small float mip chain in SCENE_MIPS[3].",
+    "inputs": "Previous sampled view token and a 14-byte image description with the current extent, format 0x36, 5 levels, final option byte 0x10 and usage 0x88.",
+    "outputs": "Returns the sampled view token for the entire R16_SFLOAT image. The owner retains sampled and writable views per level. A foreign token or creation error returns usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x042379DD",
+    "role": "Create or reuse the second small float mip chain in SCENE_MIPS[4].",
+    "inputs": "Previous sampled view token and a 14-byte image description with the current extent, format 0x36, 5 levels, final option byte 0x10 and usage 0x88.",
+    "outputs": "Returns the sampled view token for the entire R16_SFLOAT image. The owner retains sampled and writable views per level. A foreign token or creation error returns usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x042381AC",
+    "role": "Upload scene dimensions to a host-visible Vulkan buffer usable as either uniform or storage data.",
+    "inputs": "Six 32-byte records at offset zero, mode zero, policy 8, flags 0x2D and the previous buffer token.",
+    "outputs": "Returns the buffer token, reusing it for the same bytes and output generation. A conflict or failed upload returns usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04238581",
+    "role": "Create the two-channel scene attachment or reuse the matching image in SCENE_ATTACHMENTS[4].",
+    "inputs": "Prior title token, single-level image description with format 0x22 and engine extent, usage 0x28 and a clear value of negative infinity in red and zero in the other channels.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x042388B7",
+    "role": "Create or reuse the full-resolution depth pair in SCENE_TARGETS[14] with two views of one Vulkan image.",
+    "inputs": "Engine extent and format 0x14 in a 14-byte description, usage 0x148, depth 0 and stencil 7, zero producer scalar and the current slot values.",
+    "outputs": "The hook writes the primary token to 0x0BF1A508. It leaves the companion token in RAX and stores it at 0x0BF1A510. It stops on allocation failure or a conflicting publication.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04238967",
+    "role": "Create or reuse the half-resolution depth pair in SCENE_TARGETS[15] with two views of one Vulkan image.",
+    "inputs": "Engine extent and format 0x14 in a 14-byte description, usage 0x48, depth 0 and stencil 0, zero producer scalar and the current slot values.",
+    "outputs": "The hook writes the primary token to 0x0BF1A5E8 and leaves the companion token in RAX. It stops on allocation failure or a conflicting publication.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x042389E4",
+    "role": "Create or reuse the small writable float target in SCENE_TARGETS[16] with two views of one Vulkan image.",
+    "inputs": "Engine extent and format 0x29 in a 14-byte description, usage 0x88, four clear components, zero producer scalar and the current slot values.",
+    "outputs": "The hook writes the primary token to 0x0BF1A5D8 and leaves the companion token in RAX. It stops on allocation failure or a conflicting publication.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04238A8A",
+    "role": "Allocate the scene bitfield and its whole-buffer storage binding for the reader at 0x011DCB9B.",
+    "inputs": "Engine word count, stride 4, kind 1, usage 0x88, flags 0x2D, no initial data and the previous buffer and view tokens.",
+    "outputs": "Returns a pointer to the buffer and binding tokens. The registry retains the allocation for recordings. Invalid inputs or creation failure return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04238B38",
+    "role": "Create or reuse the first tail colour target in SCENE_TARGETS[17] with two views of one Vulkan image.",
+    "inputs": "Engine extent and format 0x18 or 0x1A in a 14-byte description, usage 0xa8, four clear components, zero producer scalar and the current slot values.",
+    "outputs": "The hook writes the primary token to 0x0CD4E250. It leaves the companion token in RAX and stores it at 0x0BF1A620. It stops on allocation failure or a conflicting publication.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04238C19",
+    "role": "Create or reuse the second tail colour target in SCENE_TARGETS[18] with two views of one Vulkan image.",
+    "inputs": "Engine extent and format 0x18 or 0x1A in a 14-byte description, usage 0xa8, four clear components, zero producer scalar and the current slot values.",
+    "outputs": "The hook writes the primary token to 0x0BF1A628. It leaves the companion token in RAX and stores it at 0x0BF1A630. It stops on allocation failure or a conflicting publication.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04238D2D",
+    "role": "Create the mode-selected colour attachment or reuse the matching image in SCENE_ATTACHMENTS[6].",
+    "inputs": "Prior title token, single-level image description with format 0x1A and engine extent, usage 0xA8 and a clear value of zero RGBA.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04238F0B",
+    "role": "Create the first scene tail colour attachment or reuse the matching image in SCENE_ATTACHMENTS[8].",
+    "inputs": "Prior title token, single-level image description with format 0x1D and engine extent, usage 0x128 and a clear value of zero RGBA.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04238F51",
+    "role": "Create the second scene tail colour attachment or reuse the matching image in SCENE_ATTACHMENTS[9].",
+    "inputs": "Prior title token, single-level image description with format 0x1C and engine extent, usage 0x128 and a clear value of zero RGBA.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04238F95",
+    "role": "Create the third scene tail colour attachment or reuse the matching image in SCENE_ATTACHMENTS[10].",
+    "inputs": "Prior title token, single-level image description with format 0x1C and engine extent, usage 0x128 and a clear value of zero RGBA.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x042390EA",
+    "role": "Create the first 256 by 256 attachment or reuse the matching image in SCENE_ATTACHMENTS[11].",
+    "inputs": "Prior title token, single-level image description with format 0x0A and engine extent, usage 0x28 and a clear value of zero RGBA.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x0423915A",
+    "role": "Create the second 256 by 256 attachment or reuse the matching image in SCENE_ATTACHMENTS[12].",
+    "inputs": "Prior title token, single-level image description with format 0x1A and engine extent, usage 0x28 and a clear value of zero RGBA.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x042391BE",
+    "role": "Create the third 256 by 256 attachment or reuse the matching image in SCENE_ATTACHMENTS[13].",
+    "inputs": "Prior title token, single-level image description with format 0x22 and engine extent, usage 0x28 and a clear value of zero RGBA.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04239224",
+    "role": "Create the 64 by 2 attachment or reuse the matching image in SCENE_ATTACHMENTS[14].",
+    "inputs": "Prior title token, single-level image description with format 0x1A and engine extent, usage 0x28 and a clear value of zero RGBA.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04239290",
+    "role": "Create the 127 by 128 attachment or reuse the matching image in SCENE_ATTACHMENTS[15].",
+    "inputs": "Prior title token, single-level image description with format 0x23 and engine extent, usage 0x28 and a clear value of zero RGBA.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x042392F3",
+    "role": "Create the 64 by 64 attachment or reuse the matching image in SCENE_ATTACHMENTS[16].",
+    "inputs": "Prior title token, single-level image description with format 0x0A and engine extent, usage 0x28 and a clear value of zero RGBA.",
+    "outputs": "Returns the title token for the Vulkan attachment. Allocation failure returns zero. Invalid inputs or an unretired previous generation return usize::MAX.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x0423947D",
+    "role": "Create or reuse the first writable tile image in SCENE_TARGETS[19] with two views of one Vulkan image.",
+    "inputs": "Engine extent and format 0x10 in a 14-byte description, usage 0x88, four clear components, zero producer scalar and the current slot values.",
+    "outputs": "The hook writes the primary token to 0x0BF1A470 and leaves the companion token in RAX. It stops on allocation failure or a conflicting publication.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04239514",
+    "role": "Create or reuse the second writable tile image in SCENE_TARGETS[20] with two views of one Vulkan image.",
+    "inputs": "Engine extent and format 0x29 in a 14-byte description, usage 0x88, four clear components, zero producer scalar and the current slot values.",
+    "outputs": "The hook writes the primary token to 0x0BF1A480 and leaves the companion token in RAX. It stops on allocation failure or a conflicting publication.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x042397AF",
+    "role": "Create or reuse the tile image at 0x0BF1A4A0 in SCENE_TARGETS[22] with two views of one Vulkan image.",
+    "inputs": "Engine extent and format 0x3e in a 14-byte description, usage 0x88, four clear components, zero producer scalar and the current slot values.",
+    "outputs": "The hook writes the primary token to 0x0BF1A4A0. It leaves the companion token in RAX and stores it at 0x0BF1A4A8. It stops on allocation failure or a conflicting publication.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04239998",
+    "role": "Create or reuse the tile image at 0x0BF1A4B0 in SCENE_TARGETS[23] with two views of one Vulkan image.",
+    "inputs": "Engine extent and format 0x1f in a 14-byte description, usage 0x88, four clear components, zero producer scalar and the current slot values.",
+    "outputs": "The hook writes the primary token to 0x0BF1A4B0. It leaves the companion token in RAX and stores it at 0x0BF1A4B8. It stops on allocation failure or a conflicting publication.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04239B67",
+    "role": "Create or reuse the tile image at 0x0BF1A4C0 in SCENE_TARGETS[24] with two views of one Vulkan image.",
+    "inputs": "Engine extent and format 0x1f in a 14-byte description, usage 0x88, four clear components, zero producer scalar and the current slot values.",
+    "outputs": "The hook writes the primary token to 0x0BF1A4C0 and leaves the companion token in RAX. It stops on allocation failure or a conflicting publication.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04239C29",
+    "role": "Create or reuse the tile image at 0x0BF1A4D0 in SCENE_TARGETS[25] with two views of one Vulkan image.",
+    "inputs": "Engine extent and format 0x29 in a 14-byte description, usage 0x88, four clear components, zero producer scalar and the current slot values.",
+    "outputs": "The hook writes the primary token to 0x0BF1A4D0. It leaves the companion token in RAX and stores it at 0x0BF1A4D8. It stops on allocation failure or a conflicting publication.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x04239E0A",
+    "role": "Create or reuse the tile image at 0x0BF1A4E0 in SCENE_TARGETS[26] with two views of one Vulkan image.",
+    "inputs": "Engine extent and format 0x3e in a 14-byte description, usage 0x88, four clear components, zero producer scalar and the current slot values.",
+    "outputs": "The hook writes the primary token to 0x0BF1A4E0 and leaves the companion token in RAX. It stops on allocation failure or a conflicting publication.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  }
+]

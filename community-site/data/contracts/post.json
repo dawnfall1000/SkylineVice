@@ -1,0 +1,506 @@
+[
+  {
+    "va": "0x0299322F",
+    "role": "Resolve the mounted ScreenTrail declaration during startup.",
+    "inputs": "Title image, ScreenTrail entry in the mounted effects database and classed semantic table.",
+    "outputs": "Retains the effect and writes the technique selector and parameter IDs. Success balances the caller’s effect scope. A declined lookup runs the original registration call.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_screen_trail.rs"
+  },
+  {
+    "va": "0x0299360F",
+    "role": "Resolve the mounted Mosaic declaration during startup.",
+    "inputs": "Title image, Mosaic entry in the mounted effects database and classed semantic table.",
+    "outputs": "Retains the effect and writes the selector at receiver +8 and semantic IDs. Success balances the caller’s effect scope. A declined lookup runs the original registration call.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_mosaic.rs"
+  },
+  {
+    "va": "0x02993FB4",
+    "role": "Prepare the meshlet_tessellation declaration for the startup meshlet job.",
+    "inputs": "Mapped title image, saved caller return address and mounted effect generation.",
+    "outputs": "Retains the native effect and resumes at creation of the first tessellation buffer. A declined request runs the stock published effect lookup. A setup error stops the job.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_meshlet_tessellation.rs"
+  },
+  {
+    "va": "0x02994009",
+    "role": "Allocate the first tessellation buffer with 0x60 R32_UINT words.",
+    "inputs": "Title image, caller return address and constructor site select the next range in the nine-buffer startup sequence.",
+    "outputs": "Retains Vulkan storage and a full-range texel view. Updates the resource mask. Other callers use stock allocation. Creation errors stop before the next range.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_meshlet_resources.rs"
+  },
+  {
+    "va": "0x029940A3",
+    "role": "Allocate the second tessellation buffer with 0x6000 R32_UINT words.",
+    "inputs": "Title image, caller return address and constructor site select the next range in the nine-buffer startup sequence.",
+    "outputs": "Retains Vulkan storage and a full-range texel view. Updates the resource mask. Other callers use stock allocation. Creation errors stop before the next range.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_meshlet_resources.rs"
+  },
+  {
+    "va": "0x02994126",
+    "role": "Allocate the third tessellation buffer with 0x2A0000 R32_UINT words.",
+    "inputs": "Title image, caller return address and constructor site select the next range in the nine-buffer startup sequence.",
+    "outputs": "Retains Vulkan storage and a full-range texel view. Updates the resource mask. Other callers use stock allocation. Creation errors stop before the next range.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_meshlet_resources.rs"
+  },
+  {
+    "va": "0x02994196",
+    "role": "Allocate the tessellation indirect argument buffer with 0x8000 words.",
+    "inputs": "Title image, caller return address and constructor site select the next range in the nine-buffer startup sequence.",
+    "outputs": "Retains Vulkan storage and indirect draw usage. Updates the resource mask. Other callers use stock allocation. Creation errors stop before the next range.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_meshlet_resources.rs"
+  },
+  {
+    "va": "0x0299420E",
+    "role": "Prepare the meshlet_culling declaration for the startup meshlet job.",
+    "inputs": "Mapped title image, saved caller return address and mounted effect generation. The first four buffers must already belong to this job.",
+    "outputs": "Retains the native effect and resumes at creation of the five culling buffers. A declined request runs the stock mandatory registered effect lookup. A setup error stops the job.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_meshlet_tessellation.rs"
+  },
+  {
+    "va": "0x02994262",
+    "role": "Allocate the culling group with two 0x80000-word R32_UINT buffers and three 0x2000-word indirect buffers.",
+    "inputs": "Title image, caller return address and constructor site select the next range in the nine-buffer startup sequence.",
+    "outputs": "Retains Vulkan storage and full-range texel views and indirect argument buffers. Updates the resource mask. Other callers use stock allocation. Creation errors stop before the next range.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_meshlet_resources.rs"
+  },
+  {
+    "va": "0x0299ADE0",
+    "role": "Resolve a classed shader semantic, trying the original table first.",
+    "inputs": "Name hash in EDI and class in ESI. On a miss the native lookup also receives the image and caller return address.",
+    "outputs": "Returns the original nonzero 16-bit ID, the native ID on a recovered miss, or zero when neither lookup finds a match.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_next2.py"
+  },
+  {
+    "va": "0x0299D149",
+    "role": "Recover the optional MotionBlur declaration when the loaded-effect cache misses.",
+    "inputs": "Original lookup key and result, full-ready flag and mounted effect catalogs.",
+    "outputs": "A cache hit or unavailable effect keeps the stock result. A mounted match publishes the selector and bindings. A missing technique writes 0xFF and clears the effect cell.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_motion_blur.rs"
+  },
+  {
+    "va": "0x0299DD6D",
+    "role": "Resolve the required deferred G-buffer fill declaration.",
+    "inputs": "Mapped title image and mounted deferred_gbuffer_fill effect.",
+    "outputs": "Native preparation resumes with the selector in CL. If unclaimed, the original required lookup retains its missing-effect diagnostic.",
+    "source": "tools/title-startup/installers/post/attach_ps5_deferred_gbuffer_fill.py"
+  },
+  {
+    "va": "0x0299DDD9",
+    "role": "Publish the seven classed parameter lookups used by G-buffer fill.",
+    "inputs": "Mounted semantic table and the G-buffer fill declaration selected by the preceding lookup.",
+    "outputs": "Publishes binding IDs and restores the expected word in AX. The fallback runs the original lookup sequence.",
+    "source": "tools/title-startup/installers/post/attach_ps5_deferred_gbuffer_fill.py"
+  },
+  {
+    "va": "0x0299EF9E",
+    "role": "Load the decal trail effect for the row 189 stage-buffer constructor.",
+    "inputs": "Trail root at 0x0CD80630 and the native decal ownership flag.",
+    "outputs": "Loads R14 for the downstream setter. A null effect follows the setter’s early return. A nonzero root alongside a native owner signals conflicting ownership.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row188_189.py"
+  },
+  {
+    "va": "0x0299F016",
+    "role": "Resolve the four decal trail technique scans together.",
+    "inputs": "Title image and the native decal trail declaration.",
+    "outputs": "Writes the three bytes at 0x0CDA4038–3A and puts the Render index in DL. Resumes at 0x0299F0CA or replays the scans for stock ownership.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row188_189.py"
+  },
+  {
+    "va": "0x0299F509",
+    "role": "Bind AnimImgFilter for the regular renderer.",
+    "inputs": "No explicit arguments. Reads the initial scene output generation, mounted effect, technique hash 0x785E039C and seven semantic keys.",
+    "outputs": "Retains the native declaration on success and returns to the caller. A false result invokes the original helper.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x0299F515",
+    "role": "Initialize the regular renderer’s postfx_footage owner.",
+    "inputs": "Published footage receiver, mapped image, initial output generation and mounted effect catalog.",
+    "outputs": "Stores or reuses the generation’s FootageOwner. A missing effect returns to stock. Foreign publication or a generation change before retirement fails.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x0299F71D",
+    "role": "Declare studio_shot before row 180 resolves its bindings.",
+    "inputs": "Mapped title image and late-effect group zero.",
+    "outputs": "On native selection restores the technique selector in DL and continues to the separate binding hooks. Otherwise runs the required stock lookup.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_late_effects.py"
+  },
+  {
+    "va": "0x029A0370",
+    "role": "Prepare the nested TAA2 declaration independently of per-view receivers.",
+    "inputs": "Title image, mounted TAA2 effect and nested owner’s selector cell.",
+    "outputs": "Retains the declaration, writes the selector and rejoins with the nested width and height. A declined lookup replays the stock call.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_taa2.rs"
+  },
+  {
+    "va": "0x029A0784",
+    "role": "Resolve the postfx_lut effect for the published lookup-table receiver.",
+    "inputs": "Title image, receiver from RBX and the mounted effect catalog.",
+    "outputs": "Writes the LUT selectors and semantic IDs and balances the work scope. A declined receiver or lookup returns to mandatory stock registration.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_postfx_lut.rs"
+  },
+  {
+    "va": "0x029A1505",
+    "role": "Register the deadEyeTargets effect during startup.",
+    "inputs": "Mapped image, legacy effect cell and mounted deadEyeTargets declaration.",
+    "outputs": "Writes the selector and semantic IDs on success. A declined request restores the effect name and mode zero for the stock lookup.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_deadeye_targets.rs"
+  },
+  {
+    "va": "0x029A17E5",
+    "role": "Check whether row 179 can reuse its embedded footage effect.",
+    "inputs": "Parent-scoped receiver, image, mounted effect readiness and regular footage generation.",
+    "outputs": "A matching owner skips the cold lookup. A stale receiver or generation clears native ownership and restores the stock pointer test.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_job_footage.rs"
+  },
+  {
+    "va": "0x029A1855",
+    "role": "Build the cold postfx_footage declaration for the embedded row 179 receiver.",
+    "inputs": "Parent-scoped receiver, image, mounted effect readiness and regular footage generation.",
+    "outputs": "Retains the job owner, balances the effect scope and rejoins the cookie check. A missing effect replays the required stock lookup.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_job_footage.rs"
+  },
+  {
+    "va": "0x029A20ED",
+    "role": "Resolve taa_utilities for startup post-processing.",
+    "inputs": "Mapped title image and mounted utilities declaration.",
+    "outputs": "Native success publishes a selector and semantic IDs and balances the existing effect scope. A declined request replays the original required lookup. Recording has a separate guard.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_taa_utilities.rs"
+  },
+  {
+    "va": "0x029A31F5",
+    "role": "Resolve the mounted Bloom declaration during startup.",
+    "inputs": "Title image, Bloom entry in the mounted effects database and classed semantic table.",
+    "outputs": "Retains the effect and writes two technique selectors and the effect’s semantic IDs. Success balances the caller’s effect scope. A declined lookup runs the original registration call.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_bloom.rs"
+  },
+  {
+    "va": "0x03257B2E",
+    "role": "Guard scene-batch readers of the vehicle interior list.",
+    "inputs": "Count at 0x0D65C1C4 and native ownership of the vehicle outputs.",
+    "outputs": "Zero count follows the stock skip to 0x03258012. Inactive ownership leaves the original branch intact. A nonempty native list stops before the unsupported readers.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row189_readers.py"
+  },
+  {
+    "va": "0x03837D00",
+    "role": "Route the temporal post-processing entry to the native post chain when enabled for its caller.",
+    "inputs": "View in EDI, caller return address, image and SKYLINEVICE_NATIVE_POST mode.",
+    "outputs": "A handled call returns void. Observe mode or an unclaimed call resumes at 0x03837D06. A diagnosed refusal stops at the hook.",
+    "source": "tools/title-startup/installers/post/attach_ps5_native_post.py"
+  },
+  {
+    "va": "0x0383902B",
+    "role": "Guard the legacy TAA utilities shader load.",
+    "inputs": "Native utilities publication flag and original effect cell.",
+    "outputs": "An active native declaration stops before the unsupported console bind. Otherwise replays the load into R10.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_taa.py"
+  },
+  {
+    "va": "0x0383B296",
+    "role": "Stop the unsupported paired Heat Haze render bind.",
+    "inputs": "The original load selects a PMT slot at R14 + 0x350 + RAX × 8.",
+    "outputs": "This hook unconditionally traps before the load. It supplies no image and records no draw.",
+    "source": "tools/title-startup/installers/frame/attach_ps5_nested_display_attachments.py"
+  },
+  {
+    "va": "0x0383D6BA",
+    "role": "Check the first TrailIntersect vertex descriptor read.",
+    "inputs": "Native trail geometry mask bit zero and the original vertex descriptor cell.",
+    "outputs": "Stops before legacy binding when the native bit is set. Otherwise loads the stock descriptor into RAX.",
+    "source": "tools/title-startup/installers/effects/attach_ps5_trail_geometry.py"
+  },
+  {
+    "va": "0x03842134",
+    "role": "Guard the temporal reconstruction motion input against a legacy read of native backing.",
+    "inputs": "Title image and motion wrapper slot 0x0D6FABE0.",
+    "outputs": "Stock ownership loads the wrapper into RDX for input +0x28. Native backing requires a native pass binding and stops this path.",
+    "source": "tools/title-startup/installers/post/attach_ps5_deferred_frame_targets.py"
+  },
+  {
+    "va": "0x0384622B",
+    "role": "Check the temporal reconstruction call into the hair extent bank.",
+    "inputs": "Title image, bank shell in RDI and reader address.",
+    "outputs": "An unowned shell keeps the original call and its AL result. A matching native generation stops at this unsupported reader.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_hair_extent_bank.py"
+  },
+  {
+    "va": "0x03846B79",
+    "role": "Check the first sampled alias of the C62 display bank before legacy use.",
+    "inputs": "Title image and the exact alias publication slot.",
+    "outputs": "Replays the original RBX load for stock ownership. A native display target reports its ID and stops before binding.",
+    "source": "tools/title-startup/installers/av/attach_ps5_row179_display_context.py"
+  },
+  {
+    "va": "0x03855DF1",
+    "role": "Check immediate-mode effect availability before either legacy draw branch writes thread-local state.",
+    "inputs": "Late immediate-mode recipe effect pointer.",
+    "outputs": "A nonzero pointer allows the original zero store at RSP + 0x150C. A null effect traps before drawing.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x03857754",
+    "role": "Guard the legacy consumer of the seven-image A9/AA transient bank.",
+    "inputs": "Native bank ownership flag and the original call arguments.",
+    "outputs": "Replays the call with stock ownership. An active native bank stops before the legacy operation.",
+    "source": "tools/title-startup/installers/post/attach_ps5_transient_transition.py"
+  },
+  {
+    "va": "0x04025313",
+    "role": "Prepare Autofocus selectors, semantic bindings and resources during row 179 initialization.",
+    "inputs": "Title image, Autofocus receiver embedded in its parent, input block and mounted effect.",
+    "outputs": "Writes selector bytes and semantic words and retains textures and buffers. Returns AL=1 on success or AL=0 on rejected lookup. A null view retains the stock diagnostic. Unclaimed calls run stock.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row179_postfx.rs"
+  },
+  {
+    "va": "0x04498849",
+    "role": "Observe stage-three entry after the first game-state pump.",
+    "inputs": "Mapped title image, original site and saved register frame.",
+    "outputs": "Records a lifecycle observation, restores registers and loads RAX from 0x0DCECDE8. The observer leaves startup control flow intact.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_postgroup_map.py"
+  },
+  {
+    "va": "0x044990B7",
+    "role": "Release native startup easing curves before the original owner cleanup.",
+    "inputs": "Global easing curve owner loaded into RBX.",
+    "outputs": "A non-null owner releases its curves and clears R14D on success. A null owner continues directly. A failed release traps.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x04499483",
+    "role": "Retire the native BlurFilters effect at the color-state release site.",
+    "inputs": "Title image and receiver in RBX, whose +8 word normally holds the stock color ID.",
+    "outputs": "A native release skips the stock ID release and leaves shell cleanup intact. Stock ownership reloads the ID and calls its original release. Retirement errors stop.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x0449C70B",
+    "role": "Observe main-thread return after the counted startup group drains.",
+    "inputs": "Mapped title image, original site and saved register frame.",
+    "outputs": "Records a lifecycle observation, restores registers and loads RBX from 0x0DCDBCA0. The observer leaves startup control flow intact.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_postgroup_map.py"
+  },
+  {
+    "va": "0x0449DB99",
+    "role": "Warm the BlurFilters worker’s CPU pass configurations.",
+    "inputs": "Mapped title image, published BlurFilters receiver and native recipe inputs.",
+    "outputs": "Retains configurations and resumes after the warmup call. A stock effect runs the original helper. Invalid native prerequisites stop the worker.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x0449DEB4",
+    "role": "Populate the texture compression cache in the startup job.",
+    "inputs": "Title image, mounted effect catalogs and first-pass stage metadata.",
+    "outputs": "Caches the effect and first-pass stages. A declined request calls the stock cache producer. Both successful paths rejoin the job’s AL=1 return.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_texture_compression.rs"
+  },
+  {
+    "va": "0x044A429E",
+    "role": "Check the report backing before the first frame-bank wait reads epochs.",
+    "inputs": "Report pointer cell at 0x0E3BEE18.",
+    "outputs": "Loads the original nonzero pointer into RDX. Missing backing traps at this reader without synthesizing completion.",
+    "source": "tools/title-startup/installers/frame/attach_ps5_agc_cells.py"
+  },
+  {
+    "va": "0x0629EF10",
+    "role": "Release the local exposure grid at the temporal volume cleanup entry.",
+    "inputs": "Title image and retirement scope zero.",
+    "outputs": "Removes only the grid reference and retains the luminance pair. Missing ownership leaves stock cleanup intact. An image mismatch or registry error stops the release.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_local_exposure_images.rs"
+  },
+  {
+    "va": "0x062A1FB9",
+    "role": "Guard a sampled easing curve read before legacy use.",
+    "inputs": "Curve owner, R15 slot index and native readiness mask for the 26 slots.",
+    "outputs": "A ready native slot on the matching owner traps. Otherwise loads RCX from owner + 0x208 + 8 × index, preserving the stock null case.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x062A3EE0",
+    "role": "Guard entry to the depth-of-field scene descriptor callback.",
+    "inputs": "Depth-of-field native ownership flag and original callback arguments.",
+    "outputs": "An active native owner stops before the legacy descriptor bind. Otherwise replays the callback prologue and continues normally.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row179_depth_of_field.py"
+  },
+  {
+    "va": "0x062A82C0",
+    "role": "Retire the EntityMask effect through the post-effect release thunk.",
+    "inputs": "Title image and retained EntityMask owner.",
+    "outputs": "A matching owner is dropped and the native flag cleared, then the thunk returns. No owner runs the stock release. A mismatched image traps.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_post_effects.py"
+  },
+  {
+    "va": "0x062A9A78",
+    "role": "Prepare Heat Haze formats during the row 179 callback sweep.",
+    "inputs": "Title image and PMT receiver from RBX. The stock path starts at the wrapper stored at +0x348.",
+    "outputs": "Native success rejoins after format warmup. A declined request reloads the wrapper into RAX and runs the original setup.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_sweep.py"
+  },
+  {
+    "va": "0x062AA240",
+    "role": "Declare the graphics side of lens_flares before its separate compute setup.",
+    "inputs": "Title image, mounted effect, technique hash and semantic keys.",
+    "outputs": "Writes the graphics selector and binding IDs, balances the effect scope and restores AX from the final binding. A miss runs the original lookup.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_lens_flares.rs"
+  },
+  {
+    "va": "0x062AA3C0",
+    "role": "Guard lens flare graphics prepass entry.",
+    "inputs": "Native graphics publication flag and original prepass arguments.",
+    "outputs": "Replays the prologue when graphics remain stock. Native graphics ownership traps before legacy recording. This hook does not dispatch the compute pass.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_lens_flares.py"
+  },
+  {
+    "va": "0x062AFE9D",
+    "role": "Release the history pair’s retained view references before root destruction.",
+    "inputs": "Title image and the view-retirement site for the 1×1 post-effect histories.",
+    "outputs": "Drops retained backing references and replays the original release call. A retirement error stops before stock cleanup.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_postfx_history.py"
+  },
+  {
+    "va": "0x062B0DC8",
+    "role": "Register the LocalExposure declaration for the current startup phase.",
+    "inputs": "Mounted effect generation and registration phase, read internally without explicit arguments.",
+    "outputs": "Retains the technique and input semantic on registration. Phase-three reentry disables phase-two selection. A declined request runs stock and missing prerequisites stop setup.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_local_exposure.rs"
+  },
+  {
+    "va": "0x062B0DCD",
+    "role": "Build LocalExposure configurations for the current BlurFilters lane.",
+    "inputs": "Title image, active registration, lane state and BlurFilters recipe inputs.",
+    "outputs": "Caches CPU configurations and selects luminance only in phase two. Phase three keeps the configurations without selecting luminance. Missing ownership runs the stock helper.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_local_exposure.rs"
+  },
+  {
+    "va": "0x062B0E43",
+    "role": "Prepare the six Mosaic warmup configurations.",
+    "inputs": "Mapped title image and the Mosaic descriptor passed in RDI.",
+    "outputs": "Retains CPU configurations on the native arm. A declined request restores the original descriptor and selector loads. This step issues no draw.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_mosaic.rs"
+  },
+  {
+    "va": "0x062B0FD0",
+    "role": "Check Mosaic ownership on entry to the stock draw routine.",
+    "inputs": "Mosaic native flag and original draw arguments.",
+    "outputs": "Replays the prologue for a stock effect. Active native ownership stops the unsupported draw before any recording.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_post_effects.py"
+  },
+  {
+    "va": "0x062B1580",
+    "role": "Warm the MotionBlur graphics recipe set.",
+    "inputs": "Title image, receiver, active MotionBlur declaration and common vertex layout.",
+    "outputs": "Retains graphics configurations and returns directly on native success. An inactive declaration runs the stock warmup. Preparation errors stop the call.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_motion_blur.rs"
+  },
+  {
+    "va": "0x062B5185",
+    "role": "Prepare the ScreenTrail graphics recipe for variation zero.",
+    "inputs": "Title image, descriptor address and retained selector for the mounted ScreenTrail pass.",
+    "outputs": "Caches the pass and fixed graphics state. Another descriptor or absent owner replays stock setup. A missing selected pass stops preparation.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_screen_trail.rs"
+  },
+  {
+    "va": "0x062B7B60",
+    "role": "Prepare the legacy temporal AA display recipes in the startup sweep.",
+    "inputs": "Mapped image and temporal display receiver in RDI, compared to the published receiver.",
+    "outputs": "Handles the matching recipe callback and returns without recording a frame. A foreign receiver or declined request resumes the original prologue.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_sweep.py"
+  },
+  {
+    "va": "0x062BA7F7",
+    "role": "Guard a TurbulentDisplace draw that would use legacy effect state.",
+    "inputs": "Native draw requirement flag and original effect cell.",
+    "outputs": "A native draw requirement stops this branch. Otherwise reloads the effect pointer into RDI and continues the stock draw.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x062BB6F0",
+    "role": "Guard a sampled easing curve read before legacy use.",
+    "inputs": "Curve owner, RCX slot index and native readiness mask for the 26 slots.",
+    "outputs": "A ready native slot on the matching owner traps. Otherwise loads RAX from owner + 0x208 + 8 × index, preserving the stock null case.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x062BCC8F",
+    "role": "Guard a sampled easing curve read before legacy use.",
+    "inputs": "Curve owner, RCX slot index and native readiness mask for the 26 slots.",
+    "outputs": "A ready native slot on the matching owner traps. Otherwise loads RAX from owner + 0x208 + 8 × index, preserving the stock null case.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x062E7FF0",
+    "role": "Release the retained TAA2 declaration at the complete destructor.",
+    "inputs": "Receiver in RDI and mapped image.",
+    "outputs": "Drops the matching typed receiver lease and resumes original destruction, including when the lease was already absent. Registry errors stop teardown.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_taa.py"
+  },
+  {
+    "va": "0x062E814C",
+    "role": "Register the chosen TAA2 or TAA2U shader set for this receiver.",
+    "inputs": "Mapped image, receiver in R14, name argument and source and output extents at +0x44 through +0x50.",
+    "outputs": "Retains the selected declaration and writes receiver semantics. An unavailable variant falls back to the original lookup. No reconstruction runs here.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_taa2.rs"
+  },
+  {
+    "va": "0x062E8184",
+    "role": "Select the receiver’s technique path after the original work-scope pop.",
+    "inputs": "Title image and TAA2 receiver in R14.",
+    "outputs": "A native receiver uses the prepared declaration and jumps to 0x062E92C4. Otherwise the stock scan starts with CL=0xFF. Registry errors stop selection.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_taa2.rs"
+  },
+  {
+    "va": "0x062E9321",
+    "role": "Cache the TAA2 graphics configuration pairs by variation.",
+    "inputs": "Title image, receiver and selected technique from the retained declaration.",
+    "outputs": "Retains graphics pass recipes for formats 0x1C and 0x1A with fixed state. Missing or non-graphics variations remain empty. A stock receiver runs the original setup.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_taa2.rs"
+  },
+  {
+    "va": "0x062E9FDD",
+    "role": "Retire a TAA2 transient base after the sampled aliases have been released.",
+    "inputs": "Mapped image and root at receiver +0x58, with the receiver in RBX.",
+    "outputs": "Retires the matching backing, removes that target and clears the pair after the last root. Other roots keep stock cleanup. The original root load and test still run.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_taa_transient_pair.rs"
+  },
+  {
+    "va": "0x062E9FF3",
+    "role": "Retire a TAA2 transient base after the sampled aliases have been released.",
+    "inputs": "Mapped image and root at receiver +0x70, with the receiver in RBX.",
+    "outputs": "Retires the matching backing, removes that target and clears the pair after the last root. Other roots keep stock cleanup. The original root load and test still run.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_taa_transient_pair.rs"
+  },
+  {
+    "va": "0x062EA618",
+    "role": "Guard the TAA2 indexed history load from +0x2A8 into RAX.",
+    "inputs": "Title image and receiver in R15.",
+    "outputs": "A stock receiver replays the load. A native declaration or registry error stops before the unsupported legacy recording path.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_taa.py"
+  },
+  {
+    "va": "0x062EB8C2",
+    "role": "Guard the TAA2 shader set load from +0x1D8 into R11.",
+    "inputs": "Title image and receiver in R14.",
+    "outputs": "A stock receiver replays the load. A native declaration or registry error stops before the unsupported legacy recording path.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_taa.py"
+  },
+  {
+    "va": "0x062ECB84",
+    "role": "Check TAA2 ownership before copying the root and adjacent view out of the receiver.",
+    "inputs": "Title image, R14 receiver, wrapper at +0x58 and original reader site.",
+    "outputs": "A wrapper belonging to the native pair stops legacy use. For another wrapper the hook replays the 16-byte load into XMM0.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_taa_transient_pair.rs"
+  },
+  {
+    "va": "0x062ECBB8",
+    "role": "Check TAA2 ownership before taking the fallback path to the base backing.",
+    "inputs": "Title image, R14 receiver, wrapper at +0x58 and original reader site.",
+    "outputs": "A wrapper belonging to the native pair stops legacy use. For another wrapper the hook loads the root into RAX and branches to 0x062EC6C7.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_taa_transient_pair.rs"
+  },
+  {
+    "va": "0x062ED500",
+    "role": "Release the retained TAA2 declaration at the deleting destructor.",
+    "inputs": "Receiver in RDI and mapped image.",
+    "outputs": "Drops the matching typed receiver lease and resumes original destruction, including when the lease was already absent. Registry errors stop teardown.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_taa.py"
+  }
+]

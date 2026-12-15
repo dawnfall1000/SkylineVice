@@ -1,0 +1,1346 @@
+[
+  {
+    "va": "0x00022F2F",
+    "role": "Leaves protection against display slot reuse to native swapchain acquisition. Replays the original call when labels are stock.",
+    "inputs": "Graphics command buffer, primary VideoOut handle and current display slot. The native path does not inspect the arguments.",
+    "outputs": "Returns a safety packet handle in RAX without recording a GPU wait.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x00022F50",
+    "role": "Translates graphics partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock.",
+    "inputs": "Graphics command buffer, six-bit event type and event address. The native handler uses the type and ignores the address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. Unsupported events or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x00022F93",
+    "role": "Translates graphics partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock.",
+    "inputs": "Graphics command buffer, six-bit event type and event address. The native handler uses the type and ignores the address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. Unsupported events or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x00023127",
+    "role": "Turns a graphics cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock.",
+    "inputs": "Graphics command buffer, engine (0 or 1), colour/depth operation, cache control, base address, byte count and polling cycles.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. An invalid engine or missing recorder traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0002358A",
+    "role": "Turns a graphics cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock.",
+    "inputs": "Graphics command buffer, engine (0 or 1), colour/depth operation, cache control, base address, byte count and polling cycles.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. An invalid engine or missing recorder traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x00023739",
+    "role": "Updates the engine selector on a native acquire packet. Replays the original call when labels are stock.",
+    "inputs": "Packet handle and engine selector (0 or 1).",
+    "outputs": "Updates the stored selector and returns zero in RAX. An untracked pointer replays the original call. A different native packet type or invalid selector traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x00023FDF",
+    "role": "Consumes a command parser stall on the native rendering path. Replays the original call when labels are stock.",
+    "inputs": "Graphics command buffer from the original call. The native path ignores it.",
+    "outputs": "Returns a stall packet handle in RAX without emitting a Vulkan command.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x00031959",
+    "role": "Turns a graphics cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock.",
+    "inputs": "Graphics command buffer, engine (0 or 1), colour/depth operation, cache control, base address, byte count and polling cycles.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. An invalid engine or missing recorder traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x000A6FD7",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x000A87F0",
+    "role": "Accounts for a compute queue submit. The primary frame submitter replays the worker logs later. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Queue and packet pointer from the driver call. The native handler does not decode the packet.",
+    "outputs": "Increments the submit count and returns zero in RAX. No Vulkan submission occurs at this call.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x000B3A14",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x000B4759",
+    "role": "Retargets a pending end-of-pipe release label. Replays the original call when labels are stock.",
+    "inputs": "Release packet handle and destination address. Zero selects the native timeline. Nonzero addresses are aligned down to the label width.",
+    "outputs": "Updates the packet and, when an address and value are available, the pending label or worker log. Returns zero in RAX. An untracked pointer replays the original call. A different native packet type traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x000B4764",
+    "role": "Changes the value of a pending end-of-pipe release label. Replays the original call when labels are stock.",
+    "inputs": "Release packet handle and replacement 64-bit data word.",
+    "outputs": "Updates the packet and, when an address and value are available, the pending label or worker log. Returns zero in RAX. An untracked pointer replays the original call. A different packet type or a GDS data source traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x000E74CF",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x000E75DD",
+    "role": "Accounts for a compute command ring jump. The native recorder has no ring to chain. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache policy, jump target and size in 32-bit words. The native handler does not follow the target.",
+    "outputs": "Increments the jump count and returns a placeholder packet handle in RAX without changing native execution order.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00253BA5",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x00253BC0",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x002F90D5",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x003EDDB4",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x003EDE02",
+    "role": "Accounts for a compute command ring jump. The native recorder has no ring to chain. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache policy, jump target and size in 32-bit words. The native handler does not follow the target.",
+    "outputs": "Increments the jump count and returns a placeholder packet handle in RAX without changing native execution order.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x0082296A",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x008234CB",
+    "role": "Accounts for a compute command ring jump. The native recorder has no ring to chain. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache policy, jump target and size in 32-bit words. The native handler does not follow the target.",
+    "outputs": "Increments the jump count and returns a placeholder packet handle in RAX without changing native execution order.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00B734F1",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00B73ABC",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00B74ADB",
+    "role": "Accounts for a compute command ring jump. The native recorder has no ring to chain. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache policy, jump target and size in 32-bit words. The native handler does not follow the target.",
+    "outputs": "Increments the jump count and returns a placeholder packet handle in RAX without changing native execution order.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00B76F81",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00B770CA",
+    "role": "Accounts for a compute command ring jump. The native recorder has no ring to chain. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache policy, jump target and size in 32-bit words. The native handler does not follow the target.",
+    "outputs": "Increments the jump count and returns a placeholder packet handle in RAX without changing native execution order.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00B8023B",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00B80795",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00B80EFB",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00B81E5F",
+    "role": "Accounts for a compute command ring jump. The native recorder has no ring to chain. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache policy, jump target and size in 32-bit words. The native handler does not follow the target.",
+    "outputs": "Increments the jump count and returns a placeholder packet handle in RAX without changing native execution order.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00B8216E",
+    "role": "Accounts for a compute command ring jump. The native recorder has no ring to chain. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache policy, jump target and size in 32-bit words. The native handler does not follow the target.",
+    "outputs": "Increments the jump count and returns a placeholder packet handle in RAX without changing native execution order.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00BD8167",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x00BD8F67",
+    "role": "Accounts for a compute command ring jump. The native recorder has no ring to chain. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache policy, jump target and size in 32-bit words. The native handler does not follow the target.",
+    "outputs": "Increments the jump count and returns a placeholder packet handle in RAX without changing native execution order.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x0131734D",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x0135F8A7",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x0135FA0C",
+    "role": "Accounts for a compute command ring jump. The native recorder has no ring to chain. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache policy, jump target and size in 32-bit words. The native handler does not follow the target.",
+    "outputs": "Increments the jump count and returns a placeholder packet handle in RAX without changing native execution order.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x01375303",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x01375412",
+    "role": "Accounts for a compute command ring jump. The native recorder has no ring to chain. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache policy, jump target and size in 32-bit words. The native handler does not follow the target.",
+    "outputs": "Increments the jump count and returns a placeholder packet handle in RAX without changing native execution order.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x019893AD",
+    "role": "Turns a graphics cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock.",
+    "inputs": "Graphics command buffer, engine (0 or 1), colour/depth operation, cache control, base address, byte count and polling cycles.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. An invalid engine or missing recorder traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x01A1B2B7",
+    "role": "Turns a graphics cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock.",
+    "inputs": "Graphics command buffer, engine (0 or 1), colour/depth operation, cache control, base address, byte count and polling cycles.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. An invalid engine or missing recorder traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0286F5AA",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x0286F618",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0286F62F",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0286F845",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x0286FC75",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0286FC8C",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0287015C",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x028703A7",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x028703BE",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x028705C5",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x028705EC",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02870603",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B90766",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B9077D",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B90939",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x02B9095F",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B90976",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B90B66",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B90B7D",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B90D36",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x02B90D5C",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B90D73",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B90F2F",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x02B90F55",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B90F6C",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B913DD",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B913F4",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B915B0",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x02B915D6",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B915ED",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B917A9",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x02B917CF",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B917E6",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B919A2",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x02B91B6E",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x02B91B94",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B91BAB",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B91D64",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x02B91D8A",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B91DA1",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B91F8E",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x02B91FA5",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08524656",
+    "role": "Stops a raw conditional execution packet that lacks a native compute handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, condition word address and number of command words to gate. The refusal does not evaluate the condition.",
+    "outputs": "Logs the unsupported conditional execution site and traps at UD2. No conditional work is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08524762",
+    "role": "Accounts for a compute command ring jump. The native recorder has no ring to chain. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache policy, jump target and size in 32-bit words. The native handler does not follow the target.",
+    "outputs": "Increments the jump count and returns a placeholder packet handle in RAX without changing native execution order.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08524E7B",
+    "role": "Accounts for a compute queue submit. The primary frame submitter replays the worker logs later. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Queue and packet pointer from the driver call. The native handler does not decode the packet.",
+    "outputs": "Increments the submit count and returns zero in RAX. No Vulkan submission occurs at this call.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x0853A732",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0853A749",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0853A785",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0853A79C",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0853A916",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0853A92D",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0853A98F",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0853A9A6",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0853A9FA",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x0853AA11",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x085504CB",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08BC0FF7",
+    "role": "Accounts for a compute queue submit. The primary frame submitter replays the worker logs later. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Queue and packet pointer from the driver call. The native handler does not decode the packet.",
+    "outputs": "Increments the submit count and returns zero in RAX. No Vulkan submission occurs at this call.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F25184",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F30E77",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F30EE7",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F31414",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F31472",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F3156B",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F31595",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F3B055",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3B080",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3B0A8",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3BB6A",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3BD02",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3BD61",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3BDC5",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3C058",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3C261",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3CAC7",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3CAEE",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3D6EF",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3D73C",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3D799",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3DA14",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3DC17",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F3E07D",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F3E094",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F3E2B7",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F3E2CE",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F3E3BD",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F3E3D4",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F3E5DA",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F3E5F1",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F3E67C",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F3E693",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F51D9B",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F51DD3",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F51EAF",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F52C06",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F52F3D",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F52F71",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F52FF1",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F530B8",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F53403",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F53465",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F534B4",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5391B",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5394B",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F53973",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F539D5",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F53A0E",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F54ACF",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F54AE6",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F54AFF",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F54B16",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F54B28",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F54B3F",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F54B7F",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F54BA0",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F54BD1",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F54BE8",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F55DA6",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F55DBD",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F55EA9",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F55EC0",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F56246",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F56291",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F562A8",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F5632E",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F56345",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F57185",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5722F",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F57246",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F57290",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F572A7",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F57EB4",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F58452",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F59CE9",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F59D00",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F59E55",
+    "role": "Stops a raw indirect dispatch that reached the native compute stream outside its scheduled dispatch handler. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, indirect argument address and dispatch modifier. The refusal identifies the call site without reading the argument buffer.",
+    "outputs": "Logs the unsupported dispatch and traps at UD2. No native dispatch is recorded and no result is returned.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F59E81",
+    "role": "Translates async compute partial flushes into execution barriers and cache flushes into memory barriers. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, six-bit event type and a null event address.",
+    "outputs": "Records or logs the barrier and returns an event packet handle in RAX. A nonzero address, unknown event or missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F59E98",
+    "role": "Turns an async compute cache acquire into a global Vulkan memory barrier. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, cache control, base address, byte count and polling cycles. The engine and colour/depth operation default to zero.",
+    "outputs": "Records the barrier on the primary command buffer or logs it for worker replay. Returns an acquire packet handle in RAX. Missing recording context traps.",
+    "source": "crates/sv-frame/src/startup_sync_owner.rs"
+  },
+  {
+    "va": "0x08F5C091",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5C0E1",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5C118",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5CDCC",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5CE02",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5D0A2",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5D0D6",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5D2C0",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5D322",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5D79A",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5D7C5",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5D7E7",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5D819",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  },
+  {
+    "va": "0x08F5D97F",
+    "role": "Snapshots a compute memory write at encode time for publication as a completion label. Replays the original call when labels are stock or the compute stream is stock.",
+    "inputs": "Compute command buffer, memory destination code 2, cache policy, aligned destination, source pointer, one or two 32-bit words, increment and confirmation flags.",
+    "outputs": "Queues the value on the primary label board or worker log and returns a packet handle in RAX. The write retires with its submission. Unsupported targets, sizes, invalid alignment or missing recording context trap.",
+    "source": "crates/sv-frame/src/startup_sync_acb.rs"
+  }
+]

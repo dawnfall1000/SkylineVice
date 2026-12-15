@@ -1,0 +1,464 @@
+[
+  {
+    "va": "0x001A9774",
+    "role": "Publish the primary proxy array to the render phase as structured data with a 64-byte stride.",
+    "inputs": "Context, binding slot and element count in RBX, R14 and R10D, respectively. R13 points to the source array.",
+    "outputs": "A native binding rejoins the original dirty-state update. An unclaimed context replays the original write. A binding error stops the operation.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_render_phase_cuts.py"
+  },
+  {
+    "va": "0x001A9832",
+    "role": "Publish the optional secondary proxy array to the render phase as structured data with a 64-byte stride.",
+    "inputs": "Context, binding slot and element count in RBX, R14 and R10D, respectively. R13 points to the source array.",
+    "outputs": "A native binding rejoins the original dirty-state update. An unclaimed context replays the original write. A binding error stops the operation.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_render_phase_cuts.py"
+  },
+  {
+    "va": "0x001A9ED9",
+    "role": "Publish the primary proxy array to the render phase as structured data with a 16-byte stride.",
+    "inputs": "Context, binding slot and element count in R14, R15 and EDX, respectively. R13 points to the source array.",
+    "outputs": "A native binding rejoins the original dirty-state update. An unclaimed context replays the original write. A binding error stops the operation.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_render_phase_cuts.py"
+  },
+  {
+    "va": "0x001A9F91",
+    "role": "Publish the optional secondary proxy array to the render phase as structured data with a 16-byte stride.",
+    "inputs": "Context, binding slot and element count in R14, R15 and EDX, respectively. R13 points to the source array.",
+    "outputs": "A native binding rejoins the original dirty-state update. An unclaimed context replays the original write. A binding error stops the operation.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_render_phase_cuts.py"
+  },
+  {
+    "va": "0x001ADA25",
+    "role": "Publish the draw proxy array to the render phase as structured data with a 4-byte stride.",
+    "inputs": "Context, binding slot and element count in R12, EBX and R15D, respectively. R13 points to the source array.",
+    "outputs": "A native binding rejoins the original dirty-state update. An unclaimed context replays the original write. A binding error stops the operation.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_render_phase_cuts.py"
+  },
+  {
+    "va": "0x001ADAFE",
+    "role": "Load the synthesized 8192 view for comparison with the C0 binding.",
+    "inputs": "Image base, native ownership mask and the view cell at 0C08BAF8.",
+    "outputs": "RCX receives the native record or the original cell value. A missing owned record stops the bind. Stock code compares, publishes and releases it.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py"
+  },
+  {
+    "va": "0x001ADBA7",
+    "role": "Load the synthesized 256 view for comparison with the C0 binding.",
+    "inputs": "Image base, native ownership mask and the view cell at 0C08BB08.",
+    "outputs": "RCX receives the native record or the original cell value. A missing owned record stops the bind. Stock code compares, publishes and releases it.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py"
+  },
+  {
+    "va": "0x001AE14C",
+    "role": "Resolve the primary proxy draw and pack its selected row into the shader word.",
+    "inputs": "Image, proxy table, draw packet, geometry and segment plus the selection shift.",
+    "outputs": "Routes the draw through the active native pass or returns zero for stock handling. An omitted input is logged and counted as handled without submitting that draw.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/proxy_primary.rs"
+  },
+  {
+    "va": "0x001AE178",
+    "role": "Process the proxy draw after the engine clears its selection.",
+    "inputs": "Image, proxy table, draw packet, geometry and segment. The cleared route supplies no shift.",
+    "outputs": "Routes the draw through the active native pass or returns zero for stock handling. An omitted input is logged and counted as handled without submitting that draw.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/proxy_primary.rs"
+  },
+  {
+    "va": "0x003A4C90",
+    "role": "Retire the native record before freeing a auxiliary view or root.",
+    "inputs": "RDI points to the 32-byte record passed to the deleting destructor.",
+    "outputs": "After the native retirement check, the original sized free releases the 32-byte shell. The caller gets no new view.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py"
+  },
+  {
+    "va": "0x00AC41BC",
+    "role": "Check whether the mounted texture can expose its borrowed source to the stock backing request.",
+    "inputs": "Texture in RBX, auxiliary pointer at texture +0x28 and view word at auxiliary +0x18.",
+    "outputs": "The stock path loads texture +0x18 into RCX for request +0x10. A nonzero guard result traps before the read.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_txd_views.py"
+  },
+  {
+    "va": "0x00AC41E4",
+    "role": "Check the mounted texture before the original CPU backing and layout calculation.",
+    "inputs": "Image base, texture and backing request passed at the original call.",
+    "outputs": "A nonnegative check preserves the original configuration call and its result. A negative check stops before configuration.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x00AC428B",
+    "role": "Create the eager default sampled view during texture dictionary relocation.",
+    "inputs": "Image base, texture and normalized view request.",
+    "outputs": "RAX carries the native view token or zero on creation failure. The all-ones sentinel calls the original view constructor.",
+    "source": "crates/sv-prim/src/startup_txd_ingress.rs"
+  },
+  {
+    "va": "0x00AC4841",
+    "role": "Route raw-view array placement through the pool owner.",
+    "inputs": "Image base and root record in RBX.",
+    "outputs": "Status 1 rejoins at 00AC4933, 3 takes the original pool failure at 00AC4A71, and 0 replays the displaced loads. Other results trap.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_rawview_pool.py"
+  },
+  {
+    "va": "0x0140455B",
+    "role": "Check a shader instance request for a reinterpreted texture view.",
+    "inputs": "Image, texture in R12, view request in RSI and caller return address.",
+    "outputs": "An ordinary texture or supported texture-family backing continues to view creation. A native TXD default token with no second-view owner stops the call.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_shader_instance.rs"
+  },
+  {
+    "va": "0x0158DA20",
+    "role": "Reserve an aggregate command ticket for an admitted logical lane.",
+    "inputs": "Image and saved argument frame with group, lane, record, destination, chain values and caller return address.",
+    "outputs": "Native handling returns the logical ticket in RAX and publishes the record. Existing label or ring storage selects stock execution. Invalid admissions stop the call.",
+    "source": "crates/sv-frame/src/startup_lane_tickets.rs"
+  },
+  {
+    "va": "0x029C3CFD",
+    "role": "Record a hair four-byte buffer state request during mode-five enumeration.",
+    "inputs": "Image, reader site and selected global buffer index. The native registry owns the root while its guest cell is null.",
+    "outputs": "The native path rejoins after the callback to avoid dereferencing a null root. Stock roots retain the original behavior. A recorded request alone establishes no GPU barrier.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py"
+  },
+  {
+    "va": "0x029C3D41",
+    "role": "Record a hair 36-byte buffer state request during mode-five enumeration.",
+    "inputs": "Image, reader site and selected global buffer index. The native registry owns the root while its guest cell is null.",
+    "outputs": "The native path rejoins after the callback to avoid dereferencing a null root. Stock roots retain the original behavior. A recorded request alone establishes no GPU barrier.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py"
+  },
+  {
+    "va": "0x029C3E23",
+    "role": "Guard the hair extent alias read in the mode-five enumerator.",
+    "inputs": "Image base, extent bank shell and read site.",
+    "outputs": "A zero result replays the alias load at offset +8. Other results stop before the stock consumer can use an unsupported bank.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_hair_extent_bank.py"
+  },
+  {
+    "va": "0x02AB54A3",
+    "role": "Record a hair attachment buffer state request during attachment setup.",
+    "inputs": "Image, reader site and selected global buffer index. The native registry owns the root while its guest cell is null.",
+    "outputs": "The original load sees null on the native path and takes the existing skip branch. Stock roots retain the original behavior. A recorded request alone establishes no GPU barrier.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py"
+  },
+  {
+    "va": "0x02D20B98",
+    "role": "Retain the movie’s actual offscreen target before the console context writes.",
+    "inputs": "Image base, R15 target view, thread control block and request in RBX.",
+    "outputs": "On success, resumes movie admission with the UI target stack unchanged. A missing target registration traps.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x02D20C91",
+    "role": "Author the offscreen movie draw from the engine’s rectangle.",
+    "inputs": "Image base, alpha in R15D truncated from opacity times 255, and four corner vectors in the producer stack frame.",
+    "outputs": "A successful draw request rejoins the CPU tail. Failure traps before returning to stock code.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x02D20FA3",
+    "role": "Skip restoration of the console shader configuration after native movie recording.",
+    "inputs": "Control flow at the offscreen configuration reset. The native path installed no temporary console record.",
+    "outputs": "Continues past the configuration restore with no guest shader state write.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x02D21006",
+    "role": "Finish the offscreen movie scope without resetting a console-only flag.",
+    "inputs": "Control flow at the guest context flag check.",
+    "outputs": "Jumps to the original offscreen epilogue without reading or writing that flag.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x02D21106",
+    "role": "Apply the engine-selected fallback clear to the offscreen movie target.",
+    "inputs": "Image base and transparent or opaque black clear value in RDX.",
+    "outputs": "A successful native clear rejoins the original clear completion path. Failure traps.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x0306AA20",
+    "role": "Retire the native record before freeing a colour target view.",
+    "inputs": "RDI points to the 1056-byte record passed to the deleting destructor.",
+    "outputs": "After the native retirement check, the original sized free releases the 1056-byte shell. The caller gets no new view.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py"
+  },
+  {
+    "va": "0x03182954",
+    "role": "Guard the stock effect load before decal hit-detection pass selection.",
+    "inputs": "Native decal ownership status and effect cell 0CD80628.",
+    "outputs": "With stock ownership R14 receives the effect pointer for the technique and stage lookup. Native ownership stops this unsupported reader.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row188_189.py"
+  },
+  {
+    "va": "0x03182B5E",
+    "role": "Handle the legacy C0 reference release after the decal constant upload.",
+    "inputs": "Renderer context, slot and reference returned by the upload at 03182B50.",
+    "outputs": "A null context skips both the old reference replacement and pending-word clear, resuming at 03182B6E. A live context runs the stock release and clear.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_slot_ref_continuations.py"
+  },
+  {
+    "va": "0x03182CE7",
+    "role": "Clear pending draw state at the end of the decal job when a console context exists.",
+    "inputs": "Renderer context pointer used by the original store.",
+    "outputs": "Writes zero to the pointer at context +0x125D8 or skips the write on null. Both paths continue into the original job tail.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x0318412F",
+    "role": "Preserve the engine’s no-work path at the decal hit-detection gate.",
+    "inputs": "Native decal ownership and hit-detection effect cell 0D0B5170.",
+    "outputs": "An empty cell takes the original branch to 031844FC. A nonempty cell with a native owner signals conflicting ownership. Otherwise the stock comparison decides.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row188_189.py"
+  },
+  {
+    "va": "0x03184B3A",
+    "role": "Capture the ambient uniform payload before the console upload.",
+    "inputs": "The 0x120-byte block at RBP minus 0x760 and the renderer context from thread storage.",
+    "outputs": "Native capture replaces the copy to 0D0B54A8, sets the context dirty byte at +0x12124 and resumes at 03184C03.",
+    "source": "tools/title-startup/installers/post/attach_ps5_ambient_compute.py"
+  },
+  {
+    "va": "0x031D8AD6",
+    "role": "Check ownership before VFX visibility access C.",
+    "inputs": "Image base, reader address and row 189 visibility buffer ownership.",
+    "outputs": "When access tracking is enabled, the native path declares the whole buffer on the compute lane in state 0x85. The replayed null load skips to 031D8B2A. Stock views retain the declaration at 031D8B25. Mixed ownership traps.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row189_vfx_vbuffer.rs"
+  },
+  {
+    "va": "0x031D98FA",
+    "role": "Check ownership before VFX visibility access D.",
+    "inputs": "Image base, reader address and row 189 visibility buffer ownership.",
+    "outputs": "When access tracking is enabled, the native path declares the whole buffer on the compute lane in state 0x85. The replayed null load skips to 031D9955. Stock views retain the declaration at 031D9950. Mixed ownership traps.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row189_vfx_vbuffer.rs"
+  },
+  {
+    "va": "0x0330C590",
+    "role": "Check for a seeded uniform before shared buffer-record cleanup.",
+    "inputs": "Image, record in RDI, saved registers and guest frame. The stock destructor checks backing +0x18 and ownership bit 2 at +0x10.",
+    "outputs": "The retire bridge returns zero to replay the original destructor entry. Other results stop cleanup. The caller retains the record shell.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_seeded_uniform.py"
+  },
+  {
+    "va": "0x0330C5BA",
+    "role": "Select the storage release route for a buffer record with owned backing.",
+    "inputs": "Record in RDI, non-null backing in RSI and the legacy storage range.",
+    "outputs": "Status 0 replays the pool or allocator selection. Status 1 skips both console paths and rejoins CPU cleanup. An unsafe release traps.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py"
+  },
+  {
+    "va": "0x03645520",
+    "role": "Retire the native record before freeing a depth target view.",
+    "inputs": "RDI points to the 168-byte record passed to the deleting destructor.",
+    "outputs": "After the native retirement check, the original sized free releases the 168-byte shell. The caller gets no new view.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py"
+  },
+  {
+    "va": "0x0366444C",
+    "role": "Refresh the native camera cache only for the active camera.",
+    "inputs": "Camera in RDI and active-camera pointer at the guest thread base minus 0x20.",
+    "outputs": "An active match touches the cache and rejoins at 036645E1 before the conditional camera constant update. Other cameras take 03664600.",
+    "source": "tools/title-startup/installers/frame/attach_ps5_camera_cache_cuts.py"
+  },
+  {
+    "va": "0x038D788B",
+    "role": "Create row 180’s default structured buffer from the engine’s zeroed record.",
+    "inputs": "Image, caller frame and saved arguments for one 576-byte element with format 0x2D and flags 8.",
+    "outputs": "The native owner retains the Vulkan buffer and leaves the guest pointer null. The original factory runs on the stock route. Invalid recipes are rejected.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_default_buffer.rs"
+  },
+  {
+    "va": "0x03CF171D",
+    "role": "Select the hair transfer wait route while marking pending console work.",
+    "inputs": "Renderer context and its live command child flag at +0xC.",
+    "outputs": "A null context takes the last-issued-label wait at 03CF1753. A live one gets the dirty byte at +0x12124 and keeps the original rollover decision.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_transfer_cuts.py"
+  },
+  {
+    "va": "0x03CF177A",
+    "role": "Mark console work pending after the hair transfer wait.",
+    "inputs": "Renderer context from thread storage, which may be null.",
+    "outputs": "Writes 1 at context +0x12124 only for a live context. The CPU follow-up and return stay intact.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_transfer_cuts.py"
+  },
+  {
+    "va": "0x03E11690",
+    "role": "Retire native references before deleting a named completion shell.",
+    "inputs": "Image and pointer to the 0x58-byte shell in RDI.",
+    "outputs": "A zero result resumes the original scratch and shell cleanup. A live recorder lease stops deletion. The caller remains responsible for returning the index.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_named_scopes.py"
+  },
+  {
+    "va": "0x0406A3F5",
+    "role": "Upload the dirty subsurface table after the engine packs it.",
+    "inputs": "Image base and R14 pointing to 128 records of 48 bytes each.",
+    "outputs": "Status 1 replaces the declarations and copy, then rejoins the original dirty reset. Status 0 replays the destination load from 0BF1FEA0. Other results trap.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_subsurface_buffers.py"
+  },
+  {
+    "va": "0x0406A46A",
+    "role": "Guard the subsurface destination reload for the full CPU table copy.",
+    "inputs": "Image, read site and ownership of the table at 0BF1FEA0.",
+    "outputs": "The stock route reloads the table and continues. Unsupported native access stops here. A successful native upload already bypassed this site.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_subsurface_buffers.py"
+  },
+  {
+    "va": "0x0406A4BC",
+    "role": "Guard the subsurface destination reload for the final read-state declaration (0x81).",
+    "inputs": "Image, read site and ownership of the table at 0BF1FEA0.",
+    "outputs": "The stock route reloads the table and continues. Unsupported native access stops here. A successful native upload already bypassed this site.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_subsurface_buffers.py"
+  },
+  {
+    "va": "0x040A7040",
+    "role": "Handle the camera activation helper whose original body only updated the renderer context.",
+    "inputs": "Image base and activation site. The cache helper receives a null camera argument.",
+    "outputs": "Calls the camera cache helper and returns immediately. The known callers ignore RAX.",
+    "source": "tools/title-startup/installers/frame/attach_ps5_camera_cache_cuts.py"
+  },
+  {
+    "va": "0x04166FA0",
+    "role": "Promote texture subresource state on the owning backing before legacy registry access.",
+    "inputs": "Texture backing in RDI, its flags at +0xE and the native state registry.",
+    "outputs": "A handled promotion updates native state and returns to the caller. Status zero replays the original flag test. An invalid promotion traps.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py"
+  },
+  {
+    "va": "0x04478631",
+    "role": "Snapshot completed movie rows before the decoder clears the in-flight bit.",
+    "inputs": "Image base and HBINK handle in RBX after frame publication.",
+    "outputs": "On success, reloads the field at handle +0x6CC and resumes decoder bookkeeping. Failed snapshot handling traps.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x04478D1F",
+    "role": "Run the primary movie slice writer before marking video output for this frame.",
+    "inputs": "Original writer arguments and HBINK handle in R13 for the completion marker.",
+    "outputs": "Restores the writer result in RAX after a successful marker. A failed marker traps. The no-video join never marks a write.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x04478D57",
+    "role": "Run the alternate movie slice writer before marking video output for this frame.",
+    "inputs": "Original writer arguments and HBINK handle in R13 for the completion marker.",
+    "outputs": "Restores the writer result in RAX after a successful marker. A failed marker traps. The no-video join never marks a write.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x044790C0",
+    "role": "Notify the native movie owner at decoder close.",
+    "inputs": "Image and original HBINK argument in RDI, including a possible null handle.",
+    "outputs": "Restores RDI and follows the original null check and close path after notification. A failed notification traps.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x04F51311",
+    "role": "Check the progress-label base before the second frame-bank wait scan.",
+    "inputs": "The legacy label pointer at 0E3BEE18.",
+    "outputs": "A populated cell loads RCX for the original scan. A missing base traps at this reader instead of fabricating GPU progress.",
+    "source": "tools/title-startup/installers/frame/attach_ps5_agc_cells.py"
+  },
+  {
+    "va": "0x051D8DF5",
+    "role": "Set up UI video fallback draw state when the console context is absent.",
+    "inputs": "Thread context, raster and blend preset 2, disabled depth, stencil reference 0xFF, unit blend constants and full write masks.",
+    "outputs": "Native state recording resumes at the HDR check at 051D8FD3. A live guest context retains the original state writes.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_bink_ui_frame.rs"
+  },
+  {
+    "va": "0x0847EC62",
+    "role": "Reserve an engine heap slab through the native allocator.",
+    "inputs": "Byte count in RBX, kind in R14D, bump cell 0AAF1C00 and output slot at RBP minus 0x28.",
+    "outputs": "Success supplies the base for the stock bump update at 0847ECCB. Failure follows the original diagnostic and zero-result path with the bump unchanged.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_heap_slab.py"
+  },
+  {
+    "va": "0x08486110",
+    "role": "Release the engine heap’s slab claims during allocator teardown.",
+    "inputs": "Image and heap receiver containing up to nine base and extent pairs starting at +8.",
+    "outputs": "Status 1 returns directly after native retirement. Status 0 replays the stock destructor. A fatal result stops before a second release.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_heap_slab_retire.py"
+  },
+  {
+    "va": "0x089E0B6F",
+    "role": "Bypass five console plane binds, the LUT bind and the early clear after successful movie extraction.",
+    "inputs": "Movie in R13 and original LUT root saved in the stack frame.",
+    "outputs": "Restores the movie to RAX and LUT root to RCX, then rejoins the engine constant packer.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x089E0FBE",
+    "role": "Prepare the native movie draw after stock code finishes packing constants.",
+    "inputs": "Image, movie in R13, frame containing the 0xA0-byte block and current camera from thread storage.",
+    "outputs": "Retains the prepared draw by caller and context before the extraction epilogue. EBX keeps the original result. Preparation failure traps.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_bink_frames.py"
+  },
+  {
+    "va": "0x08ABF0A2",
+    "role": "Observe retirement of a counted scheduler row immediately before the atomic decrement.",
+    "inputs": "Image, site, row in R13 and scheduler in RBX. Phase 3 bypasses this site.",
+    "outputs": "Replays the locked decrement at scheduler +0xB0, preserving the zero flag for the original last-row completion branch.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_postgroup_p6_rows.py"
+  },
+  {
+    "va": "0x08AE5503",
+    "role": "Scope native texture view creation around the streaming store’s relocation callback.",
+    "inputs": "Image, store receiver, resource in R15 and original loader arguments.",
+    "outputs": "Calls the original virtual method at +0x20, then checks that the finishing scope matches the opening result. Invalid scope handling stops before the loader resumes.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x08B893FD",
+    "role": "Start a paired hair key bank allocation for the render destination.",
+    "inputs": "Image, creation site, owner, caller, 64-column image descriptor and prior root.",
+    "outputs": "Returns the destination root from the pending pair. A stock sequence keeps the original factory. Allocation failure yields a null root.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x08B89432",
+    "role": "Complete the hair key bank pair with its CPU transfer source.",
+    "inputs": "Image, creation site, owner, caller, 64-column image descriptor and prior root.",
+    "outputs": "Checks the destination publication and returns the matching source root for later CPU updates. A stock sequence keeps the original factory. Allocation failure yields a null root.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x08B8969B",
+    "role": "Allocate global hair buffer 0 with a 4-byte element stride.",
+    "inputs": "Configuration-selected count, stride 4, kind 1, tag 0x27, flags 0x88, prior root and no source bytes.",
+    "outputs": "The native owner retains device-local storage and leaves the guest root null. The buffer has no defined contents yet. Unclaimed calls keep the stock allocation.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_global_buffers.rs"
+  },
+  {
+    "va": "0x08B896CD",
+    "role": "Publish the full-range alias for global hair buffer 0.",
+    "inputs": "The matching 4-byte-stride root and a view request with offset zero and count UINT_MAX.",
+    "outputs": "The alias holds a separate lease over the same Vulkan storage range. The guest cell remains null on native ownership. A failed factory retains the original null-root diagnostic.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_global_buffers.rs"
+  },
+  {
+    "va": "0x08B896FE",
+    "role": "Allocate global hair buffer 1 with a 36-byte element stride.",
+    "inputs": "Configuration-selected count, stride 36, kind 1, tag 0x2D, flags 0x88, prior root and no source bytes.",
+    "outputs": "The native owner retains device-local storage and leaves the guest root null. The buffer has no defined contents yet. Unclaimed calls keep the stock allocation.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_global_buffers.rs"
+  },
+  {
+    "va": "0x08B89723",
+    "role": "Publish the full-range alias for global hair buffer 1.",
+    "inputs": "The matching 36-byte-stride root and a view request with offset zero and count UINT_MAX.",
+    "outputs": "The alias holds a separate lease over the same Vulkan storage range. The guest cell remains null on native ownership. A failed factory retains the original null-root diagnostic.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_global_buffers.rs"
+  },
+  {
+    "va": "0x08C10070",
+    "role": "Record the ordered UI fade as a full-target rectangle when the console context is absent.",
+    "inputs": "Fade amount at 0AF0AD7C, RGB at 0AF0AD78 and the active render target.",
+    "outputs": "A positive amount produces a four-corner strip with alpha rounded from amount times 255 and source-alpha blending. Otherwise this pass draws nothing.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x08D84D60",
+    "role": "Guard the stock descriptor-address reader against treating an opaque native sampled-view token as a console descriptor.",
+    "inputs": "Texture in RSI, auxiliary pointer at texture +0x28 and view word at auxiliary +0x18.",
+    "outputs": "The stock path returns the descriptor address in RAX. A nonzero guard result traps before the read.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_txd_views.py"
+  }
+]

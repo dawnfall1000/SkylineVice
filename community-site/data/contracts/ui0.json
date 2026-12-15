@@ -1,0 +1,387 @@
+[
+  {
+    "va": "0x004F6D68",
+    "role": "Map the Bink decoder’s luma plane for CPU writes. Check the movie’s backing and staging address at plane slot 0.",
+    "inputs": "Map descriptor in RDI, movie in RBX and ring set in R14. The movie holds five plane slots per set.",
+    "outputs": "A valid native map writes the CPU pointer, row pitch, slice size and logical byte count, then returns 1. Unknown backing uses the stock mapper. A mismatched native row stops the call.",
+    "source": "crates/sv-prim/src/startup_bink_planes.rs"
+  },
+  {
+    "va": "0x004F6DBF",
+    "role": "Map the Bink decoder’s first chroma plane for CPU writes. Check the movie’s backing and staging address at plane slot 1.",
+    "inputs": "Map descriptor in RDI, movie in RBX and ring set in R14. The movie holds five plane slots per set.",
+    "outputs": "A valid native map writes the CPU pointer, row pitch, slice size and logical byte count, then returns 1. Unknown backing uses the stock mapper. A mismatched native row stops the call.",
+    "source": "crates/sv-prim/src/startup_bink_planes.rs"
+  },
+  {
+    "va": "0x004F6E1C",
+    "role": "Map the Bink decoder’s second chroma plane for CPU writes. Check the movie’s backing and staging address at plane slot 2.",
+    "inputs": "Map descriptor in RDI, movie in RBX and ring set in R14. The movie holds five plane slots per set.",
+    "outputs": "A valid native map writes the CPU pointer, row pitch, slice size and logical byte count, then returns 1. Unknown backing uses the stock mapper. A mismatched native row stops the call.",
+    "source": "crates/sv-prim/src/startup_bink_planes.rs"
+  },
+  {
+    "va": "0x004F6E79",
+    "role": "Map the Bink decoder’s alpha plane for CPU writes. Check the movie’s backing and staging address at plane slot 3.",
+    "inputs": "Map descriptor in RDI, movie in RBX and ring set in R14. The movie holds five plane slots per set.",
+    "outputs": "A valid native map writes the CPU pointer, row pitch, slice size and logical byte count, then returns 1. Unknown backing uses the stock mapper. A mismatched native row stops the call.",
+    "source": "crates/sv-prim/src/startup_bink_planes.rs"
+  },
+  {
+    "va": "0x004F6ED6",
+    "role": "Map the Bink decoder’s HDR plane for CPU writes. Check the movie’s backing and staging address at plane slot 4.",
+    "inputs": "Map descriptor in RDI, movie in RBX and ring set in R14. The movie holds five plane slots per set.",
+    "outputs": "A valid native map writes the CPU pointer, row pitch, slice size and logical byte count, then returns 1. Unknown backing uses the stock mapper. A mismatched native row stops the call.",
+    "source": "crates/sv-prim/src/startup_bink_planes.rs"
+  },
+  {
+    "va": "0x004F6F1A",
+    "role": "Register the decoder ring with the native frame tracker after the original Bink registration returns.",
+    "inputs": "Movie in RBX, its decoder handle at +0x50 and the ring’s plane records.",
+    "outputs": "Stores the registration for later completed-frame snapshots. A successful return resumes the stack check. Failure stops before continuing.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_bink_frames.rs"
+  },
+  {
+    "va": "0x0050A590",
+    "role": "Finish a Scaleform texture write before the stock unmap clears its context.",
+    "inputs": "Map context, commit flag in ESI and staged subresources from the active map.",
+    "outputs": "For a tracked map, flag 1 submits staged planes together and 0 discards them at the corresponding return sites. Stock cleanup follows. An upload failure stops the caller.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_texture.py"
+  },
+  {
+    "va": "0x0050CB8E",
+    "role": "Begin a temporary target on the flag-8 Scaleform push path when the console context is absent.",
+    "inputs": "Renderer in RBX, surface in R13, flags and rectangle from the 0050C0F0 frame. The native path checks the 00514E8A caller.",
+    "outputs": "On success, retains the CPU transform reset when MatrixState exists or sets the HAL flag at +0x118C and rejoins. A live context runs stock. Unsupported native setup stops.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x0050E3BE",
+    "role": "Supply BeginDisplay with default attachments when Scaleform has no console context.",
+    "inputs": "Scaleform HAL in RBX and the selected regular pass’s colour and depth view records.",
+    "outputs": "Returns colour and depth in RSI and RDX for the stock target builder and push. Status 0 skips the build and 2 stops. A live context uses the original loads.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_sf_hal_draw.py"
+  },
+  {
+    "va": "0x00510DE9",
+    "role": "Restore native target state when Scaleform pops a render target without a console context.",
+    "inputs": "Renderer in RBX and the 00510D00 frame in RBP, including the pop return address.",
+    "outputs": "Success retains the stock MatrixState restore when available and continues the CPU pop at 0051122D. A live context runs stock. A failed native restore stops.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x005127AE",
+    "role": "Guard the cache-full retry in the Scaleform flush loop.",
+    "inputs": "HAL in RBX, pending item and the retry prepare request with waiting enabled.",
+    "outputs": "A live console context executes the original retry. Without one the hook reports the unsupported path and stops before calling prepare.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x005129AA",
+    "role": "Observe the flush loop’s emit callback without changing item dispatch.",
+    "inputs": "HAL in RBX, item callback in RAX from virtual slot +0x18 and the original emit arguments.",
+    "outputs": "Runs the original callback and preserves its result. With no console context, logs each unfamiliar target once at this site. Known complex-mesh callbacks run silently.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x005129C8",
+    "role": "Observe the flush loop’s prepare callback without changing item dispatch.",
+    "inputs": "HAL in RBX, item callback in RAX from virtual slot +0x10 and the original prepare arguments.",
+    "outputs": "Runs the original callback and preserves its result. With no console context, logs each unfamiliar target once at this site. Known complex-mesh callbacks run silently.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x00512AD3",
+    "role": "Check the mesh cache unlock before the flush tail calls its method at +0x10.",
+    "inputs": "HAL in RBX, mesh cache at +0xFD8 and the corresponding unlock bit in +0xFE8.",
+    "outputs": "The original unlock path runs for a live context or empty slot. For an occupied native slot, the bridge checks the cache identity and stops on a mismatch.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x00512AF3",
+    "role": "Check the glyph cache unlock before the flush tail calls its method at +0x10.",
+    "inputs": "HAL in RBX, glyph cache at +0xFE0 and the corresponding unlock bit in +0xFE8.",
+    "outputs": "The original unlock path runs for a live context or empty slot. For an occupied native slot, the bridge checks the cache identity and stops on a mismatch.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x00512B0E",
+    "role": "Guard the follow-up draw after the flush loop finishes preparing items.",
+    "inputs": "HAL in RBX, selected item and its draw method at virtual slot +0x18.",
+    "outputs": "With a live console context the original call runs. Otherwise the hook logs the draw site and stops before dispatch.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x00512C2A",
+    "role": "Publish the ordered UI viewport for direct and queued display calls.",
+    "inputs": "HAL in RBX, normalized viewport vector, CPU MatrixState in RCX and the display frame’s return address.",
+    "outputs": "With no console context, publishes native viewport bounds and repeats the CPU store if MatrixState exists. A live context runs stock. Publication failure stops.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_prim_menugaps.py"
+  },
+  {
+    "va": "0x005137F7",
+    "role": "Draw the restored temporary surface on the ordered display path when the legacy context is absent.",
+    "inputs": "Renderer in RBX, texture in RSI and two constant blocks in RDX and RCX. The native draw also needs the selected program and draw state.",
+    "outputs": "A successful native draw resumes at 005137FE. Missing native inputs stop the call. Other callers and live contexts use the original method at +0x230.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x00513D50",
+    "role": "Gate direct entry into the stock ordered primitive ring. The separately patched ordered caller can enter past this prologue.",
+    "inputs": "Renderer in RDI, ring pair in RSI, caller return address, renderer +0x258 and flag 8 at +0x5C.",
+    "outputs": "Runs stock ring processing if +0x258 is populated. Otherwise only the expected empty pair and caller with flag 8 clear can enter. A mismatch stops before processing.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x00514121",
+    "role": "Check the mesh cache unlock before the ordered primitive ring calls its method at +0x10.",
+    "inputs": "HAL in RBX, mesh cache at +0xFD8 and the corresponding unlock bit in +0xFE8.",
+    "outputs": "The original unlock path runs for a live context or empty slot. Callers outside the ordered ring also run stock. For an occupied native slot, the bridge checks the cache identity and stops on a mismatch.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x00514141",
+    "role": "Check the glyph cache unlock before the ordered primitive ring calls its method at +0x10.",
+    "inputs": "HAL in RBX, glyph cache at +0xFE0 and the corresponding unlock bit in +0xFE8.",
+    "outputs": "The original unlock path runs for a live context or empty slot. Callers outside the ordered ring also run stock. For an occupied native slot, the bridge checks the cache identity and stops on a mismatch.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x00515217",
+    "role": "Publish the final child viewport after the CPU matrix calculations.",
+    "inputs": "HAL in RDI, x, y, width and height at RBP−0x30, depth values at RBP−0x20 and the parent frame.",
+    "outputs": "With no console context, updates the current native target and rejoins the epilogue on success. A rejected update stops. A live context repeats the original load.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x018E44DF",
+    "role": "Check whether the bound colour needs a flush before the direct ordered output switch.",
+    "inputs": "Thread render context in RDI or its native counterpart, including the dirty bit and current attachment binding.",
+    "outputs": "A dirty native binding pushes the current state and selects the dirty branch. A clean one takes the clean branch without a push. A live context runs stock.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x018E45CC",
+    "role": "Bind the alternate output in the ordered UI renderer.",
+    "inputs": "Context, colour-present bit, pointer to the colour slot, depth binding and prepare flag.",
+    "outputs": "The native thread records the selected colour or zero and the depth binding. The packed prepare bit does not set the separate dirty bit. A live context calls the original output binder.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x018E47B4",
+    "role": "Consume the bound-colour dirty flag before the ordered UI work.",
+    "inputs": "The thread render state when the context in RDI is absent, otherwise the flag at context +0x1222C.",
+    "outputs": "Clears a set flag and rejoins the walker. A clean binding remains clean. The native operation returns the previous bit.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x018E47ED",
+    "role": "Restore the saved output binding at the inline restore call of the ordered UI walker.",
+    "inputs": "Context in RDI or the native thread’s saved render-target stack.",
+    "outputs": "Pops and restores the previous binding, then resumes the caller. A missing native stack entry fails the operation. A live context uses the original pop.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x018E4816",
+    "role": "Consume the bound-colour dirty flag after the ordered UI work.",
+    "inputs": "The thread render state when the context in RAX is absent, otherwise the flag at context +0x1222C.",
+    "outputs": "Clears a set flag and rejoins the walker. A clean binding remains clean. The native operation returns the previous bit.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x018E484E",
+    "role": "Diagnose the alternate HDR blit selected by the ordered walker when there is no legacy context.",
+    "inputs": "Selected scene colour, null destination, HDR and secondary-output flags, transient mode and the thread’s scene-mode slot.",
+    "outputs": "Checks the primary HDR route and reports which destination would receive technique 28. Native execution stops before the unsupported blit. A live context runs the original composite.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x018E488A",
+    "role": "Restore the saved output binding at the tail exit of the ordered UI walker.",
+    "inputs": "Context in RDI or the native thread’s saved render-target stack.",
+    "outputs": "Pops and restores the previous binding, then returns directly to the outer caller. A missing native stack entry fails the operation. A live context uses the original pop.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x018E5003",
+    "role": "Run the ordered HDR body after the stock scheduler guard if the thread lacks a legacy context.",
+    "inputs": "Current post-processing targets, effect gates, frame state and the ordered B8/B9 range switch.",
+    "outputs": "Records supported passes in order and updates the scene tuple as they run. Unsupported active passes can stop the body. Success rejoins the stack check at 018E612F. A live context runs stock.",
+    "source": "crates/skylinevice-arena-host/src/post/native_post/ordered_hdr.rs"
+  },
+  {
+    "va": "0x018E5027",
+    "role": "Open command range B8 for the ordered HDR path.",
+    "inputs": "Range 0xB8, current thread and ordered frame generation, or the live command context in RDI.",
+    "outputs": "Runs the native range barrier and records B8 as the predecessor for B9. Missing frame state fails. A live context calls the stock range switch.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x01A1A0F0",
+    "role": "Release pending native texture writes before Scaleform retires the texture shell.",
+    "inputs": "The texture being released, its plane backings and any outstanding map leases.",
+    "outputs": "Drops matching leases even during an unfinished map, then runs the original plane release.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_texture.py"
+  },
+  {
+    "va": "0x01A1BE06",
+    "role": "Upload the CPU ImageData prepared by the Scaleform RawImage path.",
+    "inputs": "ImageData source planes and rows, destination texture and plane identity at virtual slot +0xB8.",
+    "outputs": "Status 1 rejoins cleanup after native submission. Status 0 repeats the original update call with its return address intact. Other results stop.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_texture.py"
+  },
+  {
+    "va": "0x01A1C4AC",
+    "role": "Clean up native plane maps on the early texture-format failure.",
+    "inputs": "AX format value and any outstanding staging leases for the map context.",
+    "outputs": "When AX equals 0x400, drops unpublished leases and resumes at 01A1C7DB. Other formats continue mapping at 01A1C4B6.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_texture.py"
+  },
+  {
+    "va": "0x01A1C5B2",
+    "role": "Map one Scaleform texture plane for CPU writes inside the subresource loop.",
+    "inputs": "Plane descriptor, destination backing, requested base mip and current loop ordinal.",
+    "outputs": "A native lease supplies the CPU pointer and pitch and sets AL to 1. Ordinary failure sets AL to 0 for stock cleanup. Unowned maps use the original call and unsupported results stop.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_texture.py"
+  },
+  {
+    "va": "0x01A1C6FB",
+    "role": "Publish the writable byte span of a mapped Scaleform image plane.",
+    "inputs": "ImagePlane, mapped CPU pointer and native staging size. The preceding instruction already supplied the pitch.",
+    "outputs": "Writes the matching native span to ImagePlane +0x10. Stock mappings retain their original size.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_texture.py"
+  },
+  {
+    "va": "0x01A1C7D4",
+    "role": "Abort a failed Scaleform plane map before the stack check.",
+    "inputs": "Map context and unpublished leases from the failed mapping loop.",
+    "outputs": "Drops pending leases, repeats the stack-guard load and resumes at 01A1C7DB. Successful maps bypass this cleanup.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_texture.py"
+  },
+  {
+    "va": "0x01A1DE04",
+    "role": "Restore mask mode 1 after the final mask is removed.",
+    "inputs": "Scaleform HAL in RBX, previous mode and a zero reference.",
+    "outputs": "Updates the HAL mode and reference on change. An active ordered child also receives depth/stencil state and a new colour ID if the colour class changes. Otherwise only CPU state changes.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_child_begin.rs"
+  },
+  {
+    "va": "0x01A1DEA9",
+    "role": "Read the depth attachment retained by the current target during mask pop.",
+    "inputs": "HAL context and R14 pointing just past the top target entry. The native path follows [R14−0x340], holder +0x18 and depth +0x28.",
+    "outputs": "Places the depth pointer in RDX or zero if a link is absent for the stock provisioning test. A live context reads depth at +0x12510.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_sf_hal_draw.py"
+  },
+  {
+    "va": "0x01A1DF66",
+    "role": "Restore mask mode 6 for the remaining mask stack.",
+    "inputs": "Scaleform HAL in RBX, previous mode and the remaining stencil reference in ESI.",
+    "outputs": "Updates the HAL mode and reference on change. An active ordered child also receives depth/stencil state and a new colour ID if the colour class changes. Otherwise only CPU state changes.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_child_begin.rs"
+  },
+  {
+    "va": "0x01A1E1B6",
+    "role": "Restore stencil testing after finishing a mask when mode or reference changes.",
+    "inputs": "HAL, previous mode, requested stencil reference and depth/stencil ID at HAL +0x9F60.",
+    "outputs": "Writes mode 6 and reference to the HAL. An active ordered child receives depth, reference and any required colour change. Without a child only CPU stores run.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_child_begin.rs"
+  },
+  {
+    "va": "0x01A1E31E",
+    "role": "Select the raster state at the end of a Scaleform mask.",
+    "inputs": "HAL and the EAX byte index into its raster table at +0x9F68.",
+    "outputs": "An active ordered child receives the selected raster byte. The original code updates its CPU cache at 01A1E334 even when no child exists.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_child_begin.rs"
+  },
+  {
+    "va": "0x01A1E551",
+    "role": "Move the admitted regular frame from UI mode 0xBB to finish mode 0xC0.",
+    "inputs": "Requested mode, output admission, renderer owner, active frame key, primary write and restored UI and camera states.",
+    "outputs": "Stores 0xC0 and returns success only after those prerequisites are met. An invalid transition reports failure before presentation.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_regular_ui.rs"
+  },
+  {
+    "va": "0x01A1E599",
+    "role": "Finish and present the admitted regular frame using its published timing owner.",
+    "inputs": "Image base, timing-owner pointer, tick sampler and active native frame.",
+    "outputs": "Returns a boolean result for frame completion and presentation. A changed timing owner, missing admission or unsupported timing records fail the call.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_regular_finish_facade.rs"
+  },
+  {
+    "va": "0x01A1F2CD",
+    "role": "Record ordered solid rectangles in place of the console constant publication, stream bind and six vertices per rectangle.",
+    "inputs": "Scaleform HAL in RBX, offset in R13, count in R14D, selected material, viewport, mask and current target.",
+    "outputs": "Records unit quads for solid or batch-solid materials. An unsupported material, missing provider or mismatched target fails the draw.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_surface_fill.rs"
+  },
+  {
+    "va": "0x01A1FF3C",
+    "role": "Guard the complex-mesh filter push during Scaleform emission.",
+    "inputs": "HAL in R14 and a mesh with a populated +0x58 field and item kind at least 0xC.",
+    "outputs": "A live context calls 02588A20 with the original return address. Without a context this path stops before the filter accesses it.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x01A1FF60",
+    "role": "Guard the complex-mesh filter pop during Scaleform emission.",
+    "inputs": "HAL in R14 and an emit record with a nonzero +0x18 field.",
+    "outputs": "A live context calls 01A1DD50 with the original return address. Without a context this path stops before the filter accesses it.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_ui_context.py"
+  },
+  {
+    "va": "0x01A2043B",
+    "role": "Capture the ordinary material choice for the upcoming Scaleform draw.",
+    "inputs": "HAL in RDI, selector in ESI, current frame and selected fill.",
+    "outputs": "Clears stale pending state and stages a supported selection for later constant and texture taps. The engine’s material call still runs.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_publish.rs"
+  },
+  {
+    "va": "0x01A20641",
+    "role": "Calculate the affine clip transform expected from the engine’s selected matrix rows.",
+    "inputs": "Matching frame capture, CPU clip rows, HMatrix and instance rows supplied through the saved registers.",
+    "outputs": "Stages two expected rows for comparison at 01A206D7. Without a matching capture the tap leaves the calculation to stock.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_publish.rs"
+  },
+  {
+    "va": "0x01A206D7",
+    "role": "Check the two 2D clip rows produced for the selected Scaleform draw.",
+    "inputs": "The pending affine transform and the row pair in frame scratch at RBP−0x70 and RBP−0x60.",
+    "outputs": "A matching capture confirms the transform for the later draw. A disagreement reports an error. Unrelated frames leave the capture alone.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_publish.rs"
+  },
+  {
+    "va": "0x01A20BC4",
+    "role": "Capture texture coordinate generation for SF_TexTG.",
+    "inputs": "Textured fill capture for this frame and two generated UV rows starting at RBP−0x70.",
+    "outputs": "Stores the first UV row pair. Later loop iterations preserve it. Unrelated frames and non-textured fills leave the capture alone.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_publish.rs"
+  },
+  {
+    "va": "0x01A20D6F",
+    "role": "Publish changed Scaleform shader constants when the console context is absent.",
+    "inputs": "Uniform array at RBP−0xD0, HAL slot table, vertex and pixel dirty ranges and first float offsets.",
+    "outputs": "Copies changed bytes into native state by shader stage and slot. Missing slots and empty ranges preserve prior values. Invalid spans stop publication.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_hal_draw.rs"
+  },
+  {
+    "va": "0x01A20E69",
+    "role": "Capture the prepared batch’s vertex declaration when the console context is absent.",
+    "inputs": "HAL and selected declaration record in RAX.",
+    "outputs": "Caches the nonzero record for native draw setup and leaves the HAL cache update to stock. A null record stops the operation.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_hal_draw.rs"
+  },
+  {
+    "va": "0x01A20E88",
+    "role": "Track the Scaleform texture word count in place of the console register write loop.",
+    "inputs": "HAL and its texture word count at +0x9B60, after the material and texture selection.",
+    "outputs": "Stores the count for the native draw. Texture image binding is checked later at draw time. A live console context uses the original register path.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_sf_hal_draw.rs"
+  },
+  {
+    "va": "0x01A210A4",
+    "role": "Keep the engine’s CPU blend selection active without a console context.",
+    "inputs": "HAL in R12, context pointer at +0x9BA0 and the blend fields used by the stock selector.",
+    "outputs": "Loads the context into RAX. If absent, jumps directly to 01A210B1 to compute the colour ID for the next hook. A live context follows the original test.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_sf_hal_draw.py"
+  }
+]

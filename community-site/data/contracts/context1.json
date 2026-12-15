@@ -1,0 +1,415 @@
+[
+  {
+    "va": "0x002C73E0",
+    "role": "Checks whether this indirect draw would write to the native job’s empty console command cursor.",
+    "inputs": "Render context and address of the indirect arguments.",
+    "outputs": "In native job scope, counts the skipped draw, logs it once and returns without recording a command. Other contexts run the original emitter.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_menu_emitters.rs"
+  },
+  {
+    "va": "0x002DD270",
+    "role": "Resolves a scheduled world item in visibility mode 0 using the active pass and geometry selection.",
+    "inputs": "Group pointer in RDI, item index in ESI and the worker’s TLS render context.",
+    "outputs": "Routes an indexed or direct mesh draw to the native recorder. Counts and logs an unsupported item as skipped in native scope. Other contexts run the original body.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/item_entry.rs"
+  },
+  {
+    "va": "0x002E2040",
+    "role": "Resolves a scheduled world item in visibility mode 0 using the active pass and geometry selection.",
+    "inputs": "Group pointer in RDI, item index in ESI and the worker’s TLS render context.",
+    "outputs": "Routes an indexed or direct mesh draw to the native recorder. Counts and logs an unsupported item as skipped in native scope. Other contexts run the original body.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/item_entry.rs"
+  },
+  {
+    "va": "0x002E6FA8",
+    "role": "Checks for the native seeded uniform shell before an emitter treats it as a console descriptor.",
+    "inputs": "Slot shell in RDX and the native uniform owner identity.",
+    "outputs": "A matching native shell stops at the guard. Otherwise RDX advances by 0x18 and the original descriptor reader continues.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_seeded_uniform_guards.py"
+  },
+  {
+    "va": "0x002EB38C",
+    "role": "Snapshots the completed camera matrices before the engine updates its dirty flags.",
+    "inputs": "Camera in RDI, image base and active worker job.",
+    "outputs": "Queues the transform and projection constants for the job’s binding tables and constant ring. Outside a job it keeps the CPU stores only. Both paths retain the engine’s constant tail.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_mainview/camera.rs"
+  },
+  {
+    "va": "0x002EBB00",
+    "role": "Applies the selected effect technique and publishes its material bindings to the native render state.",
+    "inputs": "Binding set in RDI, context in RSI, pass index in EDX and worker TLS.",
+    "outputs": "The next draw sees the selected pass and material. A failed bind invalidates the pass to prevent stale reuse. Non-native contexts clear the cached proxy material and replay the original bind.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/material_bind.rs"
+  },
+  {
+    "va": "0x002EC680",
+    "role": "Checks ownership before building shader resource tables for a pending draw.",
+    "inputs": "Context in RDI and dirty mask in RSI.",
+    "outputs": "Returns without packaging console registers for a native draw. Replays the original table builder for stock ownership and stops on refusal. Callers consume no return value.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_state_flush.py"
+  },
+  {
+    "va": "0x002EF308",
+    "role": "Retires the sampled texture view at owner release before the console pool release.",
+    "inputs": "Texture backing and auxiliary record in R14 and R15, including the view token at auxiliary offset 0x18.",
+    "outputs": "An exact native token retires the view and rejoins the original slot clear. Recording leases keep in-flight resources alive. Other views take the original release path.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_txd_views.py"
+  },
+  {
+    "va": "0x002F0BE0",
+    "role": "Drops the native registry lease when the default typed-grid destructor receives a published root.",
+    "inputs": "Root pointer passed to the default destructor and image registry.",
+    "outputs": "Only an exact native root loses its lease. The bridge returns zero so the engine still runs its destructor in all cases.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_grid_roots.py"
+  },
+  {
+    "va": "0x002F2164",
+    "role": "Separates native buffer storage retirement from the console allocator during destruction of a buffer with a vertex layout.",
+    "inputs": "Object in RBX with ownership bit 4 at +0x10 and nonzero storage at +0x18.",
+    "outputs": "Native storage bypasses the console free and rejoins registration cleanup at 0x002F2196. Other owned storage replays the release unless the storage is in the legacy pool or the bucket allocator is missing, which stops the free.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py"
+  },
+  {
+    "va": "0x002F2630",
+    "role": "Retires texture family records and their backing at the shared backing destructor entry.",
+    "inputs": "Backing pointer in RDI, image base and saved register frame.",
+    "outputs": "Drops matching native records and backing state. Replays the original destructor for registration, auxiliary cleanup and subsequent CPU frees.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py"
+  },
+  {
+    "va": "0x002F267E",
+    "role": "Retires the sampled texture view at destruction before the console pool release.",
+    "inputs": "Texture backing and auxiliary record in RBX and R13, including the view token at auxiliary offset 0x18.",
+    "outputs": "An exact native token retires the view and rejoins the original slot clear. Recording leases keep in-flight resources alive. Other views take the original release path.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_txd_views.py"
+  },
+  {
+    "va": "0x002F2734",
+    "role": "Retires the raw buffer view alias before the root destructor frees its auxiliary record.",
+    "inputs": "Auxiliary record in R13 and image registry. The original root is in RBX.",
+    "outputs": "Removes the native alias and resumes the original auxiliary flag check. An outstanding lease or retirement error stops the free.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_rawview_pool.py"
+  },
+  {
+    "va": "0x002F4EF0",
+    "role": "Selects the proxy draw mode from the current graphics pass and prepares the item’s streams.",
+    "inputs": "Item pointer, active pass handle and worker TLS context.",
+    "outputs": "Returns the engine mode 0, 1 or 2. A non-native context runs the original selector. A stale native context or failed preparation refuses the draw.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/item_entry.rs"
+  },
+  {
+    "va": "0x00300190",
+    "role": "Routes instanced indexed geometry through the shared indexed primitive recorder.",
+    "inputs": "Render context, index count, instance count, first index and the UC state word in R8D.",
+    "outputs": "Records an indexed draw with vertex offset zero when ready. The native block counts unsupported draws as skipped. Stock replay remains available outside that block.",
+    "source": "crates/sv-prim/src/startup_reader_draws.rs"
+  },
+  {
+    "va": "0x00301545",
+    "role": "Binds the selected model variation after the engine has chosen its technique.",
+    "inputs": "R13 binding set, R15D variation, worker TLS, stack frame and native render context.",
+    "outputs": "Replaces the previous material for this frame and context with the selected pass payload when present. A stock context runs the original code.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/model_pass.rs"
+  },
+  {
+    "va": "0x00301C5F",
+    "role": "Prepares the selected model item and consumes the preceding variation binding.",
+    "inputs": "Item saved at stack +0x30, frame, TLS context and the material selected for this frame.",
+    "outputs": "Queues the prepared draw with a material only when the pass matches. Returns the no-draw outcome for an empty selection. Stock contexts replay.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/model_pass.rs"
+  },
+  {
+    "va": "0x003042A8",
+    "role": "Checks for the native seeded uniform shell before an emitter treats it as a console descriptor.",
+    "inputs": "Slot shell in RDX and the native uniform owner identity.",
+    "outputs": "A matching native shell stops at the guard. Otherwise RDX advances by 0x18 and the original descriptor reader continues.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_seeded_uniform_guards.py"
+  },
+  {
+    "va": "0x00305A50",
+    "role": "Consumes the pending model draw after TLS maintenance and chooses indexed, direct mesh, tessellated or indirect work.",
+    "inputs": "Frame and render context identifying the pending geometry and material, plus the visibility data required by the selected route.",
+    "outputs": "Records the selected operation, finishes any tessellation span and rejoins primitive restoration. Missing native input views omit the draw with a reason. Other errors refuse the operation.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/model_pass.rs"
+  },
+  {
+    "va": "0x00312B1C",
+    "role": "Initializes the meshlet tessellation bins on the first capture after the engine reservation succeeds.",
+    "inputs": "Active recording, table buffer, indirect buffers, image base and worker TLS.",
+    "outputs": "Records the table initialization and indirect reset, retains the table, sets the TLS latch and resumes at 0x0031308F. Without a native block the original setup runs.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/meshlet_capture.rs"
+  },
+  {
+    "va": "0x003130C2",
+    "role": "Resolves the material compute pass for one tessellation capture block.",
+    "inputs": "Capture frame containing material, geometry, technique and wrapper, plus bin and first index.",
+    "outputs": "Records the material dispatch and any required flush, stamps the material epoch and resumes at 0x0031384E. Failed setup refuses the block. Outside native scope it replays.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/meshlet_capture.rs"
+  },
+  {
+    "va": "0x00329E30",
+    "role": "Runs the engine’s technique group lookup and snapshots the published profile keys when registration increases the row count.",
+    "inputs": "Unmixed group hash in EDI, image base and gateway to the original lookup.",
+    "outputs": "Returns the original group result. A count change invalidates the cached prefix and valid growth publishes the new rows of 20 hashes to future effect loads.",
+    "source": "crates/skylinevice-arena-host/src/sched/world_profile_publication.rs"
+  },
+  {
+    "va": "0x003E967D",
+    "role": "Guards the scene proxy fallback load before the console context cache consumes a native constant shell.",
+    "inputs": "Current owner pointer at 0x0E676050 and native fallback identity.",
+    "outputs": "Stops on an exact nonzero native match. Otherwise restores the loaded value in RCX, including null, and preserves flags.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_semantic_fallback.py"
+  },
+  {
+    "va": "0x00855100",
+    "role": "Routes scalar shader user data into the selected compute item when the console context is absent.",
+    "inputs": "Context, pointer to 32-bit values, word count, base offset and image.",
+    "outputs": "Copies the words into native item state after checking the selected layout. Zero words complete without a write. A live context runs the original shadow and register writer.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_compute_items.py"
+  },
+  {
+    "va": "0x0091D24B",
+    "role": "Selects the synthesized 8192 view before the engine compares the C0 texture slot.",
+    "inputs": "Native mask bit 1, image registry for member 1 and original view cell 0x0C08BAF8.",
+    "outputs": "Places the native view record in RCX when owned, otherwise reloads the original cell. A missing owned record traps. The engine retains the comparison, publication and release.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py"
+  },
+  {
+    "va": "0x0091D2E2",
+    "role": "Selects the synthesized 256 view before the engine compares the C0 texture slot.",
+    "inputs": "Native mask bit 3, image registry for member 3 and original view cell 0x0C08BB08.",
+    "outputs": "Places the native view record in RCX when owned, otherwise reloads the original cell. A missing owned record traps. The engine retains the comparison, publication and release.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py"
+  },
+  {
+    "va": "0x0091D374",
+    "role": "Selects the synthesized 256 view before the engine compares the C0 texture slot.",
+    "inputs": "Native mask bit 3, image registry for member 3 and original view cell 0x0C08BB08.",
+    "outputs": "Places the native view record in RCX when owned, otherwise reloads the original cell. A missing owned record traps. The engine retains the comparison, publication and release.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py"
+  },
+  {
+    "va": "0x0091E9D2",
+    "role": "Publishes the selected terrain item’s profiled tile rows as a structured CPU range.",
+    "inputs": "Worker render block, semantic ID and pointer at item +0xD10, count from the low 25 bits of +0xCDC and stride 128.",
+    "outputs": "Sets the selected C0 range, marks its dirty lane and clears its pending word before rejoining 0x0091EA9F for profiling. Zero ID does nothing. Without a native block the engine binds the range.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/terrain_item.rs"
+  },
+  {
+    "va": "0x0091EAA4",
+    "role": "Publishes the selected terrain item’s page constants as a structured CPU range.",
+    "inputs": "Worker render block, semantic ID and pointer at item +0xD08, one 0x174-byte record.",
+    "outputs": "Sets the selected C0 range, marks its dirty lane and clears its pending word before rejoining 0x0091EB6A before the companion context check. Zero ID does nothing. Without a native block the engine binds the range.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/terrain_item.rs"
+  },
+  {
+    "va": "0x0091EBA2",
+    "role": "Publishes the selected terrain item’s auxiliary word array as a structured CPU range.",
+    "inputs": "Worker render block, semantic ID and pointer at item +0xD18, 64 records of four bytes.",
+    "outputs": "Sets the selected C0 range, marks its dirty lane and clears its pending word before rejoining 0x0091EC68. Zero ID does nothing. Without a native block the engine binds the range.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/terrain_item.rs"
+  },
+  {
+    "va": "0x0091EC77",
+    "role": "Publishes the selected terrain item’s tile rows as a structured CPU range.",
+    "inputs": "Worker render block, semantic ID and pointer at item +0xD10, count from the low 25 bits of +0xCDC and stride 128.",
+    "outputs": "Sets the selected C0 range, marks its dirty lane and clears its pending word before rejoining 0x0091EAA4 for the page constants. Zero ID does nothing. Without a native block the engine binds the range.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/terrain_item.rs"
+  },
+  {
+    "va": "0x00920B80",
+    "role": "Routes a direct compute dispatch to the prepared pass or the worker’s scheduled compute item.",
+    "inputs": "Render context, X, Y and Z workgroup counts, selected compute stage and current recording.",
+    "outputs": "Records eligible work or preserves the disabled dispatch return. A null context uses the item owner. Unsupported native work is skipped in block scope. Other unowned stages can replay.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_menu_emitters.rs"
+  },
+  {
+    "va": "0x00923CB0",
+    "role": "Checks whether this indirect dispatch would write to the native job’s empty console command cursor.",
+    "inputs": "Render context and argument object and byte offset.",
+    "outputs": "In native job scope, counts the skipped dispatch, logs it once and returns without recording a command. Other contexts run the original emitter.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_menu_emitters.rs"
+  },
+  {
+    "va": "0x0092A310",
+    "role": "Checks the sampled texture auxiliary record before the engine binds a semantic through its console view.",
+    "inputs": "Texture in RSI, the backing’s auxiliary record and its sampled view token.",
+    "outputs": "Stops before interpreting a native token as a console descriptor. Other inputs run the original semantic bind.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_txd_views.py"
+  },
+  {
+    "va": "0x0092A509",
+    "role": "Checks the deferred frame target before selecting the scene auxiliary sample for C5967399.",
+    "inputs": "Deferred target registry, wrapper at 0x0D6FFDE0 and fallback texture at 0x0E77D1F8.",
+    "outputs": "A native backing stops at the guard. Otherwise the engine uses the wrapper’s +8 texture or the fallback and continues to the sampled semantic binder.",
+    "source": "tools/title-startup/installers/post/attach_ps5_deferred_frame_targets.py"
+  },
+  {
+    "va": "0x0092E0D0",
+    "role": "Replaces a legacy texture slot reference and releases the previous segment through the original engine when the context exists.",
+    "inputs": "Context in RDI, slot in RSI, new reference in RDX and caller return address. The old reference is at context + 0xE780 + 8 times the slot.",
+    "outputs": "Live contexts retain the engine’s reference counts and rollover. With a null context, approved standalone releases can return zero. Unsafe continuations trap.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_slot_ref_continuations.py"
+  },
+  {
+    "va": "0x0092F0A5",
+    "role": "Selects the synthesized 8192 view before the engine compares the C0 texture slot.",
+    "inputs": "Native mask bit 1, image registry for member 1 and original view cell 0x0C08BAF8.",
+    "outputs": "Places the native view record in RCX when owned, otherwise reloads the original cell. A missing owned record traps. The engine retains the comparison, publication and release.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py"
+  },
+  {
+    "va": "0x0092F13C",
+    "role": "Selects the synthesized 256 view before the engine compares the C0 texture slot.",
+    "inputs": "Native mask bit 3, image registry for member 3 and original view cell 0x0C08BB08.",
+    "outputs": "Places the native view record in RCX when owned, otherwise reloads the original cell. A missing owned record traps. The engine retains the comparison, publication and release.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py"
+  },
+  {
+    "va": "0x0092F22E",
+    "role": "Selects the synthesized 256 view before the engine compares the C0 texture slot.",
+    "inputs": "Native mask bit 3, image registry for member 3 and original view cell 0x0C08BB08.",
+    "outputs": "Places the native view record in RCX when owned, otherwise reloads the original cell. A missing owned record traps. The engine retains the comparison, publication and release.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py"
+  },
+  {
+    "va": "0x009308D0",
+    "role": "Replaces a legacy constant slot reference and releases the previous segment through the original engine when the context exists.",
+    "inputs": "Context in RDI, slot in RSI, new reference in RDX and caller return address. The old reference is at context + 0xDAC0 + 8 times the slot.",
+    "outputs": "Live contexts retain the engine’s reference counts and rollover. With a null context, approved standalone releases can return zero. Unsafe continuations trap.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_slot_ref_continuations.py"
+  },
+  {
+    "va": "0x00933580",
+    "role": "Routes a CPU structured array to the compute item when no console context exists.",
+    "inputs": "Context, semantic ID, data pointer, byte count, record stride and image base.",
+    "outputs": "Publishes the native item’s array binding on the null-context path. Live contexts replay the original semantic test, including the zero-ID early return.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x009365CA",
+    "role": "Publishes a structured CPU range after the engine divides the byte length by the runtime stride.",
+    "inputs": "Context in RDI, semantic in EBX, data pointer in R14, element count in EAX and stride in R8D.",
+    "outputs": "Writes the native slot selected by semantic >> 2 and rejoins the dirty update at 0x009365F4. Unowned contexts replay the descriptor stores. Errors stop the bind.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_render_phase_cuts.py"
+  },
+  {
+    "va": "0x00937EBE",
+    "role": "Binds the billboard depth phase’s primary texture when the primary console context is absent.",
+    "inputs": "Gated semantic in R15W, view record in RAX and active worker bindings.",
+    "outputs": "Publishes the C0 texture or clears it for a null record, then resumes at 0x00937F2E with companion handling intact. Live contexts replay the comparison.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_render_phase.rs"
+  },
+  {
+    "va": "0x0093C1CC",
+    "role": "Captures the comparison and filtered texture pair selected by the top-down frame producer.",
+    "inputs": "DIL and CL condition, depth wrapper in RAX for the live branch, image and active request.",
+    "outputs": "Stores both sampled bindings or null slots and rejoins the original CPU constants at 0x0093CDEB for default or 0x0093CE3A for live. Without a request the original branch runs.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/top_down_frame.rs"
+  },
+  {
+    "va": "0x0093F1E3",
+    "role": "Checks ownership before loading the first full-range meshlet tessellation view.",
+    "inputs": "Resource mask bit 0 and the engine’s first unsigned tessellation view cell.",
+    "outputs": "Stops if the view is native. Otherwise loads the original binding into RCX and resumes after the seven-byte load.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x0093FBD8",
+    "role": "Guards the frame’s three sampled deferred lighting targets before the original child field loads.",
+    "inputs": "Lighting child in RDX with view fields at +0x7FE8, +0x8028 and +0x8030, plus native ownership state.",
+    "outputs": "A native child stops before the engine consumes its empty guest fields. Stock ownership replays the loads for the three texture chains.",
+    "source": "tools/title-startup/installers/post/attach_ps5_deferred_lighting_runtime.py"
+  },
+  {
+    "va": "0x00B77651",
+    "role": "Checks for the native seeded uniform shell before an emitter treats it as a console descriptor.",
+    "inputs": "Slot shell in RDX and the native uniform owner identity.",
+    "outputs": "A matching native shell stops at the guard. Otherwise RDX advances by 0x18 and the original descriptor reader continues.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_seeded_uniform_guards.py"
+  },
+  {
+    "va": "0x00B8613C",
+    "role": "Protects the original geometry reader from consuming a natively owned default slot.",
+    "inputs": "Candidate slot address in RCX, object in RDI and native geometry ownership mask.",
+    "outputs": "Stops on a matching native slot. Otherwise loads RDX from [RCX] and RCX from [RDI] before resuming the reader.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row188_189.py"
+  },
+  {
+    "va": "0x00B874A5",
+    "role": "Preserves the alternate branch into the middle of the default geometry reader’s displaced instructions.",
+    "inputs": "Already selected value in RDX, object in RDI and existing flags.",
+    "outputs": "Loads RCX from [RDI] and jumps to 0x00B86142 with RDX and flags intact. The first entry’s RDX load is skipped.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row188_189.py"
+  },
+  {
+    "va": "0x0164DD13",
+    "role": "Checks lifetime ownership before the RDP particle grid reader loads its shared root.",
+    "inputs": "Image and root cell 0x0D51BC10 in the row 189 buffer registry.",
+    "outputs": "A native registration stops the unported reader. Otherwise RAX receives the original root for the downstream +0x28 view read.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row189_rest.py"
+  },
+  {
+    "va": "0x02BDAC15",
+    "role": "Publishes the regular frame’s two CPU constant blocks together on the null-context overlay path.",
+    "inputs": "Context in RBX, alternate semantic and 0xA0 bytes at RBP-0xC0, ordinary semantic and 0x68 bytes at RBP-0x130.",
+    "outputs": "Retains initialized payloads with zero padding for the recording and returns through the engine cookie check. A live context runs the original path. Failed publication traps.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x02BDAC3E",
+    "role": "Finalizes the alternate regular context constant after its transient publisher returns.",
+    "inputs": "Context, C3 slot, legacy reference and the publication receipt keyed by 0x02BDAC35.",
+    "outputs": "A null context finalizes pending CPU metadata and skips the legacy release and pending-word store. Receipt failure traps. A live context runs the original release and store.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_slot_ref_continuations.py"
+  },
+  {
+    "va": "0x02BDAC87",
+    "role": "Finalizes the ordinary regular context constant after its transient publisher returns.",
+    "inputs": "Context, C0 slot, legacy reference and the publication receipt keyed by 0x02BDAC7E.",
+    "outputs": "A null context finalizes pending CPU metadata and skips the legacy release and pending-word store. Receipt failure traps. A live context runs the original release and store.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_slot_ref_continuations.py"
+  },
+  {
+    "va": "0x032367AB",
+    "role": "Guards the completion ticket load after the ray tracing scene build on the compute branch.",
+    "inputs": "Post-BVH marker mask bit 1 and ticket cell 0x0BDB7B38.",
+    "outputs": "Native marker ownership stops this console reader. Otherwise the displaced load places the ticket in R12 and execution resumes.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_bvh_markers.py"
+  },
+  {
+    "va": "0x0369EE5F",
+    "role": "Finalizes the C0 slot for the previous main-view texture after the engine updates its dirty mask.",
+    "inputs": "Context and slot selected by semantic cell 0x0D42B1D0, zero replacement reference and caller’s pending-word address operands.",
+    "outputs": "For matching operands on the current native block with no old reference, clears the reference and pending word and returns zero. Otherwise the engine releases the old reference and clears the pending word.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_slot_ref_release.rs"
+  },
+  {
+    "va": "0x036B7DE5",
+    "role": "Checks the unlit effect identity at the frame bind after startup warmup.",
+    "inputs": "Bound effect in RDI, native unlit owner and original pass resolver arguments.",
+    "outputs": "Native ownership stops at this unsupported frame bind. Other effects enter the original pass and recipe resolver with the caller’s return address preserved.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_unlit_warmup.py"
+  },
+  {
+    "va": "0x036BB5F1",
+    "role": "Finalizes the C0 slot for the horizon culling constants after the engine updates its dirty mask.",
+    "inputs": "Context and slot selected by semantic cell 0x0B4234E2, zero replacement reference and caller’s pending-word address operands.",
+    "outputs": "For matching operands on the current native block with no old reference, clears the reference and pending word and returns zero. Otherwise the engine releases the old reference and clears the pending word.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_slot_ref_release.rs"
+  },
+  {
+    "va": "0x06325562",
+    "role": "Declares the sr_denoising effect for the startup recipe loop when its published cell is empty.",
+    "inputs": "Name pointer, flags, guest return address, image and prior effect cell.",
+    "outputs": "Returns the admitted CPU effect object in RAX. An existing engine object or declined declaration runs the original lookup. Native pass pointers remain guarded at console recipe calls.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_recipe_effects.py"
+  },
+  {
+    "va": "0x06334519",
+    "role": "Checks the selected super-resolution configuration before the console pass table bind.",
+    "inputs": "Selected configuration in RCX, image registry and effect in RAX.",
+    "outputs": "A registered native configuration stops at the guard. Otherwise reloads RDI from effect +0xC68 and continues the original bind.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_passtables.py"
+  }
+]

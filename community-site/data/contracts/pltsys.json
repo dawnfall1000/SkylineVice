@@ -1,0 +1,590 @@
+[
+  {
+    "va": "0x08F666E0",
+    "role": "Releases the native voice port by clearing its bit-rate slot.",
+    "inputs": "Port ID.",
+    "outputs": "Returns zero on release or an initialization, invalid-port or empty-slot error.",
+    "source": "crates/sv-audio/src/voice.rs"
+  },
+  {
+    "va": "0x08F66760",
+    "role": "Marks the initialized native voice service as started.",
+    "inputs": "VoiceStartParam with a non-null container.",
+    "outputs": "Returns zero on transition or an initialization or argument error.",
+    "source": "crates/sv-audio/src/voice.rs"
+  },
+  {
+    "va": "0x08F66A90",
+    "role": "Reads the bit rate stored for a native voice port.",
+    "inputs": "Port ID and writable 32-bit rate destination.",
+    "outputs": "Writes the rate and returns zero, or returns an error for an inactive service, missing port or null destination.",
+    "source": "crates/sv-audio/src/voice.rs"
+  },
+  {
+    "va": "0x08F66D90",
+    "role": "Registers a supported decoder in the context’s codec set.",
+    "inputs": "Context ID, codec ID and zero reserved word.",
+    "outputs": "Returns zero or an error for an invalid context, invalid parameters or unsupported decoder.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66DA0",
+    "role": "Removes the codec registration while preserving existing instances.",
+    "inputs": "Context and codec IDs.",
+    "outputs": "Returns zero for a valid pair, even if absent, or an invalid-context or parameter error.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66DB0",
+    "role": "Allocates a decoder with the requested sample encoding. Missing registration is logged. Resampling requests still decode at the source rate.",
+    "inputs": "Context, codec ID, flags and writable 32-bit instance destination.",
+    "outputs": "Writes the instance ID and returns zero or a context, parameter, codec or resource error.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66DC0",
+    "role": "Removes a decoder instance belonging to the selected context.",
+    "inputs": "Context and instance IDs.",
+    "outputs": "Returns zero on removal or an error for an invalid context or mismatched instance.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66DD0",
+    "role": "Records a decode from one compressed span to one output span.",
+    "inputs": "Batch descriptor, instance, input and output addresses and byte counts, and result destination.",
+    "outputs": "Returns the recording status. Decoded samples and job results are produced at batch execution.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66DE0",
+    "role": "Appends a decoder initialization job for execution at batch start.",
+    "inputs": "Batch descriptor, instance, parameter block, byte length and result destination.",
+    "outputs": "Updates the batch on success and returns the recording status. The job reports its result at execution.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66DF0",
+    "role": "Appends a decoder state reset for execution at batch start.",
+    "inputs": "Batch descriptor, decoder instance and result destination.",
+    "outputs": "Returns the recording status. Execution later clears the decoder state and reports the job result.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66E00",
+    "role": "Records a decode using separate lists of input and output buffers.",
+    "inputs": "Batch descriptor, instance, two AjmBuffer arrays with counts and a result destination.",
+    "outputs": "Returns the recording status. The job writes samples and reports its result when the batch runs.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66E10",
+    "role": "Appends a Fourier transform command without processing samples yet.",
+    "inputs": "Batch, transform size, count, input and output formats and pointer tables, and flags.",
+    "outputs": "Returns zero on append or a command-building error. The transform writes samples on submission.",
+    "source": "crates/sv-audio/src/acm.rs"
+  },
+  {
+    "va": "0x08F66E20",
+    "role": "Creates a native DSP context with an empty receipt set.",
+    "inputs": "Writable 32-bit context destination.",
+    "outputs": "Writes the new ID and returns zero or a bad-pointer error for null.",
+    "source": "crates/sv-audio/src/acm.rs"
+  },
+  {
+    "va": "0x08F66E30",
+    "role": "Removes the native DSP context and its outstanding receipts.",
+    "inputs": "DSP context ID.",
+    "outputs": "Returns zero on removal or a bad-context error.",
+    "source": "crates/sv-audio/src/acm.rs"
+  },
+  {
+    "va": "0x08F66E40",
+    "role": "Consumes a completed DSP receipt once.",
+    "inputs": "Context and receipt IDs. Timeout is unused because submission is synchronous.",
+    "outputs": "Returns zero for a matching receipt, BAD_CONTEXT for a missing context or BAD_POINTER for an unknown receipt.",
+    "source": "crates/sv-audio/src/acm.rs"
+  },
+  {
+    "va": "0x08F66E50",
+    "role": "Sets up an empty native audio job list over caller storage.",
+    "inputs": "Buffer address, capacity in bytes and writable AjmBatchInfo.",
+    "outputs": "Writes the buffer, zero offset and capacity and returns zero. Null pointers fail.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66E60",
+    "role": "Parses and executes the native audio jobs synchronously. Priority is diagnostic only.",
+    "inputs": "Context, batch descriptor, priority, optional error report and writable receipt destination.",
+    "outputs": "Writes a completed batch ID on success and returns zero. Failures return a code and can report the offending command offset.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66E70",
+    "role": "Consumes a completed audio job receipt once.",
+    "inputs": "Context and batch IDs, unused timeout and optional error destination.",
+    "outputs": "Clears the optional error record. Returns zero for a matching receipt or an error for an invalid context or receipt.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66E80",
+    "role": "Creates an empty native audio job context.",
+    "inputs": "Reserved word and writable 32-bit context destination.",
+    "outputs": "Writes a new context ID and returns zero. A null destination returns an invalid-parameter error.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66E90",
+    "role": "Drops an audio job context and all its decoder instances and receipts.",
+    "inputs": "Context ID.",
+    "outputs": "Returns zero on removal or an invalid-context error.",
+    "source": "crates/sv-audio/src/ajm.rs"
+  },
+  {
+    "va": "0x08F66EA0",
+    "role": "Opens a native legacy output port for the selected PCM or controller route.",
+    "inputs": "User ID, port type, index, frames per block, sample rate and format parameters.",
+    "outputs": "Returns a positive port handle or a configuration or resource error.",
+    "source": "crates/sv-audio/src/legacy.rs"
+  },
+  {
+    "va": "0x08F66EB0",
+    "role": "Routes a PCM block through the port’s gains and pacing to the audio or controller backend.",
+    "inputs": "Port handle and a block matching the open format. A null pointer requests a drain.",
+    "outputs": "Waits for the next block or drain and returns the frame count. An invalid port fails.",
+    "source": "crates/sv-audio/src/legacy.rs"
+  },
+  {
+    "va": "0x08F66EC0",
+    "role": "Waits for in-flight output and closes the native legacy port.",
+    "inputs": "Port handle.",
+    "outputs": "Returns zero on closure or an invalid-port error.",
+    "source": "crates/sv-audio/src/legacy.rs"
+  },
+  {
+    "va": "0x08F66ED0",
+    "role": "Updates the channel gains selected by the flag bits.",
+    "inputs": "Port handle, channel mask and indexed volume array with unity at 32768.",
+    "outputs": "Changes the selected gains and returns zero. Invalid handles or a null array fail.",
+    "source": "crates/sv-audio/src/legacy.rs"
+  },
+  {
+    "va": "0x08F66EE0",
+    "role": "Sets the mix gain for a controller speaker port.",
+    "inputs": "Controller speaker handle and mix level up to 32768.",
+    "outputs": "Stores the level and returns zero. An invalid port, wrong type or excessive gain fails.",
+    "source": "crates/sv-audio/src/legacy.rs"
+  },
+  {
+    "va": "0x08F66EF0",
+    "role": "Adds a channel or object port to the native output context.",
+    "inputs": "Context handle, PortParam and writable 64-bit handle destination.",
+    "outputs": "Writes the port handle and returns zero. Invalid parameters or exhausted port capacity fail.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66F00",
+    "role": "Builds the port state from the active output route and port layout.",
+    "inputs": "Port handle and writable PortState.",
+    "outputs": "Writes the state and returns zero, using defaults for an unknown port. A null destination fails.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66F10",
+    "role": "Validates the entire port attribute list before applying it, including any PCM for the next grain.",
+    "inputs": "Port handle, attribute array and count. PCM pointers must cover one grain.",
+    "outputs": "Updates the port on success and returns zero or a validation error. ContextPush consumes submitted PCM.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66F20",
+    "role": "Marks the native AudioOut2 owner initialized.",
+    "inputs": "No arguments.",
+    "outputs": "Returns zero on first initialization or ALREADY_INITIALIZED on repeat calls.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66F30",
+    "role": "Resets the caller’s output configuration to native defaults.",
+    "inputs": "Writable ContextParam.",
+    "outputs": "Writes eight ports, queue depth one and a grain size of 256 with the remaining defaults. Returns zero or an invalid-pointer error.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66F40",
+    "role": "Calculates the guest-compatible allocation size for a native audio context.",
+    "inputs": "ContextParam and writable byte-count destination.",
+    "outputs": "Writes 0x10000 plus 0x590 bytes per queue slot, defaulting to four slots for depth zero. Returns zero or a pointer or parameter error.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66F50",
+    "role": "Allocates a native mixing context and queue.",
+    "inputs": "ContextParam and a writable handle destination. The guest buffer and size are accepted but unused.",
+    "outputs": "Writes a 64-bit handle and returns zero, or reports invalid parameters, pointers or exhausted resources.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66F60",
+    "role": "Checks the context and logs the attribute count without interpreting attribute values.",
+    "inputs": "Live context handle, non-null attribute array and count.",
+    "outputs": "Returns zero without changing mixer state, or INVALID_PARAM for a missing context or array.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66F70",
+    "role": "Registers a new native audio user with a unique handle.",
+    "inputs": "Title user ID and a writable 64-bit handle destination. The native allocator ignores the ID.",
+    "outputs": "Writes the new handle and returns zero. A null destination returns INVALID_PARAM.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66F80",
+    "role": "Stores requested latency per user and output. The mixer does not apply the delay.",
+    "inputs": "User ID, output index from 0 to 2 and latency in microseconds.",
+    "outputs": "Updates or adds the entry and returns zero. Invalid output or a full 16-entry table fails.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66F90",
+    "role": "Computes the caller’s speaker array storage requirement.",
+    "inputs": "Speaker count clamped to 1 through 32 and 3D and ambisonic flags.",
+    "outputs": "Returns 0x400 bytes plus 0x40 per speaker, or 0x100 each for ambisonics, with 0x200 extra for 3D.",
+    "source": "crates/sv-audio/src/speaker_array.rs"
+  },
+  {
+    "va": "0x08F66FA0",
+    "role": "Registers a native speaker layout keyed by its caller-provided buffer.",
+    "inputs": "Handle destination, speaker positions, count, buffer, correction settings and optional ambisonic parameters.",
+    "outputs": "Writes the buffer address as the handle and returns zero. Invalid layouts, pointers or duplicate buffers fail.",
+    "source": "crates/sv-audio/src/speaker_array.rs"
+  },
+  {
+    "va": "0x08F66FB0",
+    "role": "Releases the native audio user once no port references it.",
+    "inputs": "User handle.",
+    "outputs": "Returns zero on removal, BUSY while in use or INVALID_PARAM for an unknown user.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66FC0",
+    "role": "Waits for an in-flight push and releases the context and its ports.",
+    "inputs": "Context handle.",
+    "outputs": "Returns zero, including for an already absent context.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66FD0",
+    "role": "Removes the speaker layout from the native registry.",
+    "inputs": "Buffer address returned as the speaker array handle.",
+    "outputs": "Returns zero on removal or INVALID_PARAM for an unknown handle.",
+    "source": "crates/sv-audio/src/speaker_array.rs"
+  },
+  {
+    "va": "0x08F66FE0",
+    "role": "Reserves one audio queue slot and unlocks the ports for the next grain.",
+    "inputs": "Context handle.",
+    "outputs": "Returns zero on reservation, NOT_READY without changes for a full queue or INVALID_PARAM for an unknown context.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F66FF0",
+    "role": "Mixes and submits reserved grains to the native output backend. Blocking mode waits for queue space.",
+    "inputs": "Context handle and blocking flag 0 or 1.",
+    "outputs": "Returns zero on success or INVALID_PARAM for an unknown context or bad flag. Without a reservation the port PCM stays pending.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F67000",
+    "role": "Builds a speaker description for the current backend route.",
+    "inputs": "Writable SpeakerInfo and flags 0 or 1.",
+    "outputs": "Writes the layout and returns zero. Unsupported flags or a null destination fail.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F67010",
+    "role": "Runs the submitted DSP command buffers synchronously.",
+    "inputs": "Context ID, batch count, array of batch pointers, optional error record and receipt destination. Sample buffers must stay live until return.",
+    "outputs": "Writes DSP results and a completed receipt on success. Returns zero or the submission error.",
+    "source": "crates/sv-audio/src/acm.rs"
+  },
+  {
+    "va": "0x08F67020",
+    "role": "Appends partitioned convolution reverb routes sharing input PCM and advances the input ring.",
+    "inputs": "Batch, mode, input descriptor, route count, filters, gains and output descriptors.",
+    "outputs": "Returns zero on recording or a builder error. The submitted job updates the output and overlap buffers.",
+    "source": "crates/sv-audio/src/acm.rs"
+  },
+  {
+    "va": "0x08F67030",
+    "role": "Waits for a push in flight before dropping the selected port.",
+    "inputs": "Port handle.",
+    "outputs": "Returns zero, including for an unknown port.",
+    "source": "crates/sv-audio/src/out2.rs"
+  },
+  {
+    "va": "0x08F68640",
+    "role": "Creates a native media player from the advertised prefix of the initialization block.",
+    "inputs": "InitDataEx with allocator, file and event callbacks, auto-start flag and optional video buffer count, plus a handle destination.",
+    "outputs": "Writes a new opaque handle and returns zero. A short block or failed creation clears the handle and returns invalid parameters.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F68650",
+    "role": "Stores optional native decoder and demux settings for the next source.",
+    "inputs": "Player handle and optional PostInitData.",
+    "outputs": "Returns zero on a valid handle, retaining prior settings for null data. An invalid handle fails.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F68680",
+    "role": "Counts streams exposed by the current native media source.",
+    "inputs": "Player handle.",
+    "outputs": "Returns the stream count, zero before a source is attached or an invalid-parameter error for a bad handle.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F68690",
+    "role": "Queries a source stream and copies the initialized metadata record back to the caller.",
+    "inputs": "Player handle, stream ID and writable StreamInfo.",
+    "outputs": "Returns the query status. Missing sources produce a zeroed record and an operation error. Invalid handles or null destinations fail early.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F686A0",
+    "role": "Asks the current source to enable the selected stream.",
+    "inputs": "Player handle and stream ID.",
+    "outputs": "Returns the source status or an invalid-parameter error for a missing player or source.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F686B0",
+    "role": "Starts the native media source at time zero.",
+    "inputs": "Player handle with an attached source.",
+    "outputs": "Emits the play event on success and returns the start status. A missing player or source fails.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F686C0",
+    "role": "Stops the native media source.",
+    "inputs": "Player handle with an attached source.",
+    "outputs": "Returns zero on success and emits the stop event if playback was active. Missing sources or failed stops return an error.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F686D0",
+    "role": "Removes the handle, marks the player closing and releases its source, stopping playback if necessary.",
+    "inputs": "Opaque player handle.",
+    "outputs": "Returns zero after initiating cleanup or invalid parameters for a null or retired handle.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F686E0",
+    "role": "Polls the native source for audio and forwards pending warnings.",
+    "inputs": "Player handle and writable FrameInfo.",
+    "outputs": "Writes the audio frame descriptor and returns one when available. Returns zero without writing on invalid arguments or no frame.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F686F0",
+    "role": "Opens a single media source through FFmpeg and emits the ready event. Auto-start can begin playback immediately.",
+    "inputs": "Player handle and null-terminated filename.",
+    "outputs": "Returns the open or start status. A closing or occupied player, missing FFmpeg or invalid arguments fail.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F68700",
+    "role": "Queries the native player’s source activity.",
+    "inputs": "Player handle.",
+    "outputs": "Returns one for an active source or a valid player awaiting its first source. Returns zero for an inactive source or invalid handle.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F68710",
+    "role": "Seeks the native source to the requested media time.",
+    "inputs": "Player handle and 64-bit time in milliseconds.",
+    "outputs": "Returns the seek status and emits a jump-complete warning on success. A missing player or source fails.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F68720",
+    "role": "Polls the native source for video and forwards pending warnings.",
+    "inputs": "Player handle and writable FrameInfoEx.",
+    "outputs": "Writes the extended video frame descriptor and returns one when available. Returns zero without writing on invalid arguments or no frame.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F68730",
+    "role": "Pauses playback on the native source.",
+    "inputs": "Player handle with an attached source.",
+    "outputs": "Emits the pause event on success and returns the pause status. A missing player or source fails.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F68740",
+    "role": "Resumes playback on the native source.",
+    "inputs": "Player handle with an attached source.",
+    "outputs": "Emits the play event on success and returns the resume status. A missing player or source fails.",
+    "source": "crates/sv-audio/src/avplayer.rs"
+  },
+  {
+    "va": "0x08F68AB0",
+    "role": "Queues the recorded commands on the native APR worker without requesting a receipt.",
+    "inputs": "Command buffer and priority from 0 to 6.",
+    "outputs": "Returns zero when queued or −1 with errno on failure. Completion happens separately.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68AC0",
+    "role": "Queues native APR work with optional completion reporting.",
+    "inputs": "Command buffer, priority from 0 to 6, optional eight-byte result and four-byte ID destinations.",
+    "outputs": "Publishes the requested ID before queuing. The worker reports the result later. Returns zero on submission or −1 with errno.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68AD0",
+    "role": "Waits for the native APR worker to finish the selected submission and consumes its receipt.",
+    "inputs": "Submission ID issued by the result-bearing submit call.",
+    "outputs": "Returns zero after completion or −1 with errno for an unknown or consumed ID.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68B70",
+    "role": "Initializes the native command buffer and discards stale tracking.",
+    "inputs": "Address of the 24-byte command header.",
+    "outputs": "Clears the header and returns zero. Null is a no-op. Unwritable storage returns EFAULT.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68B80",
+    "role": "Removes the buffer from native command tracking.",
+    "inputs": "Command buffer address, possibly null.",
+    "outputs": "Returns zero. The caller retains its memory.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68B90",
+    "role": "Rewinds the native command buffer while keeping its storage.",
+    "inputs": "Bound command buffer address.",
+    "outputs": "Clears recorded commands, offset and count. Returns zero, EPERM for absent storage or EFAULT for unavailable state.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68BA0",
+    "role": "Binds the caller’s storage to an unused command header.",
+    "inputs": "Header, four-byte-aligned buffer and positive four-byte-multiple capacity.",
+    "outputs": "Initializes recording and returns zero. Invalid or unwritable arguments fail and an existing binding returns EBUSY.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68BB0",
+    "role": "Reads the storage pointer from the command header.",
+    "inputs": "Command buffer address.",
+    "outputs": "Returns the base address or zero for a null or inaccessible header.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68BC0",
+    "role": "Reads the recorded byte count from the command header.",
+    "inputs": "Command buffer address.",
+    "outputs": "Returns the offset as a 64-bit value. Empty, null or inaccessible headers yield zero.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68BD0",
+    "role": "Appends a counter condition for the native worker to evaluate during execution.",
+    "inputs": "Command buffer, counter index, access, value, comparison, mask operation, mask and flush flag.",
+    "outputs": "Returns the append status. Unsupported access, masking, flush or value width returns EINVAL.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68BE0",
+    "role": "Records a deferred 64-bit memory write for the native worker.",
+    "inputs": "Command buffer, nonzero eight-byte-aligned destination and value. The export ignores flags.",
+    "outputs": "Returns the append status or EINVAL for invalid arguments. The destination changes during execution.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68BF0",
+    "role": "Appends a counter assignment to the native command stream.",
+    "inputs": "Command buffer, counter index, access 1, value, operation 0 and mode 0.",
+    "outputs": "Records the 32-bit operand and returns the append status. Active APR mapping or unsupported modes fail.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68C00",
+    "role": "Initializes the two reserved APR state words.",
+    "inputs": "Command buffer and two state pointers. Null state pointers default to offsets 0x18 and 0x20.",
+    "outputs": "Zeros both words and returns zero. A null buffer does nothing. Unwritable state returns EFAULT.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68C10",
+    "role": "Accepts APR teardown as a no-op in the arena export.",
+    "inputs": "Command buffer address, ignored.",
+    "outputs": "Returns zero without releasing backing storage.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_ampr_exports.rs"
+  },
+  {
+    "va": "0x08F68C20",
+    "role": "Appends a file read to the native APR stream for later execution.",
+    "inputs": "Command buffer, two unused words, file ID, destination, byte count and 64-bit file offset.",
+    "outputs": "Appends a 0x17 record and marks gather/scatter state valid on success. Returns the append status or EINVAL for invalid ranges.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68C30",
+    "role": "Accepts AMM construction as a no-op in the arena export.",
+    "inputs": "Command buffer address, ignored.",
+    "outputs": "Returns zero without allocating storage.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_ampr_exports.rs"
+  },
+  {
+    "va": "0x08F68C40",
+    "role": "Accepts AMM teardown as a no-op in the arena export.",
+    "inputs": "Command buffer address, ignored.",
+    "outputs": "Returns zero without freeing storage.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_ampr_exports.rs"
+  },
+  {
+    "va": "0x08F68C50",
+    "role": "Records setup of an unbacked range in the native sparse memory window.",
+    "inputs": "Command buffer, virtual address and byte count.",
+    "outputs": "Appends an unback operation and returns its status. An invalid buffer or range returns EINVAL.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68C60",
+    "role": "Requests backing for a sparse memory range when the AMM worker executes the commands.",
+    "inputs": "Command buffer, window address, size, memory kind from 11 to 20 and protection bits.",
+    "outputs": "Appends a 16-byte backing record and returns its status. Invalid ranges, kinds or protection bits return EINVAL.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68C70",
+    "role": "Records the release of backing for a sparse range.",
+    "inputs": "Command buffer, virtual address and byte count in the native window.",
+    "outputs": "Appends a 12-byte unback record and returns its status or EINVAL for an invalid range.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68C80",
+    "role": "Exposes the native AMM window and an empty multimap range.",
+    "inputs": "Four optional writable 64-bit destinations for the two pairs of bounds.",
+    "outputs": "Writes base, limit, limit and limit where writable. Returns no value and skips publication if the window is unavailable.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68C90",
+    "role": "Sets the native backing budget from the direct memory contribution.",
+    "inputs": "Search start, unused end, size and alignment in 2 MiB multiples, usage 0 or 1 and offset destination.",
+    "outputs": "Stores the budget, writes the nonnegative search start and returns zero. Invalid arguments or an unwritable destination fail.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  },
+  {
+    "va": "0x08F68CA0",
+    "role": "Queues recorded commands whose offsets fall below the supplied length on the AMM worker.",
+    "inputs": "Buffer base, recorded byte limit and priority from 0 to 2.",
+    "outputs": "Returns zero when queued or an error for an invalid buffer, limit or priority. Residency changes occur later.",
+    "source": "crates/sv-stream-bridge/src/ampr_provider.rs"
+  }
+]

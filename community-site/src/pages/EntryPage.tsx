@@ -109,10 +109,11 @@ export function EntryPage() {
               <section className="half">
                 <h2>Use</h2>
                 <p className="sub">What the site does and how to work with it.</p>
-                <h3>Contract</h3>
+                <h3>{e.use.implementation ? 'Installed hook' : 'Contract'}</h3>
                 <dl>
                   <dt>Inputs</dt><dd>{e.use.inputs ?? <Unknown />}</dd>
                   <dt>Outputs</dt><dd>{e.use.outputs ?? <Unknown />}</dd>
+                   {e.use.implementation && <><dt>Implementation</dt><dd className="mono" style={{overflowWrap:'anywhere'}}>{e.use.implementation}</dd></>}
                   <dt>Gates</dt>
                   <dd>{e.use.gates.length ? <ul className="plainlist">{e.use.gates.map((g, i) => <li key={i}>{g}</li>)}</ul> : 'None recorded'}</dd>
                 </dl>
@@ -173,7 +174,7 @@ export function EntryPage() {
         <button type="button" className="wide" onClick={() => downloadJson(e.id, e)}>JSON, this entry</button>
         <p className="muted small">Names and comments only. You supply the binary.</p>
         <h4>Contribute</h4>
-        <p className="muted small">Edit <span className="mono">{e.source}</span> and open a pull request.</p>
+        <p className="muted small">Edit <span className="mono">{e.use.contractFile ?? e.source}</span> and open a pull request.</p>
       </aside>
     </div>
   );

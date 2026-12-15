@@ -1,0 +1,387 @@
+[
+  {
+    "va": "0x0113C9EA",
+    "role": "Set the frame mode on the active native recording before attachment selection.",
+    "inputs": "Mapped title, null legacy context, mode 0xBB and an admitted output frame.",
+    "outputs": "Sets the frame mode and returns true. An invalid mode or recording fails the bridge.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x0113CB41",
+    "role": "Resolve the selected engine views and record the regular attachment bind and clear.",
+    "inputs": "Frame owner, selected color and depth records, and the stock opaque black clear. The color can be the primary token after the temporary owner drains.",
+    "outputs": "Records against the current primary or the selected offscreen pair. Returns false if the native owners or recording cannot serve that selection.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x0113CCEE",
+    "role": "Admit the post-clear alias camera and replay the original camera activation helper.",
+    "inputs": "Alias camera at the object pointer from 0x0DCCA198 plus 0x10, activation flag 1 and current thread context.",
+    "outputs": "Updates stock projection rows and phase masks. The selected camera takes over before composition. The unsupported context and weak override paths refuse.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_regular_alias_camera.rs"
+  },
+  {
+    "va": "0x0113CD7C",
+    "role": "Preserve resource access bookkeeping on the regular path when the console context exists.",
+    "inputs": "RDI context, resource, two 32-bit halves of its range and access code 0x83.",
+    "outputs": "A live context receives byte 1 at +0x12124 and a call to 0x0023F890 with the assembled range. Null skips both. Execution continues at 0x0113CD8B with the result unused.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_regular_pixel_arm.py"
+  },
+  {
+    "va": "0x0113CDBD",
+    "role": "Save the regular viewport after checking the selected attachment pair against the live pass.",
+    "inputs": "Mapped title, color and depth identities, active commands and phase 1.",
+    "outputs": "Stores the viewport in the frame snapshot. A duplicate snapshot or mismatched rebind returns false.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x0113CF1E",
+    "role": "Validate the color and depth rebind before the regular UI prepass.",
+    "inputs": "Mapped title, selected color and depth identities, current commands and phase 2.",
+    "outputs": "Returns true when the active pass and saved viewport match. Failure stops use of a stale selection.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x0113CF44",
+    "role": "Open the regular UI scope and process the mode-15 immediate rectangle before UI traversal.",
+    "inputs": "Frame-local 0x60-byte block, rebound color and depth tokens, inherited raster and blend state, and mounted immediate effect.",
+    "outputs": "Records the rectangle when enabled and retains the UI state for output setup. Missing bindings or a lost viewport snapshot fail the bridge.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_regular_ui.rs"
+  },
+  {
+    "va": "0x0113D113",
+    "role": "Prepare the default texture binding and constants for regular UI output.",
+    "inputs": "The same 0x60-byte local used for the rectangle, active UI recording, rotating auxiliary index and default white image.",
+    "outputs": "Writes three float ones at +0x20 and clears +0x2C through +0x3F. Publishes the white image under its semantic. Invalid recording or callback state returns false.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_regular_ui.rs"
+  },
+  {
+    "va": "0x0113D122",
+    "role": "Close the regular UI scope after the stock traversal and optional fade.",
+    "inputs": "Mapped title, worker TLS, active UI scope and saved attachment viewport.",
+    "outputs": "Restores the attachment state on the same recording. The bridge returns false if the scope cannot be closed.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_regular_ui.rs"
+  },
+  {
+    "va": "0x0113D1FC",
+    "role": "Handle the direct-primary branch when the callback has no offscreen color owner.",
+    "inputs": "RBX owner test, mapped title and renderer thread TLS.",
+    "outputs": "Nonzero RBX keeps the stock composition path. Zero publishes the restored camera and direct primary write, skipping the composite draw. The bridge reports failure if publication fails.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_arena_regular_composition.rs"
+  },
+  {
+    "va": "0x0113D213",
+    "role": "Composite the selected offscreen UI color into the current primary with the regular camera.",
+    "inputs": "Mapped title, source color token, null destination and renderer TLS.",
+    "outputs": "Records the three-vertex composition and returns true on success. An explicit destination or failed composition returns false and emits a skip when tracing.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_arena_regular_composition.rs"
+  },
+  {
+    "va": "0x0113D2E6",
+    "role": "Guard the context mark on the regular readback path.",
+    "inputs": "RAX holds the renderer context loaded from thread-local storage.",
+    "outputs": "Writes 1 at context +0x12124 only if nonnull. Both paths resume at 0x0113D2ED.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_regular_pixel_arm.py"
+  },
+  {
+    "va": "0x0113D55F",
+    "role": "Guard the context mark on the regular pixel path.",
+    "inputs": "RAX holds the renderer context loaded from thread-local storage.",
+    "outputs": "Writes 1 at context +0x12124 only if nonnull. Both paths resume at 0x0113D566.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_regular_pixel_arm.py"
+  },
+  {
+    "va": "0x0113D611",
+    "role": "Fence native work before the regular render thread acknowledges a transient handoff.",
+    "inputs": "Mapped title and its request, mode and admission values before the stock state change from 2 to 3.",
+    "outputs": "Returns 0 for no request, 1 after the fence or 2 on error. The original compare-and-exchange remains in the title.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_transient_transition.rs"
+  },
+  {
+    "va": "0x0113DA30",
+    "role": "Preserve resource access bookkeeping on the alternate path when the console context exists.",
+    "inputs": "RDI context, resource, two 32-bit halves of its range and access code 0x83.",
+    "outputs": "A live context receives byte 1 at +0x12124 and a call to 0x0023F890 with the assembled range. Null skips both. Execution continues at 0x0113DA3F with the result unused.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_regular_pixel_arm.py"
+  },
+  {
+    "va": "0x0113EBA8",
+    "role": "Read the native fade scope flag for the weak path without accessing a legacy context.",
+    "inputs": "Mapped title and current UI lane dirty bit via operation 12.",
+    "outputs": "Recreates the flags from comparing the bit to 1 for the original JNE scope gate. An unavailable lane rejects the operation.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_frame_callback_cuts.py"
+  },
+  {
+    "va": "0x0113EBEF",
+    "role": "Read the native fade scope flag for the direct path without accessing a legacy context.",
+    "inputs": "Mapped title and current UI lane dirty bit via operation 12.",
+    "outputs": "Recreates the flags from comparing the bit to 0 for the original JE scope gate. An unavailable lane rejects the operation.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_frame_callback_cuts.py"
+  },
+  {
+    "va": "0x0113EC41",
+    "role": "Mark the pushed fade scope dirty after attachment selection.",
+    "inputs": "Mapped title and current UI scope via operation 13.",
+    "outputs": "Updates native scope state and restores AL to 1 before the original draw wrapper. An unavailable lane rejects the operation.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_frame_callback_cuts.py"
+  },
+  {
+    "va": "0x0113ECD4",
+    "role": "Mark the unpushed fade scope dirty after attachment selection.",
+    "inputs": "Mapped title and current UI scope via operation 13.",
+    "outputs": "Updates native scope state and restores AL to 1 before the original draw wrapper. An unavailable lane rejects the operation.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_frame_callback_cuts.py"
+  },
+  {
+    "va": "0x01140C00",
+    "role": "Rotate the selected frame constant row and choose which stock cleanup runs for either output callback.",
+    "inputs": "Mapped title, enable flag, rotating selector, FXDB rows 32 and 33 and previously published frame roots.",
+    "outputs": "Returns code 0 for the disabled exit, 1 to set the completion byte, or 2 to clear phase bits before setting it. Legacy-only context bindings are skipped.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_rotating_constants.rs"
+  },
+  {
+    "va": "0x01987B40",
+    "role": "Provide the immediate effect presence test used to select the mip generation route.",
+    "inputs": "Immediate effect ownership and the stock wrapper, usage flags, texture type, dimensions and source mip.",
+    "outputs": "The native effect counts as present. Stock eligibility checks still select the compute or library arm. This test generates no mip levels.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_late_effects.py"
+  },
+  {
+    "va": "0x01987BE0",
+    "role": "Generate the mip chain for a texture selected by the compute arm.",
+    "inputs": "Texture wrapper in RDI and first source level in ESI. The backing identifies the native image and its dimensions, layers and mip count.",
+    "outputs": "Records linear blits through the remaining levels across all slices. Unclaimed textures replay stock. Depth, unsupported filtering and undefined sources refuse. Exact stock filter parity is unproven.",
+    "source": "crates/sv-prim/src/startup_mipgen.rs"
+  },
+  {
+    "va": "0x019886AF",
+    "role": "Start native frame recording and prior-slot timing through the regular or startup frame owner.",
+    "inputs": "Outer return address, mapped title, timing owner in RBX and title tick callback.",
+    "outputs": "Regular status 1 advances into frame setup, 0 returns busy through the original false path and −1 stops. Other setup callers use the startup begin result.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x0274E68C",
+    "role": "Publish the transient post-processing bank with volumes before required LUT effect setup.",
+    "inputs": "Title image, parent receiver in RBX and volume flag 1.",
+    "outputs": "Publication status 1 replays the original effect setup call. Any other status stops before the call.",
+    "source": "tools/title-startup/installers/post/attach_ps5_transient_postfx.py"
+  },
+  {
+    "va": "0x0274E69C",
+    "role": "Prepare and retain the SDR lookup-table bake context for the live receiver.",
+    "inputs": "Title image, receiver with volume and bake fields, and selected SDR output policy.",
+    "outputs": "Returns 1 after publishing the context and clearing three capability bytes at +0x99E0. An existing field at +0x98B0 returns 0. Errors return 2.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_postfx_lut_bake.rs"
+  },
+  {
+    "va": "0x0275217C",
+    "role": "Validate the pending mode consumed by the frame scheduler after its pending exchange.",
+    "inputs": "Saved frame return address and requested byte at R14 +0x8A259.",
+    "outputs": "Restores the latched AL and test flags for stock dispatch if accepted. Rejection stops. Other callers replay the original load and test.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_scheduler_mode.py"
+  },
+  {
+    "va": "0x0318D908",
+    "role": "Upload the selected QR payload before the frame queue reaches the legacy child selector.",
+    "inputs": "Native QR ownership, request pointer, title TLS flags and callback state.",
+    "outputs": "An unclaimed QR effect replays stock. Native upload status 1 rejoins queue consumption. Unsupported callbacks, missing TLS or failed upload stop the bridge.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x041E4C7F",
+    "role": "Trace the installation lifecycle transition into stage three.",
+    "inputs": "Lifecycle object in RAX, title image and site identifier.",
+    "outputs": "Preserves the 16-bit store of 3 at object +0x12 and emits the lifecycle observation. This records no renderer readiness.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_postgroup_map.py"
+  },
+  {
+    "va": "0x041EAFBB",
+    "role": "Capture the weathering surface size before the factory rounds it to tile counts.",
+    "inputs": "Title image, R14D containing width plus 31 and R12D containing height.",
+    "outputs": "Stores the recovered pixel dimensions and returns 0. Underflow or dimensions outside the supported range return 1 with a diagnostic.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_weathering_driver.rs"
+  },
+  {
+    "va": "0x05307B86",
+    "role": "Run the zero-key color target factory and adopt the resulting engine view for the regular callback.",
+    "inputs": "Mapped title, factory site, 14-byte description and returned view record for color usage 0x28.",
+    "outputs": "Keys the native attachment by the original record and returns that record unchanged. Null follows stock failure handling. A foreign or incompatible image stops adoption.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x05307ECE",
+    "role": "Run the zero-key depth target factory and adopt the resulting engine view for the regular callback.",
+    "inputs": "Mapped title, factory site, 14-byte description and returned view record for depth usage 0x48.",
+    "outputs": "Keys the native attachment by the original record and returns that record unchanged. Null follows stock failure handling. A foreign or incompatible image stops adoption.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x05308C40",
+    "role": "Observe entry into the alternate UI-only output callback.",
+    "inputs": "Mapped title and entry site, lifecycle mode, retire request, selection, HDR, transient mode, secondary output and admission flags.",
+    "outputs": "Logs the selected path and lets the callback continue. The entry probe records no draws or presentation.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_alternate_output.rs"
+  },
+  {
+    "va": "0x05309677",
+    "role": "Report the unsupported separate UI blend on the alternate HDR route.",
+    "inputs": "UI source in RDI and HDR scene color in RSI for the pass 28 blend.",
+    "outputs": "Logs the skipped blend once and returns 1 to continue at 0x0530967C. This site leaves the scene unchanged.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_alternate_output.rs"
+  },
+  {
+    "va": "0x05309686",
+    "role": "Report the unsupported ACES transform from the alternate HDR scene to the primary.",
+    "inputs": "Scene color in RSI and the stock transform arguments 0 and 1 for pass 26.",
+    "outputs": "Logs the omission once and returns 1 to continue at 0x0530968B. This hook produces no transformed primary image.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_alternate_output.rs"
+  },
+  {
+    "va": "0x05309B74",
+    "role": "Stop startup mode selection before a missing renderer context would be read.",
+    "inputs": "RBX context and requested mode byte in AL after stock pacing.",
+    "outputs": "A live context keeps the comparison at +0x1221C and its branch flags. With no context the bridge reports the site and requested mode and stops.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_frame_callback_cuts.py"
+  },
+  {
+    "va": "0x0532D7F5",
+    "role": "Check the B2–B5 first color request before replaying the keyed factory.",
+    "inputs": "Mapped title, original entry hash and prior wrapper. For fixed or dynamic keys the checker also reads transient mode.",
+    "outputs": "A prior wrapper or nonzero mode is logged and admitted. On acceptance the factory returns its own wrapper or null for the original store. A failed check stops the call.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_transient_b2_b5.rs"
+  },
+  {
+    "va": "0x0532D7FE",
+    "role": "Publish the B2–B5 first color wrapper after the stock store at entry +0x08.",
+    "inputs": "Hash entry, wrapper from factory 0x0532D7F5, 14-byte description with format 0x57 and four zero clear words.",
+    "outputs": "Registers the live attachment by key and factory. Null wrappers and unrelated keys pass through. An invalid recipe, clear or extent fails publication.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_transient_b2_b5.rs"
+  },
+  {
+    "va": "0x0532D82A",
+    "role": "Check the B2–B5 companion color request before replaying the keyed factory.",
+    "inputs": "Mapped title, original entry hash and prior wrapper. For fixed or dynamic keys the checker also reads transient mode.",
+    "outputs": "A prior wrapper or nonzero mode is logged and admitted. On acceptance the factory returns its own wrapper or null for the original store. A failed check stops the call.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_transient_b2_b5.rs"
+  },
+  {
+    "va": "0x0532D83A",
+    "role": "Publish the B2–B5 companion color wrapper after the stock store at entry +0x30.",
+    "inputs": "Hash entry, wrapper from factory 0x0532D82A, 14-byte description with format 0x57 and four zero clear words.",
+    "outputs": "Registers the live attachment by key and factory. Null wrappers and unrelated keys pass through. An invalid recipe, clear or extent fails publication.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_transient_b2_b5.rs"
+  },
+  {
+    "va": "0x0532D873",
+    "role": "Check the B2–B5 optional color request before replaying the keyed factory.",
+    "inputs": "Mapped title, original entry hash and prior wrapper. For fixed or dynamic keys the checker also reads transient mode.",
+    "outputs": "A prior wrapper or nonzero mode is logged and admitted. On acceptance the factory returns its own wrapper or null for the original store. A failed check stops the call.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_transient_b2_b5.rs"
+  },
+  {
+    "va": "0x0532D889",
+    "role": "Publish the B2–B5 optional color wrapper after the stock store at entry +0x10.",
+    "inputs": "Hash entry, wrapper from factory 0x0532D873, 14-byte description with format 0x57 and four zero clear words.",
+    "outputs": "Registers the live attachment by key and factory. Null wrappers and unrelated keys pass through. An invalid recipe, clear or extent fails publication.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_transient_b2_b5.rs"
+  },
+  {
+    "va": "0x0532D8E0",
+    "role": "Check the B2–B5 depth request before replaying the keyed factory.",
+    "inputs": "Mapped title, original entry hash and prior wrapper. For fixed or dynamic keys the checker also reads transient mode.",
+    "outputs": "A prior wrapper or nonzero mode is logged and admitted. On acceptance the factory returns its own wrapper or null for the original store. A failed check stops the call.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_transient_b2_b5.rs"
+  },
+  {
+    "va": "0x0532D922",
+    "role": "Associate the sampled depth wrapper stored at entry +0x28 with its B2–B5 depth backing.",
+    "inputs": "Hash entry, depth wrapper at +0x20, sampled wrapper, format 0x14 description and zero depth clear.",
+    "outputs": "Retains the sampled view with the native depth attachment. Missing wrappers and unrelated keys pass through. Invalid descriptions or clear values fail publication.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_transient_b2_b5.rs"
+  },
+  {
+    "va": "0x0532D96C",
+    "role": "Check the B2–B5 second color attachment request before replaying the keyed factory.",
+    "inputs": "Mapped title, original entry hash and prior wrapper. For fixed or dynamic keys the checker also reads transient mode.",
+    "outputs": "A prior wrapper or nonzero mode is logged and admitted. On acceptance the factory returns its own wrapper or null for the original store. A failed check stops the call.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_transient_b2_b5.rs"
+  },
+  {
+    "va": "0x0532D971",
+    "role": "Publish the B2–B5 second color attachment wrapper after the stock store at entry +0x38.",
+    "inputs": "Hash entry, wrapper from factory 0x0532D96C, 14-byte description with format 0x57 and four zero clear words.",
+    "outputs": "Registers the live attachment by key and factory. Null wrappers and unrelated keys pass through. An invalid recipe, clear or extent fails publication.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_output/startup_transient_b2_b5.rs"
+  },
+  {
+    "va": "0x0626E7E1",
+    "role": "Open the persistent CPU shadow of the 128-row RGBA8 UNORM hair key bank.",
+    "inputs": "Title image, map site and address of the empty output field at owner 0x0E676480 +0x18. The cached source root must match the active pair.",
+    "outputs": "Publishes pitch and extent, then the host pointer, and returns 1. Returns 0 for failed allocation, 2 for a lease or ownership conflict and 3 for stock handling.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x0626E8AC",
+    "role": "Open the persistent CPU shadow of the 150-row RGBA8 sRGB hair key bank.",
+    "inputs": "Title image, map site and address of the empty output field at owner 0x0E676418 +0x18. The cached source root must match the active pair.",
+    "outputs": "Publishes pitch and extent, then the host pointer, and returns 1. Returns 0 for failed allocation, 2 for a lease or ownership conflict and 3 for stock handling.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x0626E977",
+    "role": "Open the persistent CPU shadow of the 320-row R32 float hair key bank.",
+    "inputs": "Title image, map site and address of the empty output field at owner 0x0E6764E8 +0x18. The cached source root must match the active pair.",
+    "outputs": "Publishes pitch and extent, then the host pointer, and returns 1. Returns 0 for failed allocation, 2 for a lease or ownership conflict and 3 for stock handling.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x06288274",
+    "role": "Close all three mapped hair key banks after the CPU writers finish.",
+    "inputs": "Mapped title, close site, pending state and outstanding source leases for all banks.",
+    "outputs": "Clears all three pointers before flushing leased sources and releasing them. Returns 1 on success, 0 for stock handling or 2 for mismatches or flush failure.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x0628834A",
+    "role": "Supply CPU geometry for the hair close callback’s stride read.",
+    "inputs": "Title image and global buffer index 0 for the 4-byte stride root.",
+    "outputs": "Returns an immutable 16-byte record with count at +8 and stride at +0xC. Zero replays the stock load and 1 stops an invalid read. No guest buffer is published.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_global_buffers.rs"
+  },
+  {
+    "va": "0x062883DD",
+    "role": "Supply CPU geometry for the hair close callback’s count read.",
+    "inputs": "Title image and global buffer index 1 for the 36-byte stride root.",
+    "outputs": "Returns an immutable 16-byte record with count at +8 and stride at +0xC. Zero replays the stock load and 1 stops an invalid read. No guest buffer is published.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_global_buffers.rs"
+  },
+  {
+    "va": "0x06288FA9",
+    "role": "Supply CPU geometry for the hair close callback’s half-range calculation.",
+    "inputs": "Title image and global buffer index 0 for the 4-byte stride root.",
+    "outputs": "Returns an immutable 16-byte record with count at +8 and stride at +0xC. Zero replays the stock load and 1 stops an invalid read. No guest buffer is published.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_global_buffers.rs"
+  },
+  {
+    "va": "0x06289654",
+    "role": "Supply CPU geometry for the hair close callback’s capacity calculation.",
+    "inputs": "Title image and global buffer index 0 for the 4-byte stride root.",
+    "outputs": "Returns an immutable 16-byte record with count at +8 and stride at +0xC. Zero replays the stock load and 1 stops an invalid read. No guest buffer is published.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_global_buffers.rs"
+  },
+  {
+    "va": "0x0628AA0A",
+    "role": "Supply the full-resolution hair target dimensions to the stock CPU extent calculation.",
+    "inputs": "Mapped title and shell identifying the current hair target bank.",
+    "outputs": "Returns width in bits 0–15, height in bits 16–31 and bit 32 set. Zero replays stock. Code 1 stops access to a failed or retired bank.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_target_bank.rs"
+  },
+  {
+    "va": "0x0633970E",
+    "role": "Guard the scene consumer against reading a legacy visibility effect after native takeover.",
+    "inputs": "Native visibility ownership flag and the stock visibility effect cell.",
+    "outputs": "With the flag clear, loads the stock pointer into RAX and preserves flags. With native ownership, stops before the legacy read.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  }
+]

@@ -1,0 +1,191 @@
+[
+  {
+    "va": "0x08535088",
+    "role": "Clear a native depth image after the engine drains its deferred operations.",
+    "inputs": "Graphics context, backing identity, packed mip and layer range, and the depth value saved at image creation.",
+    "outputs": "Records a single-layer D16 or D32 clear and resumes CPU cache invalidation. An empty mip range needs no clear. Unowned backings use stock code. Unsupported native ranges or formats stop.",
+    "source": "crates/sv-prim/src/startup_reader_deferred.rs"
+  },
+  {
+    "va": "0x08535A00",
+    "role": "Intercept indirect compute dispatch in a native render job. This route has no native dispatch implementation with visibility mode pinned to zero.",
+    "inputs": "Renderer context, indirect argument address and byte offset.",
+    "outputs": "In a native block the hook counts the omission, logs it once and skips the dispatch. Other contexts run the original emitter.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_menu_emitters.rs"
+  },
+  {
+    "va": "0x08535B30",
+    "role": "Fill transient storage through the caller’s callback and publish a typed buffer view in the native render state.",
+    "inputs": "Embedded command buffer, slot, optional source object, fill callback, byte count, stride and format.",
+    "outputs": "Binds the filled range or unbinds the slot for zero bytes. Handled calls return zero, including logged publication failures. A missing callback or non-native block falls through to stock.",
+    "source": "crates/skylinevice-arena-host/src/prim/native_geometry/transient_publish.rs"
+  },
+  {
+    "va": "0x085365E0",
+    "role": "Check a sampled texture before the legacy descriptor copier can read a native texture token.",
+    "inputs": "Texture in RSI, auxiliary object at texture +0x28 and view identity at auxiliary +0x18.",
+    "outputs": "Missing or unclaimed views resume the original descriptor copy with registers restored. The hook stops if the native owner reports a protected view. It creates no descriptor itself.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_txd_views.py"
+  },
+  {
+    "va": "0x08540930",
+    "role": "Generate the lower mip levels of a texture selected by the library path.",
+    "inputs": "Texture wrapper, first source mip, backing dimensions, type and mip count.",
+    "outputs": "Records linear blits from each source level to the next across layers or volume slices. Unowned images use the stock path. A mismatch between engine and native image shapes stops generation.",
+    "source": "crates/sv-prim/src/startup_mipgen.rs"
+  },
+  {
+    "va": "0x08541150",
+    "role": "Handle the graphics pipeline warmup request for an effect without a console pass table.",
+    "inputs": "Destination row list, effect, technique selector, class, layout and override flag.",
+    "outputs": "For a native effect the list stays unchanged and the hook returns zero appended rows. Native pipelines are built at first use. Other effects resume the original row appender.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_passtables.py"
+  },
+  {
+    "va": "0x085425C0",
+    "role": "Declare the compute item’s two target records and bind their views and constants before dispatch.",
+    "inputs": "Item records at +0x88 and +0x90, semantic IDs at +0x34 and +0x36, and the constants cell at +0x48 with ID at +0x32.",
+    "outputs": "Binds nonzero IDs and copies the constants for deferred use. An empty constants cell binds null. Failures are logged once and the entry returns zero. This step issues no dispatch.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_compute_item_entries.rs"
+  },
+  {
+    "va": "0x08542770",
+    "role": "Declare pending resource accesses and dispatch one compute item with the selected effect pass.",
+    "inputs": "Item with effect at +0x28, X group count, technique, pass and access mask.",
+    "outputs": "Queues or records a dispatch with Y and Z set to one. The pending mask is cleared even on a skipped dispatch. Errors are logged once. The entry returns zero.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_compute_item_entries.rs"
+  },
+  {
+    "va": "0x08542A00",
+    "role": "Merge the access mask into the item’s pending byte and declare the selected records in bit order.",
+    "inputs": "Item, incoming mask, previous byte at +0x1C and six record pointers beginning at +0x88.",
+    "outputs": "Declares registered backings in mode 0x85 for bits 0–4 and 0x86 for bit 5. Missing records are ignored. Clears the pending byte even after a logged declaration failure and returns zero.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_compute_item_entries.rs"
+  },
+  {
+    "va": "0x08542CE2",
+    "role": "Mark pending work before the indirect compute item declares access to its first view at item +0x98.",
+    "inputs": "Renderer context in RDI on the selected declaration branch.",
+    "outputs": "Writes one to context +0x12124 when the context exists. A null context skips only that store. Both paths continue to the engine’s resource declaration.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x08542D36",
+    "role": "Mark pending work before the indirect compute item declares access to its second view.",
+    "inputs": "Renderer context in RDI on the selected declaration branch.",
+    "outputs": "Writes one to context +0x12124 when the context exists. A null context skips only that store. Both paths continue to the engine’s resource declaration at 0x08542D46.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x08542D94",
+    "role": "Mark pending work before the indirect compute item declares access to its third view.",
+    "inputs": "Renderer context in RDI on the selected declaration branch.",
+    "outputs": "Writes one to context +0x12124 when the context exists. A null context skips only that store. Both paths continue to the engine’s resource declaration at 0x08542DA4.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x08542DE5",
+    "role": "Mark pending work before the indirect compute item declares access to its fourth view.",
+    "inputs": "Renderer context in RDI on the selected declaration branch.",
+    "outputs": "Writes one to context +0x12124 when the context exists. A null context skips only that store. Both paths continue to the engine’s resource declaration at 0x08542DF5.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x08542E1F",
+    "role": "Bind the indirect compute item’s view at +0x98 to its class 1/2 slot.",
+    "inputs": "Context in RDI, semantic ID from item +0x38 and view record from +0x98 in AX and RCX respectively.",
+    "outputs": "A live context runs the stock binding code. With a null context the native item retains the record until dispatch, or clears the binding for a zero record. A failed bind stops before stale input can be used.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x08542E56",
+    "role": "Bind the indirect compute item’s view at +0xB0 to its class 1/2 slot.",
+    "inputs": "Context in RDI, semantic ID from item +0x3E and view record from +0xB0 in AX and RCX respectively.",
+    "outputs": "A live context runs the stock binding code. With a null context the native item retains the record until dispatch, or clears the binding for a zero record. A failed bind stops before stale input can be used.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x08542EA0",
+    "role": "Bind the indirect compute item’s view at +0xA0 to its class 1/2 slot. The engine selects this branch when item +0xB8 equals one.",
+    "inputs": "Context in RDI, semantic ID from item +0x3A and view record from +0xA0 in AX and RCX respectively.",
+    "outputs": "A live context runs the stock binding code. With a null context the native item retains the record until dispatch, or clears the binding for a zero record. A failed bind stops before stale input can be used.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x08542EE3",
+    "role": "Bind the indirect compute item’s view at +0xA8 to its class 1/2 slot. The engine selects this branch when item +0xB8 equals one.",
+    "inputs": "Context in RDI, semantic ID from item +0x3C and view record from +0xA8 in AX and RDX respectively.",
+    "outputs": "A live context runs the stock binding code. With a null context the native item retains the record until dispatch, or clears the binding for a zero record. A failed bind stops before stale input can be used.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x08542F57",
+    "role": "Mark pending work before the indirect compute item declares access to its argument buffer.",
+    "inputs": "Renderer context in RDI on the selected declaration branch.",
+    "outputs": "Writes one to context +0x12124 when the context exists. A null context skips only that store. Both paths continue to the engine’s resource declaration at 0x08542F6A.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x08542F99",
+    "role": "Bind the indirect compute item’s view at +0x90 to its class 1/2 slot.",
+    "inputs": "Context in RDI, semantic ID from item +0x36 and view record from +0x90 in CX and RAX respectively.",
+    "outputs": "A live context runs the stock binding code. With a null context the native item retains the record until dispatch, or clears the binding for a zero record. A failed bind stops before stale input can be used.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x08542FF1",
+    "role": "Select the first pass of the indirect item’s technique and dispatch from the argument buffer when the console context is absent.",
+    "inputs": "Item in RBX, technique in R14B, argument root in R12 from the +0xB0 record, and context in R15.",
+    "outputs": "A live context keeps stock selection. Otherwise the bridge returns one after recording or queue admission at offset zero and rejoins at 0x085431B1. Immediate failure stops there and deferred failures remain job errors.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_compute_item_entries.rs"
+  },
+  {
+    "va": "0x0854807D",
+    "role": "Route a mounted effect database load after the engine queries its logical size.",
+    "inputs": "Stream in R15, logical length in EAX, loader mode and the caller’s stream metadata.",
+    "outputs": "Mode one loads the full member, closes the stream and publishes constant buffer records before reporting completion. Other modes capture the stream and resume buffered reading. Load failure closes the stream and returns false. Registry conflicts stop publication.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x085480CB",
+    "role": "Decode the startup effect database after the mounted stream read and publish the engine’s semantic registry.",
+    "inputs": "Stream, actual byte count, requested length and extended-stage flag.",
+    "outputs": "Stores the read count and publishes constant buffer records before effect semantics. Success closes the stream, frees scratch storage and returns true. Decode or semantic failure uses the original cleanup and false return. A registry conflict stops.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x0854A69A",
+    "role": "Resolve a drawable shader instance’s effect after the stock lookup misses or receives a zero key.",
+    "inputs": "Native full-database flag, instance in R13, effect key and placement caller address.",
+    "outputs": "With the native database active, sends the CPU effect in RCX to the original instance store. Key zero selects standard_rdp_base. An unresolved native selection logs and stops. Otherwise the original default load runs when the native flag is clear.",
+    "source": "tools/title-startup/installers/effects/attach_ps5_shader_instance.py"
+  },
+  {
+    "va": "0x08BBCFB3",
+    "role": "Attach the reserved native renderer context to an active scheduler child.",
+    "inputs": "Child ordinal in EBX, scheduler record in R15 and active byte at record +0x38.",
+    "outputs": "An active child stores its pool key in thread-local state and resumes the worker. Inactive children take the stock exit. A missing reservation or duplicate attachment stops the active path.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x08BC4117",
+    "role": "Detach the current scheduler child from the regular renderer pool at its shared exit.",
+    "inputs": "Thread-local regular context key, if the child attached one.",
+    "outputs": "Releases the attachment and clears the key. An unattached child also succeeds. The hook restores the stock cookie load and check on success and stops on detach failure.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x08BD1488",
+    "role": "Reserve a native renderer context for a scheduler worker before the engine launches the child.",
+    "inputs": "Worker ordinal from zero to three, matching scheduler record, mapped image and optional companion mode.",
+    "outputs": "Returns one for a primary reservation or two with a companion and resumes the corresponding launch path with empty guest context fields. An invalid reservation returns zero and stops the launch.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x08BD29B7",
+    "role": "Complete the renderer handoff after the bootstrap scheduler consumes its request.",
+    "inputs": "Scheduler thread record, legacy context pointer, thread-local native renderer owner and current frame timing owner.",
+    "outputs": "Flushes the native handoff and returns true before the original scheduler acknowledgement. A live legacy context, owner mismatch or failed flush stops the hook before acknowledgement.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  }
+]

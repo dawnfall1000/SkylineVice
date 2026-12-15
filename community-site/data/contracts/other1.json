@@ -1,0 +1,387 @@
+[
+  {
+    "va": "0x0135512E",
+    "role": "Capture river tile uploads before the virtual copy to console memory.",
+    "inputs": "Destination backing in RAX and CPU tile source in RSI.",
+    "outputs": "A native capture resumes at 0x01355138. Unowned copies call the original method. A capture error stops the copy.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row181_river.py"
+  },
+  {
+    "va": "0x0135712D",
+    "role": "Create the raw byte view for each root in a placed buffer array.",
+    "inputs": "Current root, its backing range and the stock auxiliary record.",
+    "outputs": "A native alias resumes array setup at 0x0135723B. Unowned roots use the stock pool. Invalid descriptors take the original assertion.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_rawview_pool.py"
+  },
+  {
+    "va": "0x01357E72",
+    "role": "Place a single buffer view while preserving the original CPU object setup.",
+    "inputs": "Placed buffer root, backing and auxiliary view record.",
+    "outputs": "A native view rejoins at 0x013582B5. Stock handles unowned roots and retains its descriptor assertion on validation failure.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_rawview_pool.py"
+  },
+  {
+    "va": "0x0135DB40",
+    "role": "Route raw view creation and replacement through the typed grid and deferred view owners.",
+    "inputs": "Buffer root, first element, count, selector and prior view.",
+    "outputs": "A registry-only grid alias returns null. A late view keeps the stock queue and returns the constructed view or destroys it and returns null on failure. Other requests enter the original constructor.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_rawview.py"
+  },
+  {
+    "va": "0x0135DC79",
+    "role": "Build the immediate raw buffer alias after the constructor clamps its range.",
+    "inputs": "View object, root and clamped range recipe.",
+    "outputs": "A native binding returns a Boolean in AL for the original success or cleanup branch. Foreign roots call the stock builder.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_rawview.py"
+  },
+  {
+    "va": "0x0135E0BD",
+    "role": "Build the materialized raw buffer alias after the constructor clamps its range.",
+    "inputs": "View object, root and clamped range recipe.",
+    "outputs": "A native binding returns a Boolean in AL for the original queue update or free branch. Foreign roots call the stock builder.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_rawview.py"
+  },
+  {
+    "va": "0x01375960",
+    "role": "Create an index buffer range view without consuming a console descriptor for native roots.",
+    "inputs": "Auxiliary record in RDI, root in RSI and first element and count at RDX.",
+    "outputs": "An owned view returns directly with its alias retained. Foreign views enter the original encoder. A native error stops the request.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_rawview_pool.py"
+  },
+  {
+    "va": "0x0148C511",
+    "role": "Supply storage for an acceleration bucket pointer record.",
+    "inputs": "Auxiliary shell in R14 and backing address in RBX.",
+    "outputs": "RAX supplies a 16-byte cell. Stock writes its address to the shell and fills it with the backing pointer and zero. A null result retries the stock pool.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_accel_pointer_slot.py"
+  },
+  {
+    "va": "0x014A2C83",
+    "role": "Handle empty acceleration buckets before the aligned allocator.",
+    "inputs": "Computed storage size in RDI.",
+    "outputs": "A zero size returns null without allocating. Otherwise the original 256-byte aligned allocator supplies the backing.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_regular_pixel_arm.py"
+  },
+  {
+    "va": "0x014C9BB4",
+    "role": "Build the embedded view for a structured buffer child after backing allocation.",
+    "inputs": "Stock auxiliary record, buffer object and requested range.",
+    "outputs": "The native owner registers the child view. Unowned requests use the original descriptor builder. A native error stops construction.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_misc.py"
+  },
+  {
+    "va": "0x014CCAA0",
+    "role": "Route sampled alias creation through the typed grid owner.",
+    "inputs": "Root, first element, count, selector and previous auxiliary record.",
+    "outputs": "A host-only alias returns null with the identity retained in the registry. Other roots continue through the original clamping and replacement logic.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_typedgrid.py"
+  },
+  {
+    "va": "0x014CCBB9",
+    "role": "Replace the sampled descriptor allocation inside the alias constructor for owned grid and C08 buffers.",
+    "inputs": "Auxiliary record, root, clamped range and caller frame. The C08 request uses 131072 elements of four bytes.",
+    "outputs": "A native alias returns true in AL. Other requests reach the original descriptor call and its validation path.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_c08_post.rs"
+  },
+  {
+    "va": "0x0198CBE8",
+    "role": "Log the active camera once and skip only the console context mirror.",
+    "inputs": "Active camera pointer from RBX, image base and hook address.",
+    "outputs": "The hook restores registers and resumes at 0x0198CD6A so the original conditional constant update and camera state store still run.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_mainview/camera.rs"
+  },
+  {
+    "va": "0x0249A05D",
+    "role": "Build one hair volume atlas compute item per mip when the console context is absent.",
+    "inputs": "Iteration frame, mip index, stage offset, source texture, destination mip and divisor.",
+    "outputs": "The native worker binds the mip output and sampled source, prepares the 64-byte parameter record and requests dispatch before returning to the loop. A live context runs the stock path.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_compute_item_entries.rs"
+  },
+  {
+    "va": "0x02522879",
+    "role": "Warm the row 179 main post-processing configurations during the recipe sweep.",
+    "inputs": "Current PostFX owner, mounted effects and configuration inputs.",
+    "outputs": "Retains core and alternate CPU recipes and blur matrices. A cold legacy owner can skip the warmup. This operation issues no draw.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs"
+  },
+  {
+    "va": "0x02522CEA",
+    "role": "Resolve the FreezeFrame effect for the post-processing worker.",
+    "inputs": "Mounted FreezeFrame entry and its technique and semantic lookups.",
+    "outputs": "The native owner retains the effect, capture and overlay selectors and semantic IDs for later publication.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_freeze_frame.rs"
+  },
+  {
+    "va": "0x02522DA9",
+    "role": "Prepare capture and overlay recipes for FreezeFrame.",
+    "inputs": "FreezeFrame receiver, retained declaration and attachment format lane.",
+    "outputs": "Stores the two CPU recipes for subsequent use. No frame is captured by this warmup.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_freeze_frame.rs"
+  },
+  {
+    "va": "0x025235BE",
+    "role": "Allocate the independent VFX visibility buffer and its full-range view.",
+    "inputs": "Row 189 child request for 4096 elements of 12 bytes, format 0x2D, flags 0x88 and no seed data.",
+    "outputs": "Retains the native buffer and view for the parent binding path. This allocation leaves contents undefined.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row189_vfx_vbuffer.rs"
+  },
+  {
+    "va": "0x02524170",
+    "role": "Handle billboard technique warmup when the native effect has no guest pointer.",
+    "inputs": "Effect in RDI and the requested technique from the billboard initialization loop.",
+    "outputs": "A real guest effect runs stock. The native path records the request against the retained effect and returns. Refused requests trap.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_billboard_readers.py"
+  },
+  {
+    "va": "0x025263C0",
+    "role": "Intern a graphics configuration through the primary entry of the shared CPU cache.",
+    "inputs": "A 32-byte key containing a pass pointer, layout, fixed state IDs and attachment formats.",
+    "outputs": "Returns the shared configuration identity for a recognized graphics pass. Unregistered passes go to stock. Unsupported native stages are refused and original assertion cases retain their failure path.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_intern_alt.rs"
+  },
+  {
+    "va": "0x025292CB",
+    "role": "Prepare the independent type-1 immediate-mode configurations.",
+    "inputs": "Mounted im effect, early immediate-mode publication and the two legacy configuration slots.",
+    "outputs": "Retains the native recipe pair. An existing stock configuration or absent mounted effect sends the caller to the original lookup.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_type1_im.rs"
+  },
+  {
+    "va": "0x02529A9A",
+    "role": "Read the ripple and puddle formats before the child builds its fixed states.",
+    "inputs": "Deferred lighting child and its three target records.",
+    "outputs": "Supplies three format bytes from the owned image descriptions in place of guest wrapper loads.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_lighting_targets.rs"
+  },
+  {
+    "va": "0x02529B57",
+    "role": "Prepare the deferred lighting child's ripple item configurations.",
+    "inputs": "Child receiver, pipeline packet, target formats, blend choices and rectangle layout.",
+    "outputs": "Retains five CPU recipes keyed by the child destinations from +0x8000 through +0x8020. The keys preserve the distinct layout and format choices.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_cpu_recipes.rs"
+  },
+  {
+    "va": "0x0252BCAA",
+    "role": "Supply a borrowed immediate-mode effect for the late selector lookup.",
+    "inputs": "Late effect cell at 0x0BF1B100 and the mounted im technique and pass tables.",
+    "outputs": "Returns the CPU effect address and publishes 31 selector bytes. The guest pointer stays empty. An unavailable catalog falls back to the original load.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_late_im.rs"
+  },
+  {
+    "va": "0x0252C0B0",
+    "role": "Create the first independent mode-two buffer for row 180.",
+    "inputs": "Factory member 0, saved constructor arguments and original stack frame.",
+    "outputs": "The native registry retains the allocation for later view creation. A declined request calls the original factory. An allocation error stops initialization.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_mode2_buffers.rs"
+  },
+  {
+    "va": "0x0252D688",
+    "role": "Warm both JobFootage configuration banks.",
+    "inputs": "Embedded receiver and the begin, end and capacity pointers for its nine-byte format rows.",
+    "outputs": "Retains 29 techniques per row in each bank and the terminal immediate recipe. This warmup creates no footage.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_job_footage_sweep.rs"
+  },
+  {
+    "va": "0x0252DC90",
+    "role": "Intern a graphics configuration through the alternate entry of the shared CPU cache.",
+    "inputs": "A 32-byte key containing a pass pointer, layout, fixed state IDs and attachment formats.",
+    "outputs": "Returns the shared configuration identity for a recognized graphics pass. Unregistered passes go to stock. Unsupported native stages are refused and original assertion cases retain their failure path.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_intern_alt.rs"
+  },
+  {
+    "va": "0x0252F120",
+    "role": "Warm the area map graphics configurations.",
+    "inputs": "Mounted uiMap declaration, Area_Draw passes and retained fixed state keys.",
+    "outputs": "Deduplicates the recipe requests and returns to the worker on native success. A declined request enters the original warmup.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_claim_uimap_warmup.rs"
+  },
+  {
+    "va": "0x0252F389",
+    "role": "Resolve the weathering declaration from the mounted effect catalog.",
+    "inputs": "Effect name, lookup flags and parent return address.",
+    "outputs": "Stores the retained CPU effect at 0x0B3F4EB8 and supplies the first selector pair from the local snapshot. Without a snapshot the stock declaration runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_weathering3.py"
+  },
+  {
+    "va": "0x0252F803",
+    "role": "Initialize the host-visible weathering vertex buffer from the engine's seed records.",
+    "inputs": "Frame-local snapshot, saved constructor arguments and stack source of 11 records of 16 bytes.",
+    "outputs": "Returns true in AL on creation or false on allocation failure. Without a snapshot the original constructor runs.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_weathering3.py"
+  },
+  {
+    "va": "0x0252F83C",
+    "role": "Publish the second pair of weathering selectors.",
+    "inputs": "Local weathering snapshot and the original fixed state ID in AX.",
+    "outputs": "Preserves the state ID store and supplies selectors 2 and 3. With no snapshot the hook replays the original load.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_weathering3.py"
+  },
+  {
+    "va": "0x0252F993",
+    "role": "Validate the weathering graphics configurations once at the head of the recipe loop.",
+    "inputs": "Native declaration snapshot, first iteration counter of 64, stack frame and receiver.",
+    "outputs": "Checks 130 configuration requests before allowing the original loop to run. A failed check traps. Later iterations and calls without a snapshot run stock.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_weathering3.py"
+  },
+  {
+    "va": "0x02530892",
+    "role": "Complete deferred lighting lookup configurations before the first guest format read.",
+    "inputs": "Partially filled pipeline packet, six selected lighting slots and their native scene attachment records.",
+    "outputs": "Resolves the authored formats and retains six CPU recipes in place of the wrapper reads and stock configuration calls.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_cpu_recipes.rs"
+  },
+  {
+    "va": "0x025310F1",
+    "role": "Keep visibility pass registration reachable for a native attachment.",
+    "inputs": "Visibility cell at 0x0D069C00 and native attachment ownership.",
+    "outputs": "For the native attachment RSI carries a nonzero branch value while the guest cell stays null. Stock ownership keeps the normal null check.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row189_visibility_attachment.py"
+  },
+  {
+    "va": "0x02531119",
+    "role": "Copy the visibility recipe fields for a native attachment.",
+    "inputs": "Output pointer in RDI, view in RSI and reference record in RDX.",
+    "outputs": "Writes the view field at +0x13 or zero for a null view, and the reference field at +0x13. Unowned calls use the original copy helper.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row189_visibility_attachment.py"
+  },
+  {
+    "va": "0x02532233",
+    "role": "Resolve the LOD lighting effect during startup.",
+    "inputs": "Mounted lod_lights effect and its technique and semantic requests.",
+    "outputs": "Retains three selectors and sixteen semantic IDs and proceeds to fixed states. A declined request calls the stock effect registry.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_lod_lights_effect.rs"
+  },
+  {
+    "va": "0x025322AA",
+    "role": "Prepare CPU graphics configurations for distant lights.",
+    "inputs": "LOD lighting declaration, selected passes and fixed state inputs.",
+    "outputs": "Retains the native configuration set and resumes worker setup. An unclaimed request enters the original fixed state sequence.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_lod_lights_configs.rs"
+  },
+  {
+    "va": "0x02533385",
+    "role": "Resolve the DistantObjects declaration for the LOD worker.",
+    "inputs": "Mounted DistantObjects effect and its selector and semantic requests.",
+    "outputs": "Retains seven selectors and fifteen semantic IDs before raster setup. The original effect call remains available when unclaimed.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_distant_objects.rs"
+  },
+  {
+    "va": "0x02533686",
+    "role": "Register the first LOD16 completion marker recipe.",
+    "inputs": "Slot 0 of the allocated marker pair, hash 0x3569ACDC, kind 1 and policy 2.",
+    "outputs": "Stores the recipe against its pair in the native registry and leaves both guest child pointers null. A mismatched slot or recipe stops registration. GPU completion is established later.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_lod_resources.rs"
+  },
+  {
+    "va": "0x025336A1",
+    "role": "Register the second LOD16 completion marker recipe.",
+    "inputs": "Slot 1 of the allocated marker pair, hash 0x33AF480B, kind 2 and policy 1.",
+    "outputs": "Stores the recipe against its pair in the native registry and leaves both guest child pointers null. A mismatched slot or recipe stops registration. GPU completion is established later.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_lod_resources.rs"
+  },
+  {
+    "va": "0x02534007",
+    "role": "Build the deferred G-buffer fill configurations at the end of startup.",
+    "inputs": "Mounted declaration, published selector and the fixed states selected by the original initializer.",
+    "outputs": "Retains two native CPU keys and returns to the caller. An absent declaration leaves the stock tail in control.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_gbuffer_fill.rs"
+  },
+  {
+    "va": "0x025D000B",
+    "role": "Allocate depth-of-field image roots.",
+    "inputs": "Depth-of-field receiver, allocation site, requested dimensions and tile layout.",
+    "outputs": "Retains nine image roots at the requested size. The observed startup request was 640 by 360.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row179_lens.rs"
+  },
+  {
+    "va": "0x025D0016",
+    "role": "Allocate the indirect and tile buffers for depth of field.",
+    "inputs": "Depth-of-field receiver, allocation site, requested dimensions and tile layout.",
+    "outputs": "Retains three buffer ranges sized from the tile grid. The observed 27 by 15 grid used 58320 bytes for the third buffer.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row179_lens.rs"
+  },
+  {
+    "va": "0x025D0022",
+    "role": "Create writable views for the depth-of-field resource group.",
+    "inputs": "Depth-of-field receiver, allocation site, requested dimensions and tile layout.",
+    "outputs": "Retains seven writable views and the three full buffer ranges for subsequent passes.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row179_lens.rs"
+  },
+  {
+    "va": "0x025D01A1",
+    "role": "Resolve direct effect-set misses against the mounted registry.",
+    "inputs": "Original key in EDI, caller return address and effect database readiness.",
+    "outputs": "An enrolled caller with a matching key receives a CPU effect object. Zero keys, unready data and other callers retain the original null result.",
+    "source": "tools/title-startup/installers/effects/attach_ps5_effect_probe.py"
+  },
+  {
+    "va": "0x025D1FC0",
+    "role": "Replace the legacy descriptor allocation for a raw buffer view.",
+    "inputs": "View record, root, first element, count, stride and caller address.",
+    "outputs": "The native registry retains the alias, leaves view +0x18 null and returns zero. Foreign or unbacked views use the original encoder. A native error traps.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_poolviews.py"
+  },
+  {
+    "va": "0x025D21D0",
+    "role": "Replace the legacy descriptor allocation for a typed buffer view.",
+    "inputs": "View record, root, first element, count, stride and caller address.",
+    "outputs": "The native registry retains the alias, leaves view +0x18 null and returns zero. Foreign or unbacked views use the original encoder. A native error traps.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_poolviews.py"
+  },
+  {
+    "va": "0x025D58D0",
+    "role": "Route typed buffer creation through the grid owner before shell allocation.",
+    "inputs": "Buffer dimensions, stride, format, flags, source and previous record from the factory call.",
+    "outputs": "Returns an engine record for an owned root or null for a registry-only identity. Unclaimed requests run the stock factory.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_typedgrid.py"
+  },
+  {
+    "va": "0x025D5B20",
+    "role": "Resolve backing allocation and the embedded view after typed shell creation.",
+    "inputs": "Frame pointer, shell in RBX and the selected element count and stride.",
+    "outputs": "Success returns the shell through the stock epilogue. Allocation failure frees it and returns null. Invalid views retain the original assertion. Unowned cases replay the size multiply.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_typedgrid.py"
+  },
+  {
+    "va": "0x02DA5A4A",
+    "role": "Guard the legacy DeadEye target semantic load.",
+    "inputs": "Native DeadEye ownership flag and the original 16-bit guest semantic cell.",
+    "outputs": "Stock ownership loads the semantic into ESI and continues. Native ownership stops at this unsupported consumer before the load.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x02F31FDF",
+    "role": "Validate the ColorPicker effect at its declaration load.",
+    "inputs": "Effect pointer and mounted Picker technique with reduction and set-picked-colors passes.",
+    "outputs": "Stock effects and matching native tables continue through the load. A mismatched owned table stops the declaration before use.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_color_picker.rs"
+  },
+  {
+    "va": "0x02F32C29",
+    "role": "Resolve the area map effect for its startup worker.",
+    "inputs": "Mounted uiMap effect and the area rendering technique and semantic requests.",
+    "outputs": "Retains selectors 20 through 22 and four semantic IDs before fixed state setup. Unclaimed requests use the original registry.",
+    "source": "tools/title-startup/installers/abi/attach_ps5_arena.py"
+  },
+  {
+    "va": "0x02F32CFE",
+    "role": "Prepare the Area_Draw fixed states.",
+    "inputs": "Native area map declaration and the worker's color, stencil and raster choices.",
+    "outputs": "Retains seven color keys, five stencil keys and one raster key for the map configuration warmup.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_claim_uimap_warmup.rs"
+  },
+  {
+    "va": "0x02F33639",
+    "role": "Prepare TrailIntersect fixed states before coefficient generation.",
+    "inputs": "Existing vertex layout, raster ID and four depth state slots.",
+    "outputs": "Retains the native layout, raster state and four depth states when available. Existing stock state stays on the original path.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row179_recipe_states.rs"
+  },
+  {
+    "va": "0x02F38E5A",
+    "role": "Select native named scope ownership after the hair CPU shell is initialized.",
+    "inputs": "Shell, name hash, registration return address and destination cell.",
+    "outputs": "A claimed scope keeps its CPU shell and hash with a generation-tagged native record and no guest completion address. Unclaimed calls keep the stock allocation path.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_named_scopes.rs"
+  }
+]

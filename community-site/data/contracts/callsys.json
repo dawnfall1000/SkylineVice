@@ -1,0 +1,233 @@
+[
+  {
+    "va": "0x008B8356",
+    "role": "The direct vibration routine queues rumble for the current controller connection generation.",
+    "inputs": "A one-based pad handle and a pointer to two bytes giving large and small motor strength, in that order.",
+    "outputs": "Returns 0 when queued or disconnected, -1 if the queue is unavailable and -2 if full. An invalid handle or null parameter returns PAD_BAD_HANDLE.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x0352B2A2",
+    "role": "Looks up the configured user for controller port zero.",
+    "inputs": "A writable pointer to one signed 32-bit user ID.",
+    "outputs": "Writes the ID and returns 0. Missing configuration returns USER_NOT_INITIALIZED. A null destination returns USER_BAD_ARG.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x03F71DEA",
+    "role": "Looks up the configured user for controller port zero.",
+    "inputs": "A writable pointer to one signed 32-bit user ID.",
+    "outputs": "Writes the ID and returns 0. Missing configuration returns USER_NOT_INITIALIZED. A null destination returns USER_BAD_ARG.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x0419892E",
+    "role": "Checks that the input owner has a configured Kyty user table at engine entry.",
+    "inputs": "The initialization argument is ignored. The hook checks the shared user table.",
+    "outputs": "Returns 0 when configured or USER_NOT_INITIALIZED otherwise. It leaves the table unchanged.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x0419893A",
+    "role": "Looks up the configured user for controller port zero.",
+    "inputs": "A writable pointer to one signed 32-bit user ID.",
+    "outputs": "Writes the ID and returns 0. Missing configuration returns USER_NOT_INITIALIZED. A null destination returns USER_BAD_ARG.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x0419894F",
+    "role": "Builds the login list that startup uses to open the controller slots.",
+    "inputs": "Four writable 32-bit entries and the current login state of each configured port.",
+    "outputs": "Packs logged-in IDs in port order, pads unused entries with -1 and returns 0. Missing configuration returns USER_NOT_INITIALIZED. A null destination returns USER_BAD_ARG.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x065742CA",
+    "role": "Looks up the configured user for controller port zero.",
+    "inputs": "A writable pointer to one signed 32-bit user ID.",
+    "outputs": "Writes the ID and returns 0. Missing configuration returns USER_NOT_INITIALIZED. A null destination returns USER_BAD_ARG.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x06E324DB",
+    "role": "Releases the fixed CPU resource arena through the mapper that created it, replacing the paired console teardown calls.",
+    "inputs": "R14 holds the base and R15 holds the full byte count. Both must match the live reservation.",
+    "outputs": "A successful release clears the native record and returns 1 to resume engine teardown. A mismatch or release failure returns 0 to the thunk and triggers INT 41 followed by UD2.",
+    "source": "crates/sv-core/src/startup_resource_arena.rs"
+  },
+  {
+    "va": "0x06F52773",
+    "role": "Acknowledges controller initialization during mode-two startup. The input owner manages SDL devices separately.",
+    "inputs": "No arguments.",
+    "outputs": "Returns 0 without opening a device.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x06F527E9",
+    "role": "Resolves a logged-in user to a native controller port during startup.",
+    "inputs": "A configured user ID, port type 0, index 0 and an unused parameter pointer.",
+    "outputs": "Returns the port number plus one. Unsupported type or index, unknown user or logged-out port returns PAD_BAD_USER.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x06F52802",
+    "role": "At startup, the hook packs the native snapshot into the engine pad layout. The engine handles connection transitions.",
+    "inputs": "A one-based pad handle and a writable 0x78-byte state buffer.",
+    "outputs": "Writes buttons, axes, triggers, motion, up to two touches, connection state, timestamp and connection count. Returns 0 on success or PAD_BAD_HANDLE on a null destination or failed lookup.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x06F5285C",
+    "role": "At startup, the hook reports the mapped controller as a standard pad and reads connection state without consuming an input sample.",
+    "inputs": "A one-based pad handle and a writable 28-byte information record.",
+    "outputs": "Writes a 1920 × 1080 touch surface, stick dead zones of 13, connection count and connected flag. Returns 0 or PAD_BAD_HANDLE for a failed lookup or null destination.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x06F5286B",
+    "role": "At startup, the hook classifies mapped controllers as local devices.",
+    "inputs": "A one-based pad handle and a writable byte.",
+    "outputs": "Writes 0 and returns 0. An invalid handle or null destination returns PAD_BAD_HANDLE.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x06F545D1",
+    "role": "Validates a controller slot at engine shutdown. SDL device lifetime stays with the native input owner.",
+    "inputs": "A one-based pad handle.",
+    "outputs": "Returns 0 for a handle in range or PAD_BAD_HANDLE otherwise. Leaves the native device open.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x06F545E8",
+    "role": "Validates a controller slot at engine shutdown. SDL device lifetime stays with the native input owner.",
+    "inputs": "A one-based pad handle.",
+    "outputs": "Returns 0 for a handle in range or PAD_BAD_HANDLE otherwise. Leaves the native device open.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x06F545FF",
+    "role": "Validates a controller slot at engine shutdown. SDL device lifetime stays with the native input owner.",
+    "inputs": "A one-based pad handle.",
+    "outputs": "Returns 0 for a handle in range or PAD_BAD_HANDLE otherwise. Leaves the native device open.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x06F54616",
+    "role": "Validates a controller slot at engine shutdown. SDL device lifetime stays with the native input owner.",
+    "inputs": "A one-based pad handle.",
+    "outputs": "Returns 0 for a handle in range or PAD_BAD_HANDLE otherwise. Leaves the native device open.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x06F54F5C",
+    "role": "Input shutdown stops event delivery and drops the registered engine handler.",
+    "inputs": "User ID, ignored because there is one keyboard registration.",
+    "outputs": "Returns 0 after closing or ERROR_NOT_OPENED if already closed.",
+    "source": "crates/sv-input/src/ime.rs"
+  },
+  {
+    "va": "0x06F65B83",
+    "role": "Looks up the configured user for controller port zero.",
+    "inputs": "A writable pointer to one signed 32-bit user ID.",
+    "outputs": "Writes the ID and returns 0. Missing configuration returns USER_NOT_INITIALIZED. A null destination returns USER_BAD_ARG.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x0840F7DB",
+    "role": "Drains queued key transitions in order on the title thread. Releases held keys after queue overflow.",
+    "inputs": "The keyboard handler address registered at open and queued SDL key transitions.",
+    "outputs": "Calls the handler with its saved argument and 0x48-byte key events. Returns 0 even when idle or ERROR_NOT_OPENED for a missing or mismatched registration.",
+    "source": "crates/sv-input/src/ime.rs"
+  },
+  {
+    "va": "0x0840F951",
+    "role": "Registers the engine keyboard callback, clears stale key transitions and starts tracking held keys.",
+    "inputs": "User ID 254 is accepted without filtering. A 0x20-byte parameter block supplies the callback argument at +8 and handler at +0x10.",
+    "outputs": "Returns 0 after opening. A null block, absent handler or existing registration returns ERROR_INVALID_ADDRESS, ERROR_INVALID_HANDLER or ERROR_BUSY respectively.",
+    "source": "crates/sv-input/src/ime.rs"
+  },
+  {
+    "va": "0x0840F9CF",
+    "role": "The keyboard loss path stops event delivery and drops the registered engine handler.",
+    "inputs": "User ID, ignored because there is one keyboard registration.",
+    "outputs": "Returns 0 after closing or ERROR_NOT_OPENED if already closed.",
+    "source": "crates/sv-input/src/ime.rs"
+  },
+  {
+    "va": "0x084123FD",
+    "role": "During each pad update, the hook packs the native snapshot into the engine pad layout. The engine handles connection transitions.",
+    "inputs": "A one-based pad handle and a writable 0x78-byte state buffer.",
+    "outputs": "Writes buttons, axes, triggers, motion, up to two touches, connection state, timestamp and connection count. Returns 0 on success or PAD_BAD_HANDLE on a null destination or failed lookup.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x084125F5",
+    "role": "During each pad update, the hook reports the mapped controller as a standard pad and reads connection state without consuming an input sample.",
+    "inputs": "A one-based pad handle and a writable 28-byte information record.",
+    "outputs": "Writes a 1920 × 1080 touch surface, stick dead zones of 13, connection count and connected flag. Returns 0 or PAD_BAD_HANDLE for a failed lookup or null destination.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x0841260B",
+    "role": "During each pad update, the hook classifies mapped controllers as local devices.",
+    "inputs": "A one-based pad handle and a writable byte.",
+    "outputs": "Writes 0 and returns 0. An invalid handle or null destination returns PAD_BAD_HANDLE.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x08412885",
+    "role": "Supplies a fixed neutral trigger status during the per-frame controller update. The hook does not query hardware.",
+    "inputs": "A one-based pad handle and eight writable bytes.",
+    "outputs": "Zeroes all eight bytes and returns 0. An invalid handle or null destination returns PAD_BAD_HANDLE.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x08412893",
+    "role": "Supplies a fixed neutral trigger status during the per-frame controller update. The hook does not query hardware.",
+    "inputs": "A one-based pad handle and eight writable bytes.",
+    "outputs": "Zeroes all eight bytes and returns 0. An invalid handle or null destination returns PAD_BAD_HANDLE.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x08412EE0",
+    "role": "Queues a light-bar colour for the current controller connection generation.",
+    "inputs": "A one-based pad handle and a pointer to three bytes in RGB order.",
+    "outputs": "Returns 0 when queued or disconnected, -1 if the queue is unavailable and -2 if full. An invalid handle or null parameter returns PAD_BAD_HANDLE.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x08412F02",
+    "role": "Translates an adaptive trigger command into a 47-byte SDL DualSense effect and queues it for the current connection generation.",
+    "inputs": "A one-based pad handle and, for DualSense, a pointer to a 120-byte trigger command.",
+    "outputs": "Returns 0 when queued, disconnected, unsupported by the device or no effect is selected. An invalid handle or malformed DualSense command returns PAD_BAD_HANDLE. An unavailable queue returns -1 and a full queue returns -2.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x08412FF8",
+    "role": "The per-frame controller update queues rumble for the current controller connection generation.",
+    "inputs": "A one-based pad handle and a pointer to two bytes giving large and small motor strength, in that order.",
+    "outputs": "Returns 0 when queued or disconnected, -1 if the queue is unavailable and -2 if full. An invalid handle or null parameter returns PAD_BAD_HANDLE.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x085AEFD2",
+    "role": "Feeds the engine user event pump. It delivers the initial login once, then checks hotplug events and the startup pad login.",
+    "inputs": "A writable pair of 32-bit integers for event type and user ID.",
+    "outputs": "Returns 0 with a login (0) or logout (1) and user ID. Returns USER_NO_EVENT when empty, USER_BAD_ARG for a null pointer or USER_NOT_INITIALIZED without a configured user.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x085C5938",
+    "role": "Looks up the configured user for controller port zero.",
+    "inputs": "A writable pointer to one signed 32-bit user ID.",
+    "outputs": "Writes the ID and returns 0. Missing configuration returns USER_NOT_INITIALIZED. A null destination returns USER_BAD_ARG.",
+    "source": "crates/sv-input/src/guest.rs"
+  },
+  {
+    "va": "0x08AAF3B5",
+    "role": "Replaces the reserve, allocate and map sequence with a fixed CPU resource arena. The engine still builds and publishes its page tables.",
+    "inputs": "R15 holds total bytes including the trailing 2 MiB. R12 holds excluded bytes. Both sizes require 64 KiB alignment.",
+    "outputs": "On success the thunk saves 0xF000000000 at [RBP-0x38] and resumes page setup. Invalid layout, duplicate reservation or backend failure returns zero to the thunk and triggers INT 41 followed by UD2.",
+    "source": "crates/sv-core/src/startup_resource_arena.rs"
+  }
+]

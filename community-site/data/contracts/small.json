@@ -1,0 +1,499 @@
+[
+  {
+    "va": "0x00000070",
+    "role": "Check whether a renderer stamp has retired without waiting.",
+    "inputs": "The mapped image, 64-bit stamp and result slot.",
+    "outputs": "Returns a completion bit from the lane ticket or frame ledger. Stock labels use the original query. Unknown native stamps report an error.",
+    "source": "crates/sv-frame/src/startup_frame_completion.rs"
+  },
+  {
+    "va": "0x00C890B5",
+    "role": "Separate native descriptor retirement from the two legacy descriptor pools.",
+    "inputs": "The stream receiver array entry in R12 and its descriptor word at +0x18.",
+    "outputs": "Native tokens bypass pool release and rejoin the original cleanup. Stock records replay the load and null check.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py"
+  },
+  {
+    "va": "0x00C94B92",
+    "role": "Separate native descriptor retirement from the two legacy descriptor pools.",
+    "inputs": "The auxiliary backing record in R13 and its descriptor word at +0x18.",
+    "outputs": "Native tokens bypass pool release and rejoin the original cleanup. Stock records replay the load and null check.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py"
+  },
+  {
+    "va": "0x0195D300",
+    "role": "Update four shader user words on the compute wrapper.",
+    "inputs": "The context wrapper, four 32-bit words and the caller address. The selected stage supplies the user-data base.",
+    "outputs": "Updates the lane mirror and active recording scope, retiring displaced legacy references. Returns void. Stock calls replay the setter.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_ctx_interface.rs"
+  },
+  {
+    "va": "0x0195D440",
+    "role": "Update four shader user words on the graphics wrapper.",
+    "inputs": "The context wrapper, four 32-bit words and the caller address. The selected stage supplies the user-data base.",
+    "outputs": "Updates the lane mirror and active recording scope, retiring displaced legacy references. Returns void. Stock calls replay the setter.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_ctx_interface.rs"
+  },
+  {
+    "va": "0x0196D630",
+    "role": "Refresh camera constants from the current engine camera.",
+    "inputs": "Camera pointer, camera semantic ID, mask settings and requested vector count.",
+    "outputs": "Updates the camera mirror and computes the constant block. The binding stays unchanged for a missing semantic or an enabled mask with zero vectors.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_renderer_context.rs"
+  },
+  {
+    "va": "0x019772FB",
+    "role": "Capture a row 189 structured ring upload at the selected memcpy call.",
+    "inputs": "Lock record, selected lane destination, source and byte count in 20-byte rows, up to 256 rows.",
+    "outputs": "Copies the prefix into the native ring and returns the original destination. Unowned lanes use memcpy. Invalid ranges stop the upload.",
+    "source": "crates/sv-prim/src/startup_prim_misc_row189_shell.rs"
+  },
+  {
+    "va": "0x0197749B",
+    "role": "Capture a row 189 structured ring upload at the selected memcpy call.",
+    "inputs": "Lock record, selected lane destination, source and byte count in 20-byte rows, up to 256 rows.",
+    "outputs": "Copies the prefix into the native ring and returns the original destination. Unowned lanes use memcpy. Invalid ranges stop the upload.",
+    "source": "crates/sv-prim/src/startup_prim_misc_row189_shell.rs"
+  },
+  {
+    "va": "0x0197A7F0",
+    "role": "Apply an interned render configuration to the current renderer context.",
+    "inputs": "Technique words, pass rows, context, configuration record, selector and variation.",
+    "outputs": "Selects the current pass row and updates the configuration, stage pair, primitive type, dirty flags and any pass stencil reference.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_config_bind.rs"
+  },
+  {
+    "va": "0x01989580",
+    "role": "Prepare selected native attachments before the original target preparation code.",
+    "inputs": "Renderer context and its selected colour and depth bindings.",
+    "outputs": "Prepares the native targets and resumes the stock body. Resolution failures stop before incompatible targets are used.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_reader_chokes.py"
+  },
+  {
+    "va": "0x01989C88",
+    "role": "Check the colour backing before calling the console materializer.",
+    "inputs": "Renderer context, backing from the selected target, flags and inclusive mip and layer ranges.",
+    "outputs": "Stock backings enter the original materializer. A native backing stops here to avoid using a console descriptor.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_reader_chokes.py"
+  },
+  {
+    "va": "0x01989CBF",
+    "role": "Handle the selected depth and stencil clear before the console metadata operations.",
+    "inputs": "Renderer context in R12, the depth-clear request and the current stencil selection.",
+    "outputs": "Native clears resume at 0x01989EDA for stock CPU invalidations. Stock targets replay the depth load. Errors stop the clear.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_reader_depth_arm.py"
+  },
+  {
+    "va": "0x022EDB90",
+    "role": "Handle the wrapped UI colour clear before console resource bookkeeping.",
+    "inputs": "Caller, current context, selected colour attachments, mask and clear values.",
+    "outputs": "A native UI clear skips the stock clear body. Other requests continue through the engine clear path.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_toolkit_ops.py"
+  },
+  {
+    "va": "0x022EDE80",
+    "role": "Replace the fullscreen default clear draw when all selected attachments have native owners.",
+    "inputs": "Renderer context, colour-slot mask, float4 clear colours and depth in XMM0.",
+    "outputs": "Records the clear and returns in place of the draw. Stock requests replay the prologue. A recording error stops the operation.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_toolkit_ops.py"
+  },
+  {
+    "va": "0x02466474",
+    "role": "Resolve the rage_bink movie effect at the original startup lookup.",
+    "inputs": "The startup archive’s mounted effect readiness and semantic IDs for rage_bink.",
+    "outputs": "Retains the binding for pass registration. Falls back to the original lookup when preparation returns no binding.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x02466481",
+    "role": "Build the four movie pass views at the registration tail call.",
+    "inputs": "Mounted rage_bink effect, technique selectors, vertex recipe and output format.",
+    "outputs": "Registers CPU views in selector order 1, 0, 3, 2 with source-alpha blending and depth disabled. No movie draw is submitted here. Without a native binding, registration stays stock.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x02466AF3",
+    "role": "Prepare the script movie effect and rendering recipe.",
+    "inputs": "Mounted bink_script_utils effect, technique 0, semantic 0x04ED and current policy and final formats.",
+    "outputs": "On native success publishes the recipe and bypasses duplicate stock stores. The observed formats were 0x18 and 0x1C. Missing effect entries use the original call.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x02588ACE",
+    "role": "Find the Scaleform depth record at mask begin.",
+    "inputs": "HAL context at +0x9BA0 or the top target at [RDI - 0x340], its +0x18 holder and the holder’s +0x28 depth field.",
+    "outputs": "RCX receives the live context depth at +0x12510 or the retained depth record. A missing link yields zero for stock provisioning.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_sf_hal_draw.py"
+  },
+  {
+    "va": "0x025896FD",
+    "role": "Find the Scaleform depth record at mask rebind.",
+    "inputs": "HAL context at +0x9BA0 or the top target at [RAX - 0x340], its +0x18 holder and the holder’s +0x28 depth field.",
+    "outputs": "RDX receives the live context depth at +0x12510 or the retained depth record. A missing link yields zero for stock provisioning.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_sf_hal_draw.py"
+  },
+  {
+    "va": "0x025FEB2F",
+    "role": "Route the hair key-bank dirty arm around a missing console context.",
+    "inputs": "Renderer context in RDI and, for the live context path, slot word 0x0E63A808.",
+    "outputs": "A live context loads the slot into EAX. A null context logs once and rejoins at 0x025FE895 without console slot or release-list writes. The native item reads the bank at dispatch.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x02846300",
+    "role": "Scope the water lookup readback around one run of the engine producer.",
+    "inputs": "Water owner, selected compute stage, source grids and the result ring at owner +0x220740.",
+    "outputs": "For native CS 1409 the original body runs once under the readback scope. Other stages replay the entry. A failed scope stops the operation.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_water_readback.py"
+  },
+  {
+    "va": "0x02ADF11B",
+    "role": "Record the inline shadow tile depth copy through the native compute owner.",
+    "inputs": "Smart-blit effect, R14 context, stack frame and current tile arguments in R13, R15 and RBX.",
+    "outputs": "A native dispatch rejoins at 0x02ADF2A1 after the original dispatch. The stock path retains stage selection and console recording.",
+    "source": "tools/title-startup/installers/effects/attach_ps5_shadow_blit_readers.py"
+  },
+  {
+    "va": "0x02ADF9FA",
+    "role": "Check the shadow depth blit configuration before the engine binds it.",
+    "inputs": "Smart-blit effect from 0x0BE49930 and the copyDepthBlit configuration.",
+    "outputs": "Restores the effect in RDX for the original CPU bind when supported. Unsupported native readers stop here. The draw has a separate hook.",
+    "source": "tools/title-startup/installers/effects/attach_ps5_shadow_blit_readers.py"
+  },
+  {
+    "va": "0x02C16B29",
+    "role": "Allow Scaleform InitHAL to build the mesh cache without a console context.",
+    "inputs": "Mesh cache, HAL owner, RSI context, renderer availability and InitHAL caller.",
+    "outputs": "Leaves the native context slot null and resumes stock staging and page creation. The engine determines success. Other calls retain the original null check.",
+    "source": "tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py"
+  },
+  {
+    "va": "0x02C1F3B7",
+    "role": "Provide native backing for immutable seeded uniforms after the shared factory count check.",
+    "inputs": "The destination record, source descriptor, caller frame and initial uniform data.",
+    "outputs": "Retains a native binding keyed by the record. The original CPU builder and cache stores remain in place. No console resource ID is published.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_seeded_uniform.rs"
+  },
+  {
+    "va": "0x02C1F56E",
+    "role": "Allocate mapped backing for supported count-and-stride seed requests.",
+    "inputs": "Destination shell in R14, source span, count, low 12 bits of the stride and factory caller frame.",
+    "outputs": "Native success puts the coherent mapping in RAX. Allocation failure takes the original false branch. Other requests replay the stock calculation.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_misc.py"
+  },
+  {
+    "va": "0x02C20D55",
+    "role": "Upload the depth-of-field quad vertex data from its original construction call.",
+    "inputs": "Quad owner, original buffer shell and source descriptor for the 80-byte vertex span.",
+    "outputs": "Native handling retains the quad vertex buffer and skips the original upload. Unowned calls use the stock factory.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row179_depth_of_field.py"
+  },
+  {
+    "va": "0x02C20DE6",
+    "role": "Upload the depth-of-field quad index data from its original construction call.",
+    "inputs": "Quad owner, original buffer shell and source descriptor for the 8-byte index span.",
+    "outputs": "Native handling retains the quad index buffer and skips the original upload. Unowned calls use the stock factory.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row179_depth_of_field.py"
+  },
+  {
+    "va": "0x02C22327",
+    "role": "Create the vertex buffer for the first TrailIntersect mesh.",
+    "inputs": "Vertex count, stride, source descriptor and construction call site.",
+    "outputs": "The native arm returns zero in RAX, retaining successful allocations in the geometry owner. The stock arm calls the original buffer constructor.",
+    "source": "tools/title-startup/installers/effects/attach_ps5_trail_geometry.py"
+  },
+  {
+    "va": "0x0315DCFC",
+    "role": "Record the weathering reset dispatch for CS 3148.",
+    "inputs": "Selected mip, image dimensions and the weathering reset bindings.",
+    "outputs": "Native recording skips the legacy dispatch and resumes at 0x0315DEDE with R14D and the stack dimension term restored. The stock arm keeps the original dispatch.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_weathering3.py"
+  },
+  {
+    "va": "0x03160A1F",
+    "role": "Refresh the full weathering vertex buffer from the engine stack.",
+    "inputs": "Type 0 destination pointing at the weathering shell and a type 1 source descriptor for 176 bytes.",
+    "outputs": "Writes the entire native vertex allocation. A different destination or an unowned shell uses the original copy.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_weathering3.rs"
+  },
+  {
+    "va": "0x03162ADF",
+    "role": "Check the effect owner before the waterTex wet-update selector reads console pass data.",
+    "inputs": "The row 181 effect state for waterTex, whose stock selector chooses variation 5 or 6.",
+    "outputs": "Stock ownership replays the effect load. A native effect stops at this reader before a console pass is accessed.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row181_rest.py"
+  },
+  {
+    "va": "0x035099F6",
+    "role": "Reuse the mounted billboard_nobump reset selector instead of scanning the effect a second time.",
+    "inputs": "The newly created billboard bank roots, element count, precomputed reset selector and engine value in AX.",
+    "outputs": "Initializes populated native roots, stores AX at 0x0BF2AF34 and loads the selector into AL before 0x03509A30. The stock arm scans the effect.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_tailB.py"
+  },
+  {
+    "va": "0x03C5CEA3",
+    "role": "Capture the vehicle interior colour state after the engine interns it.",
+    "inputs": "The 16-bit state ID in AX and the 68-byte key at RBP minus 0x54.",
+    "outputs": "The original AX store runs. When enabled, the native registry retains the typed key and clears the previous warmup configuration. Unsupported keys stop capture.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row189_rest.rs"
+  },
+  {
+    "va": "0x03C6338A",
+    "role": "Resolve a missed inline ShotTrajectory lookup before the original effect store.",
+    "inputs": "The lookup result in RCX, FXDB readiness and effect key 0x671A1765.",
+    "outputs": "Stores the stock hit or retained CPU effect at 0x0D51B710. Before FXDB readiness the original store runs. An unresolved miss keeps the stock result.",
+    "source": "tools/title-startup/installers/effects/attach_ps5_effect_params.py"
+  },
+  {
+    "va": "0x03C6731B",
+    "role": "Look up the projected decal hit-detection technique using the mounted effect.",
+    "inputs": "Mapped image, active projected-decal declaration and hit-detection technique hash.",
+    "outputs": "Returns 0x100 combined with the selector byte for the native path. Zero selects the stock scan. A lookup error returns 2.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_projected_decals.rs"
+  },
+  {
+    "va": "0x03E93650",
+    "role": "Unlink a deferred auxiliary view on the F08 planner list.",
+    "inputs": "Mapped image, wrapper, planner slot and return address.",
+    "outputs": "Unpublishes native-only entries once. For stock entries removes any placed-view lookup before the original unlink. Existing recordings keep their leases.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_deferred_views.rs"
+  },
+  {
+    "va": "0x03FD0CF9",
+    "role": "Create two independent images for post-processing history.",
+    "inputs": "The 16-byte source seed and root cells at 0x0BF0F080 and 0x0BF0F088.",
+    "outputs": "Uploads the seed into two 1 by 1 RGBA32F images. Existing stock roots keep the original constructor. Allocation failure returns status 3.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_postfx_history_pair.rs"
+  },
+  {
+    "va": "0x03FD0D0D",
+    "role": "Refresh the C62 display context bank after engine target construction.",
+    "inputs": "Display width and height, six root records and three aliases with matching backing identities.",
+    "outputs": "Publishes native images and transient views for changed roots. Retires stale lookups while retaining outstanding leases. Inconsistent aliases fail publication.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_display_context.rs"
+  },
+  {
+    "va": "0x040D425A",
+    "role": "Select the storage cleanup path when reinitializing an existing transient texture.",
+    "inputs": "Existing backing in R12, previous storage pointer and the native ownership record.",
+    "outputs": "Native storage bypasses the legacy release branches. Stock storage uses the original calculation. Unsupported pool or allocator state stops the release.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py"
+  },
+  {
+    "va": "0x04192787",
+    "role": "Track each river flow-cache tile immediately after its factory returns.",
+    "inputs": "Tile cell in RBX, root wrapper, alias, shared image backing and tile offset in R13.",
+    "outputs": "Registers the root and alias against the existing image. Stock code reloads the root and advances by 0x290. A publication error stops the loop.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_river.rs"
+  },
+  {
+    "va": "0x041C2B59",
+    "role": "Resolve six numeric compute-item semantics after technique selection.",
+    "inputs": "Writable compute item, mapped image and six class/hash pairs resolved through the engine and mounted tables.",
+    "outputs": "Writes 16-bit IDs at +0x32, +0x34, +0x36, +0x38, +0x3E and +0x40. Leaves the technique and intervening fields intact. Returns void.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_compute_item_entries.rs"
+  },
+  {
+    "va": "0x041CCA1B",
+    "role": "Resolve a missed inline ShallowWaterSim lookup before the original effect store.",
+    "inputs": "The lookup result in RDX, FXDB readiness and effect key 0xF26C5B5A.",
+    "outputs": "Stores the stock hit or retained CPU effect at 0x0B1775F8. Before FXDB readiness the original store runs. A ready miss stops before an unconditional dereference.",
+    "source": "tools/title-startup/installers/effects/attach_ps5_effect_params.py"
+  },
+  {
+    "va": "0x041CD0C9",
+    "role": "Resolve a missed inline WaterSimMgr lookup before the original effect store.",
+    "inputs": "The lookup result in RCX, FXDB readiness and effect key 0x9BE32E94.",
+    "outputs": "Stores the stock hit or retained CPU effect at R13 + 0x446980. Before FXDB readiness the original store runs. A ready miss stops before an unconditional dereference.",
+    "source": "tools/title-startup/installers/effects/attach_ps5_effect_params.py"
+  },
+  {
+    "va": "0x053B9DD0",
+    "role": "End water readback tracking when a grid triple is destroyed.",
+    "inputs": "Grid shell passed to the destructor and the associated CS 1409 readback receipts.",
+    "outputs": "Removes the ring’s readback receipts. The engine destructor releases view references before the three roots.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py"
+  },
+  {
+    "va": "0x05C74B2A",
+    "role": "Mirror the startup slot-table refresh after the engine copies the canonical data.",
+    "inputs": "Original memcpy arguments and the map cell holding the selected lane and its CPU destination.",
+    "outputs": "Keeps the CPU copy, updates the separate native view buffer when owned and resumes at 0x05C74B2F. A failed mirror stops the refresh.",
+    "source": "tools/title-startup/installers/prim/attach_ps5_prim_misc.py"
+  },
+  {
+    "va": "0x062F838F",
+    "role": "Check ownership before the second tiled lighting access to the structured range at 0x0B5E8ED0.",
+    "inputs": "Mapped image, call site, buffer mask and index.",
+    "outputs": "Stock ownership resumes the range access. A native root reports the missing binding and stops before console bookkeeping.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_lighting_buffers.rs"
+  },
+  {
+    "va": "0x062F8972",
+    "role": "Check the three tile-mask aliases before the engine copies them to the job.",
+    "inputs": "The deferred_tiled owner and row 180 alias cells at 0x0B9AAB00, 0x0B9AAB08 and 0x0B9AAB10.",
+    "outputs": "The engine publishes job fields +0x110, +0x20 and +0x100. Native aliases can leave null guest cells. Incompatible ownership stops publication.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_masks.rs"
+  },
+  {
+    "va": "0x062F89AD",
+    "role": "Select the deferred shadow-mask screen-bounds alias for the job.",
+    "inputs": "Selector at 0x0B9AAE58 and the alias table at 0x0B9AAD30.",
+    "outputs": "Publishes the selected cell at job +0x108. Native selector zero keeps a null guest value backed by the native owner. Other selections follow stock.",
+    "source": "tools/title-startup/installers/post/attach_ps5_deferred_tiled_bounds.py"
+  },
+  {
+    "va": "0x062F8A5E",
+    "role": "Track the whole screen-bounds range before the first use.",
+    "inputs": "The deferred job, the selected alias at +0x108 and the range context matching job +8.",
+    "outputs": "Records a buffer dependency and retains the native lease before 0x062F8AA6. A stock alias replays the range operation. No dispatch occurs here.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_bounds.rs"
+  },
+  {
+    "va": "0x062F8AA6",
+    "role": "Track the tile mask at job +0x100 immediately after the first screen-bounds range.",
+    "inputs": "The job, range context and mask alias from 0x0B9AAB10.",
+    "outputs": "A native alias records a range barrier and retains the buffer. A nonzero guest field runs the original range helper.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_masks.rs"
+  },
+  {
+    "va": "0x062F8BD6",
+    "role": "Check ownership before the legacy laser ray pass selection.",
+    "inputs": "The mapped image, binding site and deferred_tiled CPU owner for compute variation 8 plus twice the Trinity flag.",
+    "outputs": "Replays the original effect load for stock ownership. A native CPU owner reports the unsupported reader and stops. This hook does not dispatch the shader.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_cpu.rs"
+  },
+  {
+    "va": "0x062F8E55",
+    "role": "Reset the three tiled lighting masks with CS 277 even when the light count is zero.",
+    "inputs": "Job aliases at +0x110, +0x20 and +0x100 and the first buffer’s element count.",
+    "outputs": "Records one group per 64 elements, rounding up, and resumes at 0x062F90D5. Missing native inputs stop the reset.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_masks.rs"
+  },
+  {
+    "va": "0x062F91B4",
+    "role": "Handle the portal pipeline selection before the engine decides whether to draw.",
+    "inputs": "The deferred_tiled CPU owner and portal pipeline cell at 0x0B3EFC60.",
+    "outputs": "Stock runs the bind. Native ownership skips the console bind and preserves the later feature and count tests. The selected draw has its own guard.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_cpu.rs"
+  },
+  {
+    "va": "0x062F9B83",
+    "role": "Reset screen bounds after the engine formats a nonempty record list.",
+    "inputs": "Record count at job +0x28, screen-bounds alias at +0x108 and the recording context.",
+    "outputs": "Native CS 278 resets eight-byte records to {0xFFFF, 0} in groups of 64, then rejoins at 0x062F9DD1. Stock ownership replays the original code.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_bounds.rs"
+  },
+  {
+    "va": "0x062F9D8D",
+    "role": "Track the whole screen-bounds range after the optional reset, including zero-count jobs.",
+    "inputs": "The deferred job, the selected alias at +0x108 and the range context matching job +8.",
+    "outputs": "Records a buffer dependency and retains the native lease before 0x062F9DD1. A stock alias replays the range operation. No dispatch occurs here.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_bounds.rs"
+  },
+  {
+    "va": "0x062FA67D",
+    "role": "Check ownership before the legacy derived light cluster pass selection.",
+    "inputs": "The mapped image, binding site and deferred_tiled CPU owner for technique 1 variation 6, CS 281.",
+    "outputs": "Replays the original effect load for stock ownership. A native CPU owner reports the unsupported reader and stops. This hook does not dispatch the shader.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_cpu.rs"
+  },
+  {
+    "va": "0x062FA9A4",
+    "role": "Check ownership before the legacy shadow-mask offset pass selection.",
+    "inputs": "The mapped image, binding site and deferred_tiled CPU owner for technique 1 variation 4, CS 279.",
+    "outputs": "Replays the original effect load for stock ownership. A native CPU owner reports the unsupported reader and stops. This hook does not dispatch the shader.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_cpu.rs"
+  },
+  {
+    "va": "0x062FB8A3",
+    "role": "Record the laser-light fallback when lights exist and the ray-tracing scene is inactive.",
+    "inputs": "Light count, recording context and eight-byte-stride transfer alias at job +0x10.",
+    "outputs": "CS 282 writes 0x7F7FFFFF at the start of each indexed record in groups of 32. The native arm resumes at 0x062F8E37 with the ray flag clear.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_laser_fallback.rs"
+  },
+  {
+    "va": "0x062FCE7C",
+    "role": "Check ownership before the light proxy uses its mode-two unsigned buffer.",
+    "inputs": "Row 180 slot index for 0x0B9AAB20, mapped image and reader site.",
+    "outputs": "Allows the stock load when no native owner is present. A native buffer or failed lookup stops this legacy reader before binding.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_mode2_buffers.rs"
+  },
+  {
+    "va": "0x0633A1FE",
+    "role": "Release the weathering vertex buffer before the engine destroys its shell.",
+    "inputs": "Mapped image and vertex shell passed to the original destructor.",
+    "outputs": "Retires any native owner, then runs the stock destructor, which tolerates a null storage field.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_weathering3.py"
+  },
+  {
+    "va": "0x0633AF55",
+    "role": "Record the weathering accumulation dispatch for CS 3145.",
+    "inputs": "RBX context slot tables and the selected mip dimensions of the texture at 0x0B3F4ED0.",
+    "outputs": "Native recording skips the legacy dispatch and resumes at 0x0633B0F8 after covering the mip in 8 by 8 groups. The stock arm keeps the original dispatch.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_weathering3.py"
+  },
+  {
+    "va": "0x0633BFE2",
+    "role": "Record the weathering tile classification dispatch for CS 3146.",
+    "inputs": "R14 context bindings and the tile counts at 0x0B3F53E4 and 0x0B3F53E8.",
+    "outputs": "Native recording skips the legacy dispatch and resumes at 0x0633C15F after one workgroup per tile. The stock arm keeps the original dispatch.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_weathering3.py"
+  },
+  {
+    "va": "0x0633C3E5",
+    "role": "Check the weathering effect before this legacy reader loads its console stage data.",
+    "inputs": "Weathering effect cell at 0x0B3F4EB8 and CPU pass-table ownership.",
+    "outputs": "Replays stock for an empty or foreign cell. A native CPU effect logs the unsupported site and stops before stage access.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_weathering3.rs"
+  },
+  {
+    "va": "0x0633C8E8",
+    "role": "Record the weathering indirect argument generation dispatch for CS 3147.",
+    "inputs": "Weathering effect, tile resources and the indirect draw argument buffer.",
+    "outputs": "Native recording skips the legacy dispatch and resumes at 0x0633CA6F after recording the argument generator. The stock arm keeps the original dispatch.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_weathering3.py"
+  },
+  {
+    "va": "0x0633D99A",
+    "role": "Check that the tiled weathering bin draw has an argument generator.",
+    "inputs": "The weathering effect cell and the generator record for the active recording.",
+    "outputs": "Replays the effect load for stock ownership or a native effect with a generator. Otherwise stops before the downstream bind and indirect draw.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_weathering3.rs"
+  },
+  {
+    "va": "0x0633D9DE",
+    "role": "Check the C09 indirect argument object before the weathering bin draw.",
+    "inputs": "Argument cell at 0x0B3F53B8, native buffer ownership and current generator record.",
+    "outputs": "Allows the stock load when unowned or when the native generator is available. Otherwise stops before the shared draw at byte offset 16 times the bin index.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_ph_g3.rs"
+  },
+  {
+    "va": "0x0699CB9E",
+    "role": "Prepare the silhouettelayer declaration from the mounted effect catalog.",
+    "inputs": "Mapped image, mounted effect generation and four technique lookups.",
+    "outputs": "Retains the effect and publishes selector bytes in storage order, with 0xFF for missing techniques. The native path restores DL from the fourth selector.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_silhouettelayer.rs"
+  },
+  {
+    "va": "0x0699CF0A",
+    "role": "Warm the silhouette layer’s alternate pass configurations.",
+    "inputs": "Four selector slots, default and water colour IDs, main and water depth IDs and the raster preset.",
+    "outputs": "Keeps available configurations in their original slots and sets the ready byte at 0x0BF05160. Without a native owner the stock warmup runs.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_silhouettelayer.rs"
+  },
+  {
+    "va": "0x0699ED69",
+    "role": "Retire the first generated row 181 vertex mesh before stock teardown.",
+    "inputs": "Mapped image, mesh ordinal zero and the current shell slot.",
+    "outputs": "Releases the native mesh registration if present. The original slot load, destructor and clear still run on either ownership path.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row181_vertices.py"
+  },
+  {
+    "va": "0x069A0199",
+    "role": "Retire the river flow-cache tile selected by the teardown loop.",
+    "inputs": "Mapped image, tile index in R14 and the tracked root and alias pair.",
+    "outputs": "Retires the alias before the root, then resumes the original CPU teardown.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_river.rs"
+  }
+]

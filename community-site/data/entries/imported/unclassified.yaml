@@ -29990,6 +29990,19 @@
         va: "0x0B9AABA8"
   evidence:
     level: unreviewed
+- id: data.tiled-lighting-argument-storage-view
+  name: TiledLightingArgumentStorageView
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AABC8"
+  evidence:
+    level: unreviewed
 - id: data.g-deferred-tiled-loop-root-a
   name: g_DeferredTiledLoopRootA
   kind: data
@@ -30118,6 +30131,19 @@
     addresses:
       ps5-1.00:
         va: "0x0B9AAED0"
+  evidence:
+    level: unreviewed
+- id: data.tiled-lighting-recipe-cells
+  name: TiledLightingRecipeCells
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAED8"
   evidence:
     level: unreviewed
 - id: data.regular-pixel-arm-store-slot
@@ -35790,6 +35816,19 @@
     addresses:
       ps5-1.00:
         va: "0x0BF6DF20"
+  evidence:
+    level: unreviewed
+- id: data.tiled-lighting-indirect-buffer-root
+  name: TiledLightingIndirectBufferRoot
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BF6DFB0"
   evidence:
     level: unreviewed
 - id: data.g-pass46-to55-depth-root

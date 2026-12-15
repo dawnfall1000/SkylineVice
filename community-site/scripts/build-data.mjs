@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { loadContracts } from './contracts.mjs';
 import { attachLocations } from './pinned-map.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -56,6 +57,8 @@ for (const {va, ...anchor} of proof.anchors) {
   if (!byAddress.has(va)) byAddress.set(va, []);
   byAddress.get(va).push(anchor);
 }
+const contracts = loadContracts(root);
+const missingContracts = [];
 let verified = 0;
 for (const e of entries) {
   if (!['function', 'site'].includes(e.kind)) continue;
@@ -71,6 +74,14 @@ for (const e of entries) {
       `Compare the baseline and staged PE at RVA ${rva(va + 0x10000)}.`,
       `Follow the installed ${hook.kind} to .svtext at RVA ${rva(hook.target)}.`,
     ], expect: `Staged PE SHA-256 ${proof.staged_sha256}`});
+    const contract = contracts.get(va);
+    if (contract) {
+      const originalRole = e.use?.role;
+      e.use = {...e.use, ...contract};
+      if (originalRole && originalRole !== contract.role)
+        e.use.notes = [originalRole, e.use.notes].filter(Boolean).join(' ');
+      contracts.delete(va);
+    } else missingContracts.push(rva(va));
     verified++;
     hooks.delete(va);
   }
@@ -78,6 +89,11 @@ for (const e of entries) {
   e.locate.anchors = anchors;
 }
 if (hooks.size) throw Error(`${hooks.size} installed hooks missing from the Engine Map. Run npm run refresh.`);
+console.log(`${verified - missingContracts.length}/${verified} installed hooks documented, ${contracts.size} inactive contracts`);
+if (missingContracts.length) {
+  console.warn('Missing hook contracts ' + missingContracts.join(' '));
+  if (process.argv.includes('--require-contracts')) throw Error('Incomplete installed hook documentation');
+}
 console.log(`${verified} entries with verified installed hooks`);
 attachLocations(root, entries, builds.find(b => b.id === renderer.build), process.argv.includes('--refresh-anchors'));
 const trace = JSON.parse(readFileSync(join(root, 'data/import-coverage.json'), 'utf8'));
@@ -178,7 +194,7 @@ const out = {
     anchors: e.locate.anchors ?? [],
     importTrace: e.importTrace,
     addresses: Object.fromEntries(Object.entries(e.locate.addresses).map(([b, a]) => [b, { va: a.va, related: a.related ?? [] }])),
-    use: { role: e.use?.role ?? null, inputs: e.use?.inputs ?? null, outputs: e.use?.outputs ?? null, gates: e.use?.gates ?? [], notes: e.use?.notes ?? null },
+    use: { implementation: e.use?.implementation ?? null, contractFile: e.use?.contractFile ?? null, role: e.use?.role ?? null, inputs: e.use?.inputs ?? null, outputs: e.use?.outputs ?? null, gates: e.use?.gates ?? [], notes: e.use?.notes ?? null },
     calls: (e.calls ?? []).map((c) => ({ to: c.to, kind: c.kind, note: c.note ?? null })),
     evidence: { level: e.evidence.level, limits: e.evidence.limits ?? null },
     topics: e.topics ?? [],

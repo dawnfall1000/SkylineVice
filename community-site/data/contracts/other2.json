@@ -1,0 +1,387 @@
+[
+  {
+    "va": "0x02F9224F",
+    "role": "Select ComputeProjDecalResolve from the mounted visibility-buffer effect.",
+    "inputs": "Image base and lookup site selecting technique hash 0xE3A5891E.",
+    "outputs": "R12 receives the selector or 0xFF for a miss. The bridge tags the result with 0x100. Zero replays the original scan when native declarations are inactive. Status 2 reports a lookup failure.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_projected_decals.rs"
+  },
+  {
+    "va": "0x02F9266D",
+    "role": "Declare visibility-buffer access before the lane 1 tracking call at 0x02F926BC.",
+    "inputs": "Image base, reader site, native VFX buffer owner and current primary recording.",
+    "outputs": "Records state 0x85 for the whole buffer and keeps the owner alive. Stock resumes with its null check. Absent ownership or disabled tracking uses stock directly. Mixed ownership or a missing recording fails.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row189_vfx_vbuffer.rs"
+  },
+  {
+    "va": "0x02F93028",
+    "role": "Declare visibility-buffer access before the lane 1 tracking call at 0x02F93077.",
+    "inputs": "Image base, reader site, native VFX buffer owner and current primary recording.",
+    "outputs": "Records state 0x85 for the whole buffer and keeps the owner alive. Stock resumes with its null check. Absent ownership or disabled tracking uses stock directly. Mixed ownership or a missing recording fails.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row189_vfx_vbuffer.rs"
+  },
+  {
+    "va": "0x0354A300",
+    "role": "Initialize the three terrain virtual texture atlases on the cold path.",
+    "inputs": "Clear colour at 0x09ABCB70, atlas roots at 0x0C36BA08, 0x0C36BA10 and 0x0C36BA18, and an active frame recording.",
+    "outputs": "Records BC1 copies into the selected cells and sets the ready byte at 0x0C373100. Without a recording the byte stays clear for retry.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_terrain_vt.rs"
+  },
+  {
+    "va": "0x0354A3C7",
+    "role": "Set up the terrain feedback buffers before processing page requests. The outer feedback hook at 0x0354A3AF bypasses this site.",
+    "inputs": "Current grid ring at 0x0C36BA50, raw range at 0x0C36BA60 and compute context.",
+    "outputs": "Records the clear with CS_ClearFeedbackSetup and rejoins at 0x0354A85B. Stock resources retain their original setup.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_terrain_compute.rs"
+  },
+  {
+    "va": "0x0354A94C",
+    "role": "Check the terrain lookup texture before the original semantic bind. The outer feedback hook at 0x0354A3AF bypasses this site.",
+    "inputs": "The record loaded from 0x0C36BA48 and its ownership in the native resource registry.",
+    "outputs": "A stock record can proceed to the bind. A native record stops before the console context consumes it.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_terrain_ped.rs"
+  },
+  {
+    "va": "0x0354A982",
+    "role": "Process page feedback with compute stage 2689. The outer feedback hook at 0x0354A3AF bypasses this site.",
+    "inputs": "Selector 1, the 240 by 135 R32_UINT lookup, packed page table buffer, mip count and recording context.",
+    "outputs": "Records 31 by 17 groups per mip to update the page table. Zero mips skip the dispatch. Stock ownership replays the original path. Invalid native bindings return status 2.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_terrain_feedback.rs"
+  },
+  {
+    "va": "0x0354AC29",
+    "role": "Build the list of feedback requests with compute stage 2690. The outer feedback hook at 0x0354A3AF bypasses this site.",
+    "inputs": "Selector 1, packed page table, current ring rotation and epoch, page side, mip count and context.",
+    "outputs": "Records a write to the selected grid slot for later CPU readback. Zero mips skip the dispatch. A stock route replays the original code. Invalid native bindings return status 2.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_terrain_feedback.rs"
+  },
+  {
+    "va": "0x0354B085",
+    "role": "Check the terrain ring before and after the original grid lock. The outer feedback hook at 0x0354A3AF bypasses this site.",
+    "inputs": "Grid shell at 0x0C36BA50, three root records, returned host pointer and writer retirement state.",
+    "outputs": "A successful retired lock allows the 2048-byte grid copy. A busy slot preserves the previous CPU grid. Stock rings keep their lock result. Stale native records fail.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_grid_roots.rs"
+  },
+  {
+    "va": "0x0354BD02",
+    "role": "Supply the terrain_virtual_texture effect for pass selection. The outer page hook at 0x0354BC2E skips this block.",
+    "inputs": "Image base, native terrain effect owner and the original effect cell at 0x0C36C290.",
+    "outputs": "Returns an object with technique and pass tables. Zero replays the stock load when unowned. One stops if the native object cannot be built.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_rest.rs"
+  },
+  {
+    "va": "0x0354BD12",
+    "role": "Check the selected terrain configuration before binding. The outer page hook at 0x0354BC2E skips this block.",
+    "inputs": "Terrain effect ownership and the warmup record stored at 0x0C36C2B0.",
+    "outputs": "Status 0 replays the load into RCX for the original binder. Status 2 stops a native owner from binding a missing record.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_rest.rs"
+  },
+  {
+    "va": "0x0354CEE6",
+    "role": "Compress terrain source mip zero into the atlas. The outer page hook at 0x0354BC2E skips this block.",
+    "inputs": "Compression job at 0x0C36BA20, selected source plane and packed width and height clamped to 0x528.",
+    "outputs": "Returns the engine backing for the recorded BC1 operation. Zero replays stock, 1 preserves a null result and 2 stops an unsupported request.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_texture_compression_dispatch.rs"
+  },
+  {
+    "va": "0x0354D139",
+    "role": "Copy compressed atlas regions into a terrain page. The outer page hook at 0x0354BC2E skips this block.",
+    "inputs": "Return site, copy context, source and destination requests, atlas planes and packed job coordinates.",
+    "outputs": "Records the region transfer and resumes the job loop at 0x0354D13E. Invalid native requests stop the copy.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_terrain_copy.rs"
+  },
+  {
+    "va": "0x0354D31B",
+    "role": "Clear the terrain indirection image when its pending byte is set. The outer hook at 0x0354D2FD uses the recorder directly.",
+    "inputs": "Pending flag at 0x0C36C2C0, paged image at 0x0C36C2D0, mip geometry and frame recording.",
+    "outputs": "The recorded clear allows the pending flag to reset. Deferral leaves it set for retry.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_terrain_compute.rs"
+  },
+  {
+    "va": "0x0354D6F4",
+    "role": "Remap terrain page entries for a nonempty job batch. The outer hook at 0x0354D2FD uses the recorder directly.",
+    "inputs": "The selected batch count at +4, 32-byte jobs at +8 and the R16_UINT indirection mip views.",
+    "outputs": "Records remap passes against the selected mip views. The original loop exit is 0x0354E09B.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_terrain_indirection.rs"
+  },
+  {
+    "va": "0x0354E126",
+    "role": "Apply packed terrain indirection updates. The outer hook at 0x0354D2FD uses the recorder directly.",
+    "inputs": "Batch chosen by 0x0C36C324, count at +4, eight-byte records at +8 and the page image mip table.",
+    "outputs": "Records the update dispatch into the R16_UINT mip views. The original batch tail is 0x0354E601.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row181_terrain_indirection.rs"
+  },
+  {
+    "va": "0x0363B4ED",
+    "role": "Expand the diagnostic map rectangle into CPU graphics configurations.",
+    "inputs": "Mounted im pass, topology 5, rectangle declaration and the blend ID stored earlier by the caller.",
+    "outputs": "Native preparation retains the configurations and takes cleanup with an empty stock stage vector. Status 0 replays the original append and intern calls. Status 2 flags invalid inputs.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_map_diagnostic_warmup.rs"
+  },
+  {
+    "va": "0x0363C068",
+    "role": "Resolve the map fog-of-war effect for startup.",
+    "inputs": "The mapped image, lowercase uimap lookup and mounted effect catalog.",
+    "outputs": "Retains the fog declaration for warmup and resumes at 0x0363C216. Status 0 retries the original lookup and 2 flags invalid state.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_map_fow.rs"
+  },
+  {
+    "va": "0x0363C32D",
+    "role": "Prepare fog-of-war graphics recipes on the main thread.",
+    "inputs": "Published map fog effect, selected passes and fixed state identities.",
+    "outputs": "Retains 18 CPU configurations on this build and resumes at 0x0363C4F2. Status 0 takes the original tail and 2 reports invalid state.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_map_fow.rs"
+  },
+  {
+    "va": "0x0363C607",
+    "role": "Resolve the three map effects during mode-two startup.",
+    "inputs": "Full catalog, empty console pointer cells and the names uiMap, minimap and minimap_interior.",
+    "outputs": "Publishes native effect owners and scalar fields. Returns 1 on success, 2 on invalid state or 0, 3 or 4 to repeat the respective missing lookup through its original diagnostic.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_map_effects.rs"
+  },
+  {
+    "va": "0x0363CB88",
+    "role": "Intern the fixed render states used by the map.",
+    "inputs": "Seven 68-byte blend and colour keys and six 24-byte depth and stencil keys from the map initializer.",
+    "outputs": "Publishes state identities and resumes at 0x0363CEDD with original releases intact. Status 0 replays the legacy block and 2 reports invalid state.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_map_states.rs"
+  },
+  {
+    "va": "0x0363D1F5",
+    "role": "Prepare map graphics configurations after the original stream request.",
+    "inputs": "Mounted map program selections, declarations and state IDs for the current image.",
+    "outputs": "Retains CPU recipes and resumes at 0x0363E0C4. Status 0 replays stock, 2 rejects invalid input and 3 raises the original HD effect diagnostic.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_map_warmup.rs"
+  },
+  {
+    "va": "0x03865234",
+    "role": "Retire the standalone heat-haze attachment during nested display teardown.",
+    "inputs": "Mapped image, factory site 0x03869081 and the prior wrapper reloaded into RDI, which may be null.",
+    "outputs": "Removes the native lookup before stock release. Existing frame leases keep the image alive. The original wrapper remains available to the following null check.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_nested_display_bank.rs"
+  },
+  {
+    "va": "0x03865290",
+    "role": "Detach the luminance pyramid when the full-size display slot is released on resize or shutdown.",
+    "inputs": "The mapped image and current pyramid owner at the shared cleanup entry.",
+    "outputs": "Drops the owner and clears its native flag. Success replays the original function prologue so wrapper cleanup continues. A failed detach stops the hook.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_luminance_pyramid.rs"
+  },
+  {
+    "va": "0x03868434",
+    "role": "Create the ripple and puddle target bank for the deferred lighting child.",
+    "inputs": "Live child with three cleared slots and the engine dimensions and formats.",
+    "outputs": "Retains all three images together with six, six and one mip levels respectively. The engine slots remain empty. A failed request publishes no partial bank.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_deferred_lighting_targets.rs"
+  },
+  {
+    "va": "0x03868860",
+    "role": "Associate sampled colour textures with their Vulkan backing for the supported trail, decoration and LUT callers.",
+    "inputs": "Return address, pass key, factory arguments and the wrapper returned by the original constructor.",
+    "outputs": "Retains the native texture by backing identity and returns the original wrapper. Other callers replay stock. Failed publication leaves the stock result intact.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_prim_keyedextra.rs"
+  },
+  {
+    "va": "0x03868D90",
+    "role": "Publish the full-size post-processing attachment after the original factory stores its wrapper.",
+    "inputs": "Receiver, prior wrapper, 14-byte descriptor, 16-byte clear value and factory result.",
+    "outputs": "Keeps the engine wrapper as an identity and registers the native attachment. A null result stays null and allocates no image.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_nested_display_bank.rs"
+  },
+  {
+    "va": "0x03868F2D",
+    "role": "Create the packed display chain at the dimensions selected by display setup.",
+    "inputs": "Prior wrapper, current dimensions, clear value and format 0x1A descriptor with 8 mip levels.",
+    "outputs": "The original slot identifies the sampled chain and per-level views for passes 0x94 through 0x95. A null wrapper leaves the image unpublished.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_nested_display_dimensions.rs"
+  },
+  {
+    "va": "0x0386B97B",
+    "role": "Create the packed lens target at the dimensions selected by display setup.",
+    "inputs": "Prior wrapper, current dimensions, clear value and format 0x1A descriptor with 1 mip level.",
+    "outputs": "The original slot identifies the colour attachment for passes 0x94 through 0xA4. A null wrapper leaves the image unpublished.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_nested_display_dimensions.rs"
+  },
+  {
+    "va": "0x0386B9E1",
+    "role": "Create the unsigned integer display target at the dimensions selected by display setup.",
+    "inputs": "Prior wrapper, current dimensions, clear value and format 0x2A descriptor with 1 mip level.",
+    "outputs": "The original slot identifies the backing shared by the later sampled and writable aliases for passes 0x94 through 0x95. A null wrapper leaves the image unpublished.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_nested_display_dimensions.rs"
+  },
+  {
+    "va": "0x03869081",
+    "role": "Allocate the standalone heat-haze PMT image for receiver offset +0x350.",
+    "inputs": "Receiver in RBX, prior wrapper, zero-interval image descriptor and clear value.",
+    "outputs": "Retains the image and format in the native attachment bank. The thunk returns zero for the original wrapper store. Later rendering needs a separate bind.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_nested_display_bank.rs"
+  },
+  {
+    "va": "0x038691A0",
+    "role": "Allocate the two luminance targets independently for local exposure.",
+    "inputs": "Mapped image and requested width and height.",
+    "outputs": "Returns 1 only when both images exist. A failed allocation returns 0 and preserves any successful sibling. Invalid ownership returns 2.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_local_exposure_images.rs"
+  },
+  {
+    "va": "0x038692E8",
+    "role": "Allocate the local exposure volume after the original enable and pending checks.",
+    "inputs": "Mapped image and 32-byte request carrying width, height, depth and placement.",
+    "outputs": "Retains the native grid and returns 1 on success. A failed allocation returns 0 and invalid ownership returns 2. A 20 by 12 by 32 grid was observed.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_local_exposure_images.rs"
+  },
+  {
+    "va": "0x038695D3",
+    "role": "Expose the mutable sRGB image through its sampled UNORM view.",
+    "inputs": "G4 root at 0x0BF1FAC0, explicit backing and view request.",
+    "outputs": "Retains mip zero and layer zero under alias cell 0x0BF1FB00. Unowned roots can replay stock. Changing a live backing without retirement is rejected.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_post_weather.rs"
+  },
+  {
+    "va": "0x03869635",
+    "role": "Reuse the default sampled UNORM view for this post-weather texture.",
+    "inputs": "G4 root at 0x0BF1FAC8, original default alias request and current backing.",
+    "outputs": "Retains mip zero and layer zero under alias cell 0x0BF1FB08. Unowned roots can replay stock. Changing a live backing without retirement is rejected.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_post_weather.rs"
+  },
+  {
+    "va": "0x03869695",
+    "role": "Reuse the default sampled UNORM view for this post-weather texture.",
+    "inputs": "G4 root at 0x0BF1FAD0, original default alias request and current backing.",
+    "outputs": "Retains mip zero and layer zero under alias cell 0x0BF1FB10. Unowned roots can replay stock. Changing a live backing without retirement is rejected.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_post_weather.rs"
+  },
+  {
+    "va": "0x038696F5",
+    "role": "Reuse the default sampled UNORM view for this post-weather texture.",
+    "inputs": "G4 root at 0x0BF1FAD8, original default alias request and current backing.",
+    "outputs": "Retains mip zero and layer zero under alias cell 0x0BF1FB18. Unowned roots can replay stock. Changing a live backing without retirement is rejected.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_post_weather.rs"
+  },
+  {
+    "va": "0x0386A690",
+    "role": "Create or refresh a colour or depth target with the engine planner.",
+    "inputs": "First and last pass packed into the key, prior wrapper, 14-byte texture description, clear value and creation flags.",
+    "outputs": "Returns the engine wrapper and associates the keyed backing with its native image for later placement. Zero keys keep the standalone factory and its original failure branches.",
+    "source": "crates/sv-prim/src/startup_prim_keyedtarget.rs"
+  },
+  {
+    "va": "0x0386B6AF",
+    "role": "Publish the deferred TAA2 base pair at the factory epilogue before the stack cookie check.",
+    "inputs": "Image base, caller return address, receiver with both root and sampled slots, and shared 14-byte description.",
+    "outputs": "Retains both backings and full sampled views. Zero preserves an absent pair, nondeferred route or null result. Status 2 flags unsupported allocation. This hook does not dispatch TAA2.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_taa_transient_pair.rs"
+  },
+  {
+    "va": "0x0386BC10",
+    "role": "Create or refresh a pass-keyed transient buffer.",
+    "inputs": "Pass interval key, element count, stride, format, usage, format override and prior backing.",
+    "outputs": "Returns an engine backing with a planner node and native buffer ownership for nonzero keys. A zero key forwards to the original typed buffer primitive at 0x025D58D0.",
+    "source": "crates/sv-prim/src/startup_prim_keyedtarget.rs"
+  },
+  {
+    "va": "0x0386BC5A",
+    "role": "Check the storage owned by the previous transient buffer before its release.",
+    "inputs": "Prior record in RBX with flag bit 2 at +0x10 set, its storage pointer at +0x18 and the corresponding pool classification.",
+    "outputs": "Preserves ordinary bucket release and refuses legacy pool writes. A Vulkan buffer lease by itself does not identify the old allocation.",
+    "source": "crates/sv-prim/src/startup_lifetime.rs"
+  },
+  {
+    "va": "0x0386ED5A",
+    "role": "Create the nested subsurface mip chain for the row 180 owner.",
+    "inputs": "Caller route, owner, 14-byte image description, usage and previous image.",
+    "outputs": "Returns a four-level RGBA16F view for the original store at owner +0x90. The CPU packer reads its dimensions. This creation does not establish a GPU consumer.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_nested_subsurface.rs"
+  },
+  {
+    "va": "0x0386EE38",
+    "role": "Initialize the two alternating parameter buffers on the cold subsurface path.",
+    "inputs": "Owner at 0x0BF1FDB0, its empty 64-byte child at +0x98, selector zero, eight elements and 16-byte stride.",
+    "outputs": "Makes two 128-byte roots for the epoch-selected CPU writer. AL carries success or failure back to 0x0386EE3D. Status 2 stops an invalid request.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_nested_geometry.rs"
+  },
+  {
+    "va": "0x03944BA0",
+    "role": "Retain the parent colour state for BlurFilters.",
+    "inputs": "Receiver in RBX and the authored 68-byte colour key in RDI.",
+    "outputs": "Status 1 keeps the key and resumes before the cookie check. Zero replays the colour interner and 2 flags an invalid input.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_blur_effect.rs"
+  },
+  {
+    "va": "0x03944C62",
+    "role": "Resolve the BlurFilters declaration and its classed semantics.",
+    "inputs": "Mapped image, writable owner in R14 and mounted BlurFilters effect.",
+    "outputs": "Retains the effect with 49 techniques and eleven semantic IDs. Status 1 runs the TLS cleanup before buffer setup. Zero replays the original lookup and 2 reports invalid inputs.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_blur_effect.rs"
+  },
+  {
+    "va": "0x03945CFB",
+    "role": "Warm the TurbulentDisplace graphics configurations after lookup-buffer creation.",
+    "inputs": "Mapped image, active effect declaration, colour and depth IDs, raster preset and target format lane.",
+    "outputs": "Retains 27 fullscreen and three noise CPU recipes. An absent native declaration or existing stock effect replays the original path.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_turbulent_displace.rs"
+  },
+  {
+    "va": "0x03945D96",
+    "role": "Resolve TurbulentDisplace from the mounted catalog on a registry miss.",
+    "inputs": "Mapped image, stock hash table and mounted technique and semantic declarations.",
+    "outputs": "Publishes selector bytes 0 through 27 and four semantic IDs with the legacy root left null. A stock hash hit keeps its original lookup and scope handling.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_turbulent_displace.rs"
+  },
+  {
+    "va": "0x03948FC0",
+    "role": "Serve supported effect declarations at the entry to the shared shader registry lookup.",
+    "inputs": "Image base, effect name in RDI, flags in RSI and the guest return address.",
+    "outputs": "A nonzero result returns a CPU effect object containing technique hashes and count. Zero replays the prologue at 0x03948FC6 and continues the regular lookup, including its miss handling.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_next.rs"
+  },
+  {
+    "va": "0x03949C6F",
+    "role": "Resolve projected decal effects together at the hit-detection lookup.",
+    "inputs": "Image base, required hit-detection name, legacy roots and mounted hit, trail and visibility-buffer effects.",
+    "outputs": "Retains all declarations and rejoins before the filesystem scope pop. An existing root or absent catalog entry retries the original lookup. Status 2 diagnoses invalid inputs.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_projected_decals.rs"
+  },
+  {
+    "va": "0x0394A7EF",
+    "role": "Resolve the BlurredEdges effect during startup.",
+    "inputs": "Mapped image, stock registry and mounted effect 11.",
+    "outputs": "Retains four selectors and semantic IDs 0x13D5 and 0x0369. Success preserves the scope pop and resumes at 0x0394A8E9. Zero replays the original lookup and 2 rejects invalid preparation.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_blurred_edges.rs"
+  },
+  {
+    "va": "0x0394ABA7",
+    "role": "Resolve the ApplyFog technique of EntityMask.",
+    "inputs": "Mapped image, writable selector and registry slots and mounted EntityMask declaration.",
+    "outputs": "Retains selector 12 and semantic IDs 0x074C, 0x0024 and 0x03A5. Success preserves the scope decrement. Zero replays the required lookup and 2 stops invalid publication.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_entity_mask.rs"
+  },
+  {
+    "va": "0x0394D3F0",
+    "role": "Translate the engine sampler key into the sampler specification for a slot.",
+    "inputs": "Mapped image, original sampler key, slot index, reduction settings and ownership of the table at 0x0E3BECD0.",
+    "outputs": "Publishes the slot for the native sampler bank when the device has claimed the absent table. A live console table retains stock packing. Unsafe null-table access stops.",
+    "source": "crates/sv-prim/src/startup_state_registry.rs"
+  },
+  {
+    "va": "0x0394D99A",
+    "role": "Resolve decoration_blend before publishing its manager.",
+    "inputs": "Image base, 0x6A0-byte receiver in RBX and mounted decoration_blend effect.",
+    "outputs": "Retains three selectors and five semantic IDs. Success restores DL from receiver +0x65A and rejoins at 0x0394DA28. Zero retries the mandatory lookup and 2 reports invalid input.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_decoration_effect.rs"
+  },
+  {
+    "va": "0x0394DAD3",
+    "role": "Create the decoration constants buffer with the original initializer.",
+    "inputs": "Cold heap shell and the data pointer and 0x90-byte payload supplied through R8.",
+    "outputs": "Returns 1 with native backing while the original caller publishes the shell at +0x678. Zero preserves allocation failure. Status 2 reports a mismatched producer.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_decoration_resources.rs"
+  },
+  {
+    "va": "0x0394DB16",
+    "role": "Intern the decoration state and pipeline recipes after resource creation.",
+    "inputs": "Manager receiver, retained effect, resource and format fields, and the active-provider result read under the original lock.",
+    "outputs": "Retains sampler keys and blend configurations for later draws and resumes at 0x0394DBB3. Zero replays the original state calls and 2 stops invalid preparation.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_decoration_configs.rs"
+  }
+]
