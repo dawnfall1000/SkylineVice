@@ -15519,6 +15519,10 @@ va	name	kind
 00931DBF	ReadRetailPackedColorForSampleBinding	code
 00932074	SelectWaterGridSampleFor759CFE6F	code
 0093209D	TestWaterGridThresholdOrUnordered	code
+00932153	LoadGatedFrameSampleSemantic	code
+0093217D	ChooseGatedFrameTextureSource	code
+0093218E	BindGatedFrameSampleView	code
+00932245	SelectSeededFrameConstantShell	code
 00932BB0	PublishSceneConstantsAndLaneTextures	function
 0093317E	call_sceKernelWaitSema_93317e	code
 00933190	BindDepthPyramidInputsFromTls	function
@@ -73484,6 +73488,7 @@ va	name	kind
 02C1D030	InitRetailPostDrainSeededVertexShell	function
 02C1D039	reference___stack_chk_guard_2c1d039	code
 02C1D1A0	CountStoreDeferredC11Constant48Return	code
+02C1D1AF	StoreSeededFrameConstantSemantic	code
 02C1D1C6	call___stack_chk_fail_2c1d1c6	code
 02C1D1DF	reference___stack_chk_guard_2c1d1df	code
 02C1D30E	call___stack_chk_fail_2c1d30e	code
@@ -90133,6 +90138,8 @@ va	name	kind
 0369F8CD	BuildMainViewParticlePrerender	code
 0369F8D2	SelectMainViewCascadeCameraPath	code
 0369F90C	VisitMainViewEarlyRowPassDependencies	code
+036A09FD	SelectMainViewSeededConstantShell	code
+036A0A2E	DirtyMainViewSeededConstantSlot	code
 036A1161	call_expf_36a1161	code
 036A1186	call_expf_36a1186	code
 036A1A80	call_sceAgcCbReleaseMem_36a1a80	code
@@ -95377,6 +95384,8 @@ va	name	kind
 03949C6F	RequireRetailProjectedDecalHitDetectionEffect	code
 03949CC0	call___stack_chk_fail_3949cc0	code
 03949CD0	InitWaterHierarchicalTransmittanceOccludersEffect	function
+03949CE2	LookupGatedFrameSampleSemantic	code
+03949CFC	StoreGatedFrameSampleSemantic	code
 03949D20	PublishRetailEffectRenderConfiguration	function
 03949D2D	reference___stack_chk_guard_3949d2d	code
 03949D52	DeclareRow180Effect_03949D52	code
@@ -269952,6 +269961,7 @@ va	name	kind
 0B3D39B2	WaterPatchFirstStorageSemantic	data
 0B3D39B4	WaterPatchSecondStorageSemantic	data
 0B3D39D8	g_WaterHierarchicalTransmittanceOccludersEffect	data
+0B3D39E0	GatedFrameSampleSemantic	data
 0B3D39E8	g_WaterUnderwaterMaskMeshHelperEffect	data
 0B3D39F0	g_WaterUnderwaterMaskEffect	data
 0B3D3AD8	g_WaterTessellationSurfacePrimitivesEffect	data
@@ -270110,6 +270120,7 @@ va	name	kind
 0BDAF828	g_ImEffect_0BDAF828	data
 0BDB0110	g_postDrainSeededVertexShell	data
 0BDB0150	g_postDrainSeededVertexSpan	data
+0BDB0450	SeededFrameConstantSemantic	data
 0BDB0488	AggregateComputePassObjectFamily	data
 0BDB0492	MeshletCullDispatchSetupSlot	data
 0BDB0494	MeshletCullingSlotId	data

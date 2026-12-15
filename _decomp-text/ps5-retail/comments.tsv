@@ -36040,6 +36040,10 @@ va	kind	text
 00931DBF	line_rpt	ReadRetailPackedColorForSampleBinding. Static sampled path selects the packed primary when ELF 0x0BE85DDC equals 1 and ELF 0x0BE869C0 bit 0x20 is set. Its first dereference requires a live target.\nReadRetailPackedColorForSampleBinding. Static active sampled backing through class-0 semantic 0x07B0, hash 0x1609AB73. Actual shader/sampler association and sampling precision remain open.
 00932074	line_rpt	world72zj [497e4f9a7344:4] | Mode exactly one, flags bit zero set and ordered 1.0 greater than BF5F4F0 select BF69330+8, otherwise default E3D1C40. CS3146 binding 9.
 0093209D	line_rpt	world72zj [497e4f9a7344:5] | VUCOMISS then JBE takes fallback for equality, higher threshold or NaN. Preserve the comparison missing in pseudo-C.
+00932153	line_rpt	tilebind [6b3c0cec846e:2] | Load B3D39E0 for A60170D6. City36 linked this inherited CS2705 sampled input as B456.
+0093217D	line_rpt	tilebind [6b3c0cec846e:3] | BF5F4DC AND BF5F4DE nonzero selects [BF1A4E0]+8 as the texture pointer cell. Otherwise use opaque black E769EF0. Same decision at 0092BAAD, 0092B308 and 062CFF3D.
+0093218E	line_rpt	tilebind [6b3c0cec846e:4] | Publish selected texture +28h record via vtable D8h. Static selection does not prove a live native view.
+00932245	line_rpt	tilebind [6b3c0cec846e:5] | Bind BDB0110 by BDB0450 in graphics F. The 48 by 16 byte seed comes from BDB0150.
 009326EC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 009326FA	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0093317E	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -119065,6 +119069,7 @@ va	kind	text
 02C1D039	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02C1D19B	line_rpt	r66 [r62-w2-15] w2-15: seeded 48x16 shell; owned by the shared count/stride cut 02C1F56E (count_store_shape row 02C1D1A0).
 02C1D1A0	line_rpt	r108 [symtab] symtab: sv-prim/src/startup_prim_misc.rs: CountStoreDeferredC11Constant48Return
+02C1D1AF	line_rpt	tilebind [6b3c0cec846e:6] | Save class 3 lookup DA94F6AF immediately after the deferred C11 count store.
 02C1D1C6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02C1D1DF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02C1D30E	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -140932,6 +140937,8 @@ va	kind	text
 0369F8CD	line_rpt	world72zb [b50425963003:3] | Calls 08210420 with EDI zero if auxiliary record is ready and R15B is zero. Alternate tail callers 011F3BBE and 03163F12 are separate.
 0369F8D2	line_rpt	world72zb [b50425963003:4] | Inverted aux flag OR BL. BL is one unless both scene flags are set in the worker-selected lane. Zero reaches 0369F916 and the opposite-parity cascade enable test.
 0369F90C	line_rpt	world72zb [b50425963003:5] | Calls 08212500 outside the cascade camera arm. At 0369F8D7 BL folds in the original auxiliary predicate. Distinct from 0644F7A8.
+036A09FD	line_rpt	tilebind [6b3c0cec846e:7] | MainView graphics F uses BDB0110, as at 00932245. Slot is BDB0450 shifted right by two.
+036A0A2E	line_rpt	tilebind [6b3c0cec846e:8] | Notify 009308D0 on change, clear pending length at 036A0A33. Second path calls at 036A0B1B.
 036A1161	line_rpt	call libc/libc expf, NID 8zsu04XNsZ4, target ELF VA 0x8f68870
 036A1186	line_rpt	call libc/libc expf, NID 8zsu04XNsZ4, target ELF VA 0x8f68870
 036A1A80	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
@@ -146916,6 +146923,8 @@ va	kind	text
 03949BF9	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 03949C6F	line_rpt	RequireRetailProjectedDecalHitDetectionEffect. Verified projected-decal declaration anchor for pending row 188. This callback was not claimed.
 03949CC0	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+03949CE2	line_rpt	tilebind [6b3c0cec846e:9] | Class 0 hash A60170D6 via 0299ADE0. Selector stored at 03949CFC.
+03949CFC	line_rpt	tilebind [6b3c0cec846e:10] | Store AX to B3D39E0 for the gated frame texture sampled by CS2705.
 03949D2D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 03949D52	line_rpt	DeclareRow180Effect_03949D52. Static ledger, stock/replay: im. +C68/+C78 at 03949D9A/DA1. Next: Engine 03949D20 effect→pass recipe (its caller is cascade child 02F341D0). Source: target/handoff-row180-effects2.md.
 03949DF7	line_rpt	lookup_render_configuration_for_context_slot. Another shared-cache consumer obtains a pointer for context +0x20D58.
@@ -360379,6 +360388,7 @@ va	kind	text
 0B3D39B2	line_rpt	world71h [316a7974f3b7:4] | Selector for block+30h in 062CDE90. Mounted CS2902 matches Table C and USER2 byte offset 0. CS2902 writes 16 bytes at 0,20h,40h.
 0B3D39B4	line_rpt	world71h [316a7974f3b7:5] | Selector for block+40h in 062CDE90. Mounted CS2902 matches Table C and USER2 byte offset 10h. CS2902 writes 16 bytes at 0 and 20h.
 0B3D39D8	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_hierarchical_transmittance_occluders" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949CDD; 1 code readers)
+0B3D39E0	line_rpt	tilebind [6b3c0cec846e:11] | A60170D6. Four static bind sites select frame texture or opaque black. City36 B456.
 0B3D39E8	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_underwater_mask_mesh_helper" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949E3D; 10 code readers)
 0B3D39F0	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_underwater_mask" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 062C78E9; 12 code readers)
 0B3D3AD8	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_tessellation_surface_primitives" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 029927A9; 5 code readers)
@@ -360532,6 +360542,7 @@ va	kind	text
 0BDAF828	line_rpt	rmap r63: rmap[effects|verified] grcore.shader: Effect object pointer for "im" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02F36CB9; 3 code readers)
 0BDB0110	line_rpt	r66 [r62-w2-15] static: built 02C1D04D; static init 063E437A; teardown 063D2B1A -> 0330C590
 0BDB0150	line_rpt	r66 [r62-w2-15] static: 768-byte seed written 02C1D074..02C1D173
+0BDB0450	line_rpt	tilebind [6b3c0cec846e:12] | DA94F6AF for shell BDB0110. City36 CS2705 F10. A linked semantic alone does not establish a GPU read.
 0BDB0488	line_rpt	AggregateComputePassObjectFamily. Mode-dependent indirect phase selection and neighboring scheduled dispatches use this pass-object family. The actual shader payload IDs remain unverified.\nrmap r63: rmap[effects|verified] render.scene: Effect object pointer for "meshlet_culling" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 0299420E; 16 code readers)\nrmap[sweep-90|inferred] unknown-renderer: Mode-dependent indirect phase selection and neighboring scheduled dispatches use this pass-object family. The actual shader payload IDs remain unverified. (evidence: ELF RIP xref 0131A02D; IDA refs 0131A02D (RecordDoubleBufferedAggregateComputeBatch), 0131AB05 (RecordDoubleBufferedAggregateComputeBatch), 0131ADD5 (RecordDoubleBufferedAggregateComputeBatch), 0131B086 (RecordDoubleBuff)
 0BDB0492	line_rpt	world63j [e90990145063:16] | Bound in 063EE530 and 063EE7A0. One 32-byte writable record, pass 10 initializes only 12 bytes.
 0BDB0494	line_rpt	r340 [renderer-decomp/names-queue.tsv] | word read in 02E33470 selecting slot for state binding (inferred) [rdecomp chunk19]

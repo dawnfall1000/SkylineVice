@@ -1,0 +1,232 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "4b197b71638b2dd72a0c87d087107a678d252651",
+  "sources": {
+    "6b3c0cec846e": [
+      "docs/engine/boundary-coverage/live-anykyty/tilebind-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "00932153",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9658707,
+      "stock": "0fb7058618aa0a6685c07435488b157a",
+      "requests": [
+        {
+          "name": "LoadGatedFrameSampleSemantic",
+          "comment": "Load B3D39E0 for A60170D6. City36 linked this inherited CS2705 sampled input as B456.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6b3c0cec846e:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0093217D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9658749,
+      "stock": "480f45f2488b0e0fb7f0488b5128488b",
+      "requests": [
+        {
+          "name": "ChooseGatedFrameTextureSource",
+          "comment": "BF5F4DC AND BF5F4DE nonzero selects [BF1A4E0]+8 as the texture pointer cell. Otherwise use opaque black E769EF0. Same decision at 0092BAAD, 0092B308 and 062CFF3D.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6b3c0cec846e:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0093218E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9658766,
+      "stock": "ff91d8000000e8473effff31ffe8200d",
+      "requests": [
+        {
+          "name": "BindGatedFrameSampleView",
+          "comment": "Publish selected texture +28h record via vtable D8h. Static selection does not prove a live native view.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6b3c0cec846e:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00932245",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9658949,
+      "stock": "488d0dc4de470b4b398cfe4055000074",
+      "requests": [
+        {
+          "name": "SelectSeededFrameConstantShell",
+          "comment": "Bind BDB0110 by BDB0450 in graphics F. The 48 by 16 byte seed comes from BDB0150.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6b3c0cec846e:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02C1D1AF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 46272943,
+      "stock": "6689059a321909488b03483b45f07507",
+      "requests": [
+        {
+          "name": "StoreSeededFrameConstantSemantic",
+          "comment": "Save class 3 lookup DA94F6AF immediately after the deferred C11 count store.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6b3c0cec846e:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A09FD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57297405,
+      "stock": "488d0d0cf770084a398cf34055000074",
+      "requests": [
+        {
+          "name": "SelectMainViewSeededConstantShell",
+          "comment": "MainView graphics F uses BDB0110, as at 00932245. Slot is BDB0450 shifted right by two.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6b3c0cec846e:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A0A2E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57297454,
+      "stock": "e89dfe28fd6642c78473807000000000",
+      "requests": [
+        {
+          "name": "DirtyMainViewSeededConstantSlot",
+          "comment": "Notify 009308D0 on change, clear pending length at 036A0A33. Second path calls at 036A0B1B.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6b3c0cec846e:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03949CE2",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 60087522,
+      "stock": "bfd67001a631f6488905e89ca807e8eb",
+      "requests": [
+        {
+          "name": "LookupGatedFrameSampleSemantic",
+          "comment": "Class 0 hash A60170D6 via 0299ADE0. Selector stored at 03949CFC.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6b3c0cec846e:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03949CFC",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 60087548,
+      "stock": "668905dd9ca807488b7908488d0da219",
+      "requests": [
+        {
+          "name": "StoreGatedFrameSampleSemantic",
+          "comment": "Store AX to B3D39E0 for the gated frame texture sampled by CS2705.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6b3c0cec846e:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3D39E0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "GatedFrameSampleSemantic",
+          "comment": "A60170D6. Four static bind sites select frame texture or opaque black. City36 B456.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "6b3c0cec846e:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDB0450",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "SeededFrameConstantSemantic",
+          "comment": "DA94F6AF for shell BDB0110. City36 CS2705 F10. A linked semantic alone does not establish a GPU read.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "6b3c0cec846e:12"
+          ]
+        }
+      ]
+    }
+  ]
+}

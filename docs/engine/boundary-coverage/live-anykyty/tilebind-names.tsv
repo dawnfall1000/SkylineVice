@@ -1,0 +1,12 @@
+va	name	kind	comment
+00932153	LoadGatedFrameSampleSemantic	code	Load B3D39E0 for A60170D6. City36 linked this inherited CS2705 sampled input as B456.
+0093217D	ChooseGatedFrameTextureSource	code	BF5F4DC AND BF5F4DE nonzero selects [BF1A4E0]+8 as the texture pointer cell. Otherwise use opaque black E769EF0. Same decision at 0092BAAD, 0092B308 and 062CFF3D.
+0093218E	BindGatedFrameSampleView	code	Publish selected texture +28h record via vtable D8h. Static selection does not prove a live native view.
+00932245	SelectSeededFrameConstantShell	code	Bind BDB0110 by BDB0450 in graphics F. The 48 by 16 byte seed comes from BDB0150.
+02C1D1AF	StoreSeededFrameConstantSemantic	code	Save class 3 lookup DA94F6AF immediately after the deferred C11 count store.
+036A09FD	SelectMainViewSeededConstantShell	code	MainView graphics F uses BDB0110, as at 00932245. Slot is BDB0450 shifted right by two.
+036A0A2E	DirtyMainViewSeededConstantSlot	code	Notify 009308D0 on change, clear pending length at 036A0A33. Second path calls at 036A0B1B.
+03949CE2	LookupGatedFrameSampleSemantic	code	Class 0 hash A60170D6 via 0299ADE0. Selector stored at 03949CFC.
+03949CFC	StoreGatedFrameSampleSemantic	code	Store AX to B3D39E0 for the gated frame texture sampled by CS2705.
+0B3D39E0	GatedFrameSampleSemantic	data	A60170D6. Four static bind sites select frame texture or opaque black. City36 B456.
+0BDB0450	SeededFrameConstantSemantic	data	DA94F6AF for shell BDB0110. City36 CS2705 F10. A linked semantic alone does not establish a GPU read.
