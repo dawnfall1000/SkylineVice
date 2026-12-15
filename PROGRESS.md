@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [postextent](tools/ida/batches/postextent/README.md) pin 8c70dd41. Five sites verified after reopen, eight pool copies refreshed, one header-only fallback, Zword revision 106.
-- **Latest boot** City26 showed artwork through the epoch 1397 capture. At 1591 and 1593 both scenes retired and the submitted output was entirely black. City22 showed a spinner after the artwork cleared. Shadow caster stages 1–6423 were skipped for diagnosis. Visible gameplay remains unverified.
+- **Canonical IDA** [rsfinputs](tools/ida/batches/rsfinputs/README.md) pin fab70da7. Ten sites verified after reopen, eight pool copies refreshed, one body and one header-only fallback, Zword revision 106.
+- **Latest boot** City27 captured mode 6 inputs for view 15. Output at 1564, 1652 and 1951 was black. Shadow caster stages 1–6423 were skipped for diagnosis. Visible gameplay remains unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,124/5,116 (61.06%) PE isolation on City26. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,279 installed hooks.
+- **Coverage** 3,124/5,116 (61.06%) PE isolation on City27. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,279 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Verify the CS1447 consumer and the next non-loading frame. Resolve rollover replay and keyed buffer ownership. Verify LUT submission and its next reader, then follow the scene colours into blur and temporal reconstruction.
+- **Next** Follow the PO-13 scene tuple through its by-reference calls and swaps. Verify projection, previous frame, motion conventions, exposure and output identity before RSF evaluation. Check the LUT reader, CS1447, rollover replay and keyed buffers.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City27 native reconstruction inputs and RSF Rust runtime
+[View 15 at epoch 1309](docs/design/ps5-upscaler-boundary.md#city27-native-input-observation) had mode 6, phase 0, RGBA16F scene seed, D32S8 depth and RG16F motion at 2560×1440. Selected G/A colour is missing. No RSF call ran. PO-25 row 171 now resolves both scene colours and camera, leaving the general pyramid and its 64-byte record.
+All 261 native post tests passed. RSF cea5c73c exports the host ABI and passed a D32S8 to R32F GPU check. The site built with 14,093 pinned locations. Evidence in target/ps5-kyty-city27.log.err and target/city27-frame*.png.
+City26 eventually stopped on water secondary draw 062CFC70, count 1 first 140, after 1,813 matching RT retirements through 2420.
 
 ### 2026-12-15 - City26 loading artwork and black output
 Captures at 1318, 1353 and 1397 show artwork. Both 3840×2160 images at 1591 and 1593 have maximum RGB channel zero. Both RT scenes retired on those exact frames. Through 1636, 245 submissions matched retirements including 79 two-scene frames.

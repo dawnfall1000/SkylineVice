@@ -93252,6 +93252,7 @@ va	name	kind
 03837E2C	call_sceAgcCbReleaseMem_3837e2c	code
 03837EA9	call_sceAgcCbReleaseMem_3837ea9	code
 038380EE	RenderFrameWithTemporalReconstruction_StoreViewSettingsRow	code
+038386E1	ReadTemporalPhaseForThread	code
 03838852	call_memset_3838852	code
 038389B7	GuardRetailSceneDependentRecordRead	code
 03838E9D	ReleasePriorTemporalConstantSlot	code
@@ -93282,14 +93283,21 @@ va	name	kind
 03842003	TemporalModeInlineCopy2_Branch	code
 03842024	BuildTaa2InputRecord_Mode2Plus	code
 0384202B	TemporalModeInlineCopy3_Branch	code
+0384204B	CheckTemporalInputSchedulerCallback	code
+038420B4	SelectTemporalSceneTupleColour	code
 038420D7	ReadRetailSceneReconstructionDepthForPsml	code
 038420E5	store_first_temporal_reconstruction_input	code
 038420FD	store_scene_depth_in_reconstruction_input	code
+03842134	ReadTemporalMotionWrapper	code
 03842147	store_motion_field_in_reconstruction_input	code
+03842187	StoreTemporalOuterResetByte	code
+038421A3	LocateTemporalCameraPlanes	code
+038421BC	ScaleTemporalCameraLens	code
 0384266B	call___cxa_guard_acquire_384266b	code
 03842678	call_sceKernelHasTrinityMode_3842678	code
 0384268D	call___cxa_guard_release_384268d	code
 038428E7	DeclarePreviousExposureReadBeforeTemporal	code
+038428EC	LoadTemporalAlternateByte	code
 038428F3	load_active_temporal_reconstruction_owner	code
 03842920	get_reconstruction_targets_without_regular_dispatch	code
 0384295B	invoke_engine_temporal_reconstruction	code
@@ -93339,6 +93347,7 @@ va	name	kind
 0385624A	call_sceAgcCbReleaseMem_385624a	code
 03856317	primary_frame_record_companion_resource_access	code
 038565E4	call_sceAgcCbReleaseMem_38565e4	code
+03856602	CallReducedExtentOutputResolve	code
 0385674F	PO27_BuildMenuPostfxConstantsAndBindings	code
 03856B0F	TemporalModeInlineCopy6_Branch	code
 03856B38	TemporalModeInlineCopy7_Branch	code
@@ -168568,6 +168577,7 @@ va	name	kind
 062EAE60	RecordTaa2Reconstruction	function
 062EAE74	reference___stack_chk_guard_62eae74	code
 062EAEC0	call_memcpy_62eaec0	code
+062EAFD3	LoadTaa2SchedulerJitter	code
 062EB06F	StoreTaa2RawJitterInResolveConstants	code
 062EB0A2	StoreTaa2HistoryFlagCandidate	code
 062EB116	call_sinf_62eb116	code

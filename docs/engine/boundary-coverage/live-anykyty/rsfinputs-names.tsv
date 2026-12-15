@@ -1,0 +1,11 @@
+va	name	kind	comment
+038386E1	ReadTemporalPhaseForThread	code	Read byte AFAB5B0 owner +10h if cached thread ID matches, +11h otherwise. Saved at rsp+D0 for the reconstruction request.
+0384204B	CheckTemporalInputSchedulerCallback	code	On the ordinary packet route A3E9C98 selects the callback. With no callback TLS flags &26h select scheduler index +5Ch instead of +58h at E6B6F90.
+038420B4	SelectTemporalSceneTupleColour	code	Use G from rsp+310, falling back to A at rsp+2E0 for input +00. BF1A3A0 is the earlier seed only. City27 native post lacked a published selected tuple.
+03842134	ReadTemporalMotionWrapper	code	D6FABE0 supplies the wrapper stored at input +28. City27 PO13 view 15 resolved the keyed RG16F sampled image at 2560x1440. Direction and jitter convention remain open.
+03842187	StoreTemporalOuterResetByte	code	Store BF0E5F2[post bank] xor 1 at input +3D. Raw byte precedes the receiver history comparison. City27 sampled zero.
+038421A3	LocateTemporalCameraPlanes	code	Copy +6D0 and +6D4 from DCC8350 plus signed scheduler index times 730h into input +40. City27 measured 0.15 and 10000.
+038421BC	ScaleTemporalCameraLens	code	Input +48 is camera +6D8 times binary32 at 09C7E294. City27 observed 0.8364486 before confirming lens convention.
+038428EC	LoadTemporalAlternateByte	code	Read input +3C. Nonzero chooses vslot +80, zero chooses +68. City27 native PO13 observed selector zero with mode 6. No provider invocation inferred.
+062EAFD3	LoadTaa2SchedulerJitter	code	Read owner +190h plus 16 times the current scheduler index. The earlier raw jitter producer is 062EAB90. A single observed zero pair cannot establish the motion convention.
+03856602	CallReducedExtentOutputResolve	code	After a second extent check this separate output step calls vslot +40. TAA2 relocation A34C520 targets 062EA570. This is downstream of the engine reconstruction request.

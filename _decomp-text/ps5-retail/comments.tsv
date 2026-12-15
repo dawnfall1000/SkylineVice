@@ -144441,6 +144441,7 @@ va	kind	text
 03837E2C	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 03837EA9	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 038380EE	line_rpt	live1names [4da57ce53cdf:78] | [AP3] AP3 [R ELF]: the only store of rsp+18 (V); r12 = UiCompositePostBank 0CD4E270 + 0x11E50 * i32 [0E6B6FEC] (03837ED4..03837EF6).
+038386E1	line_rpt	rsfinputs [79d26d1414fe:2] | Read byte AFAB5B0 owner +10h if cached thread ID matches, +11h otherwise. Saved at rsp+D0 for the reconstruction request.
 03838852	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 038389B7	line_rpt	GuardRetailSceneDependentRecordRead. Stage guard before a stock record read. No execution observed in pass 4.
 03838E9D	line_rpt	r54wide [de2942295d85:22] | Constant slot word 0B3D181A. Compare 03838E6C, publish 03838E87, dirty 03838E99 then 009308D0. Pending clear at 03838EA2. Preserve any newly published binding.
@@ -144471,14 +144472,21 @@ va	kind	text
 03842003	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; copy 2 (PO-12); block 03842697\nreconcile_20261211 [f378ae3340f9]
 03842024	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; start of 176B TAA2 input record fill at rsp+0xD90 (field map post.md); gate B3D2130>=2 at 0384203E\nreconcile_20261211 [f378ae3340f9]
 0384202B	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; copy 3 (PO-12); block 03842625\nreconcile_20261211 [f378ae3340f9]
+0384204B	line_rpt	rsfinputs [79d26d1414fe:3] | On the ordinary packet route A3E9C98 selects the callback. With no callback TLS flags &26h select scheduler index +5Ch instead of +58h at E6B6F90.
+038420B4	line_rpt	rsfinputs [79d26d1414fe:4] | Use G from rsp+310, falling back to A at rsp+2E0 for input +00. BF1A3A0 is the earlier seed only. City27 native post lacked a published selected tuple.
 038420D7	line_rpt	ReadRetailSceneReconstructionDepthForPsml. Static reads the depth view at 0x0BF1A428 for PSML. See docs/ps5-upscaler-resource-producers.md.
 038420E5	line_rpt	store_first_temporal_reconstruction_input. Stores a working target to input +0 at rsp+0xD90. Scene color is a candidate pending the writer and format.
 038420FD	line_rpt	store_scene_depth_in_reconstruction_input. Stores the scene depth view from 0x0BF1A428 into input +0x08.\nPublishRetailSceneDepthToPsmlInputs. Static stores the selected depth view to engine reconstruction input +0x08.
+03842134	line_rpt	rsfinputs [79d26d1414fe:5] | D6FABE0 supplies the wrapper stored at input +28. City27 PO13 view 15 resolved the keyed RG16F sampled image at 2560x1440. Direction and jitter convention remain open.
 03842147	line_rpt	store_motion_field_in_reconstruction_input. Stores the RG16F motion attachment from 0x0D6FABE0 into input +0x28. Motion encoding and conventions are unresolved.
+03842187	line_rpt	rsfinputs [79d26d1414fe:6] | Store BF0E5F2[post bank] xor 1 at input +3D. Raw byte precedes the receiver history comparison. City27 sampled zero.
+038421A3	line_rpt	rsfinputs [79d26d1414fe:7] | Copy +6D0 and +6D4 from DCC8350 plus signed scheduler index times 730h into input +40. City27 measured 0.15 and 10000.
+038421BC	line_rpt	rsfinputs [79d26d1414fe:8] | Input +48 is camera +6D8 times binary32 at 09C7E294. City27 observed 0.8364486 before confirming lens convention.
 0384266B	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 03842678	line_rpt	call libkernel/libkernel sceKernelHasTrinityMode, NID yu17wG8L5FI, target ELF VA 0x8f67550
 0384268D	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 038428E7	line_rpt	reconcile_20261211 [1720517f205c] | Normal join read131 of bank+38[1-j] before copy/record arms. TAA2U selectedCS2646 actual numericreadPC12FC; TAA2CS2640 PC07D8, common side1 hash38166770.
+038428EC	line_rpt	rsfinputs [79d26d1414fe:9] | Read input +3C. Nonzero chooses vslot +80, zero chooses +68. City27 native PO13 observed selector zero with mode 6. No provider invocation inferred.
 038428F3	line_rpt	load_active_temporal_reconstruction_owner. Loads 0x0B3D2138 for reconstruction dispatch selection.
 03842920	line_rpt	get_reconstruction_targets_without_regular_dispatch. Alternate caller arm invokes virtual slot +0x80 and takes target records.
 0384295B	line_rpt	invoke_engine_temporal_reconstruction. Calls slot +0x68 with engine inputs and result storage at rsp+0x9C0. Mode-5 relocation resolves to 0x062E6C60. Native boundary precedes conversion to console descriptors.\nRecordRetailSelectedTemporalOwner: Static frame vslot +68, mode 5 PSML / 6 TAA2 family; not all mode-6 extents are unequal. [upscaler; ps5-knobs-a]
@@ -144529,6 +144537,7 @@ va	kind	text
 0385624A	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 03856317	line_rpt	primary_frame_record_companion_resource_access. Conditionally calls 0x0023F890 with saved companion backing, packed range and operation 0x85 after operation 0x83 for the preceding render target. Static CPU bookkeeping. Shader access and synchronization stages remain unverified.
 038565E4	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
+03856602	line_rpt	rsfinputs [79d26d1414fe:11] | After a second extent check this separate output step calls vslot +40. TAA2 relocation A34C520 targets 062EA570. This is downstream of the engine reconstruction request.
 0385674F	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; PO-27 first row seq 194\nreconcile_20261211 [f378ae3340f9]
 03856B0F	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; copy 6 (PO-27); block 038581AB\nreconcile_20261211 [f378ae3340f9]
 03856B38	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; copy 7 (PO-27); block 038583A5\nreconcile_20261211 [f378ae3340f9]
@@ -233750,6 +233759,7 @@ va	kind	text
 062EAE60	line_rpt	RecordTaa2Reconstruction. Mode-6 virtual frame slot +0x68. Regular method uses the size-selected shader set. Live mode, program and GPU scheduling remain unresolved.\nRecordTaa2Reconstruction: Static mode-6 owner producer, equal TAA2 or unequal TAA2U; no witnessed unequal frame. [upscaler; ps5-knobs-a]
 062EAE74	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062EAEC0	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+062EAFD3	line_rpt	rsfinputs [79d26d1414fe:10] | Read owner +190h plus 16 times the current scheduler index. The earlier raw jitter producer is 062EAB90. A single observed zero pair cannot establish the motion convention.
 062EB06F	line_rpt	StoreTaa2RawJitterInResolveConstants. Raw jitter at byte +0x40 of the uploaded TAA2U constant block.\nStoreRetailTaa2RawJitterConstants: Static raw jitter pair store [r14+0xF8] in the mode-6 constants setup; not itself the history reset. [upscaler; ps5-knobs-a]
 062EB0A2	line_rpt	StoreTaa2HistoryFlagCandidate. Stores the shader-visible flag at constant block +0x64. Full reset behavior remains unverified.\nLocateRetailTaa2HistoryResetCandidate: Inferred mode-6 reset lead; not a proven title history discontinuity. [upscaler; ps5-knobs-a]
 062EB116	line_rpt	call libc/libc sinf, NID Q4rRL34CEeE, target ELF VA 0x8f68960
