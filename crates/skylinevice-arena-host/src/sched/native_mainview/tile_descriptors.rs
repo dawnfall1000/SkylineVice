@@ -310,6 +310,7 @@ fn upload(
 // The layout and pipeline must use this exact plan (including capacity).
 pub(super) struct Prepared {
     incoming: BTreeMap<u32, NativeBinding>,
+    empty_scene: std::collections::BTreeSet<u32>,
     mask_slots: [u32; 3],
     masks: [NativeBinding; 3],
     row: Arc<Row>,
@@ -365,6 +366,7 @@ impl Selection {
             &link.program.plan,
             &link.program.stages,
             &reserved,
+            enabled.null_descriptor(),
         );
         let scene = m.u32_at(m.global(0x0bed_0a50)).and_then(|p| {
             crate::native_lighting::cascade_reveal_live::tile_samples(
@@ -405,13 +407,14 @@ impl Selection {
         ) {
             binder::check_native(&link.program.plan.bindings[binding as usize], &value)?;
             ensure!(
-                incoming.insert(binding, value).is_none(),
+                incoming.native.insert(binding, value).is_none() && !incoming.empty_scene.contains(&binding),
                 "duplicate tiled pixel slot {binding}"
             );
         }
         let plan = layout(&link, u32::try_from(row.views[0].len())?)?;
         Ok(Prepared {
-            incoming,
+            incoming: incoming.native,
+            empty_scene: incoming.empty_scene,
             mask_slots,
             masks,
             row,
@@ -450,11 +453,12 @@ impl Prepared {
                 |stage| format!("PS{}", stage.lowered.key.ordinal),
             );
         format!(
-            "{reader} rows={} textures={} array_capacity={} resolved_inputs={} masks={:?}",
+            "{reader} rows={} textures={} array_capacity={} resolved_inputs={} empty_scene={:?} masks={:?}",
             self.row.lights.records.len() / 512,
             self.row.lights.textures.len(),
             self.row.views[0].len(),
             self.incoming.len(),
+            self.empty_scene,
             self.mask_slots
         )
     }
@@ -543,6 +547,7 @@ impl Prepared {
             &self.plan,
             &inputs,
             &row.views,
+            &self.empty_scene,
         )?;
         Ok(Packet {
             plan: self.plan,

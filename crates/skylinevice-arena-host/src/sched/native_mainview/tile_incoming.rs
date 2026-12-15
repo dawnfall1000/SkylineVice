@@ -193,6 +193,12 @@ fn structured(
     }
 }
 
+#[derive(Debug, Default)]
+pub(super) struct Incoming {
+    pub native: BTreeMap<u32, NativeBinding>,
+    pub empty_scene: BTreeSet<u32>,
+}
+
 pub(super) fn acquire(
     image: usize,
     frame: sv_frame::FrameGeneration,
@@ -200,12 +206,13 @@ pub(super) fn acquire(
     plan: &BindPlan,
     stages: &[binder::LoweredStage],
     reserved: &BTreeSet<u32>,
-) -> Result<BTreeMap<u32, NativeBinding>> {
+    null_descriptor: bool,
+) -> Result<Incoming> {
     let programs = stages
         .iter()
         .map(binder::LoweredStage::program)
         .collect::<Vec<_>>();
-    let mut native = BTreeMap::new();
+    let mut incoming = Incoming::default();
     let mut errors = Vec::new();
     for b in &plan.bindings {
         // tile_graphics::bank_slots matched both local count references and
@@ -222,7 +229,7 @@ pub(super) fn acquire(
         {
             continue;
         }
-        let result = (|| -> Result<NativeBinding> {
+        let result = (|| -> Result<Option<NativeBinding>> {
             reflected(plan, &programs, b)?;
             let k = b.slot.context("missing engine slot")?;
             let class = class(k.table)?;
@@ -242,7 +249,7 @@ pub(super) fn acquire(
                 let m = crate::native_geometry::title_mem::ImageMemory::live()?;
                 if let Some(binding) = super::tile_inherited::pixel_resource(&m, image, k, value)? {
                     check(b, &binding)?;
-                    return Ok(binding);
+                    return Ok(Some(binding));
                 }
                 if matches!(b.kind, sv_shader::DescKind::SampledImage {
                     dim: sv_shader::ImageDim::D2, arrayed: false, ms: false,
@@ -252,13 +259,22 @@ pub(super) fn acquire(
                         (0x7a0 | 0x8c0, Bound::Null) =>
                             crate::native_geometry::mesh_route::tiled_direct_image(&m, image, k)?,
                         (0xda0 | 0x1020 | 0x9a0 | 0xe00, Bound::Null)
-                        | (0x1120, Bound::Record(_)) =>
-                            super::tile_scene_views::acquire(&m, image, k, value)?,
+                        | (0x1120, Bound::Record(_)) => {
+                            use super::tile_scene_views::Selection;
+                            match super::tile_scene_views::acquire(&m, image, k, value)? {
+                                Some(Selection::Image(binding)) => Some(binding),
+                                Some(Selection::Empty) => {
+                                    ensure!(null_descriptor, "explicit empty scene view needs nullDescriptor");
+                                    return Ok(None);
+                                }
+                                None => None,
+                            }
+                        }
                         _ => None,
                     };
                     if let Some(binding) = selected {
                         check(b, &binding)?;
-                        return Ok(binding);
+                        return Ok(Some(binding));
                     }
                 }
             }
@@ -288,7 +304,7 @@ pub(super) fn acquire(
                         ensure!(slice.range == layout.byte_len() as u64, "third root changed size");
                         let binding = structured("MV-14 third rotating root", slice, layout.stride);
                         check(b, &binding)?;
-                        return Ok(binding);
+                        return Ok(Some(binding));
                     }
                     if k.table == Table::A && k.stage == 0 && k.dword == 58
                         && matches!(crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0xbd93_bf83),
@@ -297,7 +313,7 @@ pub(super) fn acquire(
                         && let Some(grid) = crate::native_geometry::mesh_route::resolve_tiled_grid(&m, image, k)?
                     {
                         check(b, &grid)?;
-                        return Ok(grid);
+                        return Ok(Some(grid));
                     }
                     // The first rotating root is published through C036A94
                     // (6E8725E4). Sample the current TLS lane at consumption.
@@ -347,11 +363,14 @@ pub(super) fn acquire(
                 other => bail!("unresolved input {other:?}"),
             };
             check(b, &binding)?;
-            Ok(binding)
+            Ok(Some(binding))
         })();
         match result {
-            Ok(binding) => {
-                native.insert(b.binding, binding);
+            Ok(Some(binding)) => {
+                incoming.native.insert(b.binding, binding);
+            }
+            Ok(None) => {
+                incoming.empty_scene.insert(b.binding);
             }
             Err(e) => errors.push(format!("{} {:?} {:?}: {e:#}", b.binding, b.ty, b.slot)),
         }
@@ -360,12 +379,12 @@ pub(super) fn acquire(
         let resolved = plan
             .bindings
             .iter()
-            .filter(|b| native.contains_key(&b.binding))
+            .filter(|b| incoming.native.contains_key(&b.binding) || incoming.empty_scene.contains(&b.binding))
             .map(|b| (b.binding, b.ty, b.slot))
             .collect::<Vec<_>>();
-        bail!("MV-14 incoming bindings {errors:?} (resolved {resolved:?})");
+        bail!("MV-14 incoming bindings {errors:?} (resolved {resolved:?}) empty_scene={:?}", incoming.empty_scene);
     }
-    Ok(native)
+    Ok(incoming)
 }
 
 #[cfg(test)]

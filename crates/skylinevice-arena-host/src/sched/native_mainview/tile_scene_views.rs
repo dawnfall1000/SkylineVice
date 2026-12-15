@@ -13,18 +13,30 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 use sv_prim::{bind_tables::Bound, startup_prim_keyedtarget::sampled_wrapper};
 
+pub(super) enum Selection {
+    Image(NativeBinding),
+    Empty,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Source {
+    View(usize, usize, usize),
+    Empty,
+}
+
 fn source(
     m: &dyn TitleMemory,
     key: SlotKey,
     value: &Bound,
     semantic: impl FnOnce(u32) -> u16,
-) -> Result<Option<(usize, usize, usize)>> {
+) -> Result<Option<Source>> {
     if key.stage != 0 || key.table != Table::B || !matches!(value, Bound::Null | Bound::Record(_)) {
         return Ok(None);
     }
     // City100's B192/193/194/198/428 are live slot numbers. The mounted
     // offsets identify the routes, and both semantic publications select the slot.
-    let (hash, word, cell) = match u32::from(key.dword) * 8 {
+    let byte = u32::from(key.dword) * 8;
+    let (hash, word, cell) = match byte {
         0xda0 => (0x410a_2fc7, 0x0c03_69dc, 0x0bf1_a518),
         0x1020 => (0x38dc_0f51, 0x0c03_69e0, 0x0bf1_a528),
         0x9a0 => (0xf10e_2d76, 0x0c03_69e4, 0x0bf1_a538),
@@ -44,13 +56,18 @@ fn source(
     }
     let backing = m.u64_at(wrapper.checked_add(8).context("scene wrapper overflow")?)? as usize;
     if backing == 0 {
-        return Ok(None);
+        // 009285B5 -> 0092813E, 009285FF -> 0092844E, 0092AB21 -> 0092A9BE
+        // and 00930D84 -> 00930C5E bind zero through the same semantic.
+        // No equivalent branch is established for 0164E77E.
+        return Ok((matches!(byte, 0xda0 | 0x1020 | 0x9a0 | 0xe00)
+            && matches!(value, Bound::Null))
+        .then_some(Source::Empty));
     }
     let record = m.u64_at(backing.checked_add(0x28).context("scene view overflow")?)? as usize;
     if record == 0 || matches!(value, Bound::Record(p) if p.get() != record) {
         return Ok(None);
     }
-    Ok(Some((wrapper, backing, record)))
+    Ok(Some(Source::View(wrapper, backing, record)))
 }
 
 pub(super) fn acquire(
@@ -58,12 +75,13 @@ pub(super) fn acquire(
     image: usize,
     key: SlotKey,
     value: &Bound,
-) -> Result<Option<NativeBinding>> {
-    let Some((wrapper, backing, record)) =
-        source(m, key, value, |hash| engine_semantic_id(image, 0, hash))?
-    else {
-        return Ok(None);
-    };
+) -> Result<Option<Selection>> {
+    let (wrapper, backing, record) =
+        match source(m, key, value, |hash| engine_semantic_id(image, 0, hash))? {
+            None => return Ok(None),
+            Some(Source::Empty) => return Ok(Some(Selection::Empty)),
+            Some(Source::View(wrapper, backing, record)) => (wrapper, backing, record),
+        };
     let binding = match sampled_wrapper(image, backing, wrapper, record)? {
         Some(binding) => binding,
         None => water_placement::placed_binding(image, backing, record, ViewRole::Sampled, 80)?,
@@ -81,7 +99,7 @@ pub(super) fn acquire(
             && range.base_mip_level.checked_add(range.level_count).is_some_and(|end| end <= dimensions.0)),
         "MV-14 {key:?} scene record {record:#x} expected sampled 2D color, got {binding:?}"
     );
-    Ok(Some(binding))
+    Ok(Some(Selection::Image(binding)))
 }
 
 #[cfg(test)]
@@ -119,12 +137,33 @@ mod tests {
             for value in [Bound::Null, record(0x3000)] {
                 assert_eq!(
                     source(&m, key, &value, semantic)?,
-                    Some((0x1000, 0x2000, 0x3000))
+                    Some(Source::View(0x1000, 0x2000, 0x3000))
                 );
             }
             assert!(source(&m, key, &record(0x3008), semantic)?.is_none());
             assert!(source(&m, key, &Bound::Null, |_| id + 4)?.is_none());
             m.write(m.g(word), &(id + 4).to_le_bytes())?;
+            assert!(source(&m, key, &Bound::Null, semantic)?.is_none());
+            m.write(m.g(word), &id.to_le_bytes())?;
+            m.put_u64(0x2028, 0)?;
+            assert!(source(&m, key, &Bound::Null, semantic)?.is_none());
+            assert!(source(&m, key, &record(0x3000), semantic)?.is_none());
+            m.put_u64(0x1008, 0)?;
+            assert_eq!(
+                source(&m, key, &Bound::Null, semantic)?,
+                (slot != 428).then_some(Source::Empty)
+            );
+            assert!(source(&m, key, &record(0x3000), semantic)?.is_none());
+            let pending = Bound::PendingCpu {
+                ptr: 0x3000,
+                len: 8,
+            };
+            assert!(source(&m, key, &pending, |_| unreachable!())?.is_none());
+            assert!(source(&m, key, &Bound::Null, |_| id + 4)?.is_none());
+            m.write(m.g(word), &(id + 4).to_le_bytes())?;
+            assert!(source(&m, key, &Bound::Null, semantic)?.is_none());
+            m.write(m.g(word), &id.to_le_bytes())?;
+            m.put_u64(m.g(cell), 0)?;
             assert!(source(&m, key, &Bound::Null, semantic)?.is_none());
         }
         Ok(())

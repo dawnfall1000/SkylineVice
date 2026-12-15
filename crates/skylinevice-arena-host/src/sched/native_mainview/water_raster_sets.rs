@@ -93,6 +93,48 @@ fn sampled_texel_format(native: &NativeBinding) -> Result<vk::Format> {
     Ok(format)
 }
 
+// 009285B5, 009285FF, 0092AB21 and 00930D84 explicitly publish zero
+// when the scene backing is absent. Only the tiled producer can select this
+// path, after checking the scene semantic, wrapper and nullDescriptor support.
+fn empty_scene_image(
+    b: &PlannedBinding,
+    inputs: &Inputs,
+    tiled: bool,
+) -> Result<vk::DescriptorImageInfo> {
+    let slot = b.slot.context("missing empty scene slot")?;
+    ensure!(
+        tiled
+            && b.stages == vk::ShaderStageFlags::FRAGMENT
+            && b.ty == Ty::SAMPLED_IMAGE
+            && b.immutable.is_none()
+            && b.detail == BindingDetail::Single
+            && matches!(
+                b.kind,
+                sv_shader::DescKind::SampledImage {
+                    dim: ImageDim::D2,
+                    arrayed: false,
+                    ms: false,
+                    comp: sv_shader::Comp::Float,
+                }
+            )
+            && slot.stage == 0
+            && slot.table == draws::Table::B
+            && matches!(u32::from(slot.dword) * 8, 0xda0 | 0x1020 | 0x9a0 | 0xe00),
+        "invalid empty scene binding {b:?}"
+    );
+    ensure!(
+        !inputs.native.contains_key(&b.binding)
+            && !inputs.placed.contains_key(&b.binding)
+            && !inputs
+                .pairs
+                .as_ref()
+                .is_some_and(|(id, _)| *id == b.binding),
+        "conflicting resource at empty scene binding {}",
+        b.binding
+    );
+    Ok(vk::DescriptorImageInfo::default().image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL))
+}
+
 fn scalar(b: &PlannedBinding, inputs: &Inputs, texels: &mut Vec<Lease>) -> Result<Payload> {
     let key = b.binding;
     if let Some(native) = inputs.native.get(&key) {
@@ -206,7 +248,7 @@ pub(crate) fn write(
     plan: &BindPlan,
     inputs: &Inputs,
 ) -> Result<Sets> {
-    write_inner(device, image, layout, plan, inputs, None)
+    write_inner(device, image, layout, plan, inputs, None, &BTreeSet::new())
 }
 
 // Both PS6175 arrays use the same one-based ordinals, including the
@@ -218,12 +260,21 @@ pub(super) fn write_tiled(
     plan: &BindPlan,
     inputs: &Inputs,
     arrays: &[Vec<vk::DescriptorImageInfo>; 2],
+    empty_scene: &BTreeSet<u32>,
 ) -> Result<Sets> {
     ensure!(
         inputs.bank.is_none() && !arrays[0].is_empty() && arrays[0].len() == arrays[1].len(),
         "MV-14 requires two equally sized image arrays"
     );
-    write_inner(device, image, layout, plan, inputs, Some(arrays))
+    write_inner(
+        device,
+        image,
+        layout,
+        plan,
+        inputs,
+        Some(arrays),
+        empty_scene,
+    )
 }
 
 fn write_inner(
@@ -233,6 +284,7 @@ fn write_inner(
     plan: &BindPlan,
     inputs: &Inputs,
     tiled: Option<&[Vec<vk::DescriptorImageInfo>; 2]>,
+    empty_scene: &BTreeSet<u32>,
 ) -> Result<Sets> {
     ensure!(
         (layout == vk::DescriptorSetLayout::null()) == plan.bindings.is_empty(),
@@ -272,6 +324,7 @@ fn write_inner(
     let mut seen = BTreeSet::new();
     let mut payloads = Vec::new();
     let mut texels = Vec::new();
+    let mut empty_count = 0;
     let (mut arrays, mut counts, mut scalars) = (0, 0, 0usize);
     for b in &plan.bindings {
         ensure!(
@@ -321,8 +374,13 @@ fn write_inner(
             _ => {
                 ensure!(n == 1 && b.slot.is_some(), "unserved binding {}", b.binding);
                 scalars += 1;
-                scalar(b, inputs, &mut texels)
-                    .with_context(|| format!("water binding {} {:?}", b.binding, b.slot))?
+                if empty_scene.contains(&b.binding) {
+                    empty_count += 1;
+                    Payload::Image(empty_scene_image(b, inputs, tiled.is_some())?)
+                } else {
+                    scalar(b, inputs, &mut texels)
+                        .with_context(|| format!("water binding {} {:?}", b.binding, b.slot))?
+                }
             }
         };
         payloads.push((b, payload));
@@ -335,7 +393,15 @@ fn write_inner(
         "water bank has {arrays} arrays and {counts} counts"
     );
     ensure!(
-        scalars == inputs.native.len() + inputs.placed.len() + usize::from(inputs.pairs.is_some()),
+        empty_count == empty_scene.len(),
+        "MV-14 consumed {empty_count} empty scene bindings from {empty_scene:?}"
+    );
+    ensure!(
+        scalars
+            == inputs.native.len()
+                + inputs.placed.len()
+                + usize::from(inputs.pairs.is_some())
+                + empty_count,
         "unused or conflicting water resources"
     );
 
@@ -451,7 +517,7 @@ mod tests {
     }
 
     #[test]
-    fn only_bank_sentinel_can_have_a_null_image_view() {
+    fn ordinary_image_writes_reject_null_views() {
         let view = vk::ImageView::from_raw(1);
         assert!(image_info(Ty::SAMPLED_IMAGE, vk::ImageView::null()).is_err());
         assert!(image_info(Ty::STORAGE_BUFFER, view).is_err());
@@ -463,6 +529,113 @@ mod tests {
             image_info(Ty::STORAGE_IMAGE, view).unwrap().image_layout,
             vk::ImageLayout::GENERAL
         );
+    }
+
+    fn scene_binding(offset: u16) -> PlannedBinding {
+        let field = offset / 8;
+        PlannedBinding {
+            binding: 17,
+            ty: Ty::SAMPLED_IMAGE,
+            stages: vk::ShaderStageFlags::FRAGMENT,
+            slot: Some(draws::SlotKey {
+                stage: 0,
+                table: draws::Table::B,
+                slot: 192,
+                dword: field,
+            }),
+            immutable: None,
+            source: binder::Source::Block {
+                dword: 0,
+                field,
+                class: binder::Class::Image32,
+            },
+            detail: BindingDetail::Single,
+            kind: sv_shader::DescKind::SampledImage {
+                dim: ImageDim::D2,
+                arrayed: false,
+                ms: false,
+                comp: sv_shader::Comp::Float,
+            },
+        }
+    }
+
+    #[test]
+    fn empty_scene_reads_require_the_tiled_fragment_slot() -> Result<()> {
+        let inputs = Inputs::direct(BTreeMap::new());
+        for offset in [0xda0, 0x1020, 0x9a0, 0xe00] {
+            let b = scene_binding(offset);
+            let info = empty_scene_image(&b, &inputs, true)?;
+            assert_eq!(info.image_view, vk::ImageView::null());
+            assert_eq!(info.image_layout, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+            assert!(empty_scene_image(&b, &inputs, false).is_err());
+            assert!(scalar(&b, &inputs, &mut vec![]).is_err());
+        }
+        assert!(empty_scene_image(&scene_binding(0x1120), &inputs, true).is_err());
+        let refuses = |edit: fn(&mut PlannedBinding)| {
+            let mut b = scene_binding(0xda0);
+            edit(&mut b);
+            assert!(empty_scene_image(&b, &inputs, true).is_err());
+        };
+        refuses(|b| b.slot.as_mut().unwrap().stage = 1);
+        refuses(|b| b.slot.as_mut().unwrap().table = draws::Table::D);
+        refuses(|b| b.stages |= vk::ShaderStageFlags::VERTEX);
+        refuses(|b| b.ty = Ty::STORAGE_IMAGE);
+        refuses(|b| {
+            b.detail = BindingDetail::RuntimeSampledImageArray {
+                entry_bytes: 32,
+                dim: ImageDim::D2,
+            }
+        });
+        for (dim, arrayed, ms, comp) in [
+            (ImageDim::Cube, false, false, sv_shader::Comp::Float),
+            (ImageDim::D2, true, false, sv_shader::Comp::Float),
+            (ImageDim::D2, false, true, sv_shader::Comp::Float),
+            (ImageDim::D2, false, false, sv_shader::Comp::Uint),
+        ] {
+            let mut b = scene_binding(0xda0);
+            b.kind = sv_shader::DescKind::SampledImage {
+                dim,
+                arrayed,
+                ms,
+                comp,
+            };
+            assert!(empty_scene_image(&b, &inputs, true).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn empty_scene_reads_cannot_replace_acquired_resources() {
+        let b = scene_binding(0xda0);
+        let mut inputs = Inputs::direct(BTreeMap::from([(
+            b.binding,
+            NativeBinding::Buffer {
+                owner: "fixture",
+                buffer: vk::Buffer::from_raw(1),
+                offset: 0,
+                range: 4,
+                shader_offset: 0,
+                element_stride: None,
+                format: None,
+                lease: std::sync::Arc::new(()),
+            },
+        )]));
+        assert!(empty_scene_image(&b, &inputs, true).is_err());
+        inputs.native.clear();
+        inputs.placed.insert(
+            b.binding,
+            super::super::water_placement::WaterView {
+                image: vk::Image::from_raw(1),
+                view: vk::ImageView::from_raw(2),
+                format: vk::Format::R32_SFLOAT,
+                range: Default::default(),
+                extent: Default::default(),
+                generation: 1,
+                alias: false,
+                lease: std::sync::Arc::new(()),
+            },
+        );
+        assert!(empty_scene_image(&b, &inputs, true).is_err());
     }
 
     #[test]
