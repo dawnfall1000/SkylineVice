@@ -13,11 +13,11 @@
 //! * [`console_storage_bridge`]: the cut of the console storage branch of
 //!   `ReleaseRetailBufferRoot 00C95770` (at 00C957FA) and
 //!   `ReleaseTextureBackingReference 00C87990` (at 00C87A17), plus the identical
-//!   arms at 002F2164 / 01BCBD6D / 040D425A, which free
+//!   arms at 002F2164 / 01BCBD6D / 040D425A / 0330C5BA, which free
 //!   `+0x18` storage either into the command-segment owner release list
 //!   (`[[rec+64]+0x12180]`) or through `RenderConfigurationBucketAllocator`
 //!   vtable slot 2. Status: 0 replay stock, 1 skip both console arms (rejoin
-//!   00C9582C / 00C87A49 / 002F2196 / 01BCBFD3 / 040D4522),
+//!   00C9582C / 00C87A49 / 002F2196 / 01BCBFD3 / 040D4522 / 0330C5EE),
 //!   2 named refusal (focused UD2).
 
 use std::collections::HashSet;
@@ -116,6 +116,8 @@ pub enum ConsoleSite {
     TextureBackingReuse,
     /// 040D425A, existing-object arm of `InitTransientTextureBackingNode`.
     TransientTextureBackingReuse,
+    /// 0330C5BA in the shared nondeleting buffer cleanup at 0330C590.
+    CameraConstantRecordBacking,
 }
 
 pub const STOCK: u32 = 0;
@@ -169,7 +171,7 @@ pub fn console_storage_status(site: ConsoleSite, obj: usize, inputs: ConsoleStor
     }
 }
 
-/// `skylinevice_prim_texfamily_free` which 6..10: releases and existing-object storage replacement.
+/// `skylinevice_prim_texfamily_free` which 6..11: releases and existing-object storage replacement.
 ///
 /// # Safety
 /// As [`read_console_storage_inputs`].
@@ -203,7 +205,7 @@ mod tests {
     fn inline_storage_sites_share_the_lifetime_decision() {
         let base = ConsoleStorageInputs { flags: 4, storage: 0x9000, allocator: 1, ..Default::default() };
         for site in [ConsoleSite::BufferWithVertexLayout, ConsoleSite::TextureBackingReuse,
-                     ConsoleSite::TransientTextureBackingReuse] {
+                     ConsoleSite::TransientTextureBackingReuse, ConsoleSite::CameraConstantRecordBacking] {
             assert_eq!(console_storage_status(site, 1, base), STOCK);
             let pool = ConsoleStorageInputs { pool_base: 0x8000, pool_len: 0x2000, ..base };
             assert_eq!(console_storage_status(site, 1, pool), REFUSE);

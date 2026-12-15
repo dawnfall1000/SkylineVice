@@ -11,9 +11,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Canonical IDA** [spanjoin](tools/ida/batches/spanjoin/README.md) pin baa5371e. Verified 000B4853 on reopen. Eight query copies refreshed, one Hex-Rays body, Zword revision 105.
 - **Latest boot** City18b waited at epoch 1417, recorded the fabric draw at 1498 and retired both RT scenes for 689 frames through epoch 2186. Job 17 stopped on ClearExtra for grids 0 and 1 at 2187. The acquired frame at 1502 showed a loading indicator over black. Gameplay, native 3D output and uninterrupted audio remain unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,046/5,116 (59.54%) PE isolation on city19. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,277 installed hooks.
+- **Coverage** 3,124/5,116 (61.06%) PE isolation on City20. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,277 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Map the largest uncovered entry families, handle ocean ClearExtra and verify the next non-loading frame. Complete the LUT dispatch and verify its next reader.
+- **Next** Verify the CS1447 consumer and the next non-loading frame. Resolve rollover replay and keyed buffer ownership. Complete the LUT dispatch and verify its next reader.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City20 retirement and ocean simulation
+[Camera retirement](docs/engine/boundary-coverage/live-anykyty/camera-retire.md) gained 78 inside cuts. The changed teardown call 084E585E remains open. [Rollover](docs/engine/boundary-coverage/live-anykyty/rollover-replay.md) and [keyed buffers](docs/engine/boundary-coverage/live-anykyty/buffer-replay.md) still replay stock.
+Job 17 prepares the ocean primary then CS1447 Extra, retaining the R16 writer for wetupdate. Runtime verification pending.
+224 focused Rust tests passed, one ignored. All 28 census tests, six release windows, CPU texfamily fixture, stage and site build passed. The fixture now supplies a readable request for stock pool selection.
 
 ### 2026-12-15 - City19 coverage audit
 City14 and City15 added 244 and 6 site cuts to 0092E0D0. All 5,116 site classifications match from City15 through City19, leaving 2,070 open.

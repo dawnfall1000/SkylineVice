@@ -32,6 +32,7 @@ SHIFT = 0x10000
 # docs/engine/boundary-coverage/chunks/lifecycle-{bufferroot,texbacking,other}.md
 # Never infer safe storage ownership or successful stock teardown from this classification.
 CONSOLE_STORAGE_CUTS = {
+    0x0330C590: (0x0330C5BA, "4889f0482b05cc270b0b", 0x0330C5EE, "4883c4085b5de93760fefc"),
     0x00C95770: (0x00C957FA, "4889f0482b058c95720d", 0x00C9582C, "4889dfe8fccd65ff"),
     0x00C87990: (0x00C87A17, "4889f0482b056f73730d", 0x00C87A49, "488b03488d0d3daa66ff"),
     0x002F20C0: (0x002F2164, "4889f0482b0522cc0c0e", 0x002F2196, "4889dfe892040000"),

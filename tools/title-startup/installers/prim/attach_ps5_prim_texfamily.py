@@ -184,6 +184,7 @@ CPU_LOCK_ANCHORS = (
 )
 
 # S1 1.3.5: console storage branches of the release functions (named refusals, AGENTS rule b).
+# `ReleaseCameraConstantResourceRecordBacking 0330C590`,
 # `ReleaseRetailBufferRoot 00C95770`, `ReleaseTextureBackingReference 00C87990` and
 # `DestroyRetailBufferWithOwnedVertexLayout 002F20C0` reach these cuts only with
 # `[obj+0x10] & 4` and `[obj+0x18] != 0`.
@@ -206,6 +207,9 @@ CONSOLE_STORAGE_BRANCHES = (
      sym("CreateTextureBackingStorageRejoin")),
     (sym("InitTransientTextureBackingConsoleStorageBranch"), 10, "4889f0482b052cab2e0a", "4c89e1", (6, 10),
      sym("InitTransientTextureBackingStorageRejoin")),
+    # RDI is still the record. Only the later CPU allocator arm copies it to RBX.
+    (sym("ReleaseCameraConstantConsoleStorageBranch"), 11, "4889f0482b05cc270b0b", "4889f9", (6, 10),
+     sym("ReleaseCameraConstantStorageUnwind")),
 )
 # Stock bytes the cut relies on: the branch conditions, both console arms, and the rejoin points.
 CONSOLE_STORAGE_ANCHORS = (
@@ -233,6 +237,13 @@ CONSOLE_STORAGE_ANCHORS = (
     (sym("InitTransientTextureBackingConsoleStorageBranch") - 0x18, "4885f60f84d7020000410fb74c2410f6c1040f84c8020000"),
     (sym("InitTransientTextureBackingConsoleStorageBranch") + 0xA, "483b053dab2e0a0f824c060000"),
     (sym("InitTransientTextureBackingStorageRejoin"), "450fb77c2446410fb74424124189feff"),
+    # 0330C590 replays the seeded-uniform entry. Keep both direct tails for null
+    # or unowned storage, the ownership frame, the pool test and bucket dispatch.
+    (sym("ReleaseCameraConstantConsoleStorageBranch") - 0x20,
+     "488b77184885f60f848960fefc0fb74f10f6c1040f847c60fefc554889e55350"),
+    (sym("ReleaseCameraConstantConsoleStorageBranch") + 0xA,
+     "483b05dd270b0b722c4889fbf6c1027509488b3de44b480beb07488b3dcb4b480b488b07ff50104889df"),
+    (sym("ReleaseCameraConstantStorageUnwind"), "4883c4085b5de93760fefc"),
 )
 
 # All five pixel planes go through the same Bink-specific CPU mapping contract.
@@ -374,12 +385,12 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
         thunk.restore()
         thunk.replay(*relocation)            # RIP-relative read, relocated
         fragment.extend(thunk.finish())
-    # S1 1.3.5: shared console storage bridge (which 6..10 of `free`).
+    # S1 1.3.5: shared console storage bridge (which 6..11 of `free`).
     for elf, which, window, ptr_move, relocation, rejoin in CONSOLE_STORAGE_BRANCHES:
         site, entry = _pe(elf), base + len(fragment)
         thunk = _Thunk(entry, site, window, iats)
         patches.append((site, window, entry, b"\xe9"))
-        thunk.emit(ptr_move)                 # RCX = object (RBX, or R12 for 040D4180)
+        thunk.emit(ptr_move)                 # RCX = object before image() overwrites RDI
         thunk.image()
         thunk.emit("488bb42400020000")
         thunk.emit(b"\xba" + which.to_bytes(4, "little"))

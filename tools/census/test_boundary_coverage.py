@@ -280,12 +280,12 @@ class BoundaryCoverageTests(unittest.TestCase):
     def reljmp(self, at, target):
         return b"\xe9" + struct.pack("<i", target - at - 5)
 
-    def proof(self, *, stock=True, staged=True, rejoin=True, section=b".svtext"):
+    def proof(self, *, callee=0x002F20C0, stock=True, staged=True, rejoin=True, section=b".svtext"):
         jump = self.reljmp(self.site, self.thunk) + b"\x90" * 5
         base = {self.site: self.window if stock else b"\x00" * 10, self.rejoin: self.join}
         stage = {self.site: jump if staged else self.window, self.rejoin: self.join if rejoin else b"", self.thunk: b"\x55"}
         return inside_console_storage_cut(
-            0x002F20C0, lambda at, n: base.get(at, b"")[:n],
+            callee, lambda at, n: base.get(at, b"")[:n],
             lambda at, n: stage.get(at, b"")[:n], Mock(return_value=section),
         )
 
@@ -294,6 +294,20 @@ class BoundaryCoverageTests(unittest.TestCase):
         for case in ({"stock": False}, {"staged": False}, {"rejoin": False}, {"section": b".elf0"}):
             with self.subTest(case=case):
                 self.assertFalse(self.proof(**case))
+
+    def test_camera_storage_requires_release_detour_and_unwind(self):
+        self.site = 0x0330C5BA + SHIFT
+        self.rejoin = 0x0330C5EE + SHIFT
+        self.window = bytes.fromhex("4889f0482b05cc270b0b")
+        self.join = bytes.fromhex("4883c4085b5de93760fefc")
+        callee = 0x0330C590
+        self.assertTrue(self.proof(callee=callee))
+        for case in ({"stock": False}, {"staged": False}, {"rejoin": False}, {"section": b".elf0"}):
+            with self.subTest(case=case):
+                self.assertFalse(self.proof(callee=callee, **case))
+        rule = bc.load_rules(bc.ROOT / "docs/engine/boundary-coverage/covered.tsv")[callee]
+        self.assertEqual(rule.patched_sites, (0x0330C5BA, 0x002F2630))
+        self.assertEqual(rule.stock_spans[0][0], 0x0330C597)
 
     def test_file_backed_read_cannot_cross_raw_section_end(self):
         pe = bytearray(256)

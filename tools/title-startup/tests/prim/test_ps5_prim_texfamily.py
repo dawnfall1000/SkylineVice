@@ -837,7 +837,11 @@ def run_normalized_cpu(env, iats):
     regs = dict(rdi=0x5511223344, rsi=0x6611223344, rdx=0x7711223344, rbx=base + rec)
     # Real Rust bridge: admitted caller with foreign backing, and unrelated caller.
     assert call(0x01BCADB0, regs, ret_elf=0x03006321) == mark | 7
-    assert call(0x01BCADB0, regs) == mark | 7
+    # The unrelated route reads the request type at RSI+0x19 to select
+    # the stock descriptor pool. Only the ABI mock accepts sentinel RSI.
+    request = 0x0B00_0200
+    q(request + 0x18, 0)
+    assert call(0x01BCADB0, dict(regs, rsi=base + request)) == mark | 7
     mock = k.GetProcAddress(dll._handle, b"fixture_normalized_abi")
     assert mock
     q(iats[edge.EXPORT], mock)
