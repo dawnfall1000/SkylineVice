@@ -1,0 +1,8 @@
+va	name	kind	comment
+02996A1B	SeedShadowClassifierFeedbackScalar	code	Stores float 1.0 in the initial four-byte span for the classifier feedback ring. The seed does not prove a later GPU write completed.
+02996A45	PublishShadowClassifierFeedbackShell	code	Stores the zeroed 78h-byte shell at classifier owner +B0h. Row 88 reads this pointer at 0643AA5C. Read cursor +4Ch and write cursor +50h are independent.
+02996A72	CreateShadowClassifierFeedbackTriple	code	Calls 025D3360 for one four-byte element with the seeded span in R9. Three roots at +0, +8 and +10h have separate raw views at +58h, +60h and +68h. CS130 uses the rotated writer.
+009285B5	SelectEmptySceneView410A2FC7	code	Wrapper +8 is zero. Clears EAX and rejoins 0092813E for semantic 410A2FC7. City105 selected this empty B192 input on 145 tiled draws. GPU consumption remains unverified.
+009285FF	SelectEmptySceneView38DC0F51	code	Wrapper +8 is zero. Clears EAX and rejoins 0092844E for semantic 38DC0F51. City105 selected this empty B193 input on 19 tiled draws. GPU consumption remains unverified.
+0092AB21	SelectEmptySceneViewF10E2D76	code	Wrapper +8 is zero. Clears EAX and rejoins 0092A9BE for semantic F10E2D76. City105 selected this empty B194 input on 145 tiled draws. GPU consumption remains unverified.
+00930D84	SelectEmptySceneViewFB389415	code	Wrapper +8 is zero. Clears EAX and rejoins 00930C5E for semantic FB389415. City105 selected this empty B198 input on 19 tiled draws. GPU consumption remains unverified.
