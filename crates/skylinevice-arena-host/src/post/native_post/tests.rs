@@ -261,7 +261,9 @@ fn run_chain_with(
     let mut ranges = RangeRecorder::<ash::vk::CommandBuffer>::new();
     let result = {
         let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 0 }, globals, &mut ranges);
-        let result = PostChain::run_with(-1, record, &mut ctx, title, lookup);
+        // An explicit empty site table: the process-wide one is filled by whichever test first
+        // runs `run_scoped` (builtin sites incl. PO-16, AP1), which would make these order-dependent.
+        let result = PostChain::run_with_sites(-1, record, &mut ctx, title, lookup, &super::chain::SiteTable::default());
         ctx.end_job();
         result
     };

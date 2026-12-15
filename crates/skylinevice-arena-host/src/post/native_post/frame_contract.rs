@@ -455,8 +455,22 @@ impl PostState {
     }
 }
 
+/// One caller-stack CPU record a native site filled in stock order for a later consumer of the
+/// same `03837D00` call (AP1: `PreparePostFxFrameConstants 064B0080` -> `rsp+610` / `rsp+D90`,
+/// `RecordPostFxTonemapOverlay 062BB670` -> `rsp+5D0` / `rsp+E30`). `bytes` is the record image
+/// at the stock offsets; only `defined` ranges hold stock values (the rest is caller-uninitialized
+/// stack in stock). `unresolved` names lanes the native filler could not reproduce.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct CpuRecord {
+    pub bytes: Vec<u8>,
+    pub defined: Vec<std::ops::Range<usize>>,
+    pub unresolved: Vec<String>,
+}
+
 pub(crate) struct PostFrame {
     pub frame: FrameKey,
+    /// Caller-stack CPU records of this call, keyed by the stock call VA that filled them.
+    pub cpu_records: BTreeMap<u32, CpuRecord>,
     /// Argument of 03837D00: -1 main view, else the secondary / job-30 view index.
     pub view: i32,
     pub gates: SelectedPostGates,
@@ -476,6 +490,7 @@ impl PostFrame {
     pub fn new(frame: FrameKey, view: i32, selected_primary: TargetRef) -> Self {
         Self {
             frame,
+            cpu_records: BTreeMap::new(),
             view,
             gates: SelectedPostGates::default(),
             temporal: None,

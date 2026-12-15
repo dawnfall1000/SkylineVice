@@ -1,0 +1,8 @@
+va	name	kind	comment
+0BF0D820	RetailPostFxTonemapOverlayBindings	data	AP1: a1 of RecordPostFxTonemapOverlay 062BB670 at 03847EEB/0384838A: u16 texture slot of the easing image (bound only when slot and image+0x28 are nonzero and changed), +2 u8 HDR paper-white request (062BB78E). Role from code reading.
+0B3D2B50	RetailHdrPaperWhiteConstantsGuard	data	AP1: __cxa_guard byte of the function-local static at 0B3D2B48 in 062BB670 (062BB79D/062BB881); initializer BuildHdrPaperWhiteConstants 062BB920.
+0B3D2B48	RetailHdrPaperWhiteConstant	data	AP1: f32 written once by 062BB8D8 from BuildHdrPaperWhiteConstants; 062BB670 lane +0x38 = value * 0.1 (09C7D2C8) / f32[CD26110].
+0CD260F8	RetailEmbeddedPostFxLutBacking	data	AP1: qword store at 01FED3A0 (once, guarded by u8[O+39392]) of [[O+39688]+8] when u8[O+39792]==1 (the BakeColorLUT embedded gate byte E+0x188, E=O+39400), else 0. LUT backing, not exposure feedback (AO1 section 93).
+0BF0F200	RetailPostFxFootageBackdrop	data	AP1: backdrop view of RecordPostFxCompositeLayers 064939E0 at 03848275 (a4), passed to both 06493D50 set calls; also the IM precursor 06495670 attachment (AO1 section 95).
+0BF189D0	RetailUiVideoFallbackFrame0	data	AP1: fallback frame view of 06493D50 when a found video record has no frame, byte +0x77 negative and byte +0x78 == 0 (06494149).
+0BF189D8	RetailUiVideoFallbackFrame1	data	AP1: as 0BF189D0 for byte +0x78 == 1 (06494152).
