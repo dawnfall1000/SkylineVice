@@ -12,6 +12,13 @@ use sv_vkcore::{vk_device::EnabledShaderFeatures, vk_upload_ring::UploadQueue};
 
 pub use sv_rt::native_rt_scene::collect_selected;
 
+// Foreign loggers share stderr without Rust's lock. Format the entire line
+// before writing so a guest diagnostic cannot split the individual fields.
+fn write_receipt(line: String) {
+    use std::io::Write;
+    let _ = std::io::stderr().lock().write_all(line.as_bytes());
+}
+
 /// Range 41 only orders build resources. It cannot bind an unfinished hit table.
 pub(crate) struct BuildLease {
     pub(crate) instance_count: u32,
@@ -75,7 +82,7 @@ impl NativeRtScene {
                         return Err(error);
                     }
                     if self.trace_receipts {
-                        eprintln!("SkylineVice RT submitted scene={} serial={serial} frame={key:?}", self.scene_index);
+                        write_receipt(format!("SkylineVice RT submitted scene={} serial={serial} frame={key:?}\n", self.scene_index));
                     }
                     self.serial = serial;
                     self.submitted.push_back((serial, key, resources));
@@ -87,7 +94,7 @@ impl NativeRtScene {
                 GenerationStatus::Retired => {
                     self.registry.set_completed(serial);
                     if self.trace_receipts {
-                        eprintln!("SkylineVice RT retired scene={} serial={serial} frame={key:?}", self.scene_index);
+                        write_receipt(format!("SkylineVice RT retired scene={} serial={serial} frame={key:?}\n", self.scene_index));
                     }
                     self.submitted.pop_front();
                 }

@@ -1585,7 +1585,7 @@ pub(crate) unsafe fn begin_job_frame_recording(image: *mut u8) -> Result<Option<
             return Ok(None);
         }
         let Some(primary) = context.primary_output.as_ref() else { return Ok(None) };
-        if frame.poll_regular_predecessor(primary, (epoch, output_slot))?.is_some() {
+        if frame.poll_regular_predecessor(primary, (epoch, output_slot), PredecessorPolicy::Poll)?.is_some() {
             return Ok(None);
         }
         if !primary.lock().map_err(|_| anyhow::anyhow!("regular output lock poisoned"))?.poll_abandoned_primary()? {
@@ -1615,6 +1615,21 @@ pub(crate) unsafe fn begin_job_frame_recording(image: *mut u8) -> Result<Option<
 }
 
 const POST_HANDOFF_TRACE_FRAMES: u32 = 4;
+
+#[derive(Clone, Copy)]
+enum PredecessorPolicy {
+    Poll,
+    Required,
+}
+
+impl PredecessorPolicy {
+    fn resolve(self, poll: Result<bool>, wait: impl FnOnce() -> Result<bool>) -> Result<bool> {
+        match (self, poll?) {
+            (Self::Required, false) => wait(),
+            (_, complete) => Ok(complete),
+        }
+    }
+}
 
 impl StartupFirstFrame {
     fn trace_post_handoff_frame(&self, epoch: u32) -> bool {
@@ -1679,7 +1694,7 @@ impl StartupFirstFrame {
 
     /// Returns the exact predecessor that is still in flight, if any.
     fn poll_regular_predecessor(
-        &mut self, output: &SharedOutput, cursor: (u32, u32),
+        &mut self, output: &SharedOutput, cursor: (u32, u32), policy: PredecessorPolicy,
     ) -> Result<Option<FrameGeneration>> {
         let (submitted_output, receipt) = self.submission.as_ref()
             .context("regular frame has no preceding submit/present receipt")?;
@@ -1694,9 +1709,16 @@ impl StartupFirstFrame {
         // cursor without GPU work. Poll the same native receipt, not the
         // stock two-entry stamp ring. The WSI owner retires present resources.
         let polled = next.poll_predecessor(submitted, cursor, |predecessor| {
-            let complete = self.commands.is_complete(predecessor)?;
-            crate::startup_witness_trace::regular_predecessor_poll(cursor.0, predecessor.key(), complete);
-            Ok(complete)
+            let trace = |&complete: &bool| {
+                crate::startup_witness_trace::regular_predecessor_poll(cursor.0, predecessor.key(), complete);
+            };
+            let poll = self.commands.is_complete(predecessor).inspect(trace);
+            policy.resolve(poll, || {
+                sv_core::startup_guard_log::observe_once("required frame predecessor wait", 0, || {
+                    format!("cursor {cursor:?} waiting for submitted frame {:?}", predecessor.key())
+                });
+                self.commands.wait_complete(predecessor, u64::MAX).inspect(trace)
+            })
         })?;
         // Both early job recordings and regular begin pass here, including frames
         // without RT. Only the frame owner's generation status can retire a scene.
@@ -5403,7 +5425,11 @@ unsafe fn begin_owned_frame_with(
             } else {
                 ensure!(frame.primary.is_none() && frame.commands.active().is_none(),
                     "regular begin for {epoch}/{output_slot} still has an active recording or primary lease");
-                if let Some(predecessor) = frame.poll_regular_predecessor(primary, (epoch, output_slot))? {
+                // Job 62 calls RunInitialFrameSetup at 06F684EA and continues to
+                // 06F686BD without checking its return. Only admitted callbacks
+                // can defer this begin while the verified predecessor is busy.
+                let policy = if admitted { PredecessorPolicy::Poll } else { PredecessorPolicy::Required };
+                if let Some(predecessor) = frame.poll_regular_predecessor(primary, (epoch, output_slot), policy)? {
                     log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), Some(predecessor), "previous frame fence unsignalled");
                     return Ok(false);
                 }
@@ -7051,6 +7077,34 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_frame_timer(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn frame_predecessor_waits_only_for_a_required_pending_receipt() -> Result<()> {
+        assert!(!PredecessorPolicy::Poll.resolve(Ok(false), || panic!("poll blocked"))?);
+        for policy in [PredecessorPolicy::Poll, PredecessorPolicy::Required] {
+            assert!(policy.resolve(Ok(true), || panic!("already complete"))?);
+        }
+        for result in [false, true] {
+            let mut waited = false;
+            let complete = PredecessorPolicy::Required.resolve(Ok(false), || {
+                waited = true;
+                Ok(result)
+            })?;
+            assert!(waited);
+            assert_eq!(complete, result);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn frame_predecessor_preserves_poll_and_wait_errors() {
+        for policy in [PredecessorPolicy::Poll, PredecessorPolicy::Required] {
+            let error = policy.resolve(Err(anyhow::anyhow!("poll failed")), || panic!("invalid receipt"));
+            assert_eq!(error.unwrap_err().to_string(), "poll failed");
+        }
+        let error = PredecessorPolicy::Required.resolve(Ok(false), || bail!("wait failed"));
+        assert_eq!(error.unwrap_err().to_string(), "wait failed");
+    }
+
     #[test]
     fn rt_builds_keep_producer_order_and_require_every_scene() {
         let builds = collect_rt_builds(&[2, 0], |index| Ok(index + 10)).unwrap();
