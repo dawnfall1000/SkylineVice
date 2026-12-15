@@ -122,47 +122,18 @@ fn tonemap_record_follows_the_062bb670_stores() {
     assert!(po16::tonemap_overlay(&tonemap_input(), PaperWhite::Uninitialized).1);
 }
 
-// ---------------------------------------------------------------- 06492830 selector
+// ---------------------------------------------------------------- 06492830 (shared lut_bake owner)
 
-#[test]
-fn lut_config_index_follows_ao1_section_94() {
-    use po16::lut_config_index as idx;
-    assert_eq!(idx(0, 0, true, false, false), 7, "special");
-    assert_eq!(idx(0, 0, false, false, false), 6, "identity");
-    assert_eq!(idx(0, -3, false, true, false), 6, "identity ignores S1");
-    assert_eq!([idx(0, 4, false, false, false), idx(0, 5, false, false, false), idx(0, 9, false, false, false)], [0, 1, 2]);
-    assert_eq!([idx(0, 4, false, true, false), idx(0, 8, false, true, false), idx(0, 16, false, true, false)], [3, 4, 5]);
-    assert_eq!(idx(1, 0, false, false, false), 0, "t != 0, n <= 0: Blend4");
-    assert_eq!(idx(0, 16, false, false, true), 12, "Blend16 compute");
-    assert_eq!(idx(0, 0, false, false, true), 16, "identity compute");
-    assert_eq!(idx(1, 5, false, false, true), 20, "with base layer");
-    assert_eq!(idx(1, 5, false, true, true), 23, "S1, t=1: no constructor recipe");
-    assert_eq!(po16::lut_config_stage(16).unwrap().0, 0xA153_3E32);
-    assert_eq!(po16::lut_config_stage(21).unwrap().1, "Blend16WithBaseLayerCompute CS954");
-    assert!(po16::lut_config_stage(8).is_none() && po16::lut_config_stage(23).is_none());
-}
-
-#[test]
-fn lut_selection_reads_the_layer_record_and_the_selector_byte() {
-    let mut m = memory();
-    let l = 0x4_0000_0000usize;
-    m.put_u8(l + 0x880, 0).unwrap();
-    m.put_u32(l + 0x884, 6).unwrap();
-    m.put_u8(O + 0x98B8 + 11, 0x2A).unwrap();
-    let s = po16::lut_selection(&m, O, l, 0x55, false, 0x0384_8176).unwrap();
-    assert_eq!((s.special, s.config, s.selector), (false, 11, 0x2A));
-    // A marker entry with an unordered strength does not select the special recipe.
-    m.put_u32(l + 0x80 * 3, po16::LUT_SPECIAL_LAYER).unwrap();
-    m.put_f32(l + 0x80 * 3 + 0x10, f32::NAN).unwrap();
-    assert!(!po16::lut_selection(&m, O, l, 0, false, 0).unwrap().special);
-    m.put_f32(l + 0x80 * 3 + 0x10, 0.5).unwrap();
-    let s = po16::lut_selection(&m, O, l, 0, false, 0).unwrap();
-    assert_eq!((s.special, s.config), (true, 7));
-    // j = 0 is not a candidate.
-    let mut m = memory();
-    m.put_u32(l, po16::LUT_SPECIAL_LAYER).unwrap();
-    m.put_f32(l + 0x10, 1.0).unwrap();
-    assert!(!po16::lut_selection(&m, O, l, 0, false, 0).unwrap().special);
+/// A fallback texture at `[O+20]` so the nine calls' bind loops have a texture to read.
+fn lut_fallback(m: &mut FakeMemory) {
+    let tex = 0x4_1000_0000usize;
+    m.put_u64(O + 0x20, tex as u64).unwrap();
+    m.put_u64(tex + 0x28, (tex + 0x100) as u64).unwrap();
+    m.put_u64(tex + 0x100 + 8, (tex + 0x200) as u64).unwrap();
+    m.write(tex + 0x3A, &33u16.to_le_bytes()).unwrap();
+    for j in 0..16 {
+        m.write(O + 0x98CE + 2 * j, &(4 + j as u16).to_le_bytes()).unwrap();
+    }
 }
 
 // ---------------------------------------------------------------- 06493D50 gate
@@ -360,13 +331,20 @@ fn lut_bakes_replay_the_cpu_stores_or_refuse_by_gate() {
 fn lut_blends_refuse_naming_all_nine_calls() {
     let mut m = memory();
     let mut frame = mock_frame(-1);
+    lut_fallback(&mut m);
     m.put_u64(O + 0x97F0, 0x9999).unwrap();
     let error = po16::record_row(&mut m, None, &mut frame, 94).unwrap_err();
     let why = &refusal(&error).why;
     for (call, ..) in po16::LUT_CALLS {
         assert!(why.contains(&format!("{call:08X}")), "{call:08X}: {why}");
+        // The CPU record of every call is kept (2704 B, stock order).
+        assert_eq!(frame.cpu_records[&call].bytes.len(), 0xA90, "{call:08X}");
     }
-    assert!(why.contains("compute arm") && why.contains("raster arm") && why.contains("IdentityCompute CS955"), "{why}");
+    assert!(why.contains("compute 5x5x33") && why.contains("raster arm") && why.contains("LUT3DIdentityCompute CS955"), "{why}");
+    assert!(why.contains("T [O+97F0] 0x9999") && why.contains("no native image registry"), "{why}");
+    // The compute call's record carries its extent lanes; the raster calls' do not.
+    assert!(frame.cpu_records[&0x0384_8176].defined.iter().any(|r| r.contains(&0x990)));
+    assert!(!frame.cpu_records[&0x0384_8194].defined.iter().any(|r| r.contains(&0x990)));
 }
 
 #[test]

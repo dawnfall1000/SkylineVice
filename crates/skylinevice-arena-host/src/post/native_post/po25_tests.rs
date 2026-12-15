@@ -147,8 +147,8 @@ fn late_gate_follows_each_stock_input() {
     assert!(late_gate(&t, v).unwrap());
 }
 
-fn lut_record(t: u8, n: i32) -> [u8; LUT_RECORD_SELECTOR_BYTES] {
-    let mut r = [0u8; LUT_RECORD_SELECTOR_BYTES];
+fn lut_record(t: u8, n: i32) -> [u8; lut_bake::LAYER_BYTES] {
+    let mut r = [0u8; lut_bake::LAYER_BYTES];
     r[0x880] = t;
     r[0x884..0x888].copy_from_slice(&n.to_le_bytes());
     r
@@ -156,30 +156,30 @@ fn lut_record(t: u8, n: i32) -> [u8; LUT_RECORD_SELECTOR_BYTES] {
 
 #[test]
 fn lut_selector_is_the_ao1_rule() {
-    let s = lut_selection(&lut_record(0, 0), true, false);
+    let s = lut_bake::selection(&lut_record(0, 0), true, false);
     assert_eq!((s.j, s.index, s.special), (6, 16, None), "t 0, n <= 0: identity, compute index 16");
-    assert_eq!(lut_config(s.index).unwrap().0, 0xA153_3E32);
-    assert_eq!(lut_selection(&lut_record(0, 4), true, false).index, 10);
-    assert_eq!(lut_selection(&lut_record(0, 5), true, false).index, 11);
-    assert_eq!(lut_selection(&lut_record(0, 9), true, false).index, 12);
-    assert_eq!(lut_selection(&lut_record(0, 9), true, true).index, 15, "flag adds 3");
-    assert_eq!(lut_selection(&lut_record(0, 4), false, true).index, 3, "raster index without the 10 + 9t base");
-    assert_eq!(lut_selection(&lut_record(1, 4), true, false).index, 19, "t 1: WithBaseLayer bank");
-    assert_eq!(lut_selection(&lut_record(1, 4), true, true).index, 22, "past the constructor rows");
-    assert!(lut_config(22).is_none());
+    assert_eq!(lut_bake::config_stage(s.index).unwrap().0, 0xA153_3E32);
+    assert_eq!(lut_bake::selection(&lut_record(0, 4), true, false).index, 10);
+    assert_eq!(lut_bake::selection(&lut_record(0, 5), true, false).index, 11);
+    assert_eq!(lut_bake::selection(&lut_record(0, 9), true, false).index, 12);
+    assert_eq!(lut_bake::selection(&lut_record(0, 9), true, true).index, 15, "flag adds 3");
+    assert_eq!(lut_bake::selection(&lut_record(0, 4), false, true).index, 3, "raster index without the 10 + 9t base");
+    assert_eq!(lut_bake::selection(&lut_record(1, 4), true, false).index, 19, "t 1: WithBaseLayer bank");
+    assert_eq!(lut_bake::selection(&lut_record(1, 4), true, true).index, 22, "past the constructor rows");
+    assert!(lut_bake::config_stage(22).is_none());
     // A special entry at k = 3 with ordered positive strength.
     let mut r = lut_record(0, 0);
-    r[0x180..0x184].copy_from_slice(&LUT_SPECIAL_HASH.to_le_bytes());
+    r[0x180..0x184].copy_from_slice(&lut_bake::SPECIAL_LAYER.to_le_bytes());
     r[0x190..0x194].copy_from_slice(&f32::NAN.to_le_bytes());
-    assert_eq!(lut_selection(&r, true, false).special, None, "NaN strength fails (vucomiss; jbe)");
+    assert_eq!(lut_bake::selection(&r, true, false).special, None, "NaN strength fails (vucomiss; jbe)");
     r[0x190..0x194].copy_from_slice(&0.25f32.to_le_bytes());
-    let s = lut_selection(&r, true, true);
+    let s = lut_bake::selection(&r, true, true);
     assert_eq!((s.special, s.j, s.index), (Some(3), 7, 17));
     // Entry k = 0 is not searched.
     let mut r = lut_record(0, 2);
-    r[0..4].copy_from_slice(&LUT_SPECIAL_HASH.to_le_bytes());
+    r[0..4].copy_from_slice(&lut_bake::SPECIAL_LAYER.to_le_bytes());
     r[0x10..0x14].copy_from_slice(&1.0f32.to_le_bytes());
-    assert_eq!(lut_selection(&r, false, false).j, 0);
+    assert_eq!(lut_bake::selection(&r, false, false).j, 0);
 }
 
 fn admitted_layer(t: &mut FakeTitle, layer: usize, image: u64) {
@@ -359,9 +359,16 @@ fn late_rows_switch_range_and_follow_k() {
     let lut = HEAP + 0x40000;
     t.put_u64(FakeTitle::cell(cell::LUT_OWNER), lut as u64);
     t.put_u64(lut + l::TARGET_A, 0x77);
+    // The edge-33 fallback texture [L+20] the bind loops read for null layer candidates.
+    let tex = HEAP + 0x60000;
+    t.put_u64(lut + lut_bake::o::FALLBACK_33, tex as u64);
+    t.put_u64(tex + 0x28, (tex + 0x100) as u64);
+    t.put_u16(tex + 0x3A, 33);
+    t.put_u16(lut + lut_bake::o::LAYER_SLOTS, 4);
     let error = run(172, &mut t, &mut gpu, &mut st).unwrap_err();
     let text = format!("{error:#}");
-    assert!(text.contains("config 16") && text.contains("compute 5x5x33") && text.contains("raster rel 0"), "{text}");
+    assert!(text.contains("config 16") && text.contains("compute 5x5x33") && text.contains("raster arm"), "{text}");
+    assert!(text.contains("T [O+9830] 0x77") && text.contains("no native image registry"), "{text}");
     // 173 under K with the identity shortcut stores the layer image at L+9888.
     let set = v + v::LAYER_ROOT + LAYER_SET_2;
     let image = HEAP + 0x50000;

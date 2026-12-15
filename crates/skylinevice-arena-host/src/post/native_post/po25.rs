@@ -16,7 +16,7 @@
 //! | 169 | `062B3070` | CPU (`rec_blur::prepare_levels`) |
 //! | 170 | `062B3420` mode 2 | no positive layer: `Ok(false)`; else named refusal (no native 062B3420) |
 //! | 171 | `062A1300` raw 0 local tuple | G25 fade replay (title stores), `rec_blur::raw_pass` |
-//! | 172 | `06492830` x2 | range 174; LUT selector (AO1 section 94 rule, [`lut_selection`]); named refusal under `K` |
+//! | 172 | `06492830` x2 | range 174; [`lut_bake::run_row`] (AS2): selection, record, `[L+9830]` / `[L+9848]` and the layer images through the native registries; named refusal under `K` |
 //! | 173 | `064939E0` set 2 `F -> [L+9868]` | as 167; replays the `L+9888` store on the null/identity arms |
 //! | 174 | `062BADF0` into `[L+9868]` | gate; named refusal (no native owner of `[L+9868]`) |
 //! | 175 | `062BB670` | CPU record of the 1392 B publication: `Ok(false)`, named |
@@ -34,14 +34,14 @@
 //! `[rsp+C0]` is `V+27B0` (`0383E81B/0383E822` with `r13 = [rsp+18]` from `0383E6C5`); the native
 //! chain writes neither cell, so the live reads equal the saved values.
 //!
-//! The LUT selector helper [`lut_selection`] is implemented here; AP1 (PO-16) may carry its own
-//! copy of the same AO1 section 94 rule (director dedupes).
+//! The LUT bakes of row 172 run on the shared `06492830` owner [`lut_bake`] (AS2).
 #![allow(dead_code)]
 
 use super::chain::{self, SiteRecorder};
 use super::frame_contract::{FrameKey, PostFrame, PostTuple, TargetRef};
 use super::rec_blur::{self, BankShape, BlurOutcome, BlurParams, BlurRaw, CfgRoot, PrepareArgs, RawCall};
 use super::rec_postfx_ops::{self, TURBULENT_RECORD, turbulent_composite_draws, turbulent_pass_draws};
+use super::lut_bake::{self, LutCall, LutOwners};
 use super::{live_env, rec_postfx};
 use anyhow::{Context, Result, bail, ensure};
 use std::sync::{Arc, Mutex};
@@ -361,75 +361,10 @@ fn footage_refusal(seq: u16, site: u32, what: &str, outcome: &Footage) -> anyhow
     )
 }
 
-// ---------------------------------------------------------------- LUT selector (AO1 section 94)
+// ---------------------------------------------------------------- LUT bakes (AS2)
 
-/// The configuration index `06492830` selects for one call (`06492992..92CA9`,
-/// `0649328C..32FE`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct LutSelection {
-    /// `u8[R+0x880]` (unmasked).
-    pub t: u8,
-    /// `i32[R+0x884]`.
-    pub n: i32,
-    /// First `k` in 1..=16 with `u32[R+0x80k] == 97ABD93F` and ordered `f32[R+0x80k+0x10] > 0`.
-    pub special: Option<u8>,
-    pub j: u32,
-    /// `i = j + (target ? 10 + 9t : 0)`; the selector is `u8[L+98B8+i]`.
-    pub index: u32,
-    pub compute: bool,
-}
-
-pub(crate) const LUT_SPECIAL_HASH: u32 = 0x97AB_D93F;
-/// Bytes of the layer record the selector reads.
-pub(crate) const LUT_RECORD_SELECTOR_BYTES: usize = 0x888;
-
-/// The AO1 section 94 rule: `j = 7` for a special entry, else `6` if `t == 0 && n <= 0`, else
-/// `(n < 5 ? 0 : n < 9 ? 1 : 2) + 3 * flag`; `i = j + (target ? 10 + 9t : 0)`.
-pub(crate) fn lut_selection(record: &[u8; LUT_RECORD_SELECTOR_BYTES], target: bool, flag: bool) -> LutSelection {
-    let u32_at = |o: usize| u32::from_le_bytes(record[o..o + 4].try_into().expect("four bytes"));
-    let t = record[0x880];
-    let n = u32_at(0x884) as i32;
-    let special = (1..=16u8).find(|&k| {
-        let at = 0x80 * usize::from(k);
-        u32_at(at) == LUT_SPECIAL_HASH && f32::from_bits(u32_at(at + 0x10)) > 0.0
-    });
-    let j = if special.is_some() {
-        7
-    } else if t == 0 && n <= 0 {
-        6
-    } else {
-        (if n < 5 { 0 } else if n < 9 { 1 } else { 2 }) + 3 * u32::from(flag)
-    };
-    let index = j + if target { 10 + 9 * u32::from(t) } else { 0 };
-    LutSelection { t, n, special, j, index, compute: target }
-}
-
-/// `029A0700` constructor rows (AO1 section 94 table): config index -> technique hash, stage.
-pub(crate) fn lut_config(index: u32) -> Option<(u32, &'static str)> {
-    Some(match index {
-        0 => (0xE311_681D, "LUT3DBlend4Layers PS1921"),
-        1 => (0xB50B_CDAC, "LUT3DBlend8Layers PS1922"),
-        2 => (0xCCAD_68D7, "LUT3DBlend16Layers PS1923"),
-        3 => (0x2698_FA32, "LUT3DBlend4LayersWithTonalAdjustments PS1926"),
-        4 => (0xF535_FADE, "LUT3DBlend8LayersWithTonalAdjustments PS1927"),
-        5 => (0x86BD_D059, "LUT3DBlend16LayersWithTonalAdjustments PS1928"),
-        6 => (0xC95F_4B21, "LUT3DIdentity PS1924"),
-        7 => (0x71A5_7C47, "LUTSingleColor PS1925"),
-        10 => (0xD1B6_6146, "LUT3DBlend4LayersCompute CS949"),
-        11 => (0x885D_330E, "LUT3DBlend8LayersCompute CS950"),
-        12 => (0xB11E_6CA8, "LUT3DBlend16LayersCompute CS951"),
-        13 => (0xFB63_F763, "LUT3DBlend4LayersWithTonalAdjustmentsCompute CS957"),
-        14 => (0xF44E_35AF, "LUT3DBlend8LayersWithTonalAdjustmentsCompute CS958"),
-        15 => (0xA64D_FD93, "LUT3DBlend16LayersWithTonalAdjustmentsCompute CS959"),
-        16 => (0xA153_3E32, "LUT3DIdentityCompute CS955"),
-        17 => (0xE47B_A4F3, "LUTSingleColorCompute CS956"),
-        18 => (0xA665_7F3C, "LUT3DBakeColorGradingAdjustments CS960"),
-        19 => (0xFA48_CC28, "LUT3DBlend4LayersWithBaseLayerCompute CS952"),
-        20 => (0x20E8_9A31, "LUT3DBlend8LayersWithBaseLayerCompute CS953"),
-        21 => (0xB5A1_E3F4, "LUT3DBlend16LayersWithBaseLayerCompute CS954"),
-        _ => return None,
-    })
-}
+// The AO1 section 94 selector, the 2704 B record and the bound-image resolution are the shared
+// owner `lut_bake` (also PO-16 row 94).
 
 // ---------------------------------------------------------------- tuple parity
 
@@ -470,6 +405,10 @@ pub(crate) trait Po25Gpu {
     fn mosaic(&mut self, record: &[u8; 16]) -> Result<()>;
     /// `P` on the staging tuple.
     fn publish_p(&mut self);
+    /// The native registries row 172's LUT images resolve through (AS2).
+    fn lut_owners(&self) -> &dyn LutOwners {
+        &lut_bake::Unowned
+    }
 }
 
 // ---------------------------------------------------------------- the rows
@@ -632,32 +571,21 @@ pub(crate) fn record_row(seq: u16, t: &mut dyn Title, gpu: &mut dyn Po25Gpu, st:
             }
             let lut = cell_u64(t, cell::LUT_OWNER)? as usize;
             ensure!(lut != 0, "MissingPublication: PO-25 row 172: the postfx_lut owner [0D6FF3F0] is null under K (stock dereferences it)");
-            let mut calls = Vec::new();
-            for (site, record_at, target_at, flag) in
+            let mut calls = Vec::with_capacity(2);
+            for (site, layer, target_cell, s1) in
                 [(0x0385_3183u32, v + v::LUT_A, l::TARGET_A, false), (0x0385_31A4, v + v::LUT_B, l::TARGET_B, true)]
             {
-                let record = bytes::<LUT_RECORD_SELECTOR_BYTES>(t, record_at)?;
-                let target = u64_at(t, lut + target_at)?;
-                let sel = lut_selection(&record, target != 0, flag);
-                let selector = u8_at(t, lut + l::SELECTORS + sel.index as usize)?;
-                calls.push(format!(
-                    "{site:08X}: target [L+{target_at:X}] = {target:#x} ({}), config {} {:?} (t {}, n {}, special {:?}, j {}), selector \
-                     byte {selector}",
-                    if sel.compute { "compute 5x5x33" } else { "raster rel 0, zero colour attachments" },
-                    sel.index,
-                    lut_config(sel.index).map(|c| c.1),
-                    sel.t,
-                    sel.n,
-                    sel.special,
-                    sel.j
-                ));
+                let target = u64_at(t, lut + target_cell)?;
+                calls.push(LutCall { site, layer, target, target_cell, s1, edge: 33, pass: LATE_RANGE });
             }
-            bail!(
-                "SelectedShaderUnavailable: PO-25 row 172 {} under K: {}; the 2704 B grading/layer record (06492830 rbp-AC0, \
-                 Hex-Rays lines 177-706) has no transcription and the LUT targets [L+9830]/[L+9848] have no native 3D image owner",
-                row_name(172),
-                calls.join("; ")
-            )
+            let read = |at: usize, out: &mut [u8]| t.read(at, out);
+            let report = lut_bake::run_row(&lut_bake::Reader(&read), lut, &calls, gpu.lut_owners())?;
+            sv_core::startup_guard_log::observe_once(
+                "PO-25 LUT bake selections",
+                report.bakes.iter().fold(0u64, |acc, b| acc << 16 | u64::from(b.selection.index) << 8 | u64::from(b.selector)),
+                || format!("PO-25 row 172: {}", report.bakes.iter().map(|b| b.describe()).collect::<Vec<_>>().join(" | ")),
+            );
+            bail!("SelectedShaderUnavailable: PO-25 row 172 {} under K: {}", row_name(172), report.lines.join("; "))
         }
         173 => {
             if !late_gate(t, v)? {
@@ -803,6 +731,7 @@ struct LiveGpu<'a, 'b> {
     ctx: &'a mut JobCtx<'b>,
     frame: &'a mut PostFrame,
     image: usize,
+    lut: lut_bake::LiveOwners,
 }
 
 fn staging_fields(frame: &PostFrame, what: &str) -> Result<(TargetRef, TargetRef)> {
@@ -1009,6 +938,10 @@ impl Po25Gpu for LiveGpu<'_, '_> {
             tuple.swap_triplets();
         }
     }
+
+    fn lut_owners(&self) -> &dyn LutOwners {
+        &self.lut
+    }
 }
 
 // ---------------------------------------------------------------- site recorder
@@ -1035,7 +968,7 @@ impl SiteRecorder for Po25Sites {
         }
         let (_, st) = guard.as_mut().expect("set above");
         let mut title = LiveTitle { image };
-        let mut gpu = LiveGpu { ctx, frame, image };
+        let mut gpu = LiveGpu { ctx, frame, image, lut: lut_bake::LiveOwners { image } };
         record_row(seq, &mut title, &mut gpu, st)
     }
 }

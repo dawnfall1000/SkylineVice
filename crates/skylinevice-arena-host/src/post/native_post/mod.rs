@@ -16,6 +16,7 @@
 //! - `rec_blur`: the shared BlurFilters recorder (AB3) and its row sites (PO-18, PO-28);
 //! - `ordered_hdr`: the native body of `CompositeRetailOrderedUiHdrOutput` 018E4F80 (AI2);
 //! - `live_env`: the recorders' live recording environment from the frame-graph services (AL2);
+//! - `lut_bake`: the shared `RecordPostFxLutBake 06492830` owner of PO-16 row 94 and PO-25 row 172 (AS2);
 //! - `po16`: the row sites of PO-16, seq 90-98 (AP1).
 //! - `po25`: the PO-25 row sites (rows 166-180, AP2).
 //! - `po20_27`: the row sites of the output passes PO-20 and PO-27 (AP3).
@@ -34,6 +35,7 @@ pub(crate) mod job15;
 pub(crate) mod job30;
 pub(crate) mod job30_ui;
 pub(crate) mod live_env;
+pub(crate) mod lut_bake;
 pub(crate) mod ordered_hdr;
 pub(crate) mod output_select;
 pub(crate) mod po16;

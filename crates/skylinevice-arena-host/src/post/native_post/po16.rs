@@ -13,7 +13,7 @@
 //! | 91 | `03847EF8 RecordPostFxTonemapOverlay 062BB670(BF0D820, rsp+5D0, B+1AA0)` | [`tonemap_overlay`]: the 64 B record into `cpu_records[03847EF8]`; the easing-image slot bind (`ctx+0x40` slot table) has no native slot table and is logged |
 //! | 92 | `03847F8C` / `03847FC9 RecordPostFxPhaseComputePass 06479FE0` | `CameraGate` true: named refusal (profile-selected item programs unresolved, AO1 section 92); else `Ok(false)` |
 //! | 93 | `0384814C 01FED3A0(O, 0)` | any embedded (`u8[E+0x188]`) or main (`u16[O+39196] && [O+40656]`) bake gate: named refusal; else the stock CPU stores (`CD260F8`, `O+39392`, `O+39393`) and `Ok(false)` |
-//! | 94 | nine `RecordPostFxLutBake 06492830` calls | [`lut_selection`] (AO1 section 94) for all nine; compute arm (`T != 0`) and raster arm (`T == 0`) both refuse by name (stock records work on every call) |
+//! | 94 | nine `RecordPostFxLutBake 06492830` calls | [`lut_bake::run_row`] (AS2): selection, the 2704 B record into `cpu_records[call]`, T / layer images through the native registries; raster arm, every missing owner and the compute-dispatch frontier refuse by name (stock records work on every call) |
 //! | 95 | `03848289 RecordPostFxCompositeLayers 064939E0(O, 1, B+27B0, [BF0F200])` | a set whose layer draws ([`footage_layer_draws`]): named refusal; else the stock result stores `O+9878` / `O+9880` |
 //! | 96 | `038482AB RecordTurbulentDisplaceComposite 062BADF0(B+1E10, [O+9858])` | [`rec_postfx_ops::turbulent_composite_draws`] true: named refusal (lookup buffer and `[O+9858]` have no native owner); else `Ok(false)` |
 //! | 97 | `03848385 064B0080(B, rsp+D90)` | gate `u8[BF0D600]==1 && u8[B3CF8F8]==1 && u8[B3CF8F9]&1`: the 0x110-byte caller record into `cpu_records[03848385]` |
@@ -30,6 +30,7 @@ use sv_frame::frame_graph::JobCtx;
 
 use super::chain::{self, OutputRefusal, SiteRecorder};
 use super::frame_contract::{CpuRecord, PostFrame};
+use super::lut_bake::{self, LutCall, LutOwners};
 use super::rec_postfx_ops::{self, TURBULENT_RECORD};
 use crate::native_geometry::title_mem::{PE_BIAS, TitleMemory, tls};
 
@@ -347,103 +348,10 @@ pub(crate) fn tonemap_overlay(input: &[u8; TONEMAP_INPUT], hdr: PaperWhite) -> (
     (out, unresolved)
 }
 
-// ---------------------------------------------------------------- 06492830 selector (AO1 section 94)
+// ---------------------------------------------------------------- 06492830 (AO1 section 94)
 
-/// The special-layer marker (`06492992..06492CA9`).
-pub(crate) const LUT_SPECIAL_LAYER: u32 = 0x97AB_D93F;
-
-/// Configuration index of `RecordPostFxLutBake` (AO1 section 94): `special` -> 7; `t == 0 &&
-/// n <= 0` -> 6; else `n < 5 ? 0 : n < 9 ? 1 : 2` (`+3` for the `S1` call); plus `10 + 9t` when
-/// the call has a target `T`. Shared with PO-25's LUT rows (AP2).
-pub(crate) fn lut_config_index(t: u8, n: i32, special: bool, s1: bool, target: bool) -> usize {
-    let j = if special {
-        7
-    } else if t == 0 && n <= 0 {
-        6
-    } else {
-        (if n < 5 { 0 } else if n < 9 { 1 } else { 2 }) + if s1 { 3 } else { 0 }
-    };
-    j + if target { 10 + 9 * t as usize } else { 0 }
-}
-
-/// The `029A0700` constructor recipe at configuration index `i` (AO1 section 94 table):
-/// `(technique hash, stage)`; `None` for indices without an explicit constructor store.
-pub(crate) fn lut_config_stage(i: usize) -> Option<(u32, &'static str)> {
-    Some(match i {
-        0 => (0xE311_681D, "Blend4Layers PS1921"),
-        1 => (0xB50B_CDAC, "Blend8Layers PS1922"),
-        2 => (0xCCAD_68D7, "Blend16Layers PS1923"),
-        3 => (0x2698_FA32, "Blend4WithTonalAdjustments PS1926"),
-        4 => (0xF535_FADE, "Blend8WithTonalAdjustments PS1927"),
-        5 => (0x86BD_D059, "Blend16WithTonalAdjustments PS1928"),
-        6 => (0xC95F_4B21, "Identity PS1924"),
-        7 => (0x71A5_7C47, "SingleColor PS1925"),
-        10 => (0xD1B6_6146, "Blend4Compute CS949"),
-        11 => (0x885D_330E, "Blend8Compute CS950"),
-        12 => (0xB11E_6CA8, "Blend16Compute CS951"),
-        13 => (0xFB63_F763, "Blend4WithTonalAdjustmentsCompute CS957"),
-        14 => (0xF44E_35AF, "Blend8WithTonalAdjustmentsCompute CS958"),
-        15 => (0xA64D_FD93, "Blend16WithTonalAdjustmentsCompute CS959"),
-        16 => (0xA153_3E32, "IdentityCompute CS955"),
-        17 => (0xE47B_A4F3, "SingleColorCompute CS956"),
-        18 => (0xA665_7F3C, "BakeColorGradingAdjustmentsCompute CS960"),
-        19 => (0xFA48_CC28, "Blend4WithBaseLayerCompute CS952"),
-        20 => (0x20E8_9A31, "Blend8WithBaseLayerCompute CS953"),
-        21 => (0xB5A1_E3F4, "Blend16WithBaseLayerCompute CS954"),
-        _ => return None,
-    })
-}
-
-/// One evaluated `06492830` call.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct LutSelection {
-    pub call: u32,
-    pub layer: usize,
-    pub target: u64,
-    pub s1: bool,
-    pub t: u8,
-    pub n: i32,
-    pub special: bool,
-    pub config: usize,
-    /// `u8[O+0x98B8+config]`, the mounted selector byte.
-    pub selector: u8,
-}
-
-impl LutSelection {
-    fn describe(&self) -> String {
-        let stage = lut_config_stage(self.config).map_or("no constructor recipe".to_owned(), |(hash, name)| format!("{hash:08X} {name}"));
-        format!(
-            "{:08X} {} L={:#x} T={:#x} t={} n={} special={} -> config {} ({stage}) selector {}",
-            self.call,
-            if self.target != 0 { "compute" } else { "raster" },
-            self.layer,
-            self.target,
-            self.t,
-            self.n,
-            self.special,
-            self.config,
-            self.selector
-        )
-    }
-}
-
-/// The selector of one `06492830(O, L, T, s1, 33)` call from title memory (AO1 section 94).
-pub(crate) fn lut_selection(mem: &dyn TitleMemory, receiver: usize, layer: usize, target: u64, s1: bool, call: u32) -> Result<LutSelection> {
-    let t = mem.u8_at(layer + 0x880)?;
-    let n = mem.u32_at(layer + 0x884)? as i32;
-    let mut special = false;
-    for j in 1..=16usize {
-        let entry = layer + 0x80 * j;
-        // `cmp dword, 97ABD93F; jne` then `vucomiss f32[+0x10], 0; jbe` (NaN fails).
-        if mem.u32_at(entry)? == LUT_SPECIAL_LAYER && mem.f32_at(entry + 0x10)? > 0.0 {
-            special = true;
-            break;
-        }
-    }
-    let config = lut_config_index(t, n, special, s1, target != 0);
-    let selector = mem.u8_at(receiver + 0x98B8 + config)?;
-    Ok(LutSelection { call, layer, target, s1, t, n, special, config, selector })
-}
+// The selector rule, the 2704 B record and the bound-image resolution are the shared owner
+// `lut_bake` (also PO-25 row 172).
 
 /// The nine PO-16 calls: `(call VA, L offset from B, T offset from O, S1)` (`03848151..03848269`).
 pub(crate) const LUT_CALLS: [(u32, usize, usize, bool); 9] = [
@@ -802,37 +710,34 @@ fn lut_bake_row(mem: &mut dyn TitleMemory, seq: u16) -> Result<bool> {
     Ok(false)
 }
 
-fn lut_blend_row(mem: &dyn TitleMemory, seq: u16) -> Result<bool> {
+/// Pass range of row 94 (range 156, `0x9C`).
+const LUT_RANGE: u16 = 156;
+
+fn lut_blend_row(mem: &dyn TitleMemory, frame: &mut PostFrame, owners: &dyn LutOwners, seq: u16) -> Result<bool> {
     let o = receiver(mem, seq)?;
     let b = bank(mem)?;
-    let mut selections = Vec::new();
-    for (call, layer, target, s1) in LUT_CALLS {
-        let t = mem.u64_at(o + target)?;
-        selections.push(lut_selection(mem, o, b + layer, t, s1, call)?);
+    let mut calls = Vec::with_capacity(LUT_CALLS.len());
+    for (site, layer, target, s1) in LUT_CALLS {
+        calls.push(LutCall { site, layer: b + layer, target: mem.u64_at(o + target)?, target_cell: target, s1, edge: 33, pass: LUT_RANGE });
     }
-    let lines: Vec<String> = selections.iter().map(LutSelection::describe).collect();
+    let read = |at: usize, out: &mut [u8]| mem.read(at, out);
+    let report = lut_bake::run_row(&lut_bake::Reader(&read), o, &calls, owners)?;
+    // The CPU half of every call (the record stock publishes to u16[O+9922]), kept per call site.
+    for bake in &report.bakes {
+        frame.cpu_records.insert(bake.call.site, bake.record.clone());
+    }
     observe(
         "PO-16 LUT blend selections",
-        &selections.iter().map(|s| (s.config as u64) << 32 | u64::from(s.target != 0) << 8 | u64::from(s.selector)).collect::<Vec<_>>(),
-        || format!("PO-16 row 94: RecordPostFxLutBake 06492830 x9: {}", lines.join(" | ")),
+        &report
+            .bakes
+            .iter()
+            .map(|s| u64::from(s.selection.index) << 32 | u64::from(s.call.target != 0) << 8 | u64::from(s.selector))
+            .collect::<Vec<_>>(),
+        || format!("PO-16 row 94: RecordPostFxLutBake 06492830 x9: {}", report.bakes.iter().map(|b| b.describe()).collect::<Vec<_>>().join(" | ")),
     );
     // Stock records GPU work on every call (no early return in 06492830): the compute arm
     // dispatches 5x5x33 at 06493827, the raster arm draws 3 at 0649356A.
-    let why = selections
-        .iter()
-        .map(|s| {
-            if s.target != 0 {
-                format!(
-                    "{}: compute arm needs the 2704 B record of 06492830 (rbp-0xAC0, Hex-Rays lines 177-706, not transcribed) \
-                     and native owners of T [T+8] (postfx transient bank) and the 16 layer textures [L+0x88+0x80j]",
-                    s.describe()
-                )
-            } else {
-                format!("{}: raster arm (T null: zero colour attachments, null depth, draw 3) has no native owner", s.describe())
-            }
-        })
-        .collect::<Vec<_>>();
-    Err(refusal(seq, LUT_CALLS[0].0, "RecordPostFxLutBake 06492830", "reached unconditionally in range 156", why.join(" | ")))
+    Err(refusal(seq, LUT_CALLS[0].0, "RecordPostFxLutBake 06492830", "reached unconditionally in range 156", report.lines.join(" | ")))
 }
 
 fn footage_row(mem: &mut dyn TitleMemory, seq: u16) -> Result<bool> {
@@ -918,14 +823,26 @@ fn turbulent_row(mem: &dyn TitleMemory, seq: u16) -> Result<bool> {
     ))
 }
 
-/// One PO-16 row over title memory (`guest_tls` = `fs:[0]` of the title thread).
+/// One PO-16 row over title memory (`guest_tls` = `fs:[0]` of the title thread), without native
+/// image registries (row 94 names every image as unowned).
 pub(crate) fn record_row(mem: &mut dyn TitleMemory, guest_tls: Option<usize>, frame: &mut PostFrame, seq: u16) -> Result<bool> {
+    record_row_with(mem, guest_tls, frame, &lut_bake::Unowned, seq)
+}
+
+/// One PO-16 row; `owners` resolves the images row 94 binds.
+pub(crate) fn record_row_with(
+    mem: &mut dyn TitleMemory,
+    guest_tls: Option<usize>,
+    frame: &mut PostFrame,
+    owners: &dyn LutOwners,
+    seq: u16,
+) -> Result<bool> {
     match seq {
         90 => constants_row(mem, frame, seq, site::CONSTANTS_152).map(|()| false),
         91 => tonemap_row(mem, frame, seq, site::TONEMAP_152).map(|()| false),
         92 => phase_row(mem, guest_tls, seq),
         93 => lut_bake_row(mem, seq),
-        94 => lut_blend_row(mem, seq),
+        94 => lut_blend_row(mem, frame, owners, seq),
         95 => footage_row(mem, seq),
         96 => turbulent_row(mem, seq),
         97 => {
@@ -978,7 +895,8 @@ impl SiteRecorder for Po16Sites {
         let env = crate::native_mainview::services::job_env()
             .map_err(|error| refusal(seq, 0, "PO-16 site", "no native render job", format!("MissingPublication: {error:#}")))?;
         let mut mem = JobImage { image: env.image };
-        record_row(&mut mem, (env.tls != 0).then_some(env.tls), frame, seq)
+        let owners = lut_bake::LiveOwners { image: env.image };
+        record_row_with(&mut mem, (env.tls != 0).then_some(env.tls), frame, &owners, seq)
     }
 }
 
