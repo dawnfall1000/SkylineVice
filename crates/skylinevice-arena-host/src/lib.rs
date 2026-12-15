@@ -152,6 +152,9 @@ mod startup_worker_context;
 // r436: per-frame native admission marker (regular vs non-admitted frame begin).
 #[path = "abi/startup_frame_admission.rs"]
 mod startup_frame_admission;
+// AD5d: job 30's ordered-UI scope (its own scope kind: no primary, no clear).
+#[path = "abi/startup_job30_ui_scope.rs"]
+pub(crate) mod startup_job30_ui_scope;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "post/startup_upscale.rs"]
 mod startup_upscale;

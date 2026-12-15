@@ -82,6 +82,10 @@ pub(crate) struct StartupFirstFrame {
     pub(crate) roots: Option<StartupFrameRoots>,
     pub(crate) primary: Option<(SharedOutput, RecordedPrimary)>,
     pub(crate) regular_pass: Option<RecordedRegularPass>,
+    /// AD5d: the attachment pair of the open job-30 ordered-UI scope (scene attachments 7 and
+    /// 3/5, reader-tracker transitions, no primary, no clear). `Some` only while a
+    /// `UiScopeKind::Job30` scope is open (`startup_job30_ui_scope`); never the regular pass.
+    pub(crate) job30_ui_pass: Option<RecordedRegularPass>,
     /// U2: the world frame begun by job 62 (`06F684EA`) and its terminal output write.
     pub(crate) world_frame: Option<sv_frame::startup_regular_finish::WorldFrame>,
     pub(crate) regular_snapshot: Option<Viewport>,

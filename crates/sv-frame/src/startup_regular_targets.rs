@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use crate::startup_regular_pass::AttachmentAccess;
-use crate::startup_frame_commands::{FrameCommands, SubmittedFrame};
+use crate::startup_frame_commands::{FrameCommands, FrameGeneration, GenerationStatus, SubmittedFrame};
 use anyhow::{Error, Result, ensure};
 use ash::{Device, Instance, vk};
 
@@ -34,6 +34,11 @@ struct RegularTargetBacking {
     // Both producer recipes have one mip and layer. State follows this
     // immutable image/view range even if a title slot is replaced.
     submitted: Mutex<Option<(SubmittedFrame, AttachmentAccess)>>,
+    /// AD5d: the final access a native job scope (job 30's ordered UI, reader image tracker)
+    /// left on this image inside recording `.0`, handed over so the regular pass of the same
+    /// recording (or of a later one, when no regular submission followed) starts its barriers
+    /// from it. Never set on the regular route itself.
+    handed_off: Mutex<Option<(FrameGeneration, AttachmentAccess)>>,
 }
 
 /// The image behind a regular selection. The handoff factories own their
@@ -85,6 +90,7 @@ impl RegularTarget {
         Self(Arc::new(RegularTargetBacking {
             attachment: RegularBacking::Scene(scene),
             submitted: Mutex::new(None),
+            handed_off: Mutex::new(None),
         }))
     }
 
@@ -103,6 +109,7 @@ impl RegularTarget {
         Self(Arc::new(RegularTargetBacking {
             attachment: RegularBacking::Record(RecordAttachment { record, image, view, sample, spec, _keep: keep }),
             submitted: Mutex::new(None),
+            handed_off: Mutex::new(None),
         }))
     }
 
@@ -177,6 +184,23 @@ impl RegularTarget {
             .submitted
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        // AD5d: a job scope's hand-off wins when it is newer than the last regular commit
+        // (always the case inside its own recording before the regular pass commits).
+        if let Some((frame, access)) = self.handed_off() {
+            let newer = submitted.is_none_or(|(receipt, _)| hand_off_is_newer(frame, receipt.key()));
+            if newer {
+                if commands.active().is_some_and(|active| active.key() == frame) {
+                    return Ok(access);
+                }
+                match commands.generation_status(frame)? {
+                    GenerationStatus::Retired => return Ok(access),
+                    GenerationStatus::Aborted => {}
+                    GenerationStatus::Recording | GenerationStatus::Pending => {
+                        anyhow::bail!("regular attachment hand-off of {frame:?} is still in flight")
+                    }
+                }
+            }
+        }
         if let Some((receipt, access)) = submitted {
             ensure!(
                 commands.is_complete(receipt)?,
@@ -199,6 +223,34 @@ impl RegularTarget {
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = Some((receipt, access));
     }
+
+    /// AD5d: a native job scope inside recording `frame` leaves this image in `access`
+    /// (tracked by the reader image tracker meanwhile). The regular pass of the same recording
+    /// starts from it ([`Self::previous_access`]); its own commit at submission supersedes it.
+    pub fn hand_off_access(&self, frame: FrameGeneration, access: AttachmentAccess) {
+        *self.0.handed_off.lock().unwrap_or_else(|error| error.into_inner()) = Some((frame, access));
+    }
+
+    /// The last job-scope hand-off ([`Self::hand_off_access`]).
+    pub fn handed_off(&self) -> Option<(FrameGeneration, AttachmentAccess)> {
+        *self.0.handed_off.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
+    /// Recording key and access of the last regular commit ([`Self::commit_access`]).
+    pub fn last_submission(&self) -> Option<(FrameGeneration, AttachmentAccess)> {
+        self.0
+            .submitted
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .map(|(receipt, access)| (receipt.key(), access))
+    }
+}
+
+/// True when a job-scope hand-off in `handed` is later than the regular commit of `submitted`:
+/// a commit of the same recording always follows the hand-off (the job scope closes before the
+/// regular pass records), otherwise the later title epoch wins (wrapping).
+pub fn hand_off_is_newer(handed: FrameGeneration, submitted: FrameGeneration) -> bool {
+    handed != submitted && (handed.epoch().wrapping_sub(submitted.epoch()) as i32) > 0
 }
 
 /// The attachment contract of a regular-callback factory site, from the stock
@@ -343,6 +395,7 @@ pub unsafe fn prepare_regular_target(
                 RegularTargetPreparation::Prepared(RegularTarget(Arc::new(RegularTargetBacking {
                     attachment: RegularBacking::Owned(attachment),
                     submitted: Mutex::new(None),
+                    handed_off: Mutex::new(None),
                 })))
             }
             Err(error) => RegularTargetPreparation::AllocationFailed(error),

@@ -113,13 +113,18 @@ pub unsafe extern "sysv64" fn skylinevice_publish_ordered_ui_viewport(
             context.slot.cpu_state(owner)?;
             let frame = context.first_frame.as_mut().context("missing active regular frame")?;
             let ui = frame.regular_ui.as_mut().context("ordered UI output is unprepared")?;
+            // AD5d: a job-30 scope runs before the regular begin adopts the early recording, so
+            // the frame's mode, cursor and output slot are not this frame's yet; it is admitted by
+            // its recording (the active early job recording) and the title epoch instead.
+            let regular_frame = ui.is_job30()
+                || (frame.next_frame == Some((ui.frame.epoch(), frame.output_slot))
+                    && word((sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000)) == frame.output_slot);
             ensure!(
                 frame.owner == owner
-                    && frame.mode == Some(0xbb)
-                    && frame.next_frame == Some((ui.frame.epoch(), frame.output_slot))
+                    && ui.admits(frame.mode, frame.early_job_recording)
+                    && regular_frame
                     && frame.commands.active().is_some_and(|active| active.key() == ui.frame)
                     && word((sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000)) == ui.frame.epoch()
-                    && word((sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000)) == frame.output_slot
                     && ui.output.is_some()
                     && !ui.restored,
                 "ordered UI viewport is outside the original movie update scope"

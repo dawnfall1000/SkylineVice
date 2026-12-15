@@ -5360,6 +5360,7 @@ unsafe fn begin_owned_frame_with(
                 roots: None,
                 primary: None,
                 regular_pass: None,
+                job30_ui_pass: None,
                 world_frame: None,
                 regular_snapshot: None,
                 regular_ui: None,
