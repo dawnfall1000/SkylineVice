@@ -1,0 +1,11 @@
+va	name	kind	comment
+03848565	CheckBilateralGridStorageView	code	Range 157 checks B3CF8B0 and the recording context before CS57. Failure rejoins at 03848B80 before luminance.
+03848592	LoadBilateralGridWorkingBacking	code	Caller D90+F0 holds the working tuple G or A backing. Match width and height to B3CF8B8 and B3CF8BC. Grid dimensions follow at B3CF8C0 and B3CF8C4.
+038485F2	PackBilateralGridFrameConstants	code	Build the 256 byte CF4E9150 record from range 157 frame constants and tonemap output. Final four words are reciprocal width and height then integer width and height.
+03848731	SelectGridWorkingImageSemantic	code	978FD5DD uses the working image. Mounted CS57 USER2+20h. E8676FC2 and 8C7DCC95 use BF03750 and BF0F158 backings at offsets zero and 40h.
+03848B30	DispatchLocalExposureGrid	code	00920B80 with B3CF8C0 by B3CF8C4 by 1 groups. Mounted CS57 writes 65E2FF90 volume and reads DAAF2AC8 via USER0+40h. Static contract only.
+03848B89	LoadBaseLogLuminanceInput	code	Caller D90+F8 from BF0F168 wrapper backing. Reached independently of the CS57 dispatch.
+03848BB4	SelectBaseLogLuminanceTexture	code	3F59FD49 supplies PS608 USER2+0. Mounted VS523 also reads D5B8A0FD at USER2+20h.
+03848C22	LoadBaseLogLuminanceDestination	code	B3CF8E8 is luminance A, the first blur source. Its allocation alone does not establish a draw.
+03848CEE	ApplyBaseLogLuminanceConfiguration	code	0197A7F0 selects the retained LocalExposure configuration for technique 9C7F5BB2.
+03848DE9	DrawBaseLogLuminanceTriangle	code	0006E830 automatic triangle with VS523 and PS608. Pixel shader reads current DAAF2AC8 scalar at byte zero. A feeds blur at 03849056 and 03849077.

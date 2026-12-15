@@ -1,0 +1,212 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "bb95b7f642e560ea1f799514a48c30054b36a2df",
+  "sources": {
+    "76c61dceebba": [
+      "docs/engine/boundary-coverage/live-anykyty/gridinputs-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "03848565",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59032933,
+      "stock": "488b3d4473b8074c8bb8d8ffffff4885",
+      "requests": [
+        {
+          "name": "CheckBilateralGridStorageView",
+          "comment": "Range 157 checks B3CF8B0 and the recording context before CS57. Failure rejoins at 03848B80 before luminance.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76c61dceebba:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03848592",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59032978,
+      "stock": "4c8ba424800e00004d85e40f84dd0500",
+      "requests": [
+        {
+          "name": "LoadBilateralGridWorkingBacking",
+          "comment": "Caller D90+F0 holds the working tuple G or A backing. Match width and height to B3CF8B8 and B3CF8BC. Grid dimensions follow at B3CF8C0 and B3CF8C4.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76c61dceebba:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "038485F2",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59033074,
+      "stock": "c4e279180de11c4306c5f96ec0488db4",
+      "requests": [
+        {
+          "name": "PackBilateralGridFrameConstants",
+          "comment": "Build the 256 byte CF4E9150 record from range 157 frame constants and tonemap output. Final four words are reciprocal width and height then integer width and height.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76c61dceebba:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03848731",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59033393,
+      "stock": "b8ddd58f9731d2f7f6488b04d74885c0",
+      "requests": [
+        {
+          "name": "SelectGridWorkingImageSemantic",
+          "comment": "978FD5DD uses the working image. Mounted CS57 USER2+20h. E8676FC2 and 8C7DCC95 use BF03750 and BF0F158 backings at offsets zero and 40h.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76c61dceebba:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03848B30",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59034416,
+      "stock": "e84b800dfd498b9f182101008b03a900",
+      "requests": [
+        {
+          "name": "DispatchLocalExposureGrid",
+          "comment": "00920B80 with B3CF8C0 by B3CF8C4 by 1 groups. Mounted CS57 writes 65E2FF90 volume and reads DAAF2AC8 via USER0+40h. Static contract only.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76c61dceebba:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03848B89",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59034505,
+      "stock": "488b8c24880e00004885c90f84800000",
+      "requests": [
+        {
+          "name": "LoadBaseLogLuminanceInput",
+          "comment": "Caller D90+F8 from BF0F168 wrapper backing. Reached independently of the CS57 dispatch.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76c61dceebba:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03848BB4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59034548,
+      "stock": "b849fd593f31d2f7f6488b04d74885c0",
+      "requests": [
+        {
+          "name": "SelectBaseLogLuminanceTexture",
+          "comment": "3F59FD49 supplies PS608 USER2+0. Mounted VS523 also reads D5B8A0FD at USER2+20h.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76c61dceebba:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03848C22",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59034658,
+      "stock": "4c8b35bf6cb8077405e8d0737bfc6448",
+      "requests": [
+        {
+          "name": "LoadBaseLogLuminanceDestination",
+          "comment": "B3CF8E8 is luminance A, the first blur source. Its allocation alone does not establish a draw.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76c61dceebba:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03848CEE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59034862,
+      "stock": "e8fd1a13fe64488b042500000000448b",
+      "requests": [
+        {
+          "name": "ApplyBaseLogLuminanceConfiguration",
+          "comment": "0197A7F0 selects the retained LocalExposure configuration for technique 9C7F5BB2.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76c61dceebba:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03848DE9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59035113,
+      "stock": "e8425a82fc498b9f182101008b03a900",
+      "requests": [
+        {
+          "name": "DrawBaseLogLuminanceTriangle",
+          "comment": "0006E830 automatic triangle with VS523 and PS608. Pixel shader reads current DAAF2AC8 scalar at byte zero. A feeds blur at 03849056 and 03849077.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76c61dceebba:11"
+          ]
+        }
+      ]
+    }
+  ]
+}
