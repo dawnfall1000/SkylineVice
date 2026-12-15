@@ -45,6 +45,9 @@ use crate::startup_prim_texfamily as tex;
 use crate::startup_reader_chokes::{Lease, NativeBinding};
 use crate::startup_txd_views::{STARTUP_TXD_VIEWS, TxdViewDescription};
 
+#[path = "lut_slots.rs"]
+pub(crate) mod lut_slots;
+
 /// The special-layer marker (`06492992..06492CA9`).
 pub(crate) const SPECIAL_LAYER: u32 = 0x97AB_D93F;
 /// The record `06492830` publishes (`ecx = 0xA90` at `06493254`).
@@ -395,7 +398,9 @@ impl LutBake {
     pub(crate) fn bound(&self) -> Vec<&LutTexture> {
         let mut by_slot: Vec<&LutTexture> = Vec::new();
         for texture in self.textures.iter().filter(|t| t.slot != 0) {
-            by_slot.retain(|t| t.slot != texture.slot);
+            // 06492DA8 and 06492F86 use the upper bits as the array index.
+            // The low two bits control dirty tracking, not binding identity.
+            by_slot.retain(|t| t.slot >> 2 != texture.slot >> 2);
             by_slot.push(texture);
         }
         by_slot.sort_by_key(|t| t.j);
@@ -826,6 +831,8 @@ pub(crate) struct ResolvedBake {
     pub target: ResolvedImage,
     /// `(texture j, slot, image)` of every bound texture.
     pub layers: Vec<(usize, u16, ResolvedImage)>,
+    /// Present only after joining every reflected slot to this call's owners.
+    pub bindings: Option<Vec<lut_slots::Binding>>,
 }
 
 /// Resolves every image a compute call binds; `Err` lists every missing owner of the call.
@@ -852,7 +859,7 @@ pub(crate) fn resolve(bake: &LutBake, owners: &dyn LutOwners) -> std::result::Re
         }
     }
     match (target, misses.is_empty()) {
-        (Some(target), true) => Ok(ResolvedBake { target, layers }),
+        (Some(target), true) => Ok(ResolvedBake { target, layers, bindings: None }),
         _ => Err(misses),
     }
 }
@@ -920,15 +927,24 @@ pub(crate) fn run_row(mem: &Reader<'_>, receiver: usize, calls: &[LutCall], owne
                     (format!("{}: {}", bake.describe(), misses.join("; ")), None)
                 }
                 (Ok(details), Err(misses)) => (format!("{}:{details} MissingPublication: {}", bake.describe(), misses.join("; ")), None),
-                (Ok(details), Ok(images)) => (
-                    format!(
+                (Ok(mut details), Ok(mut images)) => {
+                    if let Some(program) = &programs[index] {
+                        match lut_slots::bind(program, bake, &images) {
+                            Ok(bindings) => {
+                                details.push_str(&format!(" descriptor sources {bindings:?};"));
+                                images.bindings = Some(bindings);
+                            }
+                            Err(error) => details.push_str(&format!(" LUT binding mismatch: {error:#};")),
+                        }
+                    }
+                    let line = format!(
                         "{}:{details} T {} and {} bound layer images resolved; {DISPATCH_FRONTIER}",
                         bake.describe(),
                         images.target.owner,
                         images.layers.len()
-                    ),
-                    Some(images),
-                ),
+                    );
+                    (line, Some(images))
+                }
             }
         })
         .unzip();

@@ -65,14 +65,14 @@ fn call(target: u64, s1: bool) -> LutCall {
     LutCall { site: 0x0384_8176, layer: L, target, target_cell: 0x97F0, s1, edge: 33, pass: 0x9C }
 }
 
-/// A receiver with a 33-edge fallback texture, 16 slots `4+j`, base slot = slot 15, T slot 9,
+/// A receiver with a 33-edge fallback texture, 16 slots `1+j`, base slot = slot 15, T slot 9,
 /// record slot 11, and selector bytes `100 + i`.
 fn receiver() -> Mem {
     let mut m = Mem::default();
     m.u64(O + o::FALLBACK_33, TEX as u64);
     m.texture(TEX, 33);
     for j in 0..LAYERS {
-        m.u16(O + o::LAYER_SLOTS + 2 * j, 4 + j as u16);
+        m.u16(O + o::LAYER_SLOTS + 2 * j, (1 + j as u16) << 2);
     }
     m.u16(O + o::TARGET_SLOT, 9);
     m.u16(O + o::RECORD_SLOT, 11);
@@ -257,6 +257,18 @@ fn evaluate_reads_the_fixture_layer_bindings_and_widths() {
 }
 
 #[test]
+fn last_binding_wins_across_dirty_bits() {
+    let mut m = receiver();
+    m.put(L, &graded_layer(1));
+    m.u16(O + o::LAYER_SLOTS, 64 | 3);
+    let bake = evaluate_on(&m, call(T, false));
+    let bound = bake.bound();
+    assert_eq!(bound.len(), LAYERS - 1);
+    assert!(bound.iter().all(|t| t.j != 0 && t.j != 15));
+    assert_eq!(bound.last().unwrap().j, LAYERS);
+}
+
+#[test]
 fn base_layer_rebinds_slot_15_for_t_1() {
     let mut m = receiver();
     let mut l = graded_layer(1);
@@ -264,7 +276,7 @@ fn base_layer_rebinds_slot_15_for_t_1() {
     l[8..16].copy_from_slice(&(base as u64).to_le_bytes());
     m.put(L, &l);
     m.texture(base, 65);
-    m.u16(O + o::BASE_SLOT, 4 + 15);
+    m.u16(O + o::BASE_SLOT, 16 << 2);
     let bake = evaluate_on(&m, call(T, false));
     assert_eq!(bake.selection.index, 19, "t 1, n 3: Blend4 WithBaseLayer");
     assert_eq!(bake.textures.len(), LAYERS + 1);
