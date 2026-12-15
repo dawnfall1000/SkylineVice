@@ -168,10 +168,39 @@ pub(crate) fn current_primary_output() -> Result<PrimaryOutputSnapshot> {
 /// writes the post frame record superseded keep their sampled backing on the recording until
 /// its fence.
 pub(crate) fn hand_off_world_output_write(
+    producer: &'static str,
     write: RegularPrimaryWrite,
     superseded: Vec<RegularPrimaryWrite>,
 ) -> Result<()> {
+    let frame = write.frame;
+    let destination = write.destination;
+    let source = match &write.source {
+        super::RegularPrimarySource::Sampled { sample, .. } => {
+            Some((sample.image, sample.view, sample.title_view, sample.extent))
+        }
+        super::RegularPrimarySource::Direct => None,
+    };
     let replaced = record_world_terminal_write(write)?;
+    // The last accepted write for this epoch supplies native.present.
+    sv_core::svtrace::emit("native.world_write", |e| {
+        use ash::vk::Handle;
+        e.owner(producer)
+            .generation(u64::from(frame.epoch()))
+            .u("slot", frame.slot() as u64)
+            .u("frame_generation", frame.generation())
+            .u("destination", destination.as_raw())
+            .u("superseded", superseded.len() as u64 + u64::from(replaced.is_some()));
+        if let Some((image, view, title_view, extent)) = source {
+            e.s("route", "sampled")
+                .u("source_image", image.as_raw())
+                .u("source_view", view.as_raw())
+                .u("title_view", title_view as u64)
+                .u("width", u64::from(extent.width))
+                .u("height", u64::from(extent.height));
+        } else {
+            e.s("route", "direct");
+        }
+    });
     let backings: Vec<Arc<dyn Send + Sync>> = replaced
         .into_iter()
         .chain(superseded)

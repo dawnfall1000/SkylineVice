@@ -123,7 +123,7 @@ pub(crate) fn record(
         unsafe { pipeline.record(recording, primary, extent, &pass, sample, input) }
     })?;
     // Hand-off borrows the worker context again and retains any earlier write.
-    world_frame_end::hand_off_world_output_write(write, vec![])
+    world_frame_end::hand_off_world_output_write("job30.pass92", write, vec![])
 }
 
 #[cfg(test)]

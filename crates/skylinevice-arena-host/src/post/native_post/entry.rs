@@ -329,7 +329,7 @@ pub(crate) fn run_native_post_call(
                 caller_name(caller)
             );
             crate::startup_output::startup_regular_finish::world_frame_end::hand_off_world_output_write(
-                write, superseded,
+                caller_name(caller), write, superseded,
             )?;
         }
     }

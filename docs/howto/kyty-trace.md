@@ -69,6 +69,7 @@ Common fields: `seq` (global, monotonically increasing, assigned under the write
 | `image` | `draw` (seq), `path` (PNG of the bound colour target after the draw; channel `image` only) |
 | `probe` | `name`, `at`, `hit`, `regs{}`, `vals{}` (expression results), `chain[]` |
 | `native.*` | SkylineVice-side records, emitted by the arena (same envelope) |
+| `native.world_write` | Accepted world output candidate. Fields include producer `owner`, epoch `gen`, `slot`, `frame_generation`, `destination`, `route` and number of `superseded` writes at this handoff. Sampled writes include `source_image`, `source_view`, `title_view`, `width` and `height`. |
 | `mark` | free text |
 
 Every event that originates in guest code carries a `chain`. A `gpu.*` event carries the
@@ -299,3 +300,12 @@ writers cut at the same flips.
   reproduces the known menu frame (1 dispatch, 2 clears, 1 im triangle, 13 Scaleform indexed
   draws, 1 composite, flip) with every draw attributed to its engine chain; the example
   probe above reports `flags=0x42f` in stock and `flags=0` in the current SkylineVice build.
+
+
+## Which image reached world presentation?
+
+Use a native trace covering the transition and run `tools/kyty/trace/svtrace_report.py` on the capture.
+In the JSON report, look for `world_write` on the `world.finish_and_present` item. The Markdown report lists the producer, write sequence and image handles.
+A post pass and the ordered UI composition can both target the primary. Only the last preceding handoff in the same trace frame and epoch can match the presentation, and its route must agree.
+A cleared primary has no terminal draw. An unmatched sampled presentation may have started before capture or lost events. A write alone proves neither presentation nor visible colour.
+Compare `gen` with the acquired PNG submission epoch. Image handles identify resources within one boot only.

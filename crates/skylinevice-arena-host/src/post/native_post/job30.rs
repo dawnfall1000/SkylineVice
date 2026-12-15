@@ -320,7 +320,9 @@ impl Job30 {
             let (last, superseded) = frame.take_output_writes();
             if let Some(write) = last {
                 if let Err(error) =
-                    crate::startup_output::startup_regular_finish::world_frame_end::hand_off_world_output_write(write, superseded)
+                    crate::startup_output::startup_regular_finish::world_frame_end::hand_off_world_output_write(
+                        "job30.post", write, superseded,
+                    )
                 {
                     sv_core::startup_guard_log::observe_once("job 30 ordered hdr output hand-off", 0, || {
                         format!("SkylineVice job 30 (02DA4F70) view {}: 018E4F80 output write hand-off refused: {error:#}", run.view)

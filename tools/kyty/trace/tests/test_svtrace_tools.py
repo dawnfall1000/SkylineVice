@@ -83,6 +83,52 @@ class EventsTest(unittest.TestCase):
             self.assertEqual([n for n, _ in frames], ["flip5", "flip6"])
 
 
+class WorldWriteTest(unittest.TestCase):
+    def items(self, *events):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_capture(Path(tmp), "cap-001-flip5", list(events))
+            return svtrace_report.build_items(load_capture(path), None)
+
+    def test_only_last_sampled_write_is_linked_and_consumed_once(self):
+        write = {"k": "native.world_write", "gen": 1444, "route": "sampled",
+                 "owner": "job30.pass92", "source_image": 0x1234, "superseded": 1}
+        present = {"k": "native.present", "gen": 1444, "route": "sampled",
+                   "owner": "world.finish_and_present"}
+        items = self.items(
+            {**write, "owner": "job30.post", "source_image": 0x9876, "superseded": 0},
+            write, present, present,
+        )
+        self.assertEqual([it["kind"] for it in items], ["present", "present"])
+        self.assertEqual(items[0]["world_write"], {"seq": 2, "t": 2, "tid": 1, **write})
+        self.assertIsNone(items[1].get("world_write"))
+
+    def test_direct_write_needs_no_sampled_source(self):
+        write = {"k": "native.world_write", "gen": 0, "route": "direct", "owner": "job30.post"}
+        items = self.items(write, {"k": "native.present", "gen": 0, "route": "direct",
+                                  "owner": "world.finish_and_present"})
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["world_write"], {"seq": 1, "t": 1, "tid": 1, **write})
+
+    def test_unrelated_or_missing_writes_do_not_supply_present(self):
+        write = {"k": "native.world_write", "gen": 10, "route": "direct", "owner": "job30.post"}
+        present = {"k": "native.present", "gen": 10, "route": "direct",
+                   "owner": "world.finish_and_present"}
+        cases = {
+            "missing": [present],
+            "future": [present, write],
+            "another frame": [write, {"k": "frame", "flip": 6, "phase": "begin"}, present],
+            "another generation": [write, {**present, "gen": 11}],
+            "noninteger generation": [{**write, "gen": "10"}, {**present, "gen": "10"}],
+            "another route": [write, {**present, "route": "sampled"}],
+            "another owner": [write, {**present, "owner": "regular.finish_and_present"}],
+        }
+        for name, events in cases.items():
+            with self.subTest(name=name):
+                items = self.items(*events)
+                self.assertEqual([it["kind"] for it in items], ["present"])
+                self.assertIsNone(items[0].get("world_write"))
+
+
 class SymbolizeTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

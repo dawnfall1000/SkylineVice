@@ -130,8 +130,15 @@ def build_items(cap: Capture, sym: Symbolizer | None) -> list[dict]:
     items: list[dict] = []
     frames = split_frames(cap.events)
     for frame_name, events in frames:
+        # A handoff is metadata about an existing draw. Only the last accepted
+        # write can supply a presented world image, and only in this frame.
+        writes: dict[int, Event] = {}
         for e in events:
             k = e.kind
+            if k == "native.world_write":
+                if type(e.get("gen")) is int:
+                    writes[e.get("gen")] = e
+                continue
             item: dict[str, Any] | None = None
             call: Event | None = None
             if k in ("gpu.draw", "gpu.dispatch", "gpu.flip"):
@@ -181,6 +188,13 @@ def build_items(cap: Capture, sym: Symbolizer | None) -> list[dict]:
                 pidx = 0 if item.get("site") is not None else None
                 if pidx is not None and chain_vas and chain_vas[0] != item["site"]:
                     chain_vas = [item["site"]] + chain_vas
+                if k == "native.present" and e.get("owner") == "world.finish_and_present":
+                    gen = e.get("gen")
+                    write = writes.pop(gen, None) if type(gen) is int else None
+                    if (write is not None and write.seq < e.seq
+                            and e.get("route") in ("sampled", "direct")
+                            and write.get("route") == e.get("route")):
+                        item["world_write"] = dict(write.raw)
             else:
                 pidx = producer_index(chain_vas, sym)
             item.update(
@@ -349,6 +363,12 @@ def to_markdown(report: dict) -> str:
             out += [f"### Pass {pi}: {p['target']} ({len(p['items'])} items)", ""]
             for it in p["items"]:
                 head = f"- `#{it['seq']}` {it['source']}.{it['kind']} `{it['op']}`"
+                if write := it.get("world_write"):
+                    head += f" via #{write['seq']} `{write.get('owner')}` ({write['route']})"
+                    if isinstance(write.get("source_image"), int):
+                        head += f" source={write['source_image']:#x}"
+                    if isinstance(write.get("destination"), int):
+                        head += f" destination={write['destination']:#x}"
                 if it.get("count") is not None:
                     head += f" n={it['count']}"
                 if it.get("instances") not in (None, 1):
