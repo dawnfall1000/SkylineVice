@@ -1,7 +1,10 @@
-//! Row 88 (0643AA30, called at 036A51C6). Pure selection and store decisions
-//! for the classifier's GPU feedback. The caller owns locking and publication.
+//! Row 88 (0643AA30, called at 036A51C6). Selection, retained resources and
+//! store decisions for classifier feedback. The caller owns locking and publication.
 use super::title::{Addr, TitleRead};
 use anyhow::{Context, Result, ensure};
+use ash::vk;
+use std::{fmt, sync::Arc};
+use sv_prim::startup_prim_rawview::{self, NativeRawView, RootBacking};
 
 /// 0643AA66..AA92 and 0643ABFA..AC33. Only a change of the 27-bit serial
 /// on an initialized slot advances its lane. Keep the low nibble otherwise.
@@ -70,6 +73,118 @@ pub(super) fn plan(
     Ok(FeedbackPlan { shell, flags, rotated, write_lane, stamp, cursor, locked, read_root, write_view })
 }
 
+/// Retaining these leases proves neither completion nor visibility to the CPU.
+pub(super) struct FeedbackBindings {
+    pub(super) read: Option<RootBacking>,
+    pub(super) write: RootBacking,
+    pub(super) write_root: u64,
+    pub(super) write_view: Arc<NativeRawView>,
+}
+
+impl fmt::Debug for FeedbackBindings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let span = |b: &RootBacking| (b.buffer, b.base, b.generation);
+        let view = &self.write_view;
+        f.debug_struct("FeedbackBindings")
+            .field("read", &self.read.as_ref().map(span))
+            .field("write", &span(&self.write))
+            .field("root", &format_args!("{:#x}", self.write_root))
+            .field("view", &(view.offset, view.shader_offset, view.generation))
+            .finish()
+    }
+}
+
+/// 02996A1B seeds 1.0, 02996A45 selects owner+B0 and 02996A72 calls
+/// 025D3360 for one four-byte element. The upper stride nibble is flags.
+fn check_shape(t: &dyn TitleRead, root: u64) -> Result<()> {
+    ensure!(root != 0, "null feedback root");
+    let count = t.u32(field(root, 8, 4)?)?;
+    let mut raw = [0; 2];
+    t.bytes(field(root, 0xc, 2)?, &mut raw)?;
+    let stride = u16::from_le_bytes(raw) & 0x0fff;
+    ensure!(count == 1 && stride == 4, "feedback root {root:#x} count={count} stride={stride}");
+    Ok(())
+}
+
+fn backing(t: &dyn TitleRead, image: usize, root: u64) -> Result<RootBacking> {
+    check_shape(t, root)?;
+    let b = crate::startup_prim_grid_roots::resolve_root(image, root as usize)
+        .with_context(|| format!("no grid backing for feedback root {root:#x}"))?;
+    ensure!(
+        b.buffer != vk::Buffer::null() && b.size == 4 && b.base.checked_add(4).is_some(),
+        "invalid feedback root {root:#x} buffer={:?} base={} size={}", b.buffer, b.base, b.size
+    );
+    Ok(b)
+}
+
+fn disjoint(read: &RootBacking, write: &RootBacking) -> Result<()> {
+    ensure!(
+        read.buffer != write.buffer || read.base.abs_diff(write.base) >= 4,
+        "overlapping feedback read/write at {:?} offsets {} and {}",
+        read.buffer, read.base, write.base
+    );
+    Ok(())
+}
+
+fn check_span(base: u64, offset: u64, shader_offset: u32, range: u64) -> Result<()> {
+    let delta = u64::from(shader_offset);
+    ensure!(
+        offset.checked_add(delta) == Some(base) && range.checked_sub(delta) == Some(4),
+        "feedback view offset {offset}+{delta} range {range} does not cover exactly {base}+4"
+    );
+    Ok(())
+}
+
+pub(super) fn acquire(t: &dyn TitleRead, image: usize, p: &FeedbackPlan) -> Result<FeedbackBindings> {
+    let mut missing = Vec::new();
+    let read = if p.locked {
+        if p.cursor as usize % 3 == p.write_lane {
+            missing.push(format!("feedback read and write select lane {}", p.write_lane));
+        }
+        p.read_root.context("missing locked root")
+            .and_then(|root| backing(t, image, root))
+            .map_err(|e| missing.push(format!("read: {e:#}")))
+            .ok()
+    } else {
+        None
+    };
+    let write = (|| -> Result<_> {
+        ensure!(p.write_lane < 3, "invalid feedback lane {}", p.write_lane);
+        let root = t.u64(field(p.shell, 8 * p.write_lane as u64, 8)?)?;
+        Ok((root, backing(t, image, root)?))
+    })()
+    .map_err(|e| missing.push(format!("write: {e:#}")))
+    .ok();
+    let view = (|| -> Result<_> {
+        ensure!(p.write_view != 0, "null feedback view");
+        startup_prim_rawview::acquire(image, p.write_view as usize)?
+            .with_context(|| format!("unavailable raw view {:#x}", p.write_view))
+    })()
+    .map_err(|e| missing.push(format!("write view: {e:#}")))
+    .ok();
+    if let Some((root, b)) = &write {
+        if let Some(read) = &read
+            && let Err(e) = disjoint(read, b)
+        {
+            missing.push(e.to_string());
+        }
+        if let Some(v) = &view {
+            if v.root != *root as usize || v.backing_generation != b.generation || v.buffer != b.buffer {
+                missing.push(format!(
+                    "write view {:#x} root={:#x} generation={} buffer={:?}, expected {root:#x} {} {:?}",
+                    p.write_view, v.root, v.backing_generation, v.buffer, b.generation, b.buffer
+                ));
+            }
+            if let Err(e) = check_span(b.base, v.offset, v.shader_offset, v.range) {
+                missing.push(e.to_string());
+            }
+        }
+    }
+    ensure!(missing.is_empty(), "classifier feedback: {}", missing.join(", "));
+    let (write_root, write) = write.context("missing feedback writer")?;
+    Ok(FeedbackBindings { read, write, write_root, write_view: view.context("missing feedback view")? })
+}
+
 /// Optional stores leave the prior value untouched. The byte at aux+18C
 /// is always written, including when the handle gate suppresses the mode.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -114,6 +229,73 @@ mod tests {
 
     const OWNER: u64 = 0x10000;
     const SHELL: u64 = 0x20000;
+
+    #[test]
+    fn one_float_root_masks_only_the_stride_flags() -> Result<()> {
+        let mut t = FakeTitle::default();
+        let root = 0x30000;
+        t.put_u32(Addr::Ptr(root + 8), 1);
+        t.put(Addr::Ptr(root + 0xc), &0xf004u16.to_le_bytes());
+        check_shape(&t, root)?;
+        assert!(check_shape(&t, 0).is_err());
+        t.put_u32(Addr::Ptr(root + 8), 2);
+        assert!(check_shape(&t, root).is_err());
+        t.put_u32(Addr::Ptr(root + 8), 1);
+        t.put(Addr::Ptr(root + 0xc), &0xf104u16.to_le_bytes());
+        assert!(check_shape(&t, root).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn missing_locked_root_writer_and_view_are_reported_together() {
+        let mut t = FakeTitle::default();
+        t.put_u64(Addr::Ptr(SHELL), 0);
+        let p = FeedbackPlan {
+            shell: SHELL,
+            flags: 2,
+            rotated: 0x8000_0000,
+            write_lane: 0,
+            stamp: 1,
+            cursor: 2,
+            locked: true,
+            read_root: Some(0),
+            write_view: 0,
+        };
+        let error = acquire(&t, 0, &p).unwrap_err().to_string();
+        for expected in ["read: null feedback root", "write: null feedback root", "write view: null"] {
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+
+    #[test]
+    fn shared_slab_allows_adjacent_but_not_overlapping_floats() {
+        use ash::vk::Handle;
+        let root = |handle, base| RootBacking {
+            buffer: vk::Buffer::from_raw(handle),
+            base,
+            size: 4,
+            generation: 1,
+            lease: Arc::new(()),
+        };
+        let read = root(1, 16);
+        for offset in [13, 16, 19] {
+            assert!(disjoint(&read, &root(1, offset)).is_err());
+        }
+        assert!(disjoint(&read, &root(1, 12)).is_ok());
+        assert!(disjoint(&read, &root(1, 20)).is_ok());
+        assert!(disjoint(&read, &root(2, 16)).is_ok());
+    }
+
+    #[test]
+    fn shader_offset_leaves_exactly_one_float_at_root_base() {
+        assert!(check_span(260, 256, 4, 8).is_ok());
+        assert!(check_span(256, 256, 0, 4).is_ok());
+        assert!(check_span(256, 256, 4, 8).is_err());
+        for range in [3, 7, 9] {
+            assert!(check_span(260, 256, 4, range).is_err());
+        }
+        assert!(check_span(0, u64::MAX, 1, 5).is_err());
+    }
 
     fn ring(stamps: [u32; 3], cursor: u32, old: u32, flags: u32) -> FakeTitle {
         let mut t = FakeTitle::default();

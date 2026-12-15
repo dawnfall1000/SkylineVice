@@ -40,8 +40,8 @@
 //! second argument of `016675A0` at 0643AC50), so the stock function is called
 //! with `ctx = 0`. The ray arm (`owner+0x124 == 1`) locks a GPU-written dynamic
 //! ring slot of the `owner+0xB0` typed-buffer triple shell and may arm a
-//! renderer stamp wait on `ctx`; no native owner exists for that shell, so it is
-//! refused by name and aux stays unchanged.
+//! renderer stamp wait on `ctx`. Resolve the selected grid roots and raw view
+//! without advancing the shell until GPU completion can authorize the read.
 
 use super::title::{self, Addr, TitleRead};
 use anyhow::{Context, Result, ensure};
@@ -342,13 +342,13 @@ pub enum Row88Plan {
     RayRefused,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Row88 {
+#[derive(Debug)]
+pub(super) enum Row88 {
     Raster { aux: u64, before: AuxState, after: AuxState },
-    RayRefused,
+    RayPending(Result<super::classifier_feedback::FeedbackBindings, String>),
 }
 
-pub const RAY_ARM_REFUSAL: &str = "0643AA30 ray arm owner[0x124]==1 has no native typed-buffer shell";
+pub const RAY_ARM_REFUSAL: &str = "0643AA30 ray feedback needs a completed writer before CPU publication";
 
 /// Reads the arm selector and the aux state before the call.
 pub fn plan_row88(title: &dyn TitleRead, owner: u64) -> Result<Row88Plan> {
@@ -371,19 +371,21 @@ pub fn plan_row88(title: &dyn TitleRead, owner: u64) -> Result<Row88Plan> {
 
 /// Row 88 (`036A51C6`) from the native path: the stock call on the raster arm,
 /// a named refusal on the ray arm. `image` is the mapped title image.
-pub fn prepare_row88(image: usize, owner: u64) -> Result<Row88> {
+pub(super) fn prepare_row88(image: usize, owner: u64) -> Result<Row88> {
     let live = title::LiveTitle { image };
     match plan_row88(&live, owner)? {
         Row88Plan::RayRefused => {
-            super::log_once("0643AA30 ray arm", || {
-                let planned = (|| -> Result<_> {
-                    // SAFETY: the live title job owns the mapped image and its thread TLS.
-                    let (epoch, serial, secondary) = unsafe { crate::native_terrain_vt::feedback_clock(image)? };
-                    super::classifier_feedback::plan(&live, owner, epoch, serial, secondary)
-                })();
-                format!("{RAY_ARM_REFUSAL}. Proposed read/write lanes before publication: {planned:x?}")
-            });
-            Ok(Row88::RayRefused)
+            let selected = (|| -> Result<_> {
+                // SAFETY: the live title job owns the mapped image and its thread TLS.
+                let (epoch, serial, secondary) = unsafe { crate::native_terrain_vt::feedback_clock(image)? };
+                let plan = super::classifier_feedback::plan(&live, owner, epoch, serial, secondary)?;
+                let bindings = super::classifier_feedback::acquire(&live, image, &plan);
+                super::log_once("0643AA30 ray arm", || {
+                    format!("0643AA30 ray feedback selection {plan:x?} resources={bindings:x?}")
+                });
+                bindings
+            })();
+            Ok(Row88::RayPending(selected.map_err(|e| format!("{e:#}"))))
         }
         Row88Plan::Raster { aux, before } => {
             ensure!(image != 0, "0643AA30: no title image bound");

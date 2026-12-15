@@ -807,10 +807,11 @@ fn row99(
     // Prerequisites, all collected (AGENTS: report missing slots together).
     let clear = active_parts(key, frame).map_err(|e| missing.push(format!("clear receipt: {e:#}"))).ok();
     match &captured.row88 {
-        Ok(Row88::RayRefused) => missing.push(format!(
-            "row 88 ({ROW88_SITE:08X}): {}; CS130 SetDirectionalVisible (owner[0x124]==1) has no \
-             native owner+0xB0 typed-buffer triple",
-            lights::RAY_ARM_REFUSAL
+        Ok(Row88::RayPending(Ok(_))) => missing.push(format!(
+            "row 88 ({ROW88_SITE:08X}): {}", lights::RAY_ARM_REFUSAL
+        )),
+        Ok(Row88::RayPending(Err(reason))) => missing.push(format!(
+            "row 88 ({ROW88_SITE:08X}) feedback resources: {reason}"
         )),
         Ok(r) => log.push(format!("row88 {r:?}")),
         Err(e) => missing.push(format!("row 88 ({ROW88_SITE:08X}) 0643AA30: {e:#}")),
@@ -891,10 +892,16 @@ fn row99(
         sources.insert(hash, resolve_pick(t, image, pick, publication));
     }
     sources.insert(H_STORE_F937, f937_store(ctx, image, publication));
-    sources.insert(
-        H_DIRECTIONAL,
-        Src::Refused("11654DA0 CS130 owner+0xB0 typed-buffer triple has no native owner".into()),
-    );
+    // Keep the selected owners alive through validation. The writable view
+    // cannot be submitted until its write is tracked through CPU retirement.
+    let directional = matches!(&captured.row88, Ok(Row88::RayPending(_)));
+    if let Ok(Row88::RayPending(resources)) = &captured.row88 {
+        let why = match resources {
+            Ok(_) => "CS130 feedback write needs a generation-bound completion receipt",
+            Err(reason) => reason.as_str(),
+        };
+        sources.insert(H_DIRECTIONAL, Src::Refused(why.into()));
+    }
     // CPU rings: reuse row 89's 560-byte block independently of the light arrays.
     if let Some((_, Ok(slice))) = &payloads {
         sources.insert(H_CASCADE_BLOCK, Src::Ring(slice.clone()));
@@ -952,7 +959,6 @@ fn row99(
     // Row 88 reads a previous feedback lane. Its absence forbids recording,
     // but does not prevent checking this frame's descriptors and shader links.
     // Run that check once per process while the feedback owner is unavailable.
-    let directional = matches!(&captured.row88, Ok(Row88::RayRefused));
     if !missing.is_empty() {
         static CHECKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         ensure!(
