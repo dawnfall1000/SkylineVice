@@ -68430,8 +68430,11 @@ va	kind	text
 0164E76E	line_rpt	tilesources [6f0079b8c008:11] | Reads wrapper at 0C042D10. Follow +8 to backing and +28 to sampled record. Semantic word 0C036AAE selects City100 MV-14 B428 for BB02FEF2.
 0164E8DE	line_rpt	world66p [3666175b4de1:9] | 0BE45AE0 -> +8h selects a texture. Null branches to 0164FA52. Several other paths also read this semantic.
 0164E935	line_rpt	world66p [3666175b4de1:10] | Texture +28h record to changed context slot via ID at 0C036AC4. PS5996 PC1AC samples USER[2]+FA0h.
+0164EA66	line_rpt	rdpsample [b33e860b1d27:2] | Loads semantic word 0C036B1E for 7C60DB1D. CS124 USER2+300h and CS130 USER0+300h link B182 in the mounted classifier. Tests wrapper 0BF0E718 and child +8 before selecting the shared texture.
+0164EA93	line_rpt	rdpsample [b33e860b1d27:3] | Reads selected texture +28h into R12 for the 7C60DB1D publication. A missing view on a non-null texture does not select the black fallback.
 0164EED2	line_rpt	world69s [aa20dc1b9110:5] | BED22B8 and decremented BED22BC to C032C40 stride 7FC fields C4,C8. Stack 0 broadcasts five slots. Stack 1 marks one across three phases.
 0164F222	line_rpt	world69s [aa20dc1b9110:6] | Wrapper A0 class 3 BE3CE20 then D8 class 0 views and inline class 3 D51B820. BE453E6 tests worker readiness but selects previous unflipped bank.
+0164FCF8	line_rpt	rdpsample [b33e860b1d27:4] | Loads default texture from 0E769EF0 when the 0BF0E718 wrapper or its +8 child is null. Rejoins 0164EA8B before the common view load. This is a texture selection, not evidence of GPU completion.
 01651A34	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 01651A43	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 01652B7A	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0

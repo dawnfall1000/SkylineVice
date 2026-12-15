@@ -275,3 +275,26 @@ record generation. Reusing the generic read-only scene input would lose
 that dependency. CS130 also needs B182 (7C60DB1D), A153 (BD93BF83) and
 B154 (136D4AF8), all shared with CS124. A153 has a native grid owner in
 MV-14, but the CS130 descriptor path uses its own binding plan.
+
+### City107 shared classifier inputs
+
+The mounted selector 2 descriptors now resolve three publications from
+0164DB80. The classifier checks the reflected path and class before looking
+up the current title semantic word and the selected view.
+
+| Semantic | City107 slot | CS124 | CS130 | Source |
+|---|---|---|---|---|
+| BD93BF83 | A153 | USER2+0xC0 | USER0+0xC0 | 0164DD13 reads the particle grid. Retain its full 384-byte view or the registered row 189 alias when the guest root is absent. |
+| 136D4AF8 | B154 | USER2+0x560 | USER0+0x560 | 0164DE7F reads the particle wrapper at 0D51BC18. Follow +8 and use the +28h view of that 1D texture. |
+| 7C60DB1D | B182 | USER2+0x300 | USER0+0x300 | 0164EA66 selects 0BF0E718 and its +8 child. A null wrapper or child selects opaque black at 0164FCF8. Both paths use the selected texture's +28h view at 0164EA93. |
+
+The grid keeps its native lease. Registered images use scene access tracking.
+Immutable mounted views carry the mounted sample and frame identity. A
+missing view on a selected texture remains an error.
+
+In `target/ps5-kyty-city107.log.err`, CS124 and CS130 each joined all three
+paths and reported no binding failures for them. CS130 still refused C126
+at USER2+0x10. Row 88 still needs a completed writer. CS123 and CS124
+reported other missing inputs. Three stages prepared and the classifier
+did not dispatch. The separate MV-14 comparison against City106 retained
+30 missing inputs across the same 145 draws with binding diagnostics.

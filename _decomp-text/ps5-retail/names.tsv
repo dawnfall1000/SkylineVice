@@ -38078,8 +38078,11 @@ va	name	kind
 0164E76E	LoadSceneWrapperBB02FEF2	code
 0164E8DE	LoadRetailRdpC6F8AAEERoot	code
 0164E935	PublishRetailRdpC6F8AAEEView	code
+0164EA66	SelectRetailRdpOptionalSampleSlot	code
+0164EA93	LoadRetailRdpOptionalSampleRecord	code
 0164EED2	UpdateRdpSignedFrameScalars	code
 0164F222	PublishStandardRdpWrapperBindings	code
+0164FCF8	SelectRetailRdpOpaqueBlackSample	code
 01651A34	call_sceKernelWaitSema_1651a34	code
 01651AD0	BindStandardRdpThreeTextureViews	function
 016523F0	BindStandardRdpSceneBank	function

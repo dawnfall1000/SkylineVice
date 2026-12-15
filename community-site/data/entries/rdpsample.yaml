@@ -1,0 +1,181 @@
+# Shared RDP inputs, see R-classifier-light-inputs.md and rdpsample-names.tsv.
+- id: fn.bind-standard-rdp-shared-resources
+  name: BindStandardRdpSharedResources
+  aliases:
+    - BindRetailStandardRdpSharedResources
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0164DB80"
+  use:
+    role: Publishes common renderer resources for the selected phase.
+    inputs: Render context, phase selection, semantic IDs and shared roots.
+    outputs: Updates binding tables for later passes. Individual passes can override these slots.
+  evidence:
+    level: static
+
+- id: site.load-particle-grid-for-rdp
+  name: LoadParticleGridForRdp
+  aliases:
+    - LoadRetailParticleGridForRdp
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0164DB80"
+    id: fn.bind-standard-rdp-shared-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0164DD13"
+  use:
+    role: Selects the particle grid buffer for BD93BF83.
+    inputs: The root at 0D51BC10 and its view at offset 0x28.
+    outputs: Supplies the grid record. The native classifier can acquire the row 189 alias when the guest root is absent.
+  evidence:
+    level: static
+
+- id: site.publish-shared-particle-grid-to-rdp
+  name: PublishSharedParticleGridToRdp
+  aliases:
+    - PublishRetailSharedParticleGridToRdp
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0164DB80"
+    id: fn.bind-standard-rdp-shared-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0164DD64"
+  use:
+    role: Publishes the changed particle grid view.
+    inputs: The grid record and semantic word at 0C036AB0.
+    outputs: Updates the buffer slot selected by the word shifted right two bits. CS124 and CS130 used A153 in City107.
+  evidence:
+    level: static
+
+- id: site.load-shared-particle1-d-root-for-rdp
+  name: LoadSharedParticle1DRootForRdp
+  aliases:
+    - LoadRetailSharedParticle1DRootForRdp
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0164DB80"
+    id: fn.bind-standard-rdp-shared-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0164DE7F"
+  use:
+    role: Selects the shared one-dimensional particle texture.
+    inputs: The wrapper at 0D51BC18 and its child at offset 8.
+    outputs: Reads the child view at offset 0x28 for semantic 136D4AF8.
+  evidence:
+    level: static
+
+- id: site.publish-shared-particle1-d-to-rdp
+  name: PublishSharedParticle1DToRdp
+  aliases:
+    - PublishRetailSharedParticle1DToRdp
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0164DB80"
+    id: fn.bind-standard-rdp-shared-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0164DED4"
+  use:
+    role: Publishes the particle texture for later shader reads.
+    inputs: The selected one-dimensional view and semantic word at 0C036AB2.
+    outputs: Updates the texture table when the view changes. CS124 and CS130 used B154 in City107.
+  evidence:
+    level: static
+
+- id: site.select-rdp-optional-sample-slot
+  name: SelectRdpOptionalSampleSlot
+  aliases:
+    - SelectRetailRdpOptionalSampleSlot
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0164DB80"
+    id: fn.bind-standard-rdp-shared-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0164EA66"
+  use:
+    role: Selects the optional shared sample for 7C60DB1D.
+    inputs: The semantic word at 0C036B1E, wrapper at 0BF0E718 and child at offset 8.
+    outputs: Selects the child or branches to the default texture. Both classifiers linked B182 in City107.
+  evidence:
+    level: static
+
+- id: site.load-rdp-optional-sample-record
+  name: LoadRdpOptionalSampleRecord
+  aliases:
+    - LoadRetailRdpOptionalSampleRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0164DB80"
+    id: fn.bind-standard-rdp-shared-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0164EA93"
+  use:
+    role: Loads the view after the optional texture selection.
+    inputs: The selected texture from the wrapper or the opaque black default.
+    outputs: Reads the record at offset 0x28. A missing record here does not trigger a second fallback.
+  evidence:
+    level: static
+
+- id: site.select-rdp-opaque-black-sample
+  name: SelectRdpOpaqueBlackSample
+  aliases:
+    - SelectRetailRdpOpaqueBlackSample
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0164DB80"
+    id: fn.bind-standard-rdp-shared-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0164FCF8"
+  use:
+    role: Selects opaque black when the optional texture is absent.
+    inputs: A null wrapper or child and the default texture cell at 0E769EF0.
+    outputs: Returns to 0164EA8B with the default texture for the common view load.
+  evidence:
+    level: static

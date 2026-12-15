@@ -1,0 +1,72 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "2327d09002bb048cf8a00efbc90d646aa30f6c4f",
+  "sources": {
+    "b33e860b1d27": [
+      "docs/engine/boundary-coverage/live-anykyty/rdpsample-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0164EA66",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 23407206,
+      "stock": "440fb73db0809e0a488b05a3fc8b0a48",
+      "requests": [
+        {
+          "name": "SelectRetailRdpOptionalSampleSlot",
+          "comment": "Loads semantic word 0C036B1E for 7C60DB1D. CS124 USER2+300h and CS130 USER0+300h link B182 in the mounted classifier. Tests wrapper 0BF0E718 and child +8 before selecting the shared texture.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "b33e860b1d27:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0164EA93",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 23407251,
+      "stock": "4c8b60287405e862159bfe4d85ff0f84",
+      "requests": [
+        {
+          "name": "LoadRetailRdpOptionalSampleRecord",
+          "comment": "Reads selected texture +28h into R12 for the 7C60DB1D publication. A missing view on a non-null texture does not select the black fallback.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "b33e860b1d27:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0164FCF8",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 23411960,
+      "stock": "488b05f1a1110de987edffff4801c148",
+      "requests": [
+        {
+          "name": "SelectRetailRdpOpaqueBlackSample",
+          "comment": "Loads default texture from 0E769EF0 when the 0BF0E718 wrapper or its +8 child is null. Rejoins 0164EA8B before the common view load. This is a texture selection, not evidence of GPU completion.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "b33e860b1d27:4"
+          ]
+        }
+      ]
+    }
+  ]
+}

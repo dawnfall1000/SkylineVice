@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0164EA66	SelectRetailRdpOptionalSampleSlot	0164EA66	ELF_BYTES_MATCH	PASS
+0164EA93	LoadRetailRdpOptionalSampleRecord	0164EA93	ELF_BYTES_MATCH	PASS
+0164FCF8	SelectRetailRdpOpaqueBlackSample	0164FCF8	ELF_BYTES_MATCH	PASS
