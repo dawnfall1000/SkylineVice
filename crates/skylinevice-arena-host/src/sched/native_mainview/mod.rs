@@ -111,6 +111,7 @@ mod water_surface_wave;
 mod water_surface_reset;
 mod water_surface_clear;
 mod water_ocean_bind;
+mod water_ocean_content;
 mod water_ocean_packet;
 mod water_ocean_record;
 mod water_keyframes;
