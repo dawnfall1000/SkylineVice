@@ -374,7 +374,11 @@ pub fn access(i: &Inst) -> Option<Access> {
                     a.sw(106, 2);
                 }
                 let sdwa_partial = sdwa && (w1 >> 8) & 7 != 6;
-                if sdwa_partial || dpp || READS_DST.contains(&n) || narrow_result(n) {
+                // PS6184 55CC. A dword SDWA destination takes the entire
+                // conversion result (sem::sdwa_dst), including its high bits.
+                // Restrict this to the observed pad form and conversion.
+                let full_half = sdwa && n == "v_cvt_f16_f32" && (w1 >> 8) & 31 == 6;
+                if sdwa_partial || dpp || READS_DST.contains(&n) || (narrow_result(n) && !full_half) {
                     a.v(vdst, width);
                 } else {
                     a.vw(vdst, width);
@@ -729,6 +733,19 @@ mod tests {
         let m = access(&one(&[0xf080_0f09, 0x0004_0202])).unwrap();
         assert!(m.reads_v(2) && m.reads_v(3) && !m.reads_v(4) && !m.reads_v(8) && !m.reads_v(15));
         assert!(m.writes_v(2) && m.writes_v(5) && !m.writes_v(6));
+    }
+
+    #[test]
+    fn sdwa_half_conversion_only_kills_the_full_dword_in_pad_form() {
+        let convert = |word| access(&one(&[0x7e1e_14f9, word])).unwrap();
+        let a = convert(0x0006_0609);
+        assert!(a.reads_v(9) && !a.reads_v(15) && a.writes_v(15));
+        let alias = convert(0x0006_060f);
+        assert!(alias.reads_v(15) && alias.writes_v(15));
+        for word in [0x0006_1409, 0x0006_1509] {
+            let a = convert(word);
+            assert!(a.reads_v(15) && !a.writes_v(15));
+        }
     }
 
     #[test]

@@ -297,10 +297,22 @@ pub fn lower_graphics_pair(
     vertex_opts: &Options,
     pixel_opts: &Options,
 ) -> Result<(Lowered, Lowered)> {
+    lower_graphics_pair_with_reflection(vertex, pixel, vertex_opts, pixel_opts, &Default::default(), &Default::default())
+}
+
+/// Preserve varying linkage while applying the two owners' resource formats independently.
+pub fn lower_graphics_pair_with_reflection(
+    vertex: &StageInput<'_>,
+    pixel: &StageInput<'_>,
+    vertex_opts: &Options,
+    pixel_opts: &Options,
+    vertex_views: &crate::reflect::ReflectOptions,
+    pixel_views: &crate::reflect::ReflectOptions,
+) -> Result<(Lowered, Lowered)> {
     let mirrors = plan(vertex, pixel).context("paired varying linkage")?;
-    let vs = crate::driver::lower_linked(vertex, vertex_opts, &Default::default(), &mirrors)
+    let vs = crate::driver::lower_linked(vertex, vertex_opts, vertex_views, &mirrors)
         .context("paired vertex lowering")?;
-    let ps = crate::driver::lower_linked(pixel, pixel_opts, &Default::default(), &mirrors)
+    let ps = crate::driver::lower_linked(pixel, pixel_opts, pixel_views, &mirrors)
         .context("paired pixel lowering")?;
     for (&semantic, m) in &mirrors.flat {
         ensure!(
