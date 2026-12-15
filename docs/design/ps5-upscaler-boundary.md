@@ -31,6 +31,30 @@ padding, six reduced mask pairs and all 480 indirect dwords. Classification
 itself has mounted reflection coverage and separate transfer tests. Its live
 reads and outputs are still unverified.
 
+### Tiled lighting before exposure
+
+MV-14 row 234 selects 180 draws from 240 recipes. The two variants share
+one 16-byte command per group and tile. A command at BF6DFB0 is valid for
+the current frame only after MV-08 recorded the reduction for that allocation.
+The vertex inputs at USER6 and USER7 are the command index and the one-based
+variant. The graphics binder keeps those words separate from buffer strides.
+
+The [F11 stores](../engine/boundary-coverage/live-anykyty/tilevertex-names.tsv)
+use the selected colour mip and both mask extents. VS6348 reads a private
+64-byte projection. The multiplier is an integer even though the engine moves
+its bits with VMOVSS. A value of three requires rectangle expansion before a
+triangle-list draw. PS6175 reads as far as F11+1EC, beyond both the vertex
+projection and the two private compute inputs. Neither can supply that pixel
+record.
+
+The mounted test links VS6348 with each pixel variant. The two vertex masks
+are unsigned, as required by the bitwise consumers at 17C and 198. The
+fragment program needs two independently indexed texture arrays at USER0+10h,
+one for 2D and one for cube views. The linker resolves four descriptor slots
+including the count buffers. It leaves all four resource claims outstanding.
+The first-frame audit checks the recipe selection, scene constants and
+indirect offsets. It does not record lighting commands or publish lit colour.
+
 ### Exposure dependencies
 
 The local luminance pair is allocated in the order of the 0386923C and

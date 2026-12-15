@@ -17645,6 +17645,22 @@
         va: "0x036A51D5"
   evidence:
     level: unreviewed
+- id: site.load-tile-scene-extent-source
+  name: LoadTileSceneExtentSource
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A530B"
+  evidence:
+    level: unreviewed
 - id: site.select-material-tile-vertex-multiplier
   name: SelectMaterialTileVertexMultiplier
   kind: site
@@ -17661,6 +17677,54 @@
         va: "0x036A5322"
   evidence:
     level: unreviewed
+- id: site.estimate-tile-scene-reciprocals
+  name: EstimateTileSceneReciprocals
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A534C"
+  evidence:
+    level: unreviewed
+- id: site.store-tile-vertex-scene-scale
+  name: StoreTileVertexSceneScale
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A5382"
+  evidence:
+    level: unreviewed
+- id: site.store-tile-vertex-multiplier
+  name: StoreTileVertexMultiplier
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A538B"
+  evidence:
+    level: unreviewed
 - id: site.store-material-tile-extent-pairs
   name: StoreMaterialTileExtentPairs
   kind: site
@@ -17675,6 +17739,22 @@
     addresses:
       ps5-1.00:
         va: "0x036A53FF"
+  evidence:
+    level: unreviewed
+- id: site.store-tile-vertex-constant-three
+  name: StoreTileVertexConstantThree
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A54F9"
   evidence:
     level: unreviewed
 - id: site.read-reveal-scene-float-primary-for-common-index

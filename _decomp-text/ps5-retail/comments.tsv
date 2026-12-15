@@ -140953,8 +140953,13 @@ va	kind	text
 036A512C	line_rpt	r53: Direct call from 0369E590; stock return 036A5131. | [ida-queue-r52-u2.json]
 036A51C6	line_rpt	live1names [4da57ce53cdf:108] | [P2c-classify] call 0643AA30 (row 88), native via classifier_lights::prepare_row88 from cascade_classify_live.
 036A51D5	line_rpt	live1names [4da57ce53cdf:109] | [P2c-classify] call 0643B3A0 (row 89, CS123); native captures payloads + light arrays here, records CS123 with CS124..130 at row 99.
+036A530B	line_rpt	tilevertex [98adbb29de9e:2] | Read BF1A3A0 scene view backing and mip. Width and height at backing+38h are shifted by the view mip and clamped to at least one.
 036A5322	line_rpt	tilereset [2deca07e8d57:2] | Compare B9AAEA1 to zero. Nonzero selects 3 and zero selects 6 for the common constant at +8 through 036A538B. CS2703 uses this as an integer.
+036A534C	line_rpt	tilevertex [98adbb29de9e:3] | VRCPPS estimate r of each selected dimension n. Two fused subtracts refine to r*(n*r-1)-r before multiplication by -128 at 036A5363.
+036A5382	line_rpt	tilevertex [98adbb29de9e:4] | Store 128 divided by each selected scene dimension to rsp+160. These become the first two floats of F11 BC56297B at B9AAE60 after 036A6712. VS6348 reads USER2+1288.
+036A538B	line_rpt	tilevertex [98adbb29de9e:5] | Store integer bits at F11+8. B9AAEA1 zero selects 6 from 09C7C07C, nonzero selects 3 from 09C7B9B0. Keep the indirect vertex count consistent with CS2703.
 036A53FF	line_rpt	tilereset [2deca07e8d57:3] | Store four u32 values at common +10h. First pair from B9AABB8 and second from BF6DFC0. Each dimension shifted by wrapper mip and clamped to at least 1.
+036A54F9	line_rpt	tilevertex [98adbb29de9e:6] | Store integer 3 to rsp+19C, F11+3C in the 220h byte copy at 036A6712. VS6348 uses the word. The private vertex projection does not cover PS6175.
 036A55E6	line_rpt	call libc/libc cosf, NID -P6FNMzk2Kc, target ELF VA 0x8f68850
 036A55F7	line_rpt	call libc/libc cosf, NID -P6FNMzk2Kc, target ELF VA 0x8f68850
 036A5B9A	line_rpt	call libkernel/libkernel sceKernelWaitEventFlag, NID JTvBflhYazQ, target ELF VA 0x8f677b0

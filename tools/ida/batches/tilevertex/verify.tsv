@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+036A530B	LoadTileSceneExtentSource	036A530B	ELF_BYTES_MATCH	PASS
+036A534C	EstimateTileSceneReciprocals	036A534C	ELF_BYTES_MATCH	PASS
+036A5382	StoreTileVertexSceneScale	036A5382	ELF_BYTES_MATCH	PASS
+036A538B	StoreTileVertexMultiplier	036A538B	ELF_BYTES_MATCH	PASS
+036A54F9	StoreTileVertexConstantThree	036A54F9	ELF_BYTES_MATCH	PASS

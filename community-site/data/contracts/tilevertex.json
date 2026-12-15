@@ -1,0 +1,42 @@
+[
+  {
+    "va": "0x036A530B",
+    "kind": "site",
+    "role": "Read the scene dimensions for tiled lighting.",
+    "inputs": "BF1A3A0 scene view, mip bits in view+12h and packed dimensions at backing+38h.",
+    "outputs": "Width and height at the selected mip, each clamped to at least one.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/tilevertex-names.tsv"
+  },
+  {
+    "va": "0x036A534C",
+    "kind": "site",
+    "role": "Compute the tile scale for each scene axis.",
+    "inputs": "Floating-point width and height of the selected scene mip.",
+    "outputs": "A reciprocal estimate for each axis. Two fused operations refine the estimates before multiplication by -128.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/tilevertex-names.tsv"
+  },
+  {
+    "va": "0x036A5382",
+    "kind": "site",
+    "role": "Write scene scale for the tiled lighting vertex shader.",
+    "inputs": "Refined scale factors for the current colour attachment.",
+    "outputs": "The first two floats of F11 hold 128 divided by width and height. VS6348 reads this record through USER2+1288h.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/tilevertex-names.tsv"
+  },
+  {
+    "va": "0x036A538B",
+    "kind": "site",
+    "role": "Match the vertex shader to the indirect vertex count.",
+    "inputs": "The mode byte at B9AAEA1 selects the same multiplier used by CS2703.",
+    "outputs": "F11+8 receives integer 6 when the byte is zero and 3 otherwise.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/tilevertex-names.tsv"
+  },
+  {
+    "va": "0x036A54F9",
+    "kind": "site",
+    "role": "Set the constant at the end of the tiled vertex input.",
+    "inputs": "Immediate integer 3 and the frame record at rsp+160h.",
+    "outputs": "Writes F11+3Ch for VS6348. The pixel shader needs additional fields from the full 544-byte record.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/tilevertex-names.tsv"
+  }
+]

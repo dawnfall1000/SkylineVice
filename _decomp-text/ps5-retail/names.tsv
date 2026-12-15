@@ -90154,8 +90154,13 @@ va	name	kind
 036A512C	CallRetailDeferredTiledFrameJob	code
 036A51C6	MainViewRow88_ClassifierAuxStateCall	code
 036A51D5	MainViewRow89_ShadowTileClassifyCall	code
+036A530B	LoadTileSceneExtentSource	code
 036A5322	SelectMaterialTileVertexMultiplier	code
+036A534C	EstimateTileSceneReciprocals	code
+036A5382	StoreTileVertexSceneScale	code
+036A538B	StoreTileVertexMultiplier	code
 036A53FF	StoreMaterialTileExtentPairs	code
+036A54F9	StoreTileVertexConstantThree	code
 036A55E6	call_cosf_36a55e6	code
 036A55F7	call_cosf_36a55f7	code
 036A5B9A	call_sceKernelWaitEventFlag_36a5b9a	code
