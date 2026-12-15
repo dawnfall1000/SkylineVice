@@ -59,6 +59,29 @@ pub(super) fn publish(m: &mut dyn TitleMemory, tls: usize, t: &mut BindTables) -
     surfaces(m, None, |semantic, texture| bind(m, t, semantic, texture))
 }
 
+/// Recover a direct 00938B10 texture only while it still owns the worker's
+/// selected view. A later publication must not replace an inherited record.
+pub(crate) fn selected_ripple_texture(
+    m: &dyn TitleMemory,
+    slot: u16,
+    selected: usize,
+) -> Result<Option<usize>> {
+    if selected == 0 {
+        return Ok(None);
+    }
+    let mut source = None;
+    for (semantic, cell) in DIRECT {
+        let id = m.u16_at(m.global(semantic))?;
+        if id != 0 && id >> 2 == slot {
+            ensure!(source.is_none(), "ambiguous 00938B10 ripple slot B{slot}");
+            source = Some(cell);
+        }
+    }
+    let Some(cell) = source else { return Ok(None) };
+    let texture = m.global_ptr(cell)?;
+    Ok((texture != 0 && field(m, texture, 0x28)? == selected).then_some(texture))
+}
+
 /// Replay only the requested 00938B10 selection for a shadow worker whose
 /// graphics table is empty. Preserve the owner even when its +28 view is null.
 pub(crate) fn shadow_source(m: &dyn TitleMemory, table: Table, slot: u16) -> Result<Option<usize>> {
@@ -180,6 +203,52 @@ mod tests {
             assert_eq!(t.gfx.get(SlotClass::C0, i + 1).unwrap().word(), record);
             assert!(t.domain(true).unwrap().get(SlotClass::C0, i + 1).unwrap().is_null());
         }
+    }
+
+    #[test]
+    fn selected_ripple_matches_all_four_live_records_without_republishing() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.put_u32(m.g(0x0E76_AC84), 123)?;
+        for (i, (semantic, source)) in DIRECT.into_iter().enumerate() {
+            let slot = 228 + i as u16;
+            let texture = 0x80000 + 0x100 * i;
+            let record = 0x90000 + 0x100 * i;
+            m.write(m.g(semantic), &((slot << 2) | i as u16).to_le_bytes())?;
+            m.put_u64(m.g(source), texture as u64)?;
+            m.put_u64(texture + 0x28, record as u64)?;
+        }
+        for i in 0..4 {
+            let slot = 228 + i as u16;
+            let record = 0x90000 + 0x100 * i;
+            assert_eq!(selected_ripple_texture(&m, slot, record)?, Some(0x80000 + 0x100 * i));
+            assert_eq!(selected_ripple_texture(&m, slot, record + 0x100)?, None);
+        }
+        assert_eq!(m.u32_at(m.g(0x0C16_1A28))?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn selected_ripple_rejects_inactive_null_replaced_and_ambiguous_sources() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let (semantic, source) = DIRECT[0];
+        m.put_u64(m.g(source), 0x80000)?;
+        m.put_u64(0x80028, 0x90000)?;
+        assert_eq!(selected_ripple_texture(&m, 0, 0x90000)?, None);
+        m.write(m.g(semantic), &(228u16 << 2).to_le_bytes())?;
+        m.put_u64(0x80028, 0)?;
+        assert_eq!(selected_ripple_texture(&m, 228, 0)?, None);
+        assert_eq!(selected_ripple_texture(&m, 228, 0x90000)?, None);
+        m.put_u64(0x80028, 0x90000)?;
+        m.put_u64(m.g(source), 0)?;
+        assert_eq!(selected_ripple_texture(&m, 228, 0x90000)?, None);
+        m.put_u64(m.g(source), 0x80100)?;
+        m.put_u64(0x80128, 0x90100)?;
+        assert_eq!(selected_ripple_texture(&m, 228, 0x90000)?, None);
+        assert_eq!(selected_ripple_texture(&m, 228, 0x90100)?, Some(0x80100));
+        m.write(m.g(DIRECT[1].0), &((228u16 << 2) | 3).to_le_bytes())?;
+        m.put_u64(m.g(DIRECT[1].1), 0x80000)?;
+        assert!(selected_ripple_texture(&m, 228, 0x90100).is_err());
+        Ok(())
     }
 
     #[test]

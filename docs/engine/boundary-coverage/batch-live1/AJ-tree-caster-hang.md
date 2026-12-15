@@ -43,6 +43,35 @@ v73 at 19B0h using the four-dword fetch end v73 × stride + 16 at
 binding 17. Missing or ambiguous stride information gives an unknown
 extent. The check cannot validate accesses at other instructions.
 
+## City99 selected ripple records
+
+The 140 s comparison reached generations 386 through 393. There were
+no retired wind observations. Six log lines contained both 0-6682 and
+a Stock graphics table result. Those lines can describe the same
+omission. The selected trunk_wind pass 37 reported these four failures
+before the image array and count claims could be consumed.
+
+| Graphics slot | Binding | USER[2] byte offset | Dword | Role |
+|---|---|---|---|---|
+| B230 | 25 | AE0h | 348 | sampled 2D |
+| B229 | 26 | 860h | 268 | sampled 2D |
+| B231 | 28 | AA0h | 340 | sampled 2D |
+| B228 | 29 | 800h | 256 | first image of the ripple bank |
+
+The mounted main archive rows for effect 822, pass 37 confirm these
+four read-only float images. Binding 17 is USER[4]+0, a storage buffer.
+The failed plan reported stride 80 for that binding. Since the draw was
+omitted, the plan alone cannot establish what a completed draw used.
+
+The shadow reader already recovers an empty table from the 00938B10
+publication. A populated record can remain Stock when the generic
+resolver has no native view. In that case the reader now matches the
+live semantic against the four direct publications, verifies the exact
+selected +28h view, and asks the fixed texture owner for the backing
+and lease. A stale record, token, ambiguous semantic or incompatible
+image cannot fall back to another texture. The real array and count
+remain mandatory. The binding table is unchanged.
+
 ## City97
 
 With the diagnostic 1-6423 omission still active, generation 467 reached

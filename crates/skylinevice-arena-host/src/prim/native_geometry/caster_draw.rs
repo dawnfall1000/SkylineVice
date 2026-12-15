@@ -74,7 +74,6 @@ pub(super) fn record(
         let mut plans = Vec::with_capacity(packets.len());
         let mut wind_barriers = Vec::new();
         let mut pair = WindPair::default();
-        let paired = packets.len() == 2 && packets.iter().all(|p| tree_stages(p).0);
         let attached = |binding: &NativeBinding| {
             let NativeBinding::Image { image, .. } = binding else {
                 return false;
@@ -131,6 +130,11 @@ pub(super) fn record(
             };
             if let Some(binding) = pipeline.wind_probe {
                 let index = plans.len();
+                // 0-6682 also serves top-down and vehicle clip variants.
+                // Only the two pass-37 trunk packets share the City97 probe.
+                let paired = commands.len() == 2 && packet.plan.name == "trunk_wind"
+                    && packet.plan.pass_ordinal == 37 && packet.selector == 37
+                    && packet.relative == 0;
                 // Stride fields use pre-link binding numbers. Read the actual
                 // push bytes by stage, then label them with relocated bindings.
                 let mut strides = std::collections::BTreeMap::new();
@@ -154,9 +158,9 @@ pub(super) fn record(
                     strides.get(&write.binding).map(|stride| (write.binding, *stride, slice.range))
                 }).collect();
                 let detail = format!(
-                    "stage=0-6682 draw={index} groups_cap={} sel={} rel={} drawable={:#x} model={:#x} material={:#x} pipeline={:?} key={:?} binding_stride_range={ranges:?}",
+                    "stage=0-6682 draw={index} groups_cap={} sel={} rel={} drawable={:#x} model={:#x} material={:#x} pipeline={:?} key={:?} effect={} pass={} binding_stride_range={ranges:?}",
                     sv_shader::WIND_PROBE_GROUPS, packet.selector, packet.relative, packet.item.drawable, packet.item.model,
-                    packet.item.material, draw.pipeline, rec.key
+                    packet.item.material, draw.pipeline, rec.key, packet.plan.name, packet.plan.pass_ordinal
                 );
                 // SAFETY: this pipeline includes the diagnostic SSBO in its set layout.
                 let slice = unsafe {

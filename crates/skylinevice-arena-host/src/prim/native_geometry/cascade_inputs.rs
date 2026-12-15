@@ -307,6 +307,23 @@ pub(super) fn shared_bound(
     let slots = CascadeSlots { native: NativeSlots { image }, frame, read_only: &read_only };
     let native = match bind_tables::resolve(&slots, key, entry.as_ref()) {
         Resolution::Native(n) => n,
+        // 00938B10 can already have published a mounted dictionary record.
+        // The generic resolver does not own it. Recover its exact current
+        // backing only, never replace an override with the latest global.
+        Resolution::Stock if key.table == Table::B && b.ty == vk::DescriptorType::SAMPLED_IMAGE => {
+            let Some(bind_tables::Bound::Record(selected)) = entry.as_ref().map(|e| &e.bound) else {
+                bail!("graphics table Stock")
+            };
+            let record = selected.get();
+            let object = crate::native_mainview::selected_ripple_texture(mem, key.slot, record)?
+                .with_context(|| format!("graphics table Stock B{} selected={record:#x}", key.slot))?;
+            let view = cascade_roots::ripple_image(mem, image, b, object, record)?;
+            sv_core::startup_guard_log::observe_once(
+                "cascade selected ripple", u64::from(key.slot),
+                || format!("B{} texture={object:#x} record={record:#x} {view:?}", key.slot),
+            );
+            view
+        }
         empty @ (Resolution::Null | Resolution::DefaultAddress)
             if matches!(key.table, Table::A | Table::F | Table::B) =>
         {

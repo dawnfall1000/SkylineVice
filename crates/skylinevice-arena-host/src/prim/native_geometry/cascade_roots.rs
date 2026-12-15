@@ -141,7 +141,6 @@ pub(super) fn shadow(
     b: &PlannedBinding,
     pair: &mut Option<crate::native_geometry::mesh_route::ShadowPair>,
 ) -> Result<Option<NativeBinding>> {
-    use sv_shader::{DescKind, ImageDim};
     if key.table == Table::B
         && let Some(SlotView::Native(view)) =
             crate::native_geometry::mesh_route::shared_sampled_image(
@@ -161,6 +160,17 @@ pub(super) fn shadow(
         return crate::startup_reader_chokes::resolve_binding(image, record)
             .with_context(|| format!("ripple buffer {object:#x} view {record:#x}"));
     }
+    ripple_image(mem, image, b, object, record).map(Some)
+}
+
+pub(super) fn ripple_image(
+    mem: &dyn TitleMemory,
+    image: usize,
+    b: &PlannedBinding,
+    object: usize,
+    record: usize,
+) -> Result<NativeBinding> {
+    use sv_shader::{DescKind, ImageDim};
     let expected = match b.kind {
         DescKind::SampledImage {
             dim: ImageDim::D2,
@@ -183,7 +193,6 @@ pub(super) fn shadow(
         _ => bail!("unsupported ripple image {:?}", b.kind),
     };
     fixed_sampled_as(mem, image, object, record, expected)
-        .map(Some)
         .with_context(|| format!("ripple {object:#x} view {record:#x} {expected:?}"))
 }
 
