@@ -4,14 +4,14 @@
 
 Format: status header (at most 15 lines), open items, then a dated log, newest first, one entry of at most 6 lines. Long write-ups go to a handoff or a doc and are linked. Evidence that exists only under `target/` is named as such; nothing may live only there (see [AGENTS.md](AGENTS.md)). Older log: [docs/history/progress-until-2026-12-06.md](docs/history/progress-until-2026-12-06.md).
 
-## Status (2026-12-15)
+## Status (2026-12-16)
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [planezero](tools/ida/batches/planezero/README.md) pin 0d6b20fb. Five sites verified on reopen. Eight query copies refreshed, Zword revision 115.
-- **Latest boot** City100 reached generation 433 with caster stage 1-6423 skipped and per-draw wind markers. All four selected ripple views resolved. Both pass-37 draws completed in generation 422. Loading art at 105 s. No device loss observed in 140 s.
+- **Canonical IDA** [tilesources](tools/ida/batches/tilesources/README.md) pin 4d000713. Ten requests verified on reopen. Eight query copies refreshed, Zword revision 116.
+- **Latest boot** City103 reached generation 439 with caster stage 1-6423 skipped and wind diagnostics. Loading art at 105 s. Five more MV-14 inputs resolved, all 180 draws omitted. No device loss reported in 140 s.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,243/5,116 (63.39%) PE isolation on the reviewed City97 pair, 1,873 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,582 anchored entries.
+- **Coverage** 3,243/5,116 (63.39%) PE isolation on the reviewed City103 pair, 1,873 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,591 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Follow the PO-13 scene tuple through its by-reference calls and swaps. Verify projection, previous frame, motion conventions, exposure and output identity before RSF evaluation. Check the LUT reader, CS1447, rollover replay and keyed buffers.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City103 [tiled lighting inputs](docs/engine/boundary-coverage/live-anykyty/city103-tiled.md)
+- 64 release and 11 census tests passed. Mounted links 199/240. Stage gate 994 imports, 1,071 exports, none unresolved. Same PE isolation as City100.
+- Same 145 draws, 39 to 34 missing slots, 3,149 to 2,424 missing occurrences. A148, A153, B173, B195 and B428 resolved. B192/193/194/198 still null.
+- Sampled present logged, visible world unconfirmed. PO-25 still lacks the general blur pyramid and 64-byte 39C1323B record at 03853104.
 
 ### 2026-12-15 — VS5146 after City100
 - Corrected BC851C9B reflection and the consumer's required type on the pinned shadow stage. Reused the selected fixed texture resolver for B248 through B250, with exact record identity and B248 override checks.

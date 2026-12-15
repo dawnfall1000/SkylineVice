@@ -1,0 +1,212 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "466ca1dbbd6aaae8865c80078f97f32de9eacabd",
+  "sources": {
+    "6f0079b8c008": [
+      "docs/engine/boundary-coverage/live-anykyty/tilesources-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0092810E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9617678,
+      "stock": "488b0503245f0b48833da31bac090044",
+      "requests": [
+        {
+          "name": "LoadSceneWrapper410A2FC7",
+          "comment": "Reads wrapper at 0BF1A518. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369DC selects City100 MV-14 B192 for 410A2FC7.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6f0079b8c008:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092841E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9618462,
+      "stock": "488b0503215f0b48833d9318ac090044",
+      "requests": [
+        {
+          "name": "LoadSceneWrapper38DC0F51",
+          "comment": "Reads wrapper at 0BF1A528. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E0 selects City100 MV-14 B193 for 38DC0F51.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6f0079b8c008:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092A98E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9628046,
+      "stock": "488b05a3fb5e0b48833d23f3ab090044",
+      "requests": [
+        {
+          "name": "LoadSceneWrapperF10E2D76",
+          "comment": "Reads wrapper at 0BF1A538. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E4 selects City100 MV-14 B194 for F10E2D76.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6f0079b8c008:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092E7F0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9644016,
+      "stock": "554889e54157415641545348833dbdb4",
+      "requests": [
+        {
+          "name": "BindPrimaryTexture861C93F6",
+          "comment": "Reads semantic word 0C036ACE and texture 0C036B58. The active primary view at +28 corresponds to City100 MV-14 B173. Other slots remain dynamic.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "6f0079b8c008:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092E804",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9644036,
+      "stock": "0fb73dc382700b4c8b254683700b7405",
+      "requests": [
+        {
+          "name": "ReadPrimarySemantic861C93F6",
+          "comment": "Reads 0C036ACE before selecting the primary view. Mounted hash 861C93F6 at byte 7A0 in the tiled reader.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6f0079b8c008:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092E80B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9644043,
+      "stock": "4c8b254683700b7405e8e7176dff4d85",
+      "requests": [
+        {
+          "name": "LoadPrimaryTexture861C93F6",
+          "comment": "Direct texture pointer from 0C036B58. Follow +28 for the view record, without a wrapper hop.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6f0079b8c008:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00930C2E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9653294,
+      "stock": "488b05fb985e0b48833d8390ab090044",
+      "requests": [
+        {
+          "name": "LoadSceneWrapperFB389415",
+          "comment": "Reads wrapper at 0BF1A530. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E2 selects City100 MV-14 B198 for FB389415.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6f0079b8c008:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00931CA4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9657508,
+      "stock": "0fb705594e700b6685c07418488b0d51",
+      "requests": [
+        {
+          "name": "TestPrimarySemantic3E8038DB",
+          "comment": "A zero word at 0C036B04 skips this bind. City100 B195 maps to 3E8038DB at byte 8C0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6f0079b8c008:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00931CB0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9657520,
+      "stock": "488b0d514e700b4885c9740c488b7128",
+      "requests": [
+        {
+          "name": "LoadPrimaryTexture3E8038DB",
+          "comment": "Non-null 0C036B08 supplies +28 to the 00929C60 call at 00931CC3.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6f0079b8c008:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0164E76E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 23406446,
+      "stock": "488b059b459f0a48833d43b5d9080044",
+      "requests": [
+        {
+          "name": "LoadSceneWrapperBB02FEF2",
+          "comment": "Reads wrapper at 0C042D10. Follow +8 to backing and +28 to sampled record. Semantic word 0C036AAE selects City100 MV-14 B428 for BB02FEF2.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6f0079b8c008:11"
+          ]
+        }
+      ]
+    }
+  ]
+}

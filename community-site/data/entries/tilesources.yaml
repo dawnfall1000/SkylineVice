@@ -1,0 +1,186 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/tilesources-names.tsv
+- id: fn.bind-primary-texture861-c93-f6
+  name: BindPrimaryTexture861C93F6
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092E7F0"
+  use:
+    role: Binds the active primary texture for semantic 861C93F6.
+    inputs: Semantic word at 0C036ACE and direct texture pointer at 0C036B58.
+    outputs: The selected view comes from texture +28. City103 resolved B173 on 145 tiled draws.
+  evidence:
+    level: static
+
+- id: site.load-primary-texture861-c93-f6
+  name: LoadPrimaryTexture861C93F6
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092E7F0"
+    id: fn.bind-primary-texture861-c93-f6
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092E80B"
+  use:
+    role: Reads the primary texture directly for 861C93F6.
+    inputs: The pointer at 0C036B58.
+    outputs: A non-null texture supplies its +28 view to the binder. City103 resolved B173.
+  evidence:
+    level: static
+
+- id: site.test-primary-semantic3-e8038-db
+  name: TestPrimarySemantic3E8038DB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00931B10"
+    id: fn.publish-render-phase-scene-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00931CA4"
+  use:
+    role: Checks whether the engine selected a binding for 3E8038DB.
+    inputs: The 16-bit semantic identifier at 0C036B04.
+    outputs: Zero skips the bind. A nonzero identifier continues to the direct texture load at 00931CB0.
+  evidence:
+    level: static
+
+- id: site.load-primary-texture3-e8038-db
+  name: LoadPrimaryTexture3E8038DB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00931B10"
+    id: fn.publish-render-phase-scene-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00931CB0"
+  use:
+    role: Reads the primary texture directly for 3E8038DB.
+    inputs: The pointer at 0C036B08.
+    outputs: A non-null texture supplies its +28 view to the binder. City103 resolved B195.
+  evidence:
+    level: static
+
+- id: site.load-scene-wrapper410-a2-fc7
+  name: LoadSceneWrapper410A2FC7
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00928100"
+    id: fn.bind-shared-scene-view-triplet
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092810E"
+  use:
+    role: Loads the scene wrapper for sampled texture 410A2FC7.
+    inputs: Wrapper pointer at 0BF1A518 and semantic word at 0C0369DC. City100 selected B192.
+    outputs: The caller reads the backing at wrapper +8 and the sampled record at backing +28. City103 still reported a null input.
+  evidence:
+    level: static
+
+- id: site.load-scene-wrapper38-dc0-f51
+  name: LoadSceneWrapper38DC0F51
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00928100"
+    id: fn.bind-shared-scene-view-triplet
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092841E"
+  use:
+    role: Loads the scene wrapper for sampled texture 38DC0F51.
+    inputs: Wrapper pointer at 0BF1A528 and semantic word at 0C0369E0. City100 selected B193.
+    outputs: The caller reads the backing at wrapper +8 and the sampled record at backing +28. City103 still reported a null input.
+  evidence:
+    level: static
+
+- id: site.load-scene-wrapper-f10-e2-d76
+  name: LoadSceneWrapperF10E2D76
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092A980"
+    id: fn.bind-shared-scene-view-four
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092A98E"
+  use:
+    role: Loads the scene wrapper for sampled texture F10E2D76.
+    inputs: Wrapper pointer at 0BF1A538 and semantic word at 0C0369E4. City100 selected B194.
+    outputs: The caller reads the backing at wrapper +8 and the sampled record at backing +28. City103 still reported a null input.
+  evidence:
+    level: static
+
+- id: site.load-scene-wrapper-fb389415
+  name: LoadSceneWrapperFB389415
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00930C20"
+    id: fn.bind-shared-scene-view-three
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00930C2E"
+  use:
+    role: Loads the scene wrapper for sampled texture FB389415.
+    inputs: Wrapper pointer at 0BF1A530 and semantic word at 0C0369E2. City100 selected B198.
+    outputs: The caller reads the backing at wrapper +8 and the sampled record at backing +28. City103 still reported a null input.
+  evidence:
+    level: static
+
+- id: site.load-scene-wrapper-bb02-fef2
+  name: LoadSceneWrapperBB02FEF2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0164DB80"
+    id: fn.bind-standard-rdp-shared-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0164E76E"
+  use:
+    role: Loads the scene wrapper for sampled texture BB02FEF2.
+    inputs: Wrapper pointer at 0C042D10 and semantic word at 0C036AAE. City100 selected B428.
+    outputs: The caller reads the backing at wrapper +8 and the sampled record at backing +28. City103 resolved the matching record.
+  evidence:
+    level: static

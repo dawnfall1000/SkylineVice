@@ -15466,6 +15466,8 @@ va	name	kind
 00927560	BindRetailFrameTexturePairAndRecord	function
 00927FE2	LoadFrameRow922C726E	code
 00928100	BindSharedSceneViewTriplet	function
+0092810E	LoadSceneWrapper410A2FC7	code
+0092841E	LoadSceneWrapper38DC0F51	code
 009289C0	PublishDeferredTiledSceneBindings	function
 00928D20	BindTemporalSceneAndHistoryInputs	function
 00929050	BindRetailFrameArray12A7C75B	function
@@ -15484,6 +15486,7 @@ va	name	kind
 0092A574	CompactFrameTextureSemanticIndex	code
 0092A77F	SelectFrameTextureDefaultBacking	code
 0092A980	BindSharedSceneViewFour	function
+0092A98E	LoadSceneWrapperF10E2D76	code
 0092B6CA	ReadRetailStartupSlotTableForSemanticBind	code
 0092B7AF	ResolveRetailStartupSlotTableSemantic	code
 0092C296	LoadRetailRdpC6F8AAEEForScene	code
@@ -15502,6 +15505,8 @@ va	name	kind
 0092E208	RollOverRetailContextRetirementQueue	code
 0092E340	PublishSharedOneTexturePair	function
 0092E5C0	PublishSceneRecordPairAA8AndAAA	function
+0092E7F0	BindPrimaryTexture861C93F6	function
+0092E80B	LoadPrimaryTexture861C93F6	code
 0092EC51	reference___stack_chk_guard_92ec51	code
 0092F0A5	LoadSynthesized8192ViewForC0_0092F0A5	code
 0092F13C	LoadSynthesized256ViewForC0_0092F13C	code
@@ -15518,6 +15523,7 @@ va	name	kind
 009309F9	call_sceKernelWaitSema_9309f9	code
 00930A20	PublishSceneRecordOrDefaultTexture	function
 00930C20	BindSharedSceneViewThree	function
+00930C2E	LoadSceneWrapperFB389415	code
 00930E30	BindRetailCascadeSceneTextures	function
 00930E85	LoadRetailCascadeComparisonWrapper	code
 00931162	ReadRetailCascadeComparisonSemantic	code
@@ -15525,6 +15531,8 @@ va	name	kind
 00931475	SelectRetailDefaultCascadeTextures	code
 009316C0	BindStandardRdpTexture9970316D	function
 00931B10	PublishRenderPhaseSceneResources	function
+00931CA4	TestPrimarySemantic3E8038DB	code
+00931CB0	LoadPrimaryTexture3E8038DB	code
 00931D6B	BindCascadeShadowSampledAlias	code
 00931D72	LoadAuxiliaryMaskRevealSemantic	code
 00931DBF	ReadRetailPackedColorForSampleBinding	code
@@ -38063,6 +38071,7 @@ va	name	kind
 0164DD64	PublishRetailSharedParticleGridToRdp	code
 0164DE7F	LoadRetailSharedParticle1DRootForRdp	code
 0164DED4	PublishRetailSharedParticle1DToRdp	code
+0164E76E	LoadSceneWrapperBB02FEF2	code
 0164E8DE	LoadRetailRdpC6F8AAEERoot	code
 0164E935	PublishRetailRdpC6F8AAEEView	code
 0164EED2	UpdateRdpSignedFrameScalars	code

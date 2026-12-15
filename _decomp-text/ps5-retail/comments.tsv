@@ -410,6 +410,7 @@ va	kind	text
 0092E0D0	func_rpt	r340 [renderer-decomp/names-queue.tsv] | INFERENCE: ctx+8*a2+59264 = a3 after dropping old legacy-pool segment refcount (rollover if pending threshold) [rdecomp chunk04]\nclose_20261211 [81bd18dbd6a5:3] | t_38861195: reads old C0 ref [rdi+8*rsi+E780] at 0092E0DE before any test; PC entry cut as 009308D0
 0092E340	func_rpt	world70h [c97fc599395b:11] | Publishes E3D1C38 to C0369F0 and C0369F2 before cascades at 02349DDD.
 0092E5C0	func_rpt	cityroutes [ad358993e09e:2] | Retail ELF 0092E5D6 reads u16 C036AA8 and 0092E6C3 reads C036AAA. Each nonzero ID independently binds its input record (rdi then rsi) at ctx+40h+8*(id>>2) in primary and present secondary contexts. Changed slots dirty the lane and release the old reference. 0648E8D0 loads D6FF310 and D6FF308 children +28h before call 0648E8F6. Second site 064911D7. Corrects L08 single-slot description. Live input identities unverified.
+0092E7F0	func_rpt	tilesources [6f0079b8c008:2] | Reads semantic word 0C036ACE and texture 0C036B58. The active primary view at +28 corresponds to City100 MV-14 B173. Other slots remain dynamic.
 0092E930	func_rpt	rmap r63: rmap[agc-device|inferred] grcore.context: context interface slot 42 (+0x150), semantics unrecovered (evidence: RELA slot(s): RetailComputeContextWrapperVtable+0x150; wrapper object +8 = renderer context; ACB at ctx+0x121B0, DCB at ctx+0x12610)\nrmap[sweep-00|inferred] unknown-renderer: renderer unknown-renderer function (placeholder name: role not decompiled) (evidence: vtable/table member @0A3DC5E8 | graph-neighbour renderer seeds 002266F0,085513A0,0195D300 | inside renderer run (HMM over address order; local signal R, score 0.00, global 0.596))
 0092F7E0	func_rpt	world69u [982d6ecdd651:8] | BF68FE0 selects class zero BC851C9B. Worker chooses BF69200 child or E769EF0 on active low threshold path. E3D1C40 otherwise. CS2312 reads USER2+750.
 0092F9B0	func_rpt	rmap r63: rmap[sweep-00|inferred] render.post: renderer render.post function; refs TemporalReconstructionInputReference08@0BF1A428 (evidence: refs TemporalReconstructionInputReference08@0BF1A428)
@@ -36002,6 +36003,8 @@ va	kind	text
 0092645A	line_rpt	world70k [17f3cd0c5c50:9] | Receiver [BF68970], dispatch through [BF63EE0]+80. Constructor 062D5F02 installs A34E100. ELF relocation A34E180 adds 062D9EB0.
 00926719	line_rpt	world65v [308903cea18a:20] | 0BF2AF00 with embedded view selected at 00926725.
 00927FE2	line_rpt	world72zdg [388d99a1e16d:8] | Use C2FCF50 as a single 18h stride record under the semantic at C2FCF58. VS6682 reads USER2+300h at PC096C.
+0092810E	line_rpt	tilesources [6f0079b8c008:7] | Reads wrapper at 0BF1A518. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369DC selects City100 MV-14 B192 for 410A2FC7.
+0092841E	line_rpt	tilesources [6f0079b8c008:8] | Reads wrapper at 0BF1A528. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E0 selects City100 MV-14 B193 for 38DC0F51.
 00929083	line_rpt	world66p [3666175b4de1:3] | Load texture selected by 36529973 lookup. Its +28h record feeds access bookkeeping and the frame texture slot.
 009290BE	line_rpt	world66p [3666175b4de1:4] | Class 0 12A7C75B word. Zero skips the context store.
 009290FC	line_rpt	world66p [3666175b4de1:5] | Texture record to context+40h+8*(semantic>>2). Equal record skips replacement. Low semantic bits select dirty flag.
@@ -36018,6 +36021,7 @@ va	kind	text
 0092A750	line_rpt	jumptable 000000000092A74E case 0
 0092A77F	line_rpt	frameindex [a00a2997cdda:4] | When the indexed wrapper is null, use the backing at E77D1F8 and rejoin 0092A58C. A present wrapper supplies its own backing through +8.
 0092A934	line_rpt	jumptable 000000000092A74E case 3
+0092A98E	line_rpt	tilesources [6f0079b8c008:9] | Reads wrapper at 0BF1A538. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E4 selects City100 MV-14 B194 for F10E2D76.
 0092B6AB	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0092B6CA	line_rpt	ReadRetailStartupSlotTableForSemanticBind. Static reader selects one child and binds its view after metadata lookup. No native refresh or bind observed.\nr340 [wk-r199-slottable/ida-queue.tsv] | r199: stock. lane = shell[(...)%3], aux = [lane+28h] stored into the TLS bind table [ctx+r14*8+40h], then 0092E0D0 (bind-table slot release). Native aux has +18h null.
 0092B7AF	line_rpt	ResolveRetailStartupSlotTableSemantic. Static class-0 metadata hash 0x642529E2 resolves mounted ID 0x0080.
@@ -36031,6 +36035,8 @@ va	kind	text
 0092E0B1	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0092E1F9	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0092E208	line_rpt	RollOverRetailContextRetirementQueue. Conditional rollover to 0x011F7180 after a pending resource retirement. The warm route can cross the console command-owner boundary.
+0092E803	line_rpt	tilesources [6f0079b8c008:3] 0092E804 (+0x1) Role/alias: ReadPrimarySemantic861C93F6. | Reads 0C036ACE before selecting the primary view. Mounted hash 861C93F6 at byte 7A0 in the tiled reader.
+0092E80B	line_rpt	tilesources [6f0079b8c008:4] | Direct texture pointer from 0C036B58. Follow +28 for the view record, without a wrapper hop.
 0092EC51	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0092F0A5	line_rpt	world63b [2bef9717936b:11] | Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
 0092F13C	line_rpt	world63b [2bef9717936b:12] | Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
@@ -36042,10 +36048,13 @@ va	kind	text
 0092FE51	line_rpt	ReadRetailPackedColorStorageCompanion. Static storage binding uses the writable companion if nonnull. GPU store operand semantics remain unobserved.\nReadRetailPackedColorStorageCompanion. Static active context companion binding. Association to a classification instruction descriptor remains open; alpha and storage conversion are unresolved.
 009304D9	line_rpt	ReadRetailPackedColorStorageCompanionAlternate. Static alternate binding uses the same writable companion. No GPU write observed by the scene replay.\nReadRetailPackedColorStorageCompanionAlternate. Static parallel active-context writable binding. Mounted full-mask image stores do not by themselves identify descriptor 0x0104.
 009309F9	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+00930C2E	line_rpt	tilesources [6f0079b8c008:10] | Reads wrapper at 0BF1A530. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E2 selects City100 MV-14 B198 for FB389415.
 00930E85	line_rpt	world66q [1fa8eb87cdc1:7] | Scene 0BE85980 +3360h*(parity xor 1) +61B8h. For flags & 3 == 3 a present wrapper supplies its +8h child, otherwise use RetailDefaultZeroScalar2dSlot.
 00931162	line_rpt	world66q [1fa8eb87cdc1:8] | Class 0 78262FB4. PS5996 USER[2]+7C0h feeds image_sample_c_lz at PC5EC.
 009311AD	line_rpt	world66q [1fa8eb87cdc1:9] | Selected texture +28h to the changed context slot. 0093141D clears the record when a present wrapper has no child.
 00931475	line_rpt	world66q [1fa8eb87cdc1:10] | Either low bit absent at scene +61B0h selects RetailDefaultZeroScalar2dSlot in all three texture positions.
+00931CA4	line_rpt	tilesources [6f0079b8c008:5] | A zero word at 0C036B04 skips this bind. City100 B195 maps to 3E8038DB at byte 8C0.
+00931CB0	line_rpt	tilesources [6f0079b8c008:6] | Non-null 0C036B08 supplies +28 to the 00929C60 call at 00931CC3.
 00931D6B	line_rpt	shadowjoin [056ae47b1ea5:2] | BE85BE8 wrapper +8 goes to 0092A310 with C0369F4 semantic 754943FC. The sampled record comes from backing +28 at 0092A337. Verify against the BE85BF0 storage publication before sampling.
 00931D72	line_rpt	tileaux [d522e9a5c8f5:2] | C0369F4 selects the sampled alias BE85BE8 through 0092A310. CS2707 gathers from USER0+900 at AC.
 00931DBF	line_rpt	ReadRetailPackedColorForSampleBinding. Static sampled path selects the packed primary when ELF 0x0BE85DDC equals 1 and ELF 0x0BE869C0 bit 0x20 is set. Its first dereference requires a live target.\nReadRetailPackedColorForSampleBinding. Static active sampled backing through class-0 semantic 0x07B0, hash 0x1609AB73. Actual shader/sampler association and sampling precision remain open.
@@ -68412,6 +68421,7 @@ va	kind	text
 0164DD64	line_rpt	world66q [1fa8eb87cdc1:12] | Changed record to context+40h+8*(0C036AB0 word >> 2).
 0164DE7F	line_rpt	world66p [3666175b4de1:7] | 0D51BC18 -> +8h -> +28h is the source record for 136D4AF8. PS5996 uses USER[2]+14A0h as 1D.
 0164DED4	line_rpt	world66p [3666175b4de1:8] | Changed record published to the texture table via ID at 0C036AB2.
+0164E76E	line_rpt	tilesources [6f0079b8c008:11] | Reads wrapper at 0C042D10. Follow +8 to backing and +28 to sampled record. Semantic word 0C036AAE selects City100 MV-14 B428 for BB02FEF2.
 0164E8DE	line_rpt	world66p [3666175b4de1:9] | 0BE45AE0 -> +8h selects a texture. Null branches to 0164FA52. Several other paths also read this semantic.
 0164E935	line_rpt	world66p [3666175b4de1:10] | Texture +28h record to changed context slot via ID at 0C036AC4. PS5996 PC1AC samples USER[2]+FA0h.
 0164EED2	line_rpt	world69s [aa20dc1b9110:5] | BED22B8 and decremented BED22BC to C032C40 stride 7FC fields C4,C8. Stack 0 broadcasts five slots. Stack 1 marks one across three phases.
