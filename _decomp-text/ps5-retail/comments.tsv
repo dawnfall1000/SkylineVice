@@ -140959,12 +140959,23 @@ va	kind	text
 036A5382	line_rpt	tilevertex [98adbb29de9e:4] | Store 128 divided by each selected scene dimension to rsp+160. These become the first two floats of F11 BC56297B at B9AAE60 after 036A6712. VS6348 reads USER2+1288.
 036A538B	line_rpt	tilevertex [98adbb29de9e:5] | Store integer bits at F11+8. B9AAEA1 zero selects 6 from 09C7C07C, nonzero selects 3 from 09C7B9B0. Keep the indirect vertex count consistent with CS2703.
 036A53FF	line_rpt	tilereset [2deca07e8d57:3] | Store four u32 values at common +10h. First pair from B9AABB8 and second from BF6DFC0. Each dimension shifted by wrapper mip and clamped to at least 1.
+036A54AF	line_rpt	tilepixel [6212472e1c6c:2] | F11+30 receives bit zero of BE85980+61B0+3360h*(BED0A50 xor TLS selector). D6FF544 and D6FF57C gate the lookup. PS6175 reads this at 0A9C.
 036A54F9	line_rpt	tilevertex [98adbb29de9e:6] | Store integer 3 to rsp+19C, F11+3C in the 220h byte copy at 036A6712. VS6348 uses the word. The private vertex projection does not cover PS6175.
+036A550E	line_rpt	tilepixel [6212472e1c6c:3] | Store four F11+40 words in order 1.0, A913760, A913758, A91375C. PS6175 loads the vector at 4654 through USER2+1288.
+036A555E	line_rpt	tilepixel [6212472e1c6c:4] | F11+50 is the selected B9AAC10 mip width clamped to at least one, shifted right by A913754 xor 3. PS6175 reuses s92 at 2574 and 271C.
 036A55E6	line_rpt	call libc/libc cosf, NID -P6FNMzk2Kc, target ELF VA 0x8f68850
 036A55F7	line_rpt	call libc/libc cosf, NID -P6FNMzk2Kc, target ELF VA 0x8f68850
 036A5B9A	line_rpt	call libkernel/libkernel sceKernelWaitEventFlag, NID JTvBflhYazQ, target ELF VA 0x8f677b0
 036A60D5	line_rpt	close_20261211 [08727746fc1a:8] | Original ELF loads cell0C042D08; primary+8->backing+28->sampled+18; low32 commonBC56297B+218. Native sourceSCENE_TARGETS[13].primary; not storage companionBF1A430 or next mip rootBF1A438.
 036A611F	line_rpt	close_20261211 [08727746fc1a:9] | Original qword[rsp+378] packs C042D08 sampled index in low32 and independent BF1A438 index high32. Source record startsrsp160; +218 and+21C. Constructor source bytes are unwritten; refresh computed value follows52F9 zeroing.
+036A61BE	line_rpt	tilepixel [6212472e1c6c:5] | F11+88 combines A913754, the B9AAEA4 zero test and C16711A by addition before ORing the auxiliary gate, BF031B8 shifted by five and bit 3. PS6175 loads this at 1E78.
+036A6276	line_rpt	tilepixel [6212472e1c6c:6] | Zero F11+1D8 and +1DC at 036BF4F9 when B3F0020 is null. A null selected row field at +8 takes the equivalent 036BF517 path. Otherwise multiply D79AD90 by A9137AC and A9137B0.
+036A62F4	line_rpt	tilepixel [6212472e1c6c:7] | F11+1E4 and +1E8 copy A9137B8 and A9137BC. PS6175 reads this pair at 1224.
+036A631F	line_rpt	tilepixel [6212472e1c6c:8] | Copy B3EFEA8 and B3EFEAC to F11+210. PS6175 4688..46B8 converts both unsigned dimensions to floats and scales texture coordinates for USER2+DE0.
+036A647D	line_rpt	tilepixel [6212472e1c6c:9] | F11+BC copies B9A4A90 unless B9A4B27 equals one. In that case 036BF56F interpolates B9A4A94 and B9A4A98 with the current CD4E270 row field +3E0. PS6175 reads the vector at 48D4.
+036A64BD	line_rpt	tilepixel [6212472e1c6c:10] | F11+D8 is 64 divided by A913724 clamped between 0.01 and 1. PS6175 loads this at 48E4.
+036A6613	line_rpt	tilepixel [6212472e1c6c:11] | F11+D0 receives 1 / (max(B9A4AA8,0.001) + B9A4AA4). F11+D4 receives this scale times negative B9A4AA4. PS6175 reads both at 48C0.
+036A6631	line_rpt	tilepixel [6212472e1c6c:12] | F11+1EC takes the raw bits from B9AAA00. PS6175 reads this through s44 at 0A3C and 4848.
 036A663A	line_rpt	tiledepth [785fe519afb2:2] | Write zero to rsp+23Ch, offset DCh of the common upload at 036A6712. CS2705 USER0[1288] loads this at shader offset 1948h before selecting the diffuse atomic increment.
 036A66B9	line_rpt	tiledepth [785fe519afb2:3] | rsp+160h supplies 220h bytes to 0026A900 via the request populated at 036A66F4. Contains both tile extents at offsets 10h and 18h.
 036A66CE	line_rpt	tiledepth [785fe519afb2:4] | B9AAE60 is the constant destination for the 544 byte upload. City34 graphics slot F11 contains this record. Slot identity does not establish a fresh upload.

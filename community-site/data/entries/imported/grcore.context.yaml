@@ -17741,6 +17741,22 @@
         va: "0x036A53FF"
   evidence:
     level: unreviewed
+- id: site.store-tile-cascade-bank-bit
+  name: StoreTileCascadeBankBit
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A54AF"
+  evidence:
+    level: unreviewed
 - id: site.store-tile-vertex-constant-three
   name: StoreTileVertexConstantThree
   kind: site
@@ -17755,6 +17771,38 @@
     addresses:
       ps5-1.00:
         va: "0x036A54F9"
+  evidence:
+    level: unreviewed
+- id: site.store-tile-lighting-pixel-vector
+  name: StoreTileLightingPixelVector
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A550E"
+  evidence:
+    level: unreviewed
+- id: site.store-tile-lighting-shifted-width
+  name: StoreTileLightingShiftedWidth
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A555E"
   evidence:
     level: unreviewed
 - id: site.read-reveal-scene-float-primary-for-common-index
@@ -17787,6 +17835,134 @@
     addresses:
       ps5-1.00:
         va: "0x036A611F"
+  evidence:
+    level: unreviewed
+- id: site.store-tile-lighting-pixel-flags
+  name: StoreTileLightingPixelFlags
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A61BE"
+  evidence:
+    level: unreviewed
+- id: site.branch-tile-lighting-scale-bank
+  name: BranchTileLightingScaleBank
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A6276"
+  evidence:
+    level: unreviewed
+- id: site.store-tile-lighting-pixel-pair
+  name: StoreTileLightingPixelPair
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A62F4"
+  evidence:
+    level: unreviewed
+- id: site.store-tile-lighting-sample-dimensions
+  name: StoreTileLightingSampleDimensions
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A631F"
+  evidence:
+    level: unreviewed
+- id: site.store-tile-lighting-curve-value
+  name: StoreTileLightingCurveValue
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A647D"
+  evidence:
+    level: unreviewed
+- id: site.store-tile-lighting-reciprocal
+  name: StoreTileLightingReciprocal
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A64BD"
+  evidence:
+    level: unreviewed
+- id: site.store-tile-lighting-curve-scale
+  name: StoreTileLightingCurveScale
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A6613"
+  evidence:
+    level: unreviewed
+- id: site.store-tile-lighting-pixel-mode
+  name: StoreTileLightingPixelMode
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A6631"
   evidence:
     level: unreviewed
 - id: site.zero-tiled-common-diffuse-mode

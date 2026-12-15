@@ -1,0 +1,232 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "f1c9d8f26a3ebbd46ffa409a704273024c45e6d4",
+  "sources": {
+    "6212472e1c6c": [
+      "docs/engine/boundary-coverage/live-anykyty/tilepixel-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "036A54AF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57316527,
+      "stock": "8984249001000048b801000000010000",
+      "requests": [
+        {
+          "name": "StoreTileCascadeBankBit",
+          "comment": "F11+30 receives bit zero of BE85980+61B0+3360h*(BED0A50 xor TLS selector). D6FF544 and D6FF57C gate the lookup. PS6175 reads this at 0A9C.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6212472e1c6c:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A550E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57316622,
+      "stock": "c5f8118424a0010000c5fa100581595d",
+      "requests": [
+        {
+          "name": "StoreTileLightingPixelVector",
+          "comment": "Store four F11+40 words in order 1.0, A913760, A913758, A91375C. PS6175 loads the vector at 4654 through USER2+1288.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6212472e1c6c:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A555E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57316702,
+      "stock": "898c24b0010000488d0df41a7d08c4e2",
+      "requests": [
+        {
+          "name": "StoreTileLightingShiftedWidth",
+          "comment": "F11+50 is the selected B9AAC10 mip width clamped to at least one, shifted right by A913754 xor 3. PS6175 reuses s92 at 2574 and 271C.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6212472e1c6c:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A61BE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57319870,
+      "stock": "4489bc24e8010000c5fa118424ec0100",
+      "requests": [
+        {
+          "name": "StoreTileLightingPixelFlags",
+          "comment": "F11+88 combines A913754, the B9AAEA4 zero test and C16711A by addition before ORing the auxiliary gate, BF031B8 shifted by five and bit 3. PS6175 loads this at 1E78.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6212472e1c6c:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A6276",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57320054,
+      "stock": "0f847d9201008b05da9bd407488d0da7",
+      "requests": [
+        {
+          "name": "BranchTileLightingScaleBank",
+          "comment": "Zero F11+1D8 and +1DC at 036BF4F9 when B3F0020 is null. A null selected row field at +8 takes the equivalent 036BF517 path. Otherwise multiply D79AD90 by A9137AC and A9137B0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6212472e1c6c:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A62F4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57320180,
+      "stock": "c5fa118c2444030000c5fa1015b7d426",
+      "requests": [
+        {
+          "name": "StoreTileLightingPixelPair",
+          "comment": "F11+1E4 and +1E8 copy A9137B8 and A9137BC. PS6175 reads this pair at 1224.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6212472e1c6c:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A631F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57320223,
+      "stock": "48898424700300000f85fe9101006448",
+      "requests": [
+        {
+          "name": "StoreTileLightingSampleDimensions",
+          "comment": "Copy B3EFEA8 and B3EFEAC to F11+210. PS6175 4688..46B8 converts both unsigned dimensions to floats and scales texture coordinates for USER2+DE0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6212472e1c6c:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A647D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57320573,
+      "stock": "c5fa1184241c020000c5fa100596d226",
+      "requests": [
+        {
+          "name": "StoreTileLightingCurveValue",
+          "comment": "F11+BC copies B9A4A90 unless B9A4B27 equals one. In that case 036BF56F interpolates B9A4A94 and B9A4A98 with the current CD4E270 row field +3E0. PS6175 reads the vector at 48D4.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6212472e1c6c:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A64BD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57320637,
+      "stock": "c5fa11842438020000c5f8100562d226",
+      "requests": [
+        {
+          "name": "StoreTileLightingReciprocal",
+          "comment": "F11+D8 is 64 divided by A913724 clamped between 0.01 and 1. PS6175 loads this at 48E4.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6212472e1c6c:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A6613",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57320979,
+      "stock": "c5fa118c2430020000c5f259c0c5f96e",
+      "requests": [
+        {
+          "name": "StoreTileLightingCurveScale",
+          "comment": "F11+D0 receives 1 / (max(B9A4AA8,0.001) + B9A4AA4). F11+D4 receives this scale times negative B9A4AA4. PS6175 reads both at 48C0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6212472e1c6c:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A6631",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57321009,
+      "stock": "c5f97e8c244c030000c784243c020000",
+      "requests": [
+        {
+          "name": "StoreTileLightingPixelMode",
+          "comment": "F11+1EC takes the raw bits from B9AAA00. PS6175 reads this through s44 at 0A3C and 4848.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "6212472e1c6c:12"
+          ]
+        }
+      ]
+    }
+  ]
+}
