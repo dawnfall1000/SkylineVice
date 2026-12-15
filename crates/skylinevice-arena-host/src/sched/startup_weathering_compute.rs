@@ -336,8 +336,19 @@ fn slot_binding(image: usize, ctx: usize, stage: ComputeStage, key: SlotKey, bin
     } else {
         chokes::resolve_binding(image, record)?
     };
-    resolved
-        .with_context(|| format!("{key:?}: view record {record:#x} has no native owner"))
+    let resolved = resolved
+        .with_context(|| format!("{key:?}: view record {record:#x} has no native owner"))?;
+    if let NativeBinding::Image { format, .. } = &resolved {
+        if format!("{format:?}").contains("INT") && key.table == Table::B {
+            let words = read::<0x40>(record).map(|b| {
+                b.chunks_exact(8).map(|c| format!("{:016x}", u64::from_le_bytes(c.try_into().unwrap()))).collect::<Vec<_>>().join(" ")
+            });
+            sv_core::startup_guard_log::observe_once("Weathering integer view record", record as u64, || {
+                format!("Weathering {key:?}: integer view record {record:#x} ({format:?}) words {words:?}")
+            });
+        }
+    }
+    Ok(resolved)
 }
 
 // Dictionary images are published in SHADER_READ_ONLY_OPTIMAL. Like the
@@ -499,7 +510,7 @@ fn record_stage(
         ensure!(key.slot != 0 || !link.misses.iter().any(|&(s, t, _)| s == key.stage && t == key.table),
             "Weathering CS 5-{} binding {binding} {key:?} has an unresolved semantic slot", id.ordinal);
         let view = resolve(key, binding)?;
-        validate_view(planned, &view, &limits)?;
+        validate_view(planned, &view, &limits).with_context(|| format!("bound {view:?}"))?;
         if stage == ComputeStage::Classify && binding == 11 {
             ensure!(atomic && planned.detail == BindingDetail::AtomicImageR32Uint, "Weathering classifier binding 11 lacks R32_UINT atomic support");
             driver::check_classifier_flags(image, [groups[0], groups[1]], &view)?;
