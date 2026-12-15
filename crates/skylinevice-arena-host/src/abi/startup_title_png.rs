@@ -1,5 +1,7 @@
-//! One opt-in readback of the real regular title primary (swapchain image, or the
+//! Opt-in readback of the real regular title primary (swapchain image, or the
 //! offscreen title-extent primary in windowed mode), no layer required.
+//! SKYLINEVICE_CAPTURE_TITLE_PNG_COUNT defaults to one. For later frames touch
+//! the numbered sibling triggers in order (frame.2.trigger writes frame.2.png).
 use crate::frame_primary::{PrimarySubmission, RecordedPrimary};
 use crate::startup_frame_commands::{FrameCommands, RecordingFrame};
 use crate::startup_frame_output::{AcquiredOutput, PresentResult};
@@ -7,18 +9,69 @@ use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Read, Write};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 pub(super) struct Request {
+    shots: Vec<Shot>,
+    next: AtomicUsize,
+}
+
+struct Shot {
     path: PathBuf,
     trigger: PathBuf,
-    attempted: AtomicBool,
     rejected: AtomicBool,
 }
 
 static REQUEST: OnceLock<Option<Request>> = OnceLock::new();
+
+fn capture_count(value: Option<&std::ffi::OsStr>) -> Result<usize> {
+    let Some(value) = value else { return Ok(1) };
+    value.to_str()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| (1..=16).contains(n))
+        .context("SKYLINEVICE_CAPTURE_TITLE_PNG_COUNT must be an integer from 1 to 16")
+}
+
+fn numbered(path: &Path, number: usize) -> PathBuf {
+    if number == 1 {
+        return path.to_owned();
+    }
+    let mut name = path.file_stem().expect("validated file name").to_owned();
+    name.push(format!(".{number}"));
+    if let Some(ext) = path.extension() {
+        name.push(".");
+        name.push(ext);
+    }
+    path.with_file_name(name)
+}
+
+impl Request {
+    fn new(path: &Path, trigger: &Path, count: usize) -> Result<Self> {
+        let mut shots = Vec::with_capacity(count);
+        let mut names = std::collections::HashSet::new();
+        for number in 1..=count {
+            let path = numbered(path, number);
+            let trigger = numbered(trigger, number);
+            for name in [&path, &trigger] {
+                ensure!(
+                    names.insert(name.to_string_lossy().to_lowercase()),
+                    "overlapping PNG output and trigger paths at {}", name.display()
+                );
+                ensure!(!name.try_exists()?, "PNG output or trigger already exists: {}", name.display());
+            }
+            shots.push(Shot { path, trigger, rejected: AtomicBool::new(false) });
+        }
+        Ok(Self { shots, next: AtomicUsize::new(0) })
+    }
+
+    fn claim(&self, index: usize) -> Option<&Shot> {
+        let shot = self.shots.get(index)?;
+        self.next.compare_exchange(index, index + 1, Ordering::AcqRel, Ordering::Acquire).ok()?;
+        Some(shot)
+    }
+}
 
 fn parse_request() -> Result<Option<Request>> {
     let Some(path) = std::env::var_os("SKYLINEVICE_CAPTURE_TITLE_PNG") else {
@@ -32,7 +85,6 @@ fn parse_request() -> Result<Option<Request>> {
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("png")),
         "expected a fresh absolute .png path"
     );
-    ensure!(!path.try_exists()?, "PNG output already exists");
     let trigger = PathBuf::from(
         std::env::var_os("SKYLINEVICE_CAPTURE_TITLE_TRIGGER_FILE")
             .context("set SKYLINEVICE_CAPTURE_TITLE_TRIGGER_FILE for the title PNG")?,
@@ -41,16 +93,8 @@ fn parse_request() -> Result<Option<Request>> {
         trigger.is_absolute() && trigger.file_name().is_some(),
         "expected an absolute PNG trigger file path"
     );
-    ensure!(
-        trigger != path && !trigger.try_exists()?,
-        "choose a fresh, absent PNG trigger file path"
-    );
-    Ok(Some(Request {
-        path,
-        trigger,
-        attempted: AtomicBool::new(false),
-        rejected: AtomicBool::new(false),
-    }))
+    let count = capture_count(std::env::var_os("SKYLINEVICE_CAPTURE_TITLE_PNG_COUNT").as_deref())?;
+    Ok(Some(Request::new(&path, &trigger, count)?))
 }
 
 pub(super) fn request() -> Option<&'static Request> {
@@ -96,7 +140,8 @@ impl Capture {
 
     pub(super) fn armed(&self, generation: u64) {
         eprintln!(
-            "SkylineVice armed one-shot title PNG (waiting for operator), output_generation={generation}"
+            "SkylineVice armed title PNG (waiting for operator), count={} output_generation={generation}",
+            self.request.shots.len()
         );
     }
 
@@ -109,29 +154,26 @@ impl Capture {
         primary: &RecordedPrimary,
         finish: (vk::ImageLayout, vk::PipelineStageFlags2, vk::AccessFlags2),
     ) -> Option<Pending> {
-        if self.request.attempted.load(Ordering::Acquire) {
-            return None;
-        }
+        let index = self.request.next.load(Ordering::Acquire);
+        let shot = self.request.shots.get(index)?;
         let mut label = String::new();
-        File::open(&self.request.trigger)
+        File::open(&shot.trigger)
             .ok()?
             .take(257)
             .read_to_string(&mut label)
             .ok()?;
-        let Some(label) = trigger_label(&label, &self.request.trigger) else {
-            if !self.request.rejected.swap(true, Ordering::AcqRel) {
+        let Some(label) = trigger_label(&label, &shot.trigger) else {
+            if !shot.rejected.swap(true, Ordering::AcqRel) {
                 eprintln!(
                     "SkylineVice title PNG trigger {} ignored: label must be at most 256 printable ASCII bytes",
-                    self.request.trigger.display()
+                    shot.trigger.display()
                 );
             }
             return None;
         };
         let label = label.as_str();
         // Claim before allocation/recording. Even failure cannot recapture later frames.
-        if self.request.attempted.swap(true, Ordering::AcqRel) {
-            return None;
-        }
+        let shot = self.request.claim(index)?;
         let lease = primary.lease;
         match (|| -> Result<Pending> {
             let byte_len = (self.extent.width as usize)
@@ -144,7 +186,7 @@ impl Capture {
             // Nothing fallible after recording starts; stock present transition is replaced.
             unsafe { buffer.record(device, frame.command_buffer(), primary, self.extent, finish) };
             Ok(Pending {
-                request: self.request,
+                shot,
                 lease,
                 extent: self.extent,
                 format: self.format,
@@ -154,11 +196,11 @@ impl Capture {
             })
         })() {
             Ok(pending) => {
-                eprintln!("SkylineVice recorded one-shot title PNG: {lease:?} label={label:?}");
+                eprintln!("SkylineVice recorded title PNG: {} {lease:?} label={label:?}", shot.path.display());
                 Some(pending)
             }
             Err(error) => {
-                eprintln!("SkylineVice title PNG capture failed for {lease:?}: {error:#}");
+                eprintln!("SkylineVice title PNG capture failed for {} {lease:?}: {error:#}", shot.path.display());
                 None
             }
         }
@@ -166,7 +208,7 @@ impl Capture {
 }
 
 pub(super) struct Pending {
-    request: &'static Request,
+    shot: &'static Shot,
     lease: AcquiredOutput,
     extent: vk::Extent2D,
     format: vk::Format,
@@ -183,6 +225,8 @@ impl Pending {
         receipt: &PrimarySubmission,
     ) {
         let submitted = receipt.submitted();
+        let shot = self.shot;
+        let path = shot.path.display();
         let fenced = (|| -> Result<()> {
             ensure!(
                 self.lease == lease && submitted.key() == self.lease.frame(),
@@ -201,7 +245,7 @@ impl Pending {
             Ok(())
         })();
         if let Err(error) = fenced {
-            eprintln!("SkylineVice title PNG capture failed for {lease:?}: {error:#}");
+            eprintln!("SkylineVice title PNG capture failed for {path} {lease:?}: {error:#}");
             return;
         }
         // Reading the mapping, encoding and the file write stay off the frame thread: together
@@ -220,24 +264,24 @@ impl Pending {
                 match result {
                     Ok(()) => eprintln!(
                         "SkylineVice saved title PNG: {} submission={submitted_text} output_generation={generation} image_index={image_index} extent={}x{} format={:?} label={:?}",
-                        self.request.path.display(),
+                        self.shot.path.display(),
                         self.extent.width,
                         self.extent.height,
                         self.format,
                         self.label,
                     ),
                     Err(error) => eprintln!(
-                        "SkylineVice title PNG capture failed for {lease_text}: {error:#}"
+                        "SkylineVice title PNG capture failed for {} {lease_text}: {error:#}", self.shot.path.display()
                     ),
                 }
             });
         if let Err(error) = spawned {
-            eprintln!("SkylineVice title PNG capture failed: writer thread: {error}");
+            eprintln!("SkylineVice title PNG capture failed for {path}: writer thread: {error}");
         }
     }
 
     fn write_png(&self, rgb: &[u8]) -> Result<()> {
-        let path = &self.request.path;
+        let path = &self.shot.path;
         let file = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -464,9 +508,47 @@ fn trigger_label(content: &str, trigger: &std::path::Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{readback_memory_rank, trigger_label};
+    use super::{Request, capture_count, numbered, readback_memory_rank, trigger_label};
     use ash::vk::MemoryPropertyFlags as F;
+    use std::ffi::OsStr;
     use std::path::Path;
+
+    #[test]
+    fn title_png_count_defaults_to_one_and_is_bounded() {
+        assert_eq!(capture_count(None).unwrap(), 1);
+        assert_eq!(capture_count(Some(OsStr::new("16"))).unwrap(), 16);
+        for value in ["", "0", "17", "-1", "1.5", "many"] {
+            assert!(capture_count(Some(OsStr::new(value))).is_err());
+        }
+    }
+
+    #[test]
+    fn title_png_numbering_preserves_the_original_siblings() {
+        let path = Path::new("shots/city.frame.png");
+        assert_eq!(numbered(path, 1), path);
+        assert_eq!(numbered(path, 2), Path::new("shots/city.frame.2.png"));
+        assert_eq!(numbered(Path::new("city-frame.trigger"), 2), Path::new("city-frame.2.trigger"));
+        assert_eq!(numbered(Path::new("trigger"), 16), Path::new("trigger.16"));
+    }
+
+    #[test]
+    fn title_png_claim_is_ordered_and_does_not_change_previous_destinations() {
+        let dir = std::env::temp_dir().join(format!("sv-png-claim-{}", std::process::id()));
+        let path = dir.join("city-frame.png");
+        let trigger = dir.join("city-frame.trigger");
+        assert!(Request::new(&path, &dir.join("city-frame.2.png"), 2).is_err());
+        let request = Request::new(&path, &trigger, 2).unwrap();
+        assert!(request.claim(1).is_none());
+        let first = request.claim(0).unwrap();
+        assert!(request.claim(0).is_none());
+        let second = request.claim(1).unwrap();
+        assert_eq!(first.path, path);
+        assert_eq!(first.trigger, trigger);
+        assert_eq!(second.path, dir.join("city-frame.2.png"));
+        assert_eq!(second.trigger, dir.join("city-frame.2.trigger"));
+        assert!(request.claim(1).is_none());
+        assert!(request.claim(2).is_none());
+    }
 
     #[test]
     fn readback_prefers_cached_system_memory() {

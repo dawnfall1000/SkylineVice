@@ -109,3 +109,9 @@ with that boot's stderr log. Keep separate processes in separate files because o
 The report pairs each submission with a later retirement using scene, serial, frame owner, epoch, slot and generation. A multi-scene frame must have at least two distinct submitted scenes and matching retirements for every parsed submission. Check incomplete records, duplicates, pending submissions and unmatched retirements before interpreting the count. Interrupted writes cannot establish completion. The report cannot infer an entirely missing scene or demonstrate that a shader consumed the structures.
 
 City15 retired scenes 0 and 1 together at epochs 1514 and 1515. Two interrupted submission lines at the stop prevent a complete accounting of the final frame. The 3840 × 2160 capture at epoch 1444 was black and preceded both verified multi-scene frames.
+
+## Numbered primary captures
+
+Set `SKYLINEVICE_CAPTURE_TITLE_PNG_COUNT=4` before boot for four independent requests. The default is one. The renderer accepts 1 through 16 and requires all trigger and output paths to be absent on startup. Use a fresh run prefix. With prefix city19, the first trigger is `target/city19-frame.trigger` and the next is `target/city19-frame.2.trigger`. Each subsequent number precedes the final extension, including on the PNG. The launcher's SHOT_AT timer still creates only the first trigger.
+
+Create each trigger with a short printable ASCII label after the desired checkpoint. Each request is claimed once in numerical order, including failed attempts. Wait for the saved PNG message and match its submission epoch with the world presentation trace. Keep captures local.

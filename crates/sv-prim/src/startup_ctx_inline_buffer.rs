@@ -41,8 +41,9 @@
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::cell::RefCell;
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, Weak};
+use sv_frame::FrameGeneration;
 
 use crate::startup_reader_chokes::{Lease, NativeBinding};
 
@@ -535,8 +536,102 @@ pub unsafe fn bind(image: usize, ctx: usize, slot: u16, word: usize) -> Result<O
 /// # Safety
 /// The CPU range is read after the committed-memory check.
 pub unsafe fn bind_cpu(image: usize, buffer: &InlineBuffer) -> Result<NativeBinding> {
+    unsafe { bind_cpu_snapshot(image, buffer, None) }
+}
+
+const READ_ONLY_BYTES: usize = 8 << 20;
+const READ_ONLY_ENTRIES: usize = 16;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ReadKey {
+    frame: FrameGeneration,
+    image: usize,
+    input: InlineBuffer,
+}
+
+struct ReadUpload {
+    key: ReadKey,
+    bytes: Box<[u8]>,
+    buffer: vk::Buffer,
+    offset: u64,
+    range: u64,
+    stride: u32,
+    format: Option<vk::Format>,
+    // Upgrade the original InlineLease so its STRIDES entry and upload
+    // remain live together. Only the recording and its consumers own it.
+    lease: Weak<dyn Send + Sync>,
+}
+
+#[derive(Default)]
+struct ReadUploads(VecDeque<ReadUpload>);
+
+impl ReadUploads {
+    fn find(&self, key: ReadKey, bytes: &[u8]) -> Option<NativeBinding> {
+        let hit = self.0.iter().find(|row| row.key == key && row.bytes.as_ref() == bytes)?;
+        Some(NativeBinding::Buffer {
+            owner: OWNER,
+            buffer: hit.buffer,
+            offset: hit.offset,
+            range: hit.range,
+            element_stride: Some(hit.stride),
+            shader_offset: 0,
+            format: hit.format,
+            lease: hit.lease.upgrade()?,
+        })
+    }
+
+    fn insert(&mut self, key: ReadKey, bytes: Vec<u8>, binding: &NativeBinding) {
+        let NativeBinding::Buffer {
+            owner: OWNER, buffer, offset, range, element_stride: Some(stride),
+            shader_offset: 0, format, lease,
+        } = binding else { return };
+        if key.input.format != InlineFormat::Structured
+            || !(0x1_0001..=READ_ONLY_BYTES).contains(&bytes.len()) || *range != bytes.len() as u64
+        {
+            return;
+        }
+        self.0.retain(|row| row.key.frame == key.frame && row.key != key && row.lease.strong_count() != 0);
+        let mut total = bytes.len() + self.0.iter().map(|row| row.bytes.len()).sum::<usize>();
+        while self.0.len() >= READ_ONLY_ENTRIES || total > READ_ONLY_BYTES {
+            let Some(old) = self.0.pop_front() else { return };
+            total -= old.bytes.len();
+        }
+        self.0.push_back(ReadUpload {
+            key, bytes: bytes.into_boxed_slice(), buffer: *buffer, offset: *offset, range: *range,
+            stride: *stride, format: *format,
+            lease: Arc::downgrade(lease),
+        });
+    }
+}
+
+thread_local! {
+    static READ_UPLOADS: RefCell<ReadUploads> = RefCell::new(ReadUploads::default());
+}
+
+/// Reuse a large structured upload only after comparing a new snapshot at
+/// consumption time. A CPU writer can change the array between two draws.
+///
+/// # Safety
+/// As [`bind_cpu`]. The caller must supply the active recording identity and
+/// prove that every consumer of this binding only reads the slice.
+pub unsafe fn bind_cpu_read_only(image: usize, buffer: &InlineBuffer, frame: FrameGeneration) -> Result<NativeBinding> {
+    unsafe { bind_cpu_snapshot(image, buffer, Some(frame)) }
+}
+
+unsafe fn bind_cpu_snapshot(image: usize, buffer: &InlineBuffer, frame: Option<FrameGeneration>) -> Result<NativeBinding> {
     let readable = |addr: usize, len: usize| crate::startup_rawview_pool::readable(addr, len);
     let (decoded, bytes) = unsafe { snapshot_cpu(buffer, &readable) }?;
+    let key = frame
+        .filter(|_| decoded.class == Class::Structured && (0x1_0001..=READ_ONLY_BYTES).contains(&bytes.len()))
+        .map(|frame| ReadKey { frame, image, input: *buffer });
+    if let Some(key) = key
+        && let Some(hit) = READ_UPLOADS.with_borrow(|rows| rows.find(key, &bytes))
+    {
+        sv_core::startup_guard_log::observe_once("ctx-inline read-only reuse", 0, || {
+            format!("ptr={:#x} bytes={} frame={:?}", buffer.ptr, bytes.len(), key.frame)
+        });
+        return Ok(hit);
+    }
     let describe = || {
         format!(
             "native CPU buffer {buffer:?} class {:?} -> {} bytes stride {} format {:?}; bound native from the frame upload owner",
@@ -546,7 +641,11 @@ pub unsafe fn bind_cpu(image: usize, buffer: &InlineBuffer) -> Result<NativeBind
             decoded.format
         )
     };
-    upload_snapshot(image, &decoded, &bytes, (2 << 32) | decoded.class.key(), describe)
+    let binding = upload_snapshot(image, &decoded, &bytes, (2 << 32) | decoded.class.key(), describe)?;
+    if let Some(key) = key {
+        READ_UPLOADS.with_borrow_mut(|rows| rows.insert(key, bytes, &binding));
+    }
+    Ok(binding)
 }
 
 fn upload_snapshot(image: usize, decoded: &Decoded, bytes: &[u8], log_key: u64, describe: impl FnOnce() -> String) -> Result<NativeBinding> {
@@ -588,6 +687,71 @@ fn upload_snapshot(image: usize, decoded: &Decoded, bytes: &[u8], log_key: u64, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn read_key(ptr: usize, len: usize) -> ReadKey {
+        ReadKey {
+            image: 1,
+            frame: FrameGeneration::synthetic(1, 2),
+            input: InlineBuffer::from_engine(ptr, len as u32, 16, 0).unwrap(),
+        }
+    }
+
+    fn fake_upload(len: usize) -> NativeBinding {
+        NativeBinding::Buffer {
+            owner: OWNER, buffer: vk::Buffer::null(), offset: 128, range: len as u64,
+            shader_offset: 0, element_stride: Some(16), format: None, lease: Arc::new(()),
+        }
+    }
+
+    #[test]
+    fn read_only_upload_requires_same_source_frame_bytes_and_live_lease() {
+        let mut rows = ReadUploads::default();
+        let mut bytes = vec![3; 96_000];
+        let key = read_key(4096, bytes.len());
+        let original = fake_upload(bytes.len());
+        rows.insert(key, bytes.clone(), &original);
+        let hit = rows.find(key, &bytes).unwrap();
+        let NativeBinding::Buffer { lease: first, .. } = &original else { unreachable!() };
+        let NativeBinding::Buffer { lease, offset, range, element_stride, .. } = &hit else { unreachable!() };
+        assert!(Arc::ptr_eq(first, lease));
+        assert_eq!((*offset, *range, *element_stride), (128, 96_000, Some(16)));
+        for different in [
+            ReadKey { frame: FrameGeneration::synthetic(2, 2), ..key },
+            ReadKey { frame: FrameGeneration::synthetic(1, 3), ..key },
+            ReadKey { image: 2, ..key },
+            read_key(8192, bytes.len()),
+            ReadKey { input: InlineBuffer { stride: 32, ..key.input }, ..key },
+            ReadKey { input: InlineBuffer { format: InlineFormat::Raw, ..key.input }, ..key },
+        ] {
+            assert!(rows.find(different, &bytes).is_none());
+        }
+        bytes[1234] ^= 1;
+        assert!(rows.find(key, &bytes).is_none());
+        bytes[1234] ^= 1;
+        drop(original);
+        assert!(rows.find(key, &bytes).is_some());
+        drop(hit);
+        assert!(rows.find(key, &bytes).is_none());
+    }
+
+    #[test]
+    fn read_only_upload_bounds_snapshot_storage_and_entry_count() {
+        let mut rows = ReadUploads::default();
+        for len in [65536, READ_ONLY_BYTES + 16] {
+            rows.insert(read_key(1, len), vec![0; len], &fake_upload(len));
+            assert!(rows.0.is_empty());
+        }
+        let small = fake_upload(96_000);
+        for ptr in 1..=READ_ONLY_ENTRIES + 1 {
+            rows.insert(read_key(ptr, 96_000), vec![1; 96_000], &small);
+        }
+        assert_eq!(rows.0.len(), READ_ONLY_ENTRIES);
+        assert_eq!(rows.0.front().unwrap().key.input.ptr, 2);
+        let full = fake_upload(READ_ONLY_BYTES);
+        rows.insert(read_key(1, READ_ONLY_BYTES), vec![0; READ_ONLY_BYTES], &full);
+        assert_eq!(rows.0.len(), 1);
+        assert_eq!(rows.0[0].bytes.len(), READ_ONLY_BYTES);
+    }
 
     const ADDR: u64 = 0x0000_7FF6_1234_5670;
 

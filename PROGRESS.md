@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [spanjoin](tools/ida/batches/spanjoin/README.md) pin baa5371e. Verified 000B4853 on reopen. Eight query copies refreshed, one Hex-Rays body, Zword revision 105.
-- **Latest boot** City18b traced job 30 pass 92 to sampled presentations at epochs 1300–1302. City17 stopped at a fabric descriptor bank before the job 62 predecessor check could be verified. Gameplay, native 3D output and uninterrupted audio remain unverified.
+- **Latest boot** City18b waited at epoch 1417, recorded the fabric draw at 1498 and retired both RT scenes through at least epoch 2184. The acquired frame at 1502 showed a loading indicator over black. Gameplay, native 3D output and uninterrupted audio remain unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,046/5,116 (59.54%) PE isolation on city18. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,277 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City18b sustained world frames and City19 upload reuse
+
+- Job 62 waited on 1416 before beginning 1417. At epoch 2092 the report matched 1,309 submissions to retirements, 595 frames with both scenes and zero incomplete records. Job 30 pass 92 supplied the presented image at 1542 and 1744. The window was obscured. The acquired PNG at 1502 showed only a spinner. Job 15 still omits post at PO-16 row 94 despite the resolved LUT input images.
+- By scene 0 serial 100 the City18b profile counted 2,435 type 3 blocks and 180,184,548,324 bytes across 378 complete upload windows. These are cumulative, not live. City19 shares a large structured inline upload only after shader read-only proof, matching frame and source, exact fresh bytes and successful original lease upgrade. No writable sharing. Tests passed for three cache checks and 26 mesh/cascade checks.
+- [Numbered PNG requests](docs/howto/boot-howto.md#numbered-primary-captures) allow later frames to be checked in the same process. Five PNG tests passed. Verify the reuse diagnostic and late output on the next boot.
 
 ### 2026-12-15 - City18 fabric bank and world image provenance
 

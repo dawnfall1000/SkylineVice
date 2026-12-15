@@ -270,6 +270,22 @@ pub unsafe fn classify_slot_with_record(image: usize, ctx: usize, key: SlotKey) 
     (classified(resolved), record)
 }
 
+/// Like [`classify_slot_with_record`], but allow sharing a selected large structured
+/// CPU upload when every shader alias of this key is proven read-only.
+///
+/// # Safety
+/// Same conditions as [`classify_slot`]. The frame must own the draw recording,
+/// and the proof must cover all consumers of this binding in the draw.
+pub unsafe fn classify_read_only_slot_with_record(
+    image: usize, ctx: usize, key: SlotKey, frame: sv_frame::FrameGeneration,
+    read_only: impl Fn() -> bool,
+) -> (Classified, Option<usize>) {
+    let (resolved, record) = unsafe {
+        resolve_slot_with_proof(image, ctx, key, true, Some((frame, &read_only)))
+    };
+    (classified(resolved), record)
+}
+
 /// [`classify_slot`] with the job overlay made explicit. te3ff (c): inside a native job scope
 /// (`ctx` is the thread render state block) a draw's key first consults the running job's S3
 /// graphics domain ([`register_job_graphics_entry`]): natively published camera T/P/K blocks and
@@ -313,6 +329,13 @@ fn selected_record(entry: Option<&bind_tables::SlotEntry>) -> Option<usize> {
 unsafe fn resolve_slot_in(
     image: usize, ctx: usize, key: SlotKey, graphics_overlay: bool,
 ) -> (bind_tables::Resolution, Option<usize>) {
+    unsafe { resolve_slot_with_proof(image, ctx, key, graphics_overlay, None) }
+}
+
+unsafe fn resolve_slot_with_proof(
+    image: usize, ctx: usize, key: SlotKey, graphics_overlay: bool,
+    read_only: Option<(sv_frame::FrameGeneration, &dyn Fn() -> bool)>,
+) -> (bind_tables::Resolution, Option<usize>) {
     let block = in_block_scope(ctx);
     let job = if graphics_overlay && block { job_graphics_entry(key) } else { None };
     let native = if job.as_ref().is_some_and(entry_is_set) {
@@ -321,7 +344,7 @@ unsafe fn resolve_slot_in(
         bind_tables::ContextKey::title(ctx).and_then(|k| bind_tables::context::authoritative_entry(k, key, false))
     };
     let (entry, title) = select_entry(block, job, native, || unsafe { title_entry(ctx, key) });
-    let resolver = ReaderResolver { image, ctx, title };
+    let resolver = ReaderResolver { image, ctx, title, read_only };
     (bind_tables::resolve(&resolver, key, entry.as_ref()), selected_record(entry.as_ref()))
 }
 
@@ -420,14 +443,26 @@ pub unsafe fn block_slot_record(ctx: usize, key: SlotKey) -> usize {
 }
 
 /// The owners `classify_slot` consults.
-struct ReaderResolver {
+struct ReaderResolver<'a> {
     image: usize,
     ctx: usize,
+    read_only: Option<(sv_frame::FrameGeneration, &'a dyn Fn() -> bool)>,
     /// The entry came from the title context (inline records are context addresses).
     title: bool,
 }
 
-impl bind_tables::SlotResolver for ReaderResolver {
+pub fn share_inline_upload(
+    table: Table,
+    buffer: &crate::startup_ctx_inline_buffer::InlineBuffer,
+    prove: impl FnOnce() -> bool,
+) -> bool {
+    table == Table::A
+        && buffer.bytes > 0x1_0000
+        && buffer.format == crate::startup_ctx_inline_buffer::InlineFormat::Structured
+        && prove()
+}
+
+impl bind_tables::SlotResolver for ReaderResolver<'_> {
     fn sampled_hook(&self, key: SlotKey, word: usize) -> Result<Option<NativeBinding>> {
         #[cfg(not(reader_chokes_fixture))]
         {
@@ -453,7 +488,14 @@ impl bind_tables::SlotResolver for ReaderResolver {
         chokes::resolve_binding(self.image, record)
     }
 
-    fn inline(&self, _key: SlotKey, buffer: &crate::startup_ctx_inline_buffer::InlineBuffer) -> Result<Option<NativeBinding>> {
+    fn inline(&self, key: SlotKey, buffer: &crate::startup_ctx_inline_buffer::InlineBuffer) -> Result<Option<NativeBinding>> {
+        // Defer reflection until overlay selection, pending constants and any
+        // registered owner have all yielded to the CPU inline descriptor.
+        if let Some((frame, prove)) = self.read_only
+            && share_inline_upload(key.table, buffer, prove)
+        {
+            return unsafe { crate::startup_ctx_inline_buffer::bind_cpu_read_only(self.image, buffer, frame) }.map(Some);
+        }
         chokes::resolve_inline(self.image, buffer).map(Some)
     }
 }
@@ -3121,6 +3163,19 @@ mod tests {
         // Outside the block the title closure is never consulted for precedence.
         let (e, _) = select_entry(false, Some(record(0x10)), None, || panic!("not consulted"));
         assert_eq!(word(&e), Some(0x10));
+    }
+
+    #[test]
+    fn share_inline_upload_defers_reflection_and_requires_read_only() {
+        use crate::startup_ctx_inline_buffer::{InlineBuffer, InlineFormat};
+        let large = InlineBuffer { ptr: 0x1000, bytes: 960000, stride: 48, format: InlineFormat::Structured };
+        assert!(!share_inline_upload(Table::F, &large, || panic!("wrong table")));
+        let small = InlineBuffer { bytes: 65536, stride: 16, ..large };
+        assert!(!share_inline_upload(Table::A, &small, || panic!("small buffer")));
+        let raw = InlineBuffer { format: InlineFormat::Raw, ..large };
+        assert!(!share_inline_upload(Table::A, &raw, || panic!("raw buffer")));
+        assert!(!share_inline_upload(Table::A, &large, || false));
+        assert!(share_inline_upload(Table::A, &large, || true));
     }
 
     #[test]

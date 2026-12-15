@@ -251,6 +251,43 @@ pub(super) fn bound(
     )
 }
 
+// Keep normal bind-table precedence. Only a selected inline entry can
+// request reflection and reuse an immutable snapshot in this recording.
+struct CascadeSlots<'a> {
+    native: NativeSlots,
+    frame: sv_frame::FrameGeneration,
+    read_only: &'a dyn Fn() -> Result<bool>,
+}
+
+impl bind_tables::SlotResolver for CascadeSlots<'_> {
+    fn owner_view(&self, key: SlotKey, word: usize) -> Option<SlotView> {
+        self.native.owner_view(key, word)
+    }
+
+    fn record(&self, key: SlotKey, record: usize) -> Result<Option<NativeBinding>> {
+        self.native.record(key, record)
+    }
+
+    fn inline(
+        &self,
+        key: SlotKey,
+        buffer: &sv_prim::startup_ctx_inline_buffer::InlineBuffer,
+    ) -> Result<Option<NativeBinding>> {
+        if sv_prim::startup_reader_draws::share_inline_upload(key.table, buffer, || {
+            (self.read_only)().unwrap_or(false)
+        }) {
+            // SAFETY: the active draw owns this frame, and the linked stages
+            // prove read-only storage access for every alias of this key.
+            unsafe {
+                sv_prim::startup_ctx_inline_buffer::bind_cpu_read_only(self.native.image, buffer, self.frame)
+                    .map(Some)
+            }
+        } else {
+            self.native.inline(key, buffer)
+        }
+    }
+}
+
 pub(super) fn shared_bound(
     mem: &dyn TitleMemory,
     frame: sv_frame::FrameGeneration,
@@ -263,11 +300,12 @@ pub(super) fn shared_bound(
     limits: &vk::PhysicalDeviceLimits,
     ped: Option<(usize, u32, bool)>,
     carried: Option<&Packet>,
-    read_only: impl FnOnce() -> Result<bool>,
+    read_only: impl Fn() -> Result<bool>,
 ) -> Result<DescriptorWrite> {
     let (binds, _) = job::services(ctx).context("missing cascade graphics services")?;
     let entry = binds.tables.gfx.entry(key);
-    let native = match bind_tables::resolve(&NativeSlots { image }, key, entry.as_ref()) {
+    let slots = CascadeSlots { native: NativeSlots { image }, frame, read_only: &read_only };
+    let native = match bind_tables::resolve(&slots, key, entry.as_ref()) {
         Resolution::Native(n) => n,
         empty @ (Resolution::Null | Resolution::DefaultAddress)
             if matches!(key.table, Table::A | Table::F | Table::B) =>

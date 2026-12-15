@@ -941,7 +941,12 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                     unsafe { draws::classify_with_frame_row(image, ctx, *key, ||
                         mesh_frame_row::resolve(&mem, env.tls, *key))? }
                 } else {
-                    let (view, record) = unsafe { draws::classify_slot_with_record(image, ctx, *key) };
+                    let (view, record) = if key.table == Table::A && let Some(frame) = rec.key {
+                        unsafe { draws::classify_read_only_slot_with_record(image, ctx, *key, frame, ||
+                            binder::read_only_storage_buffer(&plan, &programs, *key)) }
+                    } else {
+                        unsafe { draws::classify_slot_with_record(image, ctx, *key) }
+                    };
                     live_record = record;
                     view
                 };
