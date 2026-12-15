@@ -17,6 +17,7 @@
 //! - `ordered_hdr`: the native body of `CompositeRetailOrderedUiHdrOutput` 018E4F80 (AI2);
 //! - `live_env`: the recorders' live recording environment from the frame-graph services (AL2);
 //! - `po16`: the row sites of PO-16, seq 90-98 (AP1).
+//! - `po25`: the PO-25 row sites (rows 166-180, AP2).
 //!
 //! Interface contract (wave 2-B): `native_passes()` returns one
 //! `NativePass` per PO id; the MainView owner's registry looks them up by
@@ -35,6 +36,7 @@ pub(crate) mod live_env;
 pub(crate) mod ordered_hdr;
 pub(crate) mod output_select;
 pub(crate) mod po16;
+pub(crate) mod po25;
 pub(crate) mod producer_state;
 pub(crate) mod rec_blur;
 pub(crate) mod rec_postfx;
@@ -64,6 +66,7 @@ mod po16_tests;
 /// builtin-site hook before the first native run. Each output-pass owner adds its line here.
 pub(crate) fn register_output_sites() -> anyhow::Result<()> {
     po16::register_sites()?;
+    po25::register_po25_sites()?;
     Ok(())
 }
 
@@ -72,3 +75,4 @@ pub(crate) fn register_output_sites() -> anyhow::Result<()> {
 pub fn native_passes() -> Vec<std::sync::Arc<dyn sv_frame::frame_graph::NativePass>> {
     chain::passes()
 }
+

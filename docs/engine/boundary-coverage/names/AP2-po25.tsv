@@ -1,0 +1,6 @@
+va	name	kind	comment
+0BF0D454	g_PostFxPo25BlurFadeMode	global	u32 mode read by 03837D00 row 171 G25 fade (03852F8A); title-written (UI movie layer run 01C94080/01C945E0). AP2 po25.rs.
+0BF0D458	g_PostFxPo25BlurFadeStart	global	u32 frame-counter start of the G25 fade, stored at 03852FAE (max(counter,1)); replayed by native PO-25 row 171.
+0BF0D45C	g_PostFxPo25BlurFadePreviousMode	global	u32 previous G25 mode, stored at 03852FBA; replayed by native PO-25 row 171.
+0BF0D460	g_PostFxPo25BlurFade	global	f32 G25 fade (1/300 per frame, floor 0.15), stored at 0385300A; row 171 raw-0 blur runs iff > 0 (03853024).
+0BF0F208	g_PostFxFootageIntermediateF	global	keyed intermediate F (key 11403427, format 1A): backdrop of 06493D50 at 03852B7E/038531C4/03853532 (AO2).
