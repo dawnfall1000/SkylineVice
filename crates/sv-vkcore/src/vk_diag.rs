@@ -64,7 +64,20 @@ struct State {
     set_checkpoint: Option<vk::PFN_vkCmdSetCheckpointNV>,
     queue_checkpoints2: Option<vk::PFN_vkGetQueueCheckpointData2NV>,
     fault_info: Option<vk::PFN_vkGetDeviceFaultInfoEXT>,
+    /// `SKYLINEVICE_GPU_TIMESTAMPS=1`: one timestamp per marker (host-reset ring).
+    timestamps: Option<Timestamps>,
 }
+
+struct Timestamps {
+    device: Device,
+    pool: vk::QueryPool,
+    period_ns: f64,
+}
+
+const QUERY_RING: u32 = 1 << 16;
+/// Frames whose marker timestamps were already reported (first few world frames only).
+static TIMED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+const TIMED_FRAMES: usize = 6;
 
 static STATE: OnceLock<State> = OnceLock::new();
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -123,7 +136,14 @@ pub fn active() -> bool {
 ///
 /// # Safety
 /// `device` was created from `instance` with the extensions `features` names.
-pub unsafe fn install(instance: &Instance, device: &Device, queue: vk::Queue, features: DiagnosticFeatures) {
+pub unsafe fn install(
+    instance: &Instance,
+    device: &Device,
+    queue: vk::Queue,
+    features: DiagnosticFeatures,
+    host_query_reset: bool,
+    timestamp_period: f32,
+) {
     if !features.checkpoints && !features.device_fault {
         return;
     }
@@ -151,6 +171,16 @@ pub unsafe fn install(instance: &Instance, device: &Device, queue: vk::Queue, fe
                 .then(|| load(c"vkGetDeviceFaultInfoEXT"))
                 .flatten()
                 .map(|f| std::mem::transmute::<unsafe extern "system" fn(), vk::PFN_vkGetDeviceFaultInfoEXT>(f)),
+            timestamps: (host_query_reset && std::env::var_os("SKYLINEVICE_GPU_TIMESTAMPS").is_some())
+                .then(|| {
+                    let info = vk::QueryPoolCreateInfo::default()
+                        .query_type(vk::QueryType::TIMESTAMP)
+                        .query_count(QUERY_RING);
+                    let pool = device.create_query_pool(&info, None).ok()?;
+                    device.reset_query_pool(pool, 0, QUERY_RING);
+                    Some(Timestamps { device: device.clone(), pool, period_ns: f64::from(timestamp_period) })
+                })
+                .flatten(),
         }
     };
     let checkpoints = state.set_checkpoint.is_some();
@@ -158,10 +188,11 @@ pub unsafe fn install(instance: &Instance, device: &Device, queue: vk::Queue, fe
         ACTIVE.store(checkpoints, Ordering::Relaxed);
     }
     eprintln!(
-        "SkylineVice GPU breadcrumbs: checkpoints {} (marker + queue data2 {}), device fault {}",
+        "SkylineVice GPU breadcrumbs: checkpoints {} (marker + queue data2 {}), device fault {}, timestamps {}",
         features.checkpoints,
         checkpoints && STATE.get().is_some_and(|s| s.queue_checkpoints2.is_some()),
         features.device_fault && STATE.get().is_some_and(|s| s.fault_info.is_some()),
+        STATE.get().is_some_and(|s| s.timestamps.is_some()),
     );
 }
 
@@ -202,6 +233,86 @@ pub unsafe fn mark(command: vk::CommandBuffer, crumb: Crumb) {
         table[(seq as usize) % RING] = Entry { seq, crumb };
     }
     unsafe { set(command, seq as usize as *const c_void) };
+    if let Some(t) = STATE.get().and_then(|s| s.timestamps.as_ref()) {
+        let slot = (seq % u64::from(QUERY_RING)) as u32;
+        unsafe {
+            t.device.reset_query_pool(t.pool, slot, 1);
+            t.device.cmd_write_timestamp2(command, vk::PipelineStageFlags2::ALL_COMMANDS, t.pool, slot);
+        }
+    }
+}
+
+/// Report where the GPU time of the first few world frames went: for each completed frame (all
+/// marker timestamps available), the 25 longest intervals between consecutive markers of that
+/// frame, attributed to the marker that opens the interval. Call after each frame submit.
+pub fn report_timestamps() {
+    report_timestamps_with(false);
+}
+
+/// `partial`: also report the available prefix of an incomplete frame (device-lost report).
+fn report_timestamps_with(partial: bool) {
+    let Some(t) = STATE.get().and_then(|s| s.timestamps.as_ref()) else { return };
+    let entries: Vec<(u64, Crumb)> = {
+        let table = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+        table.iter().filter(|e| e.seq != 0 && e.crumb.frame_generation != 0).map(|e| (e.seq, e.crumb)).collect()
+    };
+    let mut frames: std::collections::BTreeMap<u64, Vec<(u64, Crumb)>> = Default::default();
+    for (seq, crumb) in entries {
+        frames.entry(crumb.frame_generation).or_default().push((seq, crumb));
+    }
+    let mut timed = TIMED.lock().unwrap_or_else(|e| e.into_inner());
+    for (frame, mut list) in frames {
+        if timed.contains(&frame) || timed.len() >= TIMED_FRAMES || list.len() < 2 {
+            continue;
+        }
+        list.sort_by_key(|(seq, _)| *seq);
+        let mut stamps = Vec::with_capacity(list.len());
+        let mut complete = true;
+        for (seq, _) in &list {
+            let slot = (seq % u64::from(QUERY_RING)) as u32;
+            let mut data = [[0u64; 2]];
+            let ok = unsafe {
+                t.device.get_query_pool_results(
+                    t.pool,
+                    slot,
+                    &mut data,
+                    vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WITH_AVAILABILITY,
+                )
+            };
+            if ok.is_err() || data[0][1] == 0 {
+                complete = false;
+                break;
+            }
+            stamps.push(data[0][0]);
+        }
+        if !complete && !(partial && stamps.len() >= 2) {
+            continue;
+        }
+        if !complete {
+            list.truncate(stamps.len());
+            eprintln!("SkylineVice GPU timestamps: frame {frame} INCOMPLETE: {} of its markers executed", stamps.len());
+        }
+        timed.push(frame);
+        let ns = |ticks: u64| ticks as f64 * t.period_ns;
+        let (first, last) = (*stamps.iter().min().unwrap_or(&0), *stamps.iter().max().unwrap_or(&0));
+        let mut intervals: Vec<(f64, usize)> = (0..stamps.len() - 1)
+            .map(|i| (ns(stamps[i + 1].saturating_sub(stamps[i])), i))
+            .collect();
+        intervals.sort_by(|a, b| b.0.total_cmp(&a.0));
+        eprintln!(
+            "SkylineVice GPU timestamps: frame {frame}: {} markers, span {:.3} ms",
+            list.len(),
+            ns(last - first) / 1e6
+        );
+        for (duration, i) in intervals.into_iter().take(25) {
+            let (_, c) = list[i];
+            let (_, next) = list[i + 1];
+            eprintln!(
+                "SkylineVice GPU timestamps: frame {frame}: {:.3} ms after {:?} {} va {:#x} inv {} (until {:?} {} va {:#x})",
+                duration / 1e6, c.phase, c.label, c.va, c.invocation, next.phase, next.label, next.va
+            );
+        }
+    }
 }
 
 fn resolve(marker: usize) -> Option<Crumb> {
@@ -274,6 +385,7 @@ pub fn report_device_lost() {
             }
         }
     }
+    report_timestamps_with(true);
     {
         // Per frame: batches, rows the GPU copied (not the sentinel), the largest group counts;
         // rows of executed copies are printed in full, sentinel-only batches only counted.

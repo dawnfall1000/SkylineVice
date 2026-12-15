@@ -1477,6 +1477,8 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     && v12.vulkan_memory_model_device_scope == vk::TRUE,
             )
             .timeline_semaphore(true)
+            // GPU timestamps of the opt-in breadcrumbs reset their ring from the host.
+            .host_query_reset(crate::vk_diag::env_requested() && v12.host_query_reset == vk::TRUE)
             .buffer_device_address(buffer_address)
             .runtime_descriptor_array(v12.runtime_descriptor_array == vk::TRUE)
             .shader_sampled_image_array_non_uniform_indexing(
@@ -1651,7 +1653,14 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let device = instance
             .create_device(physical, &device_info, None)
             .with_context(|| format!("create Vulkan device on {name}"))?;
-        crate::vk_diag::install(instance, &device, device.get_device_queue(family, 0), diagnostics);
+        crate::vk_diag::install(
+            instance,
+            &device,
+            device.get_device_queue(family, 0),
+            diagnostics,
+            crate::vk_diag::env_requested() && v12.host_query_reset == vk::TRUE,
+            instance.get_physical_device_properties(physical).limits.timestamp_period,
+        );
         enabled_shader_features.null_descriptor = enable_robustness2.is_some();
         enabled_shader_features.maintenance5 = maintenance5_enabled;
         *TEXEL_VIEW_ENV.lock().unwrap_or_else(|e| e.into_inner()) = Some((instance.clone(), physical, maintenance5_enabled));

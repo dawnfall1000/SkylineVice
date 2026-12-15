@@ -666,6 +666,8 @@ impl FrameCommands {
     ) -> Result<()> {
         let recording = self.require_active(frame)?;
         ensure!(sync.command_buffer_count == 0, "frame submit accepts synchronization only");
+        // Opt-in GPU timestamps: report the earlier frames that have completed.
+        sv_vkcore::vk_diag::report_timestamps();
         let slot = &mut self.slots[frame.slot];
         let submitted = unsafe {
             (|| -> Result<()> {
