@@ -98,6 +98,29 @@ class FrameWindowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "guest_force_host"):
             summarize(self.path, last=1)
 
+    def test_heap_means_include_zero_frames_and_exclude_older_profiles(self):
+        first, second = frame(1), frame(2)
+        heap = dict(heap_update_us=110, heap_retry_us=41, heap_pending_us=38,
+                    heap_rebind_calls=7, heap_changes=18, heap_resolves=3, heap_pending=9)
+        first["counts"].update(heap)
+        second["counts"].update(dict.fromkeys(heap, 0))
+        self.write(first, second, frame(3, stages={"image_heap": 5}))
+        report = summarize(self.path, last=3)
+        self.assertEqual(report["heap_profile_frames"], 2)
+        self.assertEqual(report["mean_heap_counts"], {k: v / 2 for k, v in heap.items()})
+        legacy = summarize(self.path, last=1)
+        self.assertEqual(legacy["heap_profile_frames"], 0)
+        self.assertEqual(legacy["mean_heap_counts"], {})
+        for bad in (None, -1, True, 1.5, "1"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "heap_retry_us"):
+                first["counts"]["heap_retry_us"] = bad
+                self.write(first)
+                summarize(self.path, last=1)
+        del first["counts"]["heap_retry_us"]
+        self.write(first)
+        with self.assertRaisesRegex(ValueError, "heap_retry_us"):
+            summarize(self.path, last=1)
+
     def test_thread_waits_are_separate_and_sparse(self):
         wait = {"wait_gpu": {"ms": 10, "n": 3}}
         self.write(frame(1, submits_by={"guest_flush": 5}, waits={"guest": wait, "execute": wait}), frame(2))

@@ -133,3 +133,12 @@ py -3.12 -B tools/anykyty/psvi_spans.py G:/gta6-run/city-span1.psvi-spans.tsv --
 ```
 
 The sequence orders only submissions and releases forwarded to the observer. The original guest return PC enters at the public DCB, ACB and rewind APIs. Nested submit scopes restore the outer caller. Releases expose six words and have no explicit queue argument. Their zero queue column does not establish a graphics queue. Unknown origins stay unresolved. The decoder verifies the pinned ELF and finds the call ending at the observed return PC. The resulting producer is the immediate function containing that call. Draw ownership inside a span, indirect children and GPU completion require separate evidence. Keep addresses, threads and raw records local.
+### Image heap phase measurement
+
+Apply [0012](0012-heap-phases.patch) after 0011 and rebuild with build-win.cmd. In measure mode, frame_window.py reports heap_profile_frames and mean_heap_counts for complete records. Timings are microseconds per frame summed across rebind calls. Each interval rounds down to whole microseconds. The enclosing execute/image_heap stage uses milliseconds and includes instrumentation overhead.
+
+* heap_update_us covers change collection and image updates. heap_changes counts incoming change records before filtering.
+* heap_retry_us covers discovery and retry through the retry barrier accounting point. heap_resolves counts texture resolution attempts.
+* heap_pending_us covers repointing, requeue, pending work and descriptor writes. heap_pending counts entries after requeue. heap_rebind_calls counts invocations.
+
+The pre-0012 capture 2026-12-15_11-06-25, frames 1240 through 1292, averaged 0.947 FPS and 117.79 ms of execute/image_heap per frame. Of 215.74 forced callbacks per frame, producer decisions averaged 135.87 host waits and 62.60 rewinds. These are counts, not time shares. The local G:/ak tree also splits the earlier DCC address and extent miss classification into consecutive checks. Clean patch replay retains the nested check from 0006. Both paths classify address changes first.

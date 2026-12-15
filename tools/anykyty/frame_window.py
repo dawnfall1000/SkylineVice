@@ -16,6 +16,8 @@ FLUSH_COUNTERS = tuple("guest_flush_" + suffix for suffix in
                        ("forced", "idle", "coalesced", "no_successor", "limit"))
 FORCE_COUNTERS = tuple("guest_force_" + suffix for suffix in
                        ("yield", "complete", "host", "rewind", "blocked", "pending", "suspend"))
+HEAP_COUNTERS = ("heap_update_us", "heap_retry_us", "heap_pending_us", "heap_rebind_calls",
+                 "heap_changes", "heap_resolves", "heap_pending")
 
 
 def records(path, excluded):
@@ -90,6 +92,8 @@ def summarize(path, *, last=None, first=None, end=None):
     flush_frames = 0
     force_totals = Counter()
     force_frames = 0
+    heap_totals = Counter()
+    heap_frames = 0
     submits, waits, wait_counts = Counter(), Counter(), Counter()
     wall, gpu = [], []
     for frame, row in enumerate(window, first):
@@ -139,6 +143,9 @@ def summarize(path, *, last=None, first=None, end=None):
         if any(name in counts for name in FORCE_COUNTERS):
             force_frames += 1
             add_counts(frame, counts, FORCE_COUNTERS, force_totals)
+        if any(name in counts for name in HEAP_COUNTERS):
+            heap_frames += 1
+            add_counts(frame, counts, HEAP_COUNTERS, heap_totals)
         add_counts(frame, counts, COUNTERS, totals)
 
     wall.sort()
@@ -157,6 +164,8 @@ def summarize(path, *, last=None, first=None, end=None):
         "mean_flush_counts": {name: total / flush_frames for name, total in flush_totals.items()},
         "force_profile_frames": force_frames,
         "mean_force_counts": {name: total / force_frames for name, total in force_totals.items()},
+        "heap_profile_frames": heap_frames,
+        "mean_heap_counts": {name: total / heap_frames for name, total in heap_totals.items()},
         "thread_profile_frames": profiled_frames,
         "mean_thread_stage_ms": {name: total / profiled_frames for name, total in thread_stages.items()},
         "mean_wait_ms": {name: total / count for name, total in waits.items()},

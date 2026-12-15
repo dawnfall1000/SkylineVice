@@ -1,0 +1,88 @@
+--- a/core/kyty/common/frameProfile.h
++++ b/core/kyty/common/frameProfile.h
+@@ -154,6 +154,13 @@
+ 	GuestForceBlocked,
+ 	GuestForcePending,
+ 	GuestForceSuspend,
++	HeapUpdateUs,
++	HeapRetryUs,
++	HeapPendingUs,
++	HeapRebindCalls,
++	HeapChanges,
++	HeapResolves,
++	HeapPending,
+ 	Count
+ };
+ 
+--- a/core/kyty/common/frameProfile.cpp
++++ b/core/kyty/common/frameProfile.cpp
+@@ -96,7 +96,9 @@
+     "translations", "translate_us",
+     "guest_flush_forced", "guest_flush_idle", "guest_flush_coalesced", "guest_flush_no_successor", "guest_flush_limit",
+     "guest_force_yield", "guest_force_complete", "guest_force_host", "guest_force_rewind", "guest_force_blocked",
+-    "guest_force_pending", "guest_force_suspend"};
++    "guest_force_pending", "guest_force_suspend",
++    "heap_update_us", "heap_retry_us", "heap_pending_us", "heap_rebind_calls", "heap_changes", "heap_resolves",
++    "heap_pending"};
+ 
+ constexpr std::array<std::string_view, GaugeCount> GaugeNames {"vram_mib", "vram_budget_mib", "mirror_mib",
+                                                                "pipelines"};
+--- a/core/kyty/graphics/host_gpu/renderer/pipeline/imageHeap.cpp
++++ b/core/kyty/graphics/host_gpu/renderer/pipeline/imageHeap.cpp
+@@ -2950,6 +2950,11 @@
+ void ImageHeap::Rebind(RenderExecutor& executor) {
+ 	KYTY_PROFILER_FUNCTION();
+ 	KYTY_FRAME_STAGE(ImageHeap);
++	using Common::FrameProfile::Counter;
++	using Common::FrameProfile::Count;
++	std::optional<Common::FrameProfile::TimedCount> phase;
++	phase.emplace(Counter::HeapUpdateUs);
++	Count(Counter::HeapRebindCalls);
+ 	++m_rebind_stats.rebinds;
+ 	auto& textures = m_context.GetTextureCache();
+ 	auto& buffers  = m_context.GetBufferCache();
+@@ -2965,6 +2970,7 @@
+ 	TakeChanges();
+ 	m_rebind_stats.changes += m_changes.size();
+ 	cost.changes += m_changes.size();
++	Count(Counter::HeapChanges, m_changes.size());
+ 	std::erase_if(m_changes, [&](const Image::HeapChange& change) {
+ 		const auto id = CurrentImage(change);
+ 		if (id) {
+@@ -2983,6 +2989,7 @@
+ 		return static_cast<bool>(id);
+ 	});
+ 	lap(cost.update_barriers);
++	phase.emplace(Counter::HeapRetryUs);
+ 	bool stale = ForEachChanged([&](uint32_t index) { Mark(index, State::Stale); });
+ 	const auto resolve = [&](const Element& element) {
+ 		const auto& profile        = m_profiles[element.key.profile];
+@@ -3018,6 +3025,7 @@
+ 		if (kept && !m_verify_discovery) return false;
+ 		if (resolved_out != nullptr) *resolved_out = true;
+ 		++cost.resolves;
++		Count(Counter::HeapResolves);
+ 		const auto mappings = m_context.MappingEpoch();
+ 		const auto backing = LibKernel::Memory::BackingEpoch();
+ 		const auto binding = resolve(element);
+@@ -3539,10 +3547,12 @@
+ 		}
+ 	}
+ 	lap(cost.retry_barriers);
++	phase.emplace(Counter::HeapPendingUs);
+ 	if (stale) Repoint();
+ 	Requeue();
+ 	m_rebind_stats.pending += m_pending.size();
+ 	cost.pending += m_pending.size();
++	Count(Counter::HeapPending, m_pending.size());
+ 	const auto stamp = m_pending.empty() ? 0u : ReadStamp(std::chrono::steady_clock::now());
+ 	struct Bound {
+ 		uint32_t       index    = 0;
+@@ -3654,6 +3664,7 @@
+ 	m_rebind_stats.away_pending += m_away.size();
+ 	WriteDescriptors();
+ 	lap(cost.pending_barriers);
++	phase.reset();
+ 	LogRebindStats();
+ }
+ 
