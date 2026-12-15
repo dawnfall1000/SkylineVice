@@ -1,0 +1,7 @@
+va	name	kind	comment
+00932913	SelectWaterRasterIndexTexture	code	Active shared water binding reads BF63D98 and follows +8 then +28 for the B semantic at BF695F4. R14B zero selects the opaque black backing instead.
+036A16BC	HalveOpticalMaskDispatchExtent	code	Halve R14D and R15D after applying the selected depth mip. Add 7 at 036A1710 and shift by 3 at 036A1758. City90 source 2560 by 1440 corresponds to the 160 by 90 mask.
+03FD04A3	ConstructBloomLevelTwoCompanion	code	When R14B is set the normal color path passes the backing at BF0F168 wrapper +8 and the previous BF0F1A8 record to 01BC9780. Publishes the companion at 03FD04AF.
+0629F32E	DispatchBloomLevelTwo	code	Third level of the deferred bloom chain after 03847848. Input request +18 and output companion +60. EDX zero, R8D two. Reached only if the first three companions are present.
+0629F45D	DrawBloomLevelTwo	code	Graphics alternative for bloom level two reads request +18 and writes +20. The next level consumes +20. PO-17 later samples the same BF0F168 wrapper.
+0650DE21	ResolveWaterRasterIndexSemantic	code	Class zero lookup of 15488D3D at 0650DE2F. Word stored at BF695F4 for the water image reader at 0093291A. City90 CS289 requested B395 at USER0+FE0.
