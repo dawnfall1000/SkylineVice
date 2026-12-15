@@ -41,3 +41,31 @@ py -3.12 -B tools/census/tile_binding_delta.py target/ps5-kyty-city100.log.err t
 The staged executable matches City100. These changes are inside the native
 arena library and leave PE isolation at 3,243 of 5,116 sites. Neither a
 linked pair nor a resolved resource establishes a completed Vulkan draw.
+
+## City105 empty scene views
+
+The four unresolved wrapper reads have an explicit zero case. With a valid
+wrapper and no backing at +8, the original code clears EAX and rejoins the
+same semantic bind. City105 matched the following binding numbers in the
+per-draw `empty_scene` sets to the resolved table entries on generation 426.
+
+| Slot | Clear | Rejoin | Draws |
+|---|---|---|---:|
+| B192 | 009285B5 | 0092813E | 145 |
+| B193 | 009285FF | 0092844E | 19 |
+| B194 | 0092AB21 | 0092A9BE | 145 |
+| B198 | 00930D84 | 00930C5E | 19 |
+
+The [source selector](../../../../crates/skylinevice-arena-host/src/sched/native_mainview/tile_scene_views.rs)
+requires both semantic selectors to match, a null table input, and a
+nonzero wrapper. A missing wrapper or a populated backing with no sampled
+record remains unresolved. Only devices with nullDescriptor enabled can
+accept this case. The descriptor writer checks the fragment stage, scalar
+2D float shape and exact offsets again. It rejects a collision with any
+acquired image. Empty inputs have no image lease or barrier.
+
+The same 145 draws lost 328 missing input occurrences, leaving 2,096 across
+30 slots. No new or increased misses appeared. The first MV-14 report still
+omitted all 180 draws and issued no pass receipt. This verifies selection,
+with descriptor writes and GPU consumption still unverified. Compare the
+City103 and City105 logs with the binding delta command above.

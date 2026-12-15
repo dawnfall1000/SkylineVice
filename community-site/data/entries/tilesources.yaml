@@ -97,7 +97,7 @@
   use:
     role: Loads the scene wrapper for sampled texture 410A2FC7.
     inputs: Wrapper pointer at 0BF1A518 and semantic word at 0C0369DC. City100 selected B192.
-    outputs: The caller reads the backing at wrapper +8 and the sampled record at backing +28. City103 still reported a null input.
+    outputs: The caller reads the sampled record at backing +28. When wrapper +8 is zero, 009285B5 selects an empty view. City105 confirmed this on 145 tiled draws.
   evidence:
     level: static
 
@@ -118,7 +118,7 @@
   use:
     role: Loads the scene wrapper for sampled texture 38DC0F51.
     inputs: Wrapper pointer at 0BF1A528 and semantic word at 0C0369E0. City100 selected B193.
-    outputs: The caller reads the backing at wrapper +8 and the sampled record at backing +28. City103 still reported a null input.
+    outputs: The caller reads the sampled record at backing +28. When wrapper +8 is zero, 009285FF selects an empty view. City105 confirmed this on 19 tiled draws.
   evidence:
     level: static
 
@@ -139,7 +139,7 @@
   use:
     role: Loads the scene wrapper for sampled texture F10E2D76.
     inputs: Wrapper pointer at 0BF1A538 and semantic word at 0C0369E4. City100 selected B194.
-    outputs: The caller reads the backing at wrapper +8 and the sampled record at backing +28. City103 still reported a null input.
+    outputs: The caller reads the sampled record at backing +28. When wrapper +8 is zero, 0092AB21 selects an empty view. City105 confirmed this on 145 tiled draws.
   evidence:
     level: static
 
@@ -160,7 +160,7 @@
   use:
     role: Loads the scene wrapper for sampled texture FB389415.
     inputs: Wrapper pointer at 0BF1A530 and semantic word at 0C0369E2. City100 selected B198.
-    outputs: The caller reads the backing at wrapper +8 and the sampled record at backing +28. City103 still reported a null input.
+    outputs: The caller reads the sampled record at backing +28. When wrapper +8 is zero, 00930D84 selects an empty view. City105 confirmed this on 19 tiled draws.
   evidence:
     level: static
 

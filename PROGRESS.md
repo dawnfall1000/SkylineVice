@@ -9,9 +9,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [camrefresh](tools/ida/batches/camrefresh/README.md) pin 535eb4ec. Both functions verified on reopen. Eight query copies refreshed, Zword revision 117.
-- **Latest boot** City103 reached generation 439 with caster stage 1-6423 skipped and wind diagnostics. Loading art at 105 s. Five more MV-14 inputs resolved, all 180 draws omitted. No device loss reported in 140 s.
+- **Latest boot** City105 reached generation 436 with caster stage 1-6423 skipped and wind diagnostics. Loading art at 105 s. Four explicit empty scene inputs resolved. All 180 tiled draws omitted. No device loss reported in 140 s.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,268/5,116 (63.88%) PE isolation on the reviewed City104 pair, 1,848 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,593 anchored entries.
+- **Coverage** 3,268/5,116 (63.88%) PE isolation on the reviewed City105 pair, 1,848 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,593 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Follow the PO-13 scene tuple through its by-reference calls and swaps. Verify projection, previous frame, motion conventions, exposure and output identity before RSF evaluation. Check the LUT reader, CS1447, rollover replay and keyed buffers.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City105 [empty scene views](docs/engine/boundary-coverage/live-anykyty/city103-tiled.md#city105-empty-scene-views)
+- 95 release tests passed. 199/240 mounted pairs linked. Stage gate 994 imports and 1,071 exports, none unresolved. Same staged image as City104.
+- Generation 426 confirmed the empty selection for B192/194 on 145 draws each and B193/198 on 19 each. Missing bindings fell from 2,424 to 2,096 across 30 slots.
+- CS289 recorded. MV-09 lacked the range 70 classifier. CS123 lacked F937ECB3 and CS130 lacked the typed buffer triple at owner +B0h. CS2707 lacked the shadow reveal. No MV-14 pass receipt.
 
 ### 2026-12-16 — City104 [camera coverage](docs/design/renderer-coverage.md#camera-transform-publication)
 - On the City103 pair, 23 calls to 002EB080 and one each to 036640F0 and 0198C9D0 now have verified internal cuts. 3,268/5,116, up 25. City103 logged 002EB38C.
