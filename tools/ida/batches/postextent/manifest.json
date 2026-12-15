@@ -1,0 +1,112 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "89e6a2bce215c578770f4cbd7a51920169193f2f",
+  "sources": {
+    "104216cc8d1e": [
+      "docs/engine/boundary-coverage/live-anykyty/postextent-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "03855F57",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59088727,
+      "stock": "ff5060458b07418b3424488b8c24b002",
+      "requests": [
+        {
+          "name": "QueryPostTemporalExtent",
+          "comment": "Active temporal vslot +60. TAA2 singleton B3D2DB0 uses 062EAE30 to multiply signed output dimensions by float +94 and truncate. City26 job 15 view 15 selected 2560x1440 from 3840x2160 in the native translation.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "104216cc8d1e:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03855F7B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59088763,
+      "stock": "4539f00f8c0101000039de0f8cf90000",
+      "requests": [
+        {
+          "name": "ComparePostTemporalWidth",
+          "comment": "Signed width then height comparison. Either smaller dimension branches to 03856085 before testing source identity.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "104216cc8d1e:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03856085",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59089029,
+      "stock": "488b3dacc0b7074885ff0f84b3080000",
+      "requests": [
+        {
+          "name": "ReloadPostTemporalOwner",
+          "comment": "Reload B3D2138 for the smaller extent arm. A null owner rejoins 03856948. Otherwise read CD4E260 and CD4E264 again.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "104216cc8d1e:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "038560CA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59089098,
+      "stock": "ff506045393c247c0e4439b424900d00",
+      "requests": [
+        {
+          "name": "RecheckPostTemporalExtent",
+          "comment": "Second vslot +60 query on the reloaded owner. Continue at 038560E1 if either signed extent is smaller, else rejoin 03856948. City26 omitted this arm before GPU work.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "104216cc8d1e:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "038560E1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59089121,
+      "stock": "48833dd73bb906007405e8109f7afc64",
+      "requests": [
+        {
+          "name": "BeginReducedExtentPostPath",
+          "comment": "Second extent check selected reduced rendering. The mode comparison at 038560F9 can branch to 03856576. No live branch or completed resolve inferred.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "104216cc8d1e:6"
+          ]
+        }
+      ]
+    }
+  ]
+}

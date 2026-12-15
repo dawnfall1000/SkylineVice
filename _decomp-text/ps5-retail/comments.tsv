@@ -144520,6 +144520,11 @@ va	kind	text
 03854A71	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 03854CA3	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 03855DF1	line_rpt	GuardRetailStartupImRecipeDrawConsumer. Static shared later-draw admission before either legacy TLS/context path. The live recipe and ready receipts do not establish this draw.
+03855F57	line_rpt	postextent [104216cc8d1e:2] | Active temporal vslot +60. TAA2 singleton B3D2DB0 uses 062EAE30 to multiply signed output dimensions by float +94 and truncate. City26 job 15 view 15 selected 2560x1440 from 3840x2160 in the native translation.
+03855F7B	line_rpt	postextent [104216cc8d1e:3] | Signed width then height comparison. Either smaller dimension branches to 03856085 before testing source identity.
+03856085	line_rpt	postextent [104216cc8d1e:4] | Reload B3D2138 for the smaller extent arm. A null owner rejoins 03856948. Otherwise read CD4E260 and CD4E264 again.
+038560CA	line_rpt	postextent [104216cc8d1e:5] | Second vslot +60 query on the reloaded owner. Continue at 038560E1 if either signed extent is smaller, else rejoin 03856948. City26 omitted this arm before GPU work.
+038560E1	line_rpt	postextent [104216cc8d1e:6] | Second extent check selected reduced rendering. The mode comparison at 038560F9 can branch to 03856576. No live branch or completed resolve inferred.
 038561D8	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 0385624A	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 03856317	line_rpt	primary_frame_record_companion_resource_access. Conditionally calls 0x0023F890 with saved companion backing, packed range and operation 0x85 after operation 0x83 for the preceding render target. Static CPU bookkeeping. Shader access and synchronization stages remain unverified.

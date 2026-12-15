@@ -1,0 +1,6 @@
+va	name	kind	comment
+03855F57	QueryPostTemporalExtent	code	Active temporal vslot +60. TAA2 singleton B3D2DB0 uses 062EAE30 to multiply signed output dimensions by float +94 and truncate. City26 job 15 view 15 selected 2560x1440 from 3840x2160 in the native translation.
+03855F7B	ComparePostTemporalWidth	code	Signed width then height comparison. Either smaller dimension branches to 03856085 before testing source identity.
+03856085	ReloadPostTemporalOwner	code	Reload B3D2138 for the smaller extent arm. A null owner rejoins 03856948. Otherwise read CD4E260 and CD4E264 again.
+038560CA	RecheckPostTemporalExtent	code	Second vslot +60 query on the reloaded owner. Continue at 038560E1 if either signed extent is smaller, else rejoin 03856948. City26 omitted this arm before GPU work.
+038560E1	BeginReducedExtentPostPath	code	Second extent check selected reduced rendering. The mode comparison at 038560F9 can branch to 03856576. No live branch or completed resolve inferred.

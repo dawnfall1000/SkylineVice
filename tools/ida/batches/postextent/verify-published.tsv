@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+03855F57	QueryPostTemporalExtent	03855F57	ELF_BYTES_MATCH	PASS
+03855F7B	ComparePostTemporalWidth	03855F7B	ELF_BYTES_MATCH	PASS
+03856085	ReloadPostTemporalOwner	03856085	ELF_BYTES_MATCH	PASS
+038560CA	RecheckPostTemporalExtent	038560CA	ELF_BYTES_MATCH	PASS
+038560E1	BeginReducedExtentPostPath	038560E1	ELF_BYTES_MATCH	PASS

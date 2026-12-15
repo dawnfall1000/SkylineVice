@@ -8,10 +8,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [depthcrop](tools/ida/batches/depthcrop/README.md) pin 465c617c. Six sites verified after reopen, eight pool copies refreshed, two bodies regenerated, Zword revision 106.
-- **Latest boot** City25 recorded nine LUT dispatches and stopped at PO-25 row 171. City22 showed a spinner after the artwork cleared. City24 reached two-scene rendering with four completely black captures. Shadow caster stages 1–6423 were skipped for diagnosis. Visible gameplay remains unverified.
+- **Canonical IDA** [postextent](tools/ida/batches/postextent/README.md) pin 8c70dd41. Five sites verified after reopen, eight pool copies refreshed, one header-only fallback, Zword revision 106.
+- **Latest boot** City26 showed artwork through the epoch 1397 capture. At 1591 and 1593 both scenes retired and the submitted output was entirely black. City22 showed a spinner after the artwork cleared. Shadow caster stages 1–6423 were skipped for diagnosis. Visible gameplay remains unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,124/5,116 (61.06%) PE isolation on City21b. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,279 installed hooks.
+- **Coverage** 3,124/5,116 (61.06%) PE isolation on City26. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately verifies 1,279 installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). Run5 last 400 frames averaged 1.323 FPS. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Verify the CS1447 consumer and the next non-loading frame. Resolve rollover replay and keyed buffer ownership. Verify LUT submission and its next reader, then follow the scene colours into blur and temporal reconstruction.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City26 loading artwork and black output
+Captures at 1318, 1353 and 1397 show artwork. Both 3840×2160 images at 1591 and 1593 have maximum RGB channel zero. Both RT scenes retired on those exact frames. Through 1636, 245 submissions matched retirements including 79 two-scene frames.
+Job 15 view 15 selected the [reduced TAA2 path](tools/ida/batches/postextent/README.md) at 2560×1440. PO-27 row 194 skipped the unresolved output operation. PO-25 row 171 now reports missing colour publications and the general blur pyramid before recording and lets independent work continue. Neither omission proves the cause of the black output.
+244 native post tests passed. Local evidence in target/ps5-kyty-city26.log.err and target/city26-frame*.png. The site built with 14,083 pinned locations.
 
 ### 2026-12-15 - City25 recorded the LUT batch
 At epoch 1271 job 15 recorded [nine LUT dispatches](docs/engine/boundary-coverage/live-anykyty/lut-dispatch.md) and reached row 97. PO-27 row 194 omitted the output chain because the active TAA2 extent was unknown.

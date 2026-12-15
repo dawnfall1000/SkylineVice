@@ -1,0 +1,5 @@
+# Temporal output extent
+
+The [five sites](../../../../docs/engine/boundary-coverage/live-anykyty/postextent-names.tsv) in 03837D00 match the original ELF. All five labels and comments passed a fresh reopen. A short write during the first temporary copy left the previous canonical file intact. After freeing disk space, the writer repeated private verification, checked the backup and original hashes, then published the verified copy. The trial hash differs from the published hash. The export and all eight pool copies match the published pin. Hex-Rays produced a header-only fallback for the enclosing function. Zword revision 106 verified 16,347 function names with zero edits.
+
+At City26 epoch 1318, job 15 view 15 selected 2560×1440 for a 3840×2160 output using TAA2 scale 0.6666667. The native translation stopped before the second extent query. The original code reloads the owner and compares both dimensions again. The reduced path calls vslot +40 at 03856602. For the same TAA2 vtable, relocation 0A34C520 points to RecordTaa2OutputResolve at 062EA570. This is a static edge. No resolve or display completion was observed at that site.

@@ -93330,6 +93330,11 @@ va	name	kind
 03854A71	call_memcpy_3854a71	code
 03854CA3	call_memset_3854ca3	code
 03855DF1	GuardRetailStartupImRecipeDrawConsumer	code
+03855F57	QueryPostTemporalExtent	code
+03855F7B	ComparePostTemporalWidth	code
+03856085	ReloadPostTemporalOwner	code
+038560CA	RecheckPostTemporalExtent	code
+038560E1	BeginReducedExtentPostPath	code
 038561D8	call_sceAgcCbReleaseMem_38561d8	code
 0385624A	call_sceAgcCbReleaseMem_385624a	code
 03856317	primary_frame_record_companion_resource_access	code
