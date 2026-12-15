@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # Boot the AnyKyty-converted PPSA38500. Import tracing requires an explicit option.
 usage() {
-  echo 'usage: run2.sh [--dry-run] [--log-imports] [--psvi DLL [--trace-spans]] [name [seconds [play|measure|sites|imports|sample|full]]]' >&2
+  echo 'usage: run2.sh [--dry-run] [--gpu-faults] [--log-imports] [--psvi DLL [--trace-spans]] [name [seconds [play|measure|sites|imports|sample|full]]]' >&2
   exit 2
 }
 
 dry_run=0
+gpu_faults=0
 log_imports=0
 trace_spans=0
 psvi=
 while (( $# )); do
   case $1 in
     --dry-run) (( !dry_run )) || usage; dry_run=1; shift ;;
+    --gpu-faults) (( !gpu_faults )) || usage; gpu_faults=1; shift ;;
     --log-imports) (( !log_imports )) || usage; log_imports=1; shift ;;
     --trace-spans) (( !trace_spans )) || usage; trace_spans=1; shift ;;
     --psvi)
@@ -41,6 +43,10 @@ case ${stem^^} in CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) usage ;; esac
 [[ $T =~ ^(0|[1-9][0-9]{0,8})$ ]] || usage
 
 export APS5_PAD_INPUT_FILE='G:/gta6-run/pad' ANYPS5_OVERLAY=1
+unset KYTY_GPU_BREADCRUMBS KYTY_HANG_SNAPSHOT_DIR
+if (( gpu_faults )); then
+  export KYTY_GPU_BREADCRUMBS=1 KYTY_HANG_SNAPSHOT_DIR="G:/gta6-run/$N.gpu-faults"
+fi
 unset KYTY_PSVI_SPANS
 if (( trace_spans )); then
   [[ -n $psvi ]] || usage
@@ -83,6 +89,7 @@ if (( dry_run )); then
   for key in APS5_PAD_INPUT_FILE ANYPS5_OVERLAY APS5_TRACE_CALLS APS5_TRACE_CALLS_FILE APS5_TRACE_ARGS \
              APS5_STACK_SAMPLE_MS KYTY_FRAME_PROFILE KYTY_FRAME_PROFILE_GPU_EVERY \
              APS5_STACK_SAMPLE_KIB APS5_STACK_THREADS_PER_TICK \
+             KYTY_GPU_BREADCRUMBS KYTY_HANG_SNAPSHOT_DIR \
              KYTY_PSVI KYTY_PSVI_MODE KYTY_PSVI_CONFIG KYTY_PSVI_SPANS; do
     printf '%s=%s\n' "$key" "${!key-<unset>}"
   done
@@ -90,6 +97,9 @@ if (( dry_run )); then
 fi
 
 cd /g/gta6-run || exit 1
+if (( gpu_faults )); then
+  mkdir -p -- "$KYTY_HANG_SNAPSHOT_DIR" || exit 1
+fi
 : > pad || exit 1
 ./app.exe > "$N.log" 2>&1 &
 PID=$!

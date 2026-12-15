@@ -74,6 +74,12 @@ Apply [0008](0008-guest-flush-profile.patch) after 0007 and rebuild with build-w
 
 The `mean_thread_stage_ms` fields in frame_window.py and ab_windows.py use only frames with a thread profile. Workers overlap, so adding their times overstates frame duration. Across the four settled city-ab2 phases (166 frames), the guest spent 467-495 ms per frame in label waits. Execute was idle for 277-287 ms, resolve spent 187-196 ms resolving work and execute spent 74-80 ms in the image heap. There were 210-219 guest flush submissions per frame. The shorter retry interval did not reduce label wait time in either pair. Separate forced flushes from idle submissions before changing coalescing or synchronization.
 
+### GPU fault capture
+
+For a suspected GPU stall or device loss, run `bash tools/anykyty/run2.sh --gpu-faults city-fault1 600 measure`. The launcher enables per-operation markers with `KYTY_GPU_BREADCRUMBS=1` and sets `KYTY_HANG_SNAPSHOT_DIR` to `G:/gta6-run/city-fault1.gpu-faults`. Add `--dry-run` before the run name to inspect settings without creating the directory. All modes clear both inherited settings unless you pass `--gpu-faults`. Leave markers off for baseline timing.
+
+Look for `device-lost-*-tick*.txt` or `stall-*-tick*.txt` beside one another in that directory. Match the tick and scheduler with the run log. The last observed marker narrows the search but cannot identify the cause by itself. A process that exits before the reporter runs can leave the directory empty. Keep raw reports local.
+
 ### Reference performance and capture modes
 
 Apply 0001 then [0002](0002-bounded-stack.patch) to the pinned G:/ak tree. Build the patched libc target `core/libs/libs/libc.prx` with the PATH from build-win.cmd. The local run directory uses a junction to that build. Pass the desired mode as the third argument in Git Bash, for example `bash tools/anykyty/run2.sh city-play 1800 play`. The time argument only bounds the launcher observation loop. It leaves the game running.
