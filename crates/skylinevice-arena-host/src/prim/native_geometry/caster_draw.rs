@@ -72,6 +72,7 @@ pub(super) fn record(
             "caster segment changed"
         );
         let mut plans = Vec::with_capacity(packets.len());
+        let mut wind_barriers = Vec::new();
         let attached = |binding: &NativeBinding| {
             let NativeBinding::Image { image, .. } = binding else {
                 return false;
@@ -108,7 +109,7 @@ pub(super) fn record(
                 ensure!(!conflict, "caster attachment feedback at {}", w.binding);
             }
             let mesh = packet.mesh.as_ref().context("missing caster mesh")?;
-            let draw = NativeDraw {
+            let mut draw = NativeDraw {
                 pipeline: pipeline.pipeline,
                 layout: pipeline.layouts.pipeline_layout,
                 set_layouts: pipeline.set_layouts(),
@@ -126,6 +127,33 @@ pub(super) fn record(
                 push: storage.push.clone(),
                 leases: vec![pipeline.clone()],
             };
+            if let Some(binding) = pipeline.wind_probe {
+                let index = plans.len();
+                let detail = format!(
+                    "stage=0-6682 draw={index} sel={} rel={} drawable={:#x} model={:#x} material={:#x} pipeline={:?} key={:?}",
+                    packet.selector, packet.relative, packet.item.drawable, packet.item.model,
+                    packet.item.material, draw.pipeline, rec.key
+                );
+                // SAFETY: this pipeline includes the diagnostic SSBO in its set layout.
+                let slice = unsafe { wind_destination(rec, &instance, physical, detail)? };
+                wind_barriers.push(vk::BufferMemoryBarrier2::default()
+                    .src_stage_mask(vk::PipelineStageFlags2::MESH_SHADER_EXT)
+                    .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+                    .dst_stage_mask(vk::PipelineStageFlags2::HOST)
+                    .dst_access_mask(vk::AccessFlags2::HOST_READ)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(slice.buffer)
+                    .offset(slice.offset)
+                    .size(slice.range));
+                draw.descriptors.push(draws::DescriptorWrite {
+                    set: 0,
+                    binding,
+                    ty: vk::DescriptorType::STORAGE_BUFFER,
+                    sampler: vk::Sampler::null(),
+                    resource: DescriptorResource::Buffer(slice),
+                });
+            }
             // SAFETY: the set layout and every resource are from this pipeline
             // and active frame. The recording retains the pool and all leases.
             let sets = unsafe { draws::prepare_draw_sets(rec, &draw) }?;
@@ -250,6 +278,15 @@ pub(super) fn record(
             }
         }
         drop(_scope);
+        if !wind_barriers.is_empty() {
+            // SAFETY: rendering ended and each draw owns a separate retained SSBO.
+            unsafe {
+                rec.device.cmd_pipeline_barrier2(
+                    command,
+                    &vk::DependencyInfo::default().buffer_memory_barriers(&wind_barriers),
+                );
+            }
+        }
         if !issued_trunks.is_empty() {
             let detail = format!(
                 "caster batch stage=0-6682 issued={} materials={issued_trunks:#x?} key={:?}",
@@ -286,13 +323,23 @@ unsafe fn readback_destination(
     physical: vk::PhysicalDevice,
     bytes: u64,
 ) -> Result<(Arc<sv_vkcore::vk_buffers::OwnedBuffer>, *mut u32)> {
+    unsafe { mapped_destination(rec, instance, physical, bytes, vk::BufferUsageFlags::TRANSFER_DST) }
+}
+
+unsafe fn mapped_destination(
+    rec: &mut crate::startup_reader_chokes::Recording<'_>,
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    bytes: u64,
+    usage: vk::BufferUsageFlags,
+) -> Result<(Arc<sv_vkcore::vk_buffers::OwnedBuffer>, *mut u32)> {
     let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
     let mut buffer = unsafe {
         sv_vkcore::vk_buffers::OwnedBuffer::allocate(
             rec.device,
             &memory,
             bytes,
-            vk::BufferUsageFlags::TRANSFER_DST,
+            usage,
             vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
         )?
     };
@@ -300,6 +347,36 @@ unsafe fn readback_destination(
     let buffer = Arc::new(buffer);
     (rec.retain)(buffer.clone())?;
     Ok((buffer, mapped))
+}
+
+/// Two workgroups of 128 lanes, each with [v73, v15, v71, progress].
+/// A lost device can leave any subset of the words at the initial sentinel.
+unsafe fn wind_destination(
+    rec: &mut crate::startup_reader_chokes::Recording<'_>,
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    detail: String,
+) -> Result<draws::BufferSlice> {
+    const WORDS: usize = 2 * 128 * 4;
+    const BYTES: u64 = (WORDS * std::mem::size_of::<u32>()) as u64;
+    let (buffer, mapped) = unsafe {
+        mapped_destination(rec, instance, physical, BYTES, vk::BufferUsageFlags::STORAGE_BUFFER)?
+    };
+    // SAFETY: the entire fresh allocation is mapped and coherent. Both the recording
+    // and the diagnostic registry hold leases independently of the descriptor.
+    unsafe {
+        mapped.write_bytes(0xff, WORDS);
+        sv_vkcore::vk_diag::register_readback(
+            "caster wind lanes [v73,v15,v71,progress]",
+            rec.frame,
+            mapped,
+            WORDS,
+            sv_vkcore::vk_diag::ReadbackKind::WindLanes,
+            detail,
+            Box::new(buffer.clone()),
+        );
+    }
+    Ok(draws::BufferSlice { buffer: buffer.handle(), offset: 0, range: BYTES, lease: buffer })
 }
 
 /// The marker can execute only after all earlier commands in this batch have finished.

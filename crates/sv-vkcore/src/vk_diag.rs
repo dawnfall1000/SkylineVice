@@ -90,13 +90,18 @@ pub enum ReadbackKind {
     CasterGroups,
     TreePacket,
     CasterCompletion,
+    WindLanes,
 }
 
 impl ReadbackKind {
+    fn is_copy(self) -> bool {
+        matches!(self, Self::CasterGroups | Self::TreePacket)
+    }
+
     fn row_words(self) -> usize {
         match self {
             Self::CasterGroups => 3,
-            Self::TreePacket => 4,
+            Self::TreePacket | Self::WindLanes => 4,
             Self::CasterCompletion => 1,
         }
     }
@@ -105,6 +110,14 @@ impl ReadbackKind {
         let stride = self.row_words();
         (0..words).step_by(stride).map(move |start| start..(start + stride).min(words))
     }
+}
+
+// A loss can interrupt the shader between stores. Preserve any remaining sentinel words.
+fn wind_lane(index: usize, row: &[u32]) -> Option<String> {
+    let [v73, v15, v71, progress] = row else { return None };
+    row.iter().any(|&word| word != u32::MAX).then(|| {
+        format!("wind_lane index={index} v73={v73} v15={v15} v71={v71} progress={progress}")
+    })
 }
 
 #[derive(Default)]
@@ -122,6 +135,9 @@ impl ReadbackFrame {
     /// Return whether this row has GPU copy evidence. The direct-draw marker only
     /// exists in the caster command buffer. Packet words are opaque.
     fn observe(&mut self, kind: ReadbackKind, row: &[u32]) -> bool {
+        if matches!(kind, ReadbackKind::WindLanes) {
+            return false;
+        }
         if matches!(kind, ReadbackKind::CasterCompletion) {
             self.completion_checks += 1;
             let reached = row == [0xC057_6682];
@@ -143,14 +159,13 @@ impl ReadbackFrame {
                 }
             }
             ReadbackKind::TreePacket => self.copied_packets += 1,
-            ReadbackKind::CasterCompletion => unreachable!(),
+            ReadbackKind::CasterCompletion | ReadbackKind::WindLanes => unreachable!(),
         }
         true
     }
 }
 
-/// One host-visible copy of GPU-produced words taken before their consumer, kept
-/// alive (leaked lease) so a device-lost report can print what the hung consumer read.
+/// Host-visible GPU copies, markers or shader writes retained for device-lost reporting.
 struct Readback {
     label: &'static str,
     frame_generation: u64,
@@ -459,6 +474,20 @@ pub fn report_device_lost() {
         let mut frames: std::collections::BTreeMap<u64, ReadbackFrame> = Default::default();
         let mut last_executed: std::collections::BTreeMap<u64, usize> = Default::default();
         for (index, r) in list.iter().enumerate() {
+            if matches!(r.kind, ReadbackKind::WindLanes) {
+                let mut changed = Vec::new();
+                for (i, range) in r.kind.rows(r.word_count).enumerate() {
+                    let row: Vec<u32> = range.map(|k| unsafe { r.words.add(k).read_volatile() }).collect();
+                    if let Some(lane) = wind_lane(i, &row) {
+                        changed.push(lane);
+                    }
+                }
+                // Sync once per draw, including when all lanes still contain the sentinel.
+                line!("SkylineVice GPU device lost: wind probe #{index} frame {} changed={} | {}{}",
+                    r.frame_generation, changed.len(), r.detail,
+                    if changed.is_empty() { String::new() } else { format!("\n{}", changed.join("\n")) });
+                continue;
+            }
             let entry = frames.entry(r.frame_generation).or_default();
             if matches!(r.kind, ReadbackKind::CasterCompletion) {
                 if r.word_count == 1 {
@@ -482,7 +511,7 @@ pub fn report_device_lost() {
             }
         }
         for (&frame, &last) in &last_executed {
-            for (index, r) in list.iter().enumerate().skip(last + 1).filter(|(_, r)| r.frame_generation == frame && !matches!(r.kind, ReadbackKind::CasterCompletion)).take(3) {
+            for (index, r) in list.iter().enumerate().skip(last + 1).filter(|(_, r)| r.frame_generation == frame && r.kind.is_copy()).take(3) {
                 let rows = r.word_count.div_ceil(r.kind.row_words());
                 line!("SkylineVice GPU device lost: readback #{index} frame {frame} NOT copied (after the last copied #{last}): {rows} rows | {}", r.detail);
             }
@@ -541,6 +570,23 @@ pub fn report_device_lost() {
 #[cfg(test)]
 mod tests {
     use super::{ReadbackFrame, ReadbackKind::*};
+
+    #[test]
+    fn wind_lanes_keep_partial_stores_separate_from_copies() {
+        assert_eq!(WindLanes.rows(256 * 4).count(), 256);
+        assert!(!WindLanes.is_copy());
+        assert_eq!(super::wind_lane(0, &[u32::MAX; 4]), None);
+        assert_eq!(super::wind_lane(0, &[1, 2, 3]), None);
+        let row = [16, 0x1234, 52, u32::MAX];
+        assert_eq!(
+            super::wind_lane(255, &row).as_deref(),
+            Some("wind_lane index=255 v73=16 v15=4660 v71=52 progress=4294967295")
+        );
+        let mut frame = ReadbackFrame::default();
+        assert!(!frame.observe(WindLanes, &row));
+        assert_eq!((frame.rows, frame.copied_groups, frame.copied_packets), (0, 0, 0));
+        assert_eq!(frame.max_groups, [0; 3]);
+    }
 
     #[test]
     fn completion_requires_exact_fill_and_never_changes_copy_counts() {

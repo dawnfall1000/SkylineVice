@@ -150,6 +150,13 @@ fn lower_impl(
         b.name(main_fn, n);
     }
     let mut cx = Ctx::new(b, input, &prog, wave);
+    if input.key.family == 0 && input.key.ordinal == 6682 && input.stage == Stage::Compute
+        && std::env::var_os("SKYLINEVICE_DIAG_WIND_LANES").as_deref() == Some(std::ffi::OsStr::new("1"))
+        && crate::fnv1a64(input.code) == 0xbfb6_5255_3ec2_3787
+    {
+        cx.scratch.insert("wind_lanes_enabled", Box::new(()));
+        cx.notes.push(crate::WIND_PROBE_NOTE.into());
+    }
     cx.native_image_query_lod = opts.native_image_query_lod;
     cx.allow_quad_loops = allow_quad_loops;
     cx.reflection_options = reflection.clone();
@@ -292,6 +299,9 @@ fn lower_impl(
 fn emit_inst(cx: &mut Ctx<'_>, idx: usize) -> Result<()> {
     let i = cx.prog.ins[idx];
     cx.cur = idx;
+    if matches!(i.pc, 0x19c4 | 0x1f6c) && cx.scratch.contains_key("wind_lanes_enabled") {
+        crate::wind_probe::emit(cx, i.pc);
+    }
     if let Some(section) = cx.scratch.get("pixel_interlock").and_then(|v| v.downcast_ref::<crate::interlock::Section>()) {
         if i.pc == section.begin {
             cx.b.emit_void(crate::interlock::BEGIN, &[]);

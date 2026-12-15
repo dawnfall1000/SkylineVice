@@ -1927,6 +1927,7 @@ pub(crate) struct FixedGraphics<'a> {
 
 /// A graphics pipeline built from sv-shader modules through a [`BindPlan`]; owns its layouts.
 pub(crate) struct SvPipeline {
+    pub wind_probe: Option<u32>,
     pub layouts: Layouts,
     pub pipeline: vk::Pipeline,
     sampler_count: Option<BufferSlice>,
@@ -2032,6 +2033,24 @@ unsafe fn build_graphics_with_limit(
     }
     check_vertex_inputs(stages, fixed.vertex_attributes)?;
     let programs: Vec<StageProgram<'_>> = stages.iter().map(LoweredStage::program).collect();
+    // A diagnostic descriptor belongs only to the instrumented module. Keep
+    // the engine plan and all reflected title slots intact.
+    let mut extended;
+    let mut wind_probe = None;
+    let plan = if let Some(index) = stages.iter().position(|s| s.lowered.notes.iter().any(|n| n == sv_shader::WIND_PROBE_NOTE)) {
+        extended = plan.clone();
+        let stage = extended.stages.get_mut(index).context("missing wind mesh plan")?;
+        ensure!(stage.flags == vk::ShaderStageFlags::MESH_EXT, "wind probe requires mesh stage");
+        let binding = extended.bindings.iter().map(|b| b.binding).max().unwrap_or(0).checked_add(1).context("wind binding overflow")?;
+        stage.remap.push((sv_shader::WIND_PROBE_BINDING, binding));
+        extended.bindings.push(PlannedBinding {
+            binding, ty: vk::DescriptorType::STORAGE_BUFFER, stages: stage.flags,
+            slot: None, immutable: None, source: Source::Owner(sv_shader::WIND_PROBE_NOTE.into()),
+            detail: BindingDetail::Single, kind: DescKind::StorageBuffer,
+        });
+        wind_probe = Some(binding);
+        &extended
+    } else { plan };
     let mut code = relocated_modules(plan, &programs)?;
     ensure!(ui_vertex.is_some() == plan.ui_vertex_rows.is_some(), "missing UI vertex stage or rows");
     if let Some(vertex) = ui_vertex {
@@ -2104,7 +2123,7 @@ unsafe fn build_graphics_with_limit(
             bail!("sv-shader graphics pipeline: {error:?}");
         }
     };
-    Ok(SvPipeline { layouts, pipeline, sampler_count })
+    Ok(SvPipeline { layouts, pipeline, sampler_count, wind_probe })
 }
 
 fn sampler_count_buffer(device: &Device, plan: &BindPlan) -> Result<BufferSlice> {

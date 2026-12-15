@@ -18,6 +18,9 @@ mod dead_vcc;
 pub mod ctx;
 pub mod decode;
 pub mod driver;
+mod wind_probe;
+pub const WIND_PROBE_NOTE: &str = "diagnostic wind lane storage";
+pub const WIND_PROBE_BINDING: u32 = 32767;
 pub mod exec;
 pub mod fetch;
 #[cfg(all(feature = "fxdb", windows, target_arch = "x86_64"))]
