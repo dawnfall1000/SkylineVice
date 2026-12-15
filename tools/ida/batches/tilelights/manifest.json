@@ -1,0 +1,232 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "3d6158f11208c8f28e41ef9fbf25382f0fb9fd1f",
+  "sources": {
+    "e6d23987f456": [
+      "docs/engine/boundary-coverage/live-anykyty/tilelights-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "036A78E3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57325795,
+      "stock": "488b0dde32300889c2c1ea0248398cd3",
+      "requests": [
+        {
+          "name": "LoadTiledLightingArgumentView",
+          "comment": "Bind B9AABC8 through B9AAAB8 before tiled_lighting variation 3. Candidate writer for indirect draws. GPU writes unverified.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e6d23987f456:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A7AA6",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57326246,
+      "stock": "e8d59027fd4c8bb318210100418b06a9",
+      "requests": [
+        {
+          "name": "DispatchTiledLightingClassification",
+          "comment": "Variation 3 selector 1 corresponds to pass 4 CS2706. Writable storage buffer USER2 offset 40. Confirm submission and visibility separately.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e6d23987f456:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B664D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57386573,
+      "stock": "e89ee4d1024889dfbe01000000e891e4",
+      "requests": [
+        {
+          "name": "BeginTiledLightingTileCalls",
+          "comment": "Thirty calls in order 0 through 12 then 29 then 13 through 28. Targets include BF1A3A0 scene colour.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e6d23987f456:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D4AF0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104696560,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "EmitTiledLightingIndirectGroups",
+          "comment": "Select standard or global glints then wetness and underwater. Each group uses two selectors and the same indirect record. Verify ordered compares in original code at 063D4B08 through 063D4B3F.",
+          "kinds": [
+            "func"
+          ],
+          "sources": [
+            "e6d23987f456:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D4BA9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104696745,
+      "stock": "e8226cc9f94c8bab18210100418b4500",
+      "requests": [
+        {
+          "name": "EmitStandardTiledLightingFirst",
+          "comment": "Group 0 first selector. Paired draw 063D4D2A reuses argument offset.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e6d23987f456:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D4E09",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104697353,
+      "stock": "e8c269c9f94c8bab18210100418b4500",
+      "requests": [
+        {
+          "name": "EmitGlintsTiledLightingFirst",
+          "comment": "Group 3 replaces group 0 for x below 0.999 or y above 0.001. Paired draw 063D4F91.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e6d23987f456:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D5122",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104698146,
+      "stock": "e8a966c9f94c8bab18210100418b4500",
+      "requests": [
+        {
+          "name": "EmitWetnessTiledLightingFirst",
+          "comment": "Group 1 follows either first group. Paired draw 063D52AB.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e6d23987f456:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D5443",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104698947,
+      "stock": "e88863c9f94c8bab18210100418b4500",
+      "requests": [
+        {
+          "name": "EmitUnderwaterTiledLightingFirst",
+          "comment": "Group 2 final pair. Second draw 063D55CC.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e6d23987f456:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AABC8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "TiledLightingArgumentStorageView",
+          "comment": "Storage view for mode 2 member 9. Native owner can leave the guest cell empty.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "e6d23987f456:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAED8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "TiledLightingRecipeCells",
+          "comment": "240 destinations indexed by 30 times twice the group plus 30 times selector ordinal plus tile. Native recipe registry keyed by absolute cell address.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "e6d23987f456:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF6DFB0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "TiledLightingIndirectBufferRoot",
+          "comment": "Mode 2 member 9 has 120 records of 16 bytes. Draw offset is 16 times group times 30 plus tile times 16.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "e6d23987f456:6"
+          ]
+        }
+      ]
+    }
+  ]
+}

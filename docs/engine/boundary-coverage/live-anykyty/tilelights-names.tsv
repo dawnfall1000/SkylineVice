@@ -1,0 +1,12 @@
+va	name	kind	comment
+063D4AF0	EmitTiledLightingIndirectGroups	func	Select standard or global glints then wetness and underwater. Each group uses two selectors and the same indirect record. Verify ordered compares in original code at 063D4B08 through 063D4B3F.
+036B664D	BeginTiledLightingTileCalls	code	Thirty calls in order 0 through 12 then 29 then 13 through 28. Targets include BF1A3A0 scene colour.
+036A78E3	LoadTiledLightingArgumentView	code	Bind B9AABC8 through B9AAAB8 before tiled_lighting variation 3. Candidate writer for indirect draws. GPU writes unverified.
+036A7AA6	DispatchTiledLightingClassification	code	Variation 3 selector 1 corresponds to pass 4 CS2706. Writable storage buffer USER2 offset 40. Confirm submission and visibility separately.
+0BF6DFB0	TiledLightingIndirectBufferRoot	data	Mode 2 member 9 has 120 records of 16 bytes. Draw offset is 16 times group times 30 plus tile times 16.
+0B9AABC8	TiledLightingArgumentStorageView	data	Storage view for mode 2 member 9. Native owner can leave the guest cell empty.
+0B9AAED8	TiledLightingRecipeCells	data	240 destinations indexed by 30 times twice the group plus 30 times selector ordinal plus tile. Native recipe registry keyed by absolute cell address.
+063D4BA9	EmitStandardTiledLightingFirst	code	Group 0 first selector. Paired draw 063D4D2A reuses argument offset.
+063D4E09	EmitGlintsTiledLightingFirst	code	Group 3 replaces group 0 for x below 0.999 or y above 0.001. Paired draw 063D4F91.
+063D5122	EmitWetnessTiledLightingFirst	code	Group 1 follows either first group. Paired draw 063D52AB.
+063D5443	EmitUnderwaterTiledLightingFirst	code	Group 2 final pair. Second draw 063D55CC.

@@ -90153,6 +90153,7 @@ va	name	kind
 036A60D5	ReadRevealSceneFloatPrimaryForCommonIndex	code
 036A611F	StoreTiledCommonSamplingIndexPair	code
 036A6712	UploadTiledCommon544ByteConstants	code
+036A7AA6	DispatchTiledLightingClassification	code
 036A7BC9	MainViewRow99_ShadowTileBalanceCall	code
 036A80EA	call_sceAgcCbReleaseMem_36a80ea	code
 036A8EA7	call_sceAgcCbReleaseMem_36a8ea7	code
@@ -90169,6 +90170,7 @@ va	name	kind
 036B2070	call_sceAgcCbReleaseMem_36b2070	code
 036B2A8F	call_sceAgcCbReleaseMem_36b2a8f	code
 036B663F	call_sceAgcCbReleaseMem_36b663f	code
+036B664D	BeginTiledLightingTileCalls	code
 036B7B6C	unlitProxyBoxCountGate1	code
 036B7D2E	unlitProxyBoxCountGate2	code
 036B7D81	MainViewRenderPhase_RetireResourceLoop	code
@@ -169830,7 +169832,12 @@ va	name	kind
 063D3C66	call___cxa_guard_release_63d3c66	code
 063D486F	reference___stack_chk_guard_63d486f	code
 063D4AE6	call___stack_chk_fail_63d4ae6	code
+063D4AF0	EmitTiledLightingIndirectGroups	function
 063D4B01	reference___stack_chk_guard_63d4b01	code
+063D4BA9	EmitStandardTiledLightingFirst	code
+063D4E09	EmitGlintsTiledLightingFirst	code
+063D5122	EmitWetnessTiledLightingFirst	code
+063D5443	EmitUnderwaterTiledLightingFirst	code
 063D56EE	reference___stack_chk_guard_63d56ee	code
 063D5BE2	call___stack_chk_fail_63d5be2	code
 063D5D0B	reference___stack_chk_guard_63d5d0b	code
@@ -270033,6 +270040,7 @@ va	name	kind
 0B9AAB88	DeferredTiledLaserTransferAlias	data
 0B9AAB90	g_RetailPass46To55DepthAttachmentAlias	data
 0B9AABA8	g_RetailPass46To55DepthSampledAlias	data
+0B9AABC8	TiledLightingArgumentStorageView	data
 0B9AACB0	g_DeferredTiledLoopRootA	data
 0B9AACC0	g_DeferredTiledLoopViewA	data
 0B9AACD0	g_DeferredTiledLoopRootB	data
@@ -270043,6 +270051,7 @@ va	name	kind
 0B9AAD50	DeferredTiledShadowOffsetViewBank	data
 0B9AAE58	DeferredTiledResourceBankMode	data
 0B9AAED0	DeferredTiledAuxiliaryTexelAlias	data
+0B9AAED8	TiledLightingRecipeCells	data
 0B9AB738	RegularPixelArmStoreSlot	data
 0B9AB740	RegularPixelArmTexture	data
 0B9AB748	RegularPixelArmPixelAccessor	data
@@ -270459,6 +270468,7 @@ va	name	kind
 0BF6DEF0	g_PostFxSplinesDynamicParamOwner	data
 0BF6DEF8	g_DepthOfFieldReceiver	data
 0BF6DF20	TemporalReconstructionInputCellE00	data
+0BF6DFB0	TiledLightingIndirectBufferRoot	data
 0BF6DFC8	g_RetailPass46To55DepthRoot	data
 0BF6E040	WaterFirstParityOwner	data
 0BF6E050	WaterFirstParityEnables	data
