@@ -42,7 +42,7 @@ export function EntryPage() {
           <Link to={`/group/lib/${lib}`}>{groupName('lib', lib)}</Link> / <Link to={`/group/mod/${e.module}`}>{groupName('mod', e.module)}</Link> / {e.id}
         </div>
         <h1>{e.name}</h1>
-        <p className="role">{e.use.role ?? <span className="muted">No description yet.</span>}</p>
+        {!e.use.implementation && <p className="role">{e.use.role ?? <span className="muted">No description yet.</span>}</p>}
         <div className="meta">
           <span><b>Kind</b> {e.kind}</span>
           {hasVerifiedHook(e) && <span className="strong">Hook verified{build !== 'ps5-1.00' && ' on ps5-1.00'}</span>}
@@ -108,12 +108,12 @@ export function EntryPage() {
 
               <section className="half">
                 <h2>Use</h2>
-                <p className="sub">What the site does and how to work with it.</p>
+                <p className="sub">{e.use.implementation ? e.use.role : 'What the site does and how to work with it.'}</p>
                 <h3>{e.use.implementation ? 'Installed hook' : 'Contract'}</h3>
                 <dl>
                   <dt>Inputs</dt><dd>{e.use.inputs ?? <Unknown />}</dd>
                   <dt>Outputs</dt><dd>{e.use.outputs ?? <Unknown />}</dd>
-                   {e.use.implementation && <><dt>Implementation</dt><dd className="mono" style={{overflowWrap:'anywhere'}}>{e.use.implementation}</dd></>}
+                  {e.use.implementation && <><dt>Implementation</dt><dd className="mono" style={{overflowWrap:'anywhere'}}>{e.use.implementation}</dd></>}
                   <dt>Gates</dt>
                   <dd>{e.use.gates.length ? <ul className="plainlist">{e.use.gates.map((g, i) => <li key={i}>{g}</li>)}</ul> : 'None recorded'}</dd>
                 </dl>

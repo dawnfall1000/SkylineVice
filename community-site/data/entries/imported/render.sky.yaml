@@ -1199,3 +1199,227 @@
         va: "0x0633D9EF"
   evidence:
     level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-b852
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633B852
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633B852"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-b8-a5
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633B8A5
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633B8A5"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-b8-ec
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633B8EC
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633B8EC"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-b98-a
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633B98A
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633B98A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-b9-f3
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633B9F3
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633B9F3"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-ba54
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633BA54
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633BA54"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-bcdb
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633BCDB
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633BCDB"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-bd64
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633BD64
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633BD64"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-bded
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633BDED
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633BDED"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-be3-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633BE3F
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633BE3F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-c3-d5
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633C3D5
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633C3D5"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-c6-f2
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633C6F2
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633C6F2"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-c864
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633C864
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633C864"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0633-cba6
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0633CBA6
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CBA6"
+  evidence:
+    level: unreviewed

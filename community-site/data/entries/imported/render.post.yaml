@@ -10542,3 +10542,2083 @@
         va: "0x062ED500"
   evidence:
     level: unreviewed
+- id: site.call-record-resource-access-bookkeeping-03848042
+  name: Call_RecordResourceAccessBookkeeping_03848042
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848042"
+  evidence:
+    level: unreviewed
+- id: site.call-record-resource-access-bookkeeping-0384-af6-c
+  name: Call_RecordResourceAccessBookkeeping_0384AF6C
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384AF6C"
+  evidence:
+    level: unreviewed
+- id: site.call-record-resource-access-bookkeeping-0384-b191
+  name: Call_RecordResourceAccessBookkeeping_0384B191
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384B191"
+  evidence:
+    level: unreviewed
+- id: site.call-record-resource-access-bookkeeping-0384-b5-fd
+  name: Call_RecordResourceAccessBookkeeping_0384B5FD
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384B5FD"
+  evidence:
+    level: unreviewed
+- id: site.call-select-render-phase-depth-target-0384-b6-c0
+  name: Call_SelectRenderPhaseDepthTarget_0384B6C0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384B6C0"
+  evidence:
+    level: unreviewed
+- id: site.call-select-render-phase-color-targets-0384-c4-f4
+  name: Call_SelectRenderPhaseColorTargets_0384C4F4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384C4F4"
+  evidence:
+    level: unreviewed
+- id: site.call-select-render-phase-depth-target-0385396-c
+  name: Call_SelectRenderPhaseDepthTarget_0385396C
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0385396C"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0383830-a
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0383830A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383830A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038384-b8
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038384B8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038384B8"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03838-ef3
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03838EF3
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03838EF3"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03838-f98
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03838F98
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03838F98"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0383930-c
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0383930C
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383930C"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03839360
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03839360
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03839360"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0383940-e
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0383940E
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383940E"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03839529
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03839529
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03839529"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03839674
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03839674
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03839674"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03839-d75
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03839D75
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03839D75"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03839-e09
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03839E09
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03839E09"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03839-ed7
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03839ED7
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03839ED7"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03839-f2-b
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03839F2B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03839F2B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03839-fb3
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03839FB3
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03839FB3"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0383-a564
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0383A564
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383A564"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0383-a84-e
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0383A84E
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383A84E"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0383-aefd
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0383AEFD
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383AEFD"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0383-af56
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0383AF56
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383AF56"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0383-b37-e
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0383B37E
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383B37E"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0383-b6-d3
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0383B6D3
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383B6D3"
+  evidence:
+    level: unreviewed
+- id: site.call-record-post-fx-compute-stage-b-0383-be4-d
+  name: Call_RecordPostFxComputeStageB_0383BE4D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383BE4D"
+  evidence:
+    level: unreviewed
+- id: site.call-record-post-fx-compute-stage-b-0383-be9-b
+  name: Call_RecordPostFxComputeStageB_0383BE9B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383BE9B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0383-cfa1
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0383CFA1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383CFA1"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0383-d019
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0383D019
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383D019"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0383-d093
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0383D093
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383D093"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0383-d0-f9
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0383D0F9
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383D0F9"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0383-d55-b
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0383D55B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383D55B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0383-ee94
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0383EE94
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383EE94"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0383-f222
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0383F222
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383F222"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0383-f5-f2
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0383F5F2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383F5F2"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0383-fd61
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0383FD61
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383FD61"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0384028-f
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0384028F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384028F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-038409-ef
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_038409EF
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038409EF"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03840-aac
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03840AAC
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03840AAC"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0384125-d
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0384125D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384125D"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03841302
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03841302
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03841302"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038413-aa
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038413AA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038413AA"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-03841743
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_03841743
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03841743"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-03842-ab3
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_03842AB3
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03842AB3"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03842-b7-c
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03842B7C
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03842B7C"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03842-cab
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03842CAB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03842CAB"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-03843-d84
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_03843D84
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03843D84"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03843-edf
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03843EDF
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03843EDF"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03843-f30
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03843F30
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03843F30"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03843-fbd
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03843FBD
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03843FBD"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384408-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384408F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384408F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038440-d9
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038440D9
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038440D9"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384412-d
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384412D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384412D"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03844494
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03844494
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03844494"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038444-e4
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038444E4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038444E4"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384463-a
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384463A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384463A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384469-a
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384469A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384469A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384479-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384479F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384479F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038447-e4
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038447E4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038447E4"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03844888
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03844888
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03844888"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384490-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384490F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384490F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03844962
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03844962
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03844962"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038449-bc
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038449BC
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038449BC"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03844-a53
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03844A53
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03844A53"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03844-aae
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03844AAE
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03844AAE"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03844-b62
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03844B62
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03844B62"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038454-ff
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038454FF
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038454FF"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03845555
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03845555
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03845555"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038467-a3
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038467A3
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038467A3"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03846845
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03846845
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03846845"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038468-e7
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038468E7
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038468E7"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384698-e
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384698E
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384698E"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038469-d4
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038469D4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038469D4"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03846-a90
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03846A90
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03846A90"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03847144
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03847144
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03847144"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038474-c3
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038474C3
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038474C3"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384764-c
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384764C
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384764C"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-038486-fe
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_038486FE
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038486FE"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03848788
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03848788
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848788"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03848829
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03848829
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848829"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038488-bc
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038488BC
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038488BC"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03848-c0-a
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03848C0A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03848C0A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03849675
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03849675
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03849675"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0384-a322
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0384A322
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384A322"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384-a369
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384A369
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384A369"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384-a3-b8
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384A3B8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384A3B8"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384-a977
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384A977
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384A977"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0384-b221
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0384B221
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384B221"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384-b2-da
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384B2DA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384B2DA"
+  evidence:
+    level: unreviewed
+- id: site.call-record-post-fx-technique-rectangle-0384-bf4-f
+  name: Call_RecordPostFxTechniqueRectangle_0384BF4F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384BF4F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384-db85
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384DB85
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384DB85"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0384-dfd1
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0384DFD1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384DFD1"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384-e0-b7
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384E0B7
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384E0B7"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384-e580
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384E580
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384E580"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0384-e605
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0384E605
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384E605"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384-ec32
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384EC32
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384EC32"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0384-ecbb
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0384ECBB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384ECBB"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0384-f70-a
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0384F70A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384F70A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0384-fe4-e
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0384FE4E
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384FE4E"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03850-e24
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03850E24
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03850E24"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-03850-eb5
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_03850EB5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03850EB5"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0385162-a
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0385162A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0385162A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-038516-ba
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_038516BA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038516BA"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03851-cdd
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03851CDD
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03851CDD"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03851-e0-d
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03851E0D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03851E0D"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03851-f3-d
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03851F3D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03851F3D"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0385207-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0385207F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0385207F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-03852114
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_03852114
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03852114"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03853-c24
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03853C24
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03853C24"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03853-c99
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03853C99
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03853C99"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-03854593
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_03854593
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03854593"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-038551-cb
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_038551CB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038551CB"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-03856-a7-a
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_03856A7A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03856A7A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03856-af8
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03856AF8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03856AF8"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03856-bf5
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03856BF5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03856BF5"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03856-e59
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03856E59
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03856E59"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-03858829
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_03858829
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03858829"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-03859397
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_03859397
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03859397"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-038593-fb
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_038593FB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038593FB"
+  evidence:
+    level: unreviewed
+- id: site.call-record-blur-filters-copy-038526-cb
+  name: Call_RecordBlurFiltersCopy_038526CB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038526CB"
+  evidence:
+    level: unreviewed
+- id: site.call-record-blur-filters-hdr-copy-038527-a0
+  name: Call_RecordBlurFiltersHdrCopy_038527A0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038527A0"
+  evidence:
+    level: unreviewed
+- id: site.call-record-depth-of-field-tile-stages-0383-bd7-f
+  name: Call_RecordDepthOfFieldTileStages_0383BD7F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383BD7F"
+  evidence:
+    level: unreviewed
+- id: site.call-record-depth-of-field-03841072
+  name: Call_RecordDepthOfField_03841072
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03841072"
+  evidence:
+    level: unreviewed
+- id: site.call-record-blur-filters-pass-0385272-a
+  name: Call_RecordBlurFiltersPass_0385272A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0385272A"
+  evidence:
+    level: unreviewed
+- id: site.call-record-blur-filters-pass-03853104
+  name: Call_RecordBlurFiltersPass_03853104
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03853104"
+  evidence:
+    level: unreviewed
+- id: site.call-bind-depth-of-field-constants-03839-b74
+  name: Call_BindDepthOfFieldConstants_03839B74
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03839B74"
+  evidence:
+    level: unreviewed
+- id: site.call-bind-depth-of-field-constants-0383-bc5-e
+  name: Call_BindDepthOfFieldConstants_0383BC5E
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383BC5E"
+  evidence:
+    level: unreviewed
+- id: site.call-bind-depth-of-field-constants-0383-bd05
+  name: Call_BindDepthOfFieldConstants_0383BD05
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383BD05"
+  evidence:
+    level: unreviewed

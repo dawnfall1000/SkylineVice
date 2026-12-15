@@ -9970,3 +9970,179 @@
         va: "0x08F692DB"
   evidence:
     level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-06-f6-fbbd
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_06F6FBBD
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F684C0"
+    id: fn.run-hair-key-bank-transfer-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F6FBBD"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-06-f6-fc21
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_06F6FC21
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F684C0"
+    id: fn.run-hair-key-bank-transfer-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F6FC21"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-06-f700-d2
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_06F700D2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F684C0"
+    id: fn.run-hair-key-bank-transfer-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F700D2"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-06-f70139
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_06F70139
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x06F684C0"
+    id: fn.run-hair-key-bank-transfer-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06F70139"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-081577-bc
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_081577BC
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x081571D0"
+    id: fn.update-proj-decal-trails-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x081577BC"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-08157836
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_08157836
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x081571D0"
+    id: fn.update-proj-decal-trails-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08157836"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-081578-b0
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_081578B0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x081571D0"
+    id: fn.update-proj-decal-trails-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x081578B0"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0815792-a
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0815792A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x081571D0"
+    id: fn.update-proj-decal-trails-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0815792A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-08157-a90
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_08157A90
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x081571D0"
+    id: fn.update-proj-decal-trails-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08157A90"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0815889-b
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0815889B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x081571D0"
+    id: fn.update-proj-decal-trails-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0815889B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-08158-f1-d
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_08158F1D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: mixed
+  parent:
+    va: "0x081571D0"
+    id: fn.update-proj-decal-trails-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08158F1D"
+  evidence:
+    level: unreviewed

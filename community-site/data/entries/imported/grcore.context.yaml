@@ -19048,3 +19048,2227 @@
         va: "0x08F638F0"
   evidence:
     level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-002-ea926
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_002EA926
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002E88C0"
+    id: fn.process-drawable-model-virtual-operation
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002EA926"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-002-eaf7-c
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_002EAF7C
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002E88C0"
+    id: fn.process-drawable-model-virtual-operation
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002EAF7C"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-002-eb056
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_002EB056
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002E88C0"
+    id: fn.process-drawable-model-virtual-operation
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002EB056"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-002-ec63-a
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_002EC63A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x002EC5A0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002EC63A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-009335-a8
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_009335A8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00933580"
+    id: fn.bind-cpu-structured-buffer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x009335A8"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0369-eefe
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0369EEFE
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0369EEFE"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0369-ef9-b
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0369EF9B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0369EF9B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0369-effa
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0369EFFA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0369EFFA"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a010-e
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A010E
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A010E"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a0582
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A0582
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A0582"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-036-a108-d
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_036A108D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A108D"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-036-a11-e4
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_036A11E4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A11E4"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-036-a15-a8
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_036A15A8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A15A8"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a160-c
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A160C
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A160C"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a16-a5
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A16A5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A16A5"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a2907
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A2907
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A2907"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a3498
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A3498
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A3498"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a34-ed
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A34ED
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A34ED"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a3549
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A3549
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A3549"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a359-b
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A359B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A359B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a3686
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A3686
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A3686"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a3-f5-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A3F5F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A3F5F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a3-fb5
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A3FB5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A3FB5"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a4016
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A4016
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A4016"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a4077
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A4077
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A4077"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a4729
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A4729
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A4729"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a478-c
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A478C
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A478C"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a47-e2
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A47E2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A47E2"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a486-c
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A486C
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A486C"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a48-c2
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A48C2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A48C2"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a49-f4
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A49F4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A49F4"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a4-cd8
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A4CD8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A4CD8"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a4-f26
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A4F26
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A4F26"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a6-d5-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A6D5F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A6D5F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a733-b
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A733B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A733B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a7391
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A7391
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A7391"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a73-e7
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A73E7
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A73E7"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a743-d
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A743D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A743D"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a776-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A776F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A776F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a77-c5
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A77C5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A77C5"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a8154
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A8154
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A8154"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a81-de
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A81DE
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A81DE"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a8241
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A8241
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A8241"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a8454
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A8454
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A8454"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a84-a6
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A84A6
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A84A6"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a8-ef2
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A8EF2
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A8EF2"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a9428
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A9428
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A9428"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a947-a
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A947A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A947A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a94-c6
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A94C6
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A94C6"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a989-c
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A989C
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A989C"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a98-fc
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A98FC
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A98FC"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a995-c
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A995C
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A995C"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a99-bc
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A99BC
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A99BC"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a9-a1-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A9A1F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A9A1F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-a9-a71
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036A9A71
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A9A71"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-aa005
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AA005
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AA005"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-aa13-b
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AA13B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AA13B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-aa193
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AA193
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AA193"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-aa1-eb
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AA1EB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AA1EB"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-aa29-a
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AA29A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AA29A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-aa3-c5
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AA3C5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AA3C5"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-036-aa46-f
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_036AA46F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AA46F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-036-aa8-b3
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_036AA8B3
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AA8B3"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-aace1
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AACE1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AACE1"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-aaffb
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AAFFB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AAFFB"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ab296
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AB296
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AB296"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ab2-fc
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AB2FC
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AB2FC"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ab466
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AB466
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AB466"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-abfa5
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036ABFA5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036ABFA5"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-abffb
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036ABFFB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036ABFFB"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ac049
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AC049
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AC049"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ac09-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AC09F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AC09F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ac569
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AC569
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AC569"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ac5-bf
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AC5BF
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AC5BF"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ad2-ab
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AD2AB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AD2AB"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ad9-d5
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AD9D5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AD9D5"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ada32
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036ADA32
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036ADA32"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ada8-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036ADA8F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036ADA8F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-adaf0
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036ADAF0
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036ADAF0"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-adca3
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036ADCA3
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036ADCA3"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ade01
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036ADE01
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036ADE01"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-adfdb
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036ADFDB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036ADFDB"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ae835
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AE835
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AE835"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ae89-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AE89F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AE89F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ae8-ff
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AE8FF
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AE8FF"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ae95-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AE95F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AE95F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ae9-ba
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AE9BA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AE9BA"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-aed24
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AED24
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AED24"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-aedb8
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AEDB8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AEDB8"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-af319
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AF319
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AF319"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-af370
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AF370
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AF370"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-af3-d1
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AF3D1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AF3D1"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-af477
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AF477
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AF477"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-af753
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AF753
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AF753"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-af8-bb
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AF8BB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AF8BB"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-afe03
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036AFE03
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036AFE03"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b108-b
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B108B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B108B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b1197
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B1197
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B1197"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b1220
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B1220
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B1220"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b171-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B171F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B171F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b1-b0-a
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B1B0A
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B1B0A"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b20-d4
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B20D4
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B20D4"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b215-e
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B215E
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B215E"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b21-c1
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B21C1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B21C1"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b2-af9
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B2AF9
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B2AF9"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b2-b83
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B2B83
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B2B83"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b2-be6
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B2BE6
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B2BE6"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b2-caa
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B2CAA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B2CAA"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b2-d00
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B2D00
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B2D00"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b2-e16
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B2E16
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B2E16"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b3182
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B3182
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B3182"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b3228
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B3228
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B3228"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b35-a1
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B35A1
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B35A1"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b363-b
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B363B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B363B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b3-c32
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B3C32
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B3C32"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b4351
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B4351
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B4351"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b4829
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B4829
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B4829"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b487-b
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B487B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B487B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b4-bda
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B4BDA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B4BDA"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-036-b5312
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_036B5312
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B5312"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b5-f01
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B5F01
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B5F01"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b6059
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B6059
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B6059"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b611-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B611F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B611F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b61-a8
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B61A8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B61A8"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b623-d
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B623D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B623D"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b637-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B637F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B637F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b63-d5
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B63D5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B63D5"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b642-b
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B642B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B642B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b74-d8
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B74D8
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B74D8"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b753-e
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B753E
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B753E"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-b7631
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036B7631
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B7631"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-ba3-a9
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036BA3A9
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036BA3A9"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-baaca
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036BAACA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036BAACA"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-bac7-b
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036BAC7B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036BAC7B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-bd617
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036BD617
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036BD617"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-bd67-d
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036BD67D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036BD67D"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-bd6-ed
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036BD6ED
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036BD6ED"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-bd75-f
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036BD75F
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036BD75F"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-036-bd864
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_036BD864
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036BD864"
+  evidence:
+    level: unreviewed

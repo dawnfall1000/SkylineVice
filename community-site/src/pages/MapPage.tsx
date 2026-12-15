@@ -458,6 +458,8 @@ export function MapPage() {
               <div className="sub">{sel.addresses[build]?.va ?? 'not resolved for this build'}</div>
               <p>{sel.use.role ?? <span className="muted">No description yet.</span>}</p>
               <dl>
+                {sel.use.inputs && <><dt>Inputs</dt><dd>{sel.use.inputs}</dd></>}
+                {sel.use.outputs && <><dt>Outputs</dt><dd>{sel.use.outputs}</dd></>}
                 <dt>Library</dt><dd>{groupName('lib', groupKey(sel, 'lib'))} ({SOURCE_TEXT[sel.library.source]})</dd>
                 <dt>Module</dt><dd>{groupName('mod', sel.module)}</dd>
               </dl>

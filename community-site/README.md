@@ -108,3 +108,12 @@ Run `node --test scripts/contracts.test.mjs` to test the loader and
 `npm run check -- --require-contracts` to check publication coverage. Missing
 hooks are listed by address. Inactive rows are retained for review and never
 attached to a stock location. Existing engine descriptions remain in Notes.
+
+The renderer inspector links to the intercepted address on each installed
+edge. A caller cut uses the caller entry, a callee cut uses the target entry
+and a site arm uses the call instruction. The refresh verifies each of these
+against both PE files even when canonical IDA has no name for that address.
+Labels generated from renderer edges are navigation aids. A later canonical
+name supersedes the generated label without losing the VA-based contract.
+Standalone site builds need only this directory. The full repo also checks
+that each implementation file exists.

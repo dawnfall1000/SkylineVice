@@ -22,6 +22,8 @@ const category: Record<string, number> = {
 const names: Record<string, string> = snapshot.names;
 const entries = new Map(data.entries.filter(e => e.kind === 'function')
   .map(e => [e.addresses[snapshot.build]?.va.toUpperCase().replace(/^0X/, ''), e.id]));
+const installed = new Map(data.entries.filter(e => e.use.implementation)
+  .map(e => [e.addresses[snapshot.build]?.va.toUpperCase().replace(/^0X/, ''), e]));
 const groups = Object.entries(snapshot.groups).map(([id, rows]) => ({
   id, sites: rows.map(([va, caller, target, kind, status]) => ({
     va, caller, target, kind, status, group: id, color: category[status],
@@ -109,6 +111,10 @@ export default function RendererPage() {
   const results = sites.filter(s => matches(s, query, filter));
   const index = Math.max(0, selection ? results.indexOf(selection) : 0);
   const current = results[index];
+  const cut = current?.status === 'caller-entry-cut' ? current.caller
+    : current?.status === 'callee-entry-cut' ? current.target
+    : current?.status === 'site-arm' ? current.va : undefined;
+  const hook = cut && installed.get(cut);
   return <main className="rm">
     <aside>
       <h1>Renderer coverage</h1>
@@ -139,6 +145,8 @@ export default function RendererPage() {
         <code>↓ {current.kind} @ 0x{current.va}</code>
         <FunctionName va={current.target}/>
         <code>{current.status}</code>
+        {hook && <div><Link to={'/entry/' + hook.id}>Hook behavior and inputs at 0x{cut} ↗</Link>
+          <p>{hook.use.role}</p></div>}
       </article>}
       <details><summary>Reading the map</summary>
         <p>Select a heading to zoom. Select a legend row to highlight its sites. Click or tap a tile to pin its caller and target. Use the arrows to step through matches.</p>

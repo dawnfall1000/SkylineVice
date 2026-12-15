@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Keep reviewed behavior separate from the replaceable IDA import.
-export function loadContracts(root) {
+export function loadContracts(root, checkFiles = true) {
   const contracts = new Map();
   const dir = join(root, 'data/contracts');
   for (const file of readdirSync(dir).filter(n => n.endsWith('.json')).sort()) {
@@ -17,7 +17,7 @@ export function loadContracts(root) {
           throw Error(file + ' missing ' + field + ' at ' + va);
       }
       if (/^(\/|[a-z]:)|\\|(^|\/)\.\.(\/|$)/i.test(source) ||
-          !statSync(join(root, '..', source), {throwIfNoEntry:false})?.isFile())
+          checkFiles && !statSync(join(root, '..', source), {throwIfNoEntry:false})?.isFile())
         throw Error(file + ' invalid source at ' + va + ' ' + source);
       contracts.set(key, {role, inputs, outputs, implementation: source, contractFile: 'data/contracts/' + file});
     }

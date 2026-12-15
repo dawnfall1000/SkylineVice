@@ -71,6 +71,12 @@ def installed_hooks(baseline, staged, addresses):
             break
 
 
+def renderer_sites(edges):
+    # The cut can be at either function entry or at the call instruction.
+    field = {"caller-entry-cut": "caller", "callee-entry-cut": "target", "site-arm": "site"}
+    return {int(row[field[row["status"]]], 16) for row in edges if row["status"] in field}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline_pe", type=Path)
@@ -88,7 +94,13 @@ def main():
         if receipt.get(key) != digest:
             raise ValueError(f"{key} does not match boundary.json")
         result[key] = digest
-    result["hooks"] = list(installed_hooks(baseline, staged, sites(args.additional_vas)))
+    with (args.coverage_dir / "edges.tsv").open(encoding="utf-8-sig", newline="") as stream:
+        cuts = renderer_sites(csv.DictReader(stream, delimiter="\t"))
+    addresses = sorted(cuts.union(sites(args.additional_vas)))
+    result["hooks"] = list(installed_hooks(baseline, staged, addresses))
+    missing = cuts.difference(h["va"] for h in result["hooks"])
+    if missing:
+        raise ValueError(f"Unverified renderer cuts: {sorted(missing)}")
     args.output_json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 

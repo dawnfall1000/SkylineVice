@@ -1,0 +1,107 @@
+[
+  {
+    "va": "0x0386EB9B",
+    "role": "Allocate the nested buffer for owner offset +0x50. The call chain selects the subsurface, mirror or PH G4 owner. A later hook creates its view at +0x70.",
+    "inputs": "Owner in RBX, element count in ESI, stride of four bytes in EDX and prior buffer on the stack.",
+    "outputs": "The native path skips the keyed factory and returns the buffer token or null in RAX to the original store at +0x50. A diagnostic sentinel stops before publication. Unmatched stock callers run 0x0386BC10.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_nested_subsurface.py"
+  },
+  {
+    "va": "0x0386EC02",
+    "role": "Allocate the nested buffer for owner offset +0x58. The call chain selects the subsurface, mirror or PH G4 owner. A later hook creates its view at +0x78.",
+    "inputs": "Owner in RBX, element count in ESI, stride of four bytes in EDX and prior buffer on the stack.",
+    "outputs": "The native path skips the keyed factory and returns the buffer token or null in RAX to the original store at +0x58. A diagnostic sentinel stops before publication. Unmatched stock callers run 0x0386BC10.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_nested_subsurface.py"
+  },
+  {
+    "va": "0x0386EC6B",
+    "role": "Allocate the nested buffer for owner offset +0x60. The call chain selects the subsurface, mirror or PH G4 owner. A later hook creates its view at +0x80.",
+    "inputs": "Owner in RBX, element count in ESI, stride of four bytes in EDX and prior buffer on the stack.",
+    "outputs": "The native path skips the keyed factory and returns the buffer token or null in RAX to the original store at +0x60. A diagnostic sentinel stops before publication. Unmatched stock callers run 0x0386BC10.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_nested_subsurface.py"
+  },
+  {
+    "va": "0x0386ECDA",
+    "role": "Allocate the nested buffer for owner offset +0x68. The call chain selects the subsurface, mirror or PH G4 owner. A later hook creates its view at +0x88.",
+    "inputs": "Owner in RBX, element count in ESI, stride of four bytes in EDX and prior buffer on the stack.",
+    "outputs": "The native path skips the keyed factory and returns the buffer token or null in RAX to the original store at +0x68. A diagnostic sentinel stops before publication. Unmatched stock callers run 0x0386BC10.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_nested_subsurface.py"
+  },
+  {
+    "va": "0x0387155E",
+    "role": "Create compute graph root 0 as a Vulkan uniform and storage texel buffer. Separate view hooks supply the aliases.",
+    "inputs": "Native graph declaration, key 0x00210015, 0xC00000 elements of two bytes, format 0x39, usage 0x88, option 0xFF and no previous root.",
+    "outputs": "The native path retains the buffer in the renderer and returns zero for the guest store at 0x0E4EA1A8. It skips 0x0386BC10 and stops on a failed recipe or allocation. With the native graph disabled the original factory runs.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_compute_graph.rs"
+  },
+  {
+    "va": "0x0387159D",
+    "role": "Create compute graph root 1 as a Vulkan uniform and storage texel buffer. Separate view hooks supply the aliases.",
+    "inputs": "Native graph declaration, key 0x00210015, 0x80000 elements of two bytes, format 0x39, usage 0x88, option 0xFF and no previous root. The first root must already have its views.",
+    "outputs": "The native path retains the buffer in the renderer and returns zero for the guest store at 0x0E4EA1C8. It skips 0x0386BC10 and stops on a failed recipe or allocation. With the native graph disabled the original factory runs.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_compute_graph.rs"
+  },
+  {
+    "va": "0x064B3359",
+    "role": "Retire the TrailIntersect geometry owner before the post-effects shutdown releases a buffer root.",
+    "inputs": "Title image, retained geometry owner, six legacy root cells and the original buffer argument.",
+    "outputs": "Drops the matching native owner and clears its active flag. Both success and absence of an owner replay the original release at 0x00C95770. A changed image or occupied legacy cells stop native retirement.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_output/startup_trail_geometry.rs"
+  },
+  {
+    "va": "0x064DE2CD",
+    "role": "Retire the native row 180 subsurface and depth pyramid effect declarations before deferred tiled resources are released.",
+    "inputs": "Title image, native effect flag and the mounted effect registry for this image.",
+    "outputs": "Clears occupied effect slots and resets the flag. Both native retirement and the inactive case continue into 0x063D2850 with the original call frame. A registry error or owner mismatch stops the hook.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_effects.rs"
+  },
+  {
+    "va": "0x064DE7F4",
+    "role": "Retire the renderer\u2019s five-vector semantic fallback before destroying its CPU shell.",
+    "inputs": "Title image and shell in RDI. Native retirement checks the owner cell, renderer identity and zeroed shell bytes from +8 through +0x3F.",
+    "outputs": "Clears the native allocation reference and owner flag. Frame leases retain outstanding uses. The original destructor at 0x0330C590 still runs for a retired or stock shell. Invalid ownership or changed shell data stops the hook.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_semantic_fallback.rs"
+  },
+  {
+    "va": "0x064DEBBC",
+    "role": "Guard the source backing release for hair key bank 0 at 0x0E676418 during renderer shutdown.",
+    "inputs": "Title image, call site and the source backing in RDI, compared against active, retired and pending generations of this bank.",
+    "outputs": "An unmatched backing replays the original release at 0x00C87990 and continues to the slot clear. A native match stops before release because native teardown is unimplemented. Registry lock failure also stops.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x064DEBD8",
+    "role": "Guard the destination backing release for hair key bank 0 at 0x0E676418 during renderer shutdown.",
+    "inputs": "Title image, call site and the destination backing in RDI, compared against active, retired and pending generations of this bank.",
+    "outputs": "An unmatched backing replays the original release at 0x00C87990 and continues to the slot clear. A native match stops before release because native teardown is unimplemented. Registry lock failure also stops.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x064DEC1C",
+    "role": "Guard the source backing release for hair key bank 1 at 0x0E676480 during renderer shutdown.",
+    "inputs": "Title image, call site and the source backing in RDI, compared against active, retired and pending generations of this bank.",
+    "outputs": "An unmatched backing replays the original release at 0x00C87990 and continues to the slot clear. A native match stops before release because native teardown is unimplemented. Registry lock failure also stops.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x064DEC38",
+    "role": "Guard the destination backing release for hair key bank 1 at 0x0E676480 during renderer shutdown.",
+    "inputs": "Title image, call site and the destination backing in RDI, compared against active, retired and pending generations of this bank.",
+    "outputs": "An unmatched backing replays the original release at 0x00C87990 and continues to the slot clear. A native match stops before release because native teardown is unimplemented. Registry lock failure also stops.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x064DEC7C",
+    "role": "Guard the source backing release for hair key bank 2 at 0x0E6764E8 during renderer shutdown.",
+    "inputs": "Title image, call site and the source backing in RDI, compared against active, retired and pending generations of this bank.",
+    "outputs": "An unmatched backing replays the original release at 0x00C87990 and continues to the slot clear. A native match stops before release because native teardown is unimplemented. Registry lock failure also stops.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  },
+  {
+    "va": "0x064DEC98",
+    "role": "Guard the destination backing release for hair key bank 2 at 0x0E6764E8 during renderer shutdown.",
+    "inputs": "Title image, call site and the destination backing in RDI, compared against active, retired and pending generations of this bank.",
+    "outputs": "An unmatched backing replays the original release at 0x00C87990 and continues to the slot clear. A native match stops before release because native teardown is unimplemented. Registry lock failure also stops.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
+  }
+]

@@ -57,6 +57,13 @@ class HookAnchors(unittest.TestCase):
                 stage = image((0x1020, 0xE9, STUB_RVA), **options)
                 list(anchors.installed_hooks(image(), stage, [0x1020]))
 
+    def test_renderer_cut_address_is_the_operation_that_intercepts_the_edge(self):
+        edges = [dict(caller="10", site="20", target="30", status=status)
+                 for status in ("caller-entry-cut", "site-arm", "callee-entry-cut")]
+        for edge, address in zip(edges, [0x10, 0x20, 0x30]):
+            self.assertEqual(anchors.renderer_sites([edge]), {address})
+        self.assertEqual(anchors.renderer_sites([dict(status="callee-stock-ok")]), set())
+
     def test_padding_and_virtual_only_bytes_excluded(self):
         for size, offset in [(0x80, 0x80), (0x300, 0x200)]:
             with self.subTest(size=size):
@@ -69,6 +76,7 @@ class HookAnchors(unittest.TestCase):
             root = Path(temporary)
             stock, stage, names = root / "stock.exe", root / "stage.exe", root / "names.tsv"
             receipt, output = root / "boundary.json", root / "hooks.json"
+            (root / "edges.tsv").write_text("caller\tsite\ttarget\tkind\tstatus\n", encoding="utf-8")
             stock.write_bytes(image())
             stage.write_bytes(image((0x1020, 0xE8, STUB_RVA), (0x1030, 0xE9, STUB_RVA)))
             names.write_text("va\tname\tkind\n00001020\tTable\tdata\n", encoding="utf-8")

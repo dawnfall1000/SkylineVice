@@ -17347,3 +17347,39 @@
         va: "0x08D84D60"
   evidence:
     level: unreviewed
+- id: site.call-resolve-wrapped-ui-movie-draw-payload-051-e23-e9
+  name: Call_ResolveWrappedUiMovieDrawPayload_051E23E9
+  aliases:
+    - Call_ResolveRetailWrappedUiMovieDrawPayload_051E23E9
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: not-renderer
+  parent:
+    va: "0x051E23C0"
+    id: fn.ordered-record-slot30-wrapper
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x051E23E9"
+  evidence:
+    level: unreviewed
+- id: site.call-restore-wrapped-ui-movie-draw-state-051-e2422
+  name: Call_RestoreWrappedUiMovieDrawState_051E2422
+  aliases:
+    - Call_RestoreRetailWrappedUiMovieDrawState_051E2422
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: not-renderer
+  parent:
+    va: "0x051E23C0"
+    id: fn.ordered-record-slot30-wrapper
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x051E2422"
+  evidence:
+    level: unreviewed

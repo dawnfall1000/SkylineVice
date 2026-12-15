@@ -1,0 +1,30 @@
+[
+  {
+    "va": "0x0120ACB0",
+    "role": "Bind a rotating graphics constant row for every caller. Already-bound rows skip binding. The known false callback suppresses the bind. Other context-dependent callbacks are skipped and binding proceeds.",
+    "inputs": "Context in RDI, row index in ESI, frame toggle, bound flag, callback table, full-bind bitset and per-thread phase masks.",
+    "outputs": "Marks affected native constant lanes and updates the bound flag. The thunk runs the CPU phase clear at 0120A6B0 and returns 0x1011 shifted left by the row class. A missing row or invalid record stops the call.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_rotating_rows.rs"
+  },
+  {
+    "va": "0x0354A323",
+    "role": "Replace the terrain warmup tail jump with the native page-feedback clear for job 33.",
+    "inputs": "Feedback selector, the 240 × 135 R32_UINT storage image at 0C36BA48 and the active frame recording if available.",
+    "outputs": "Records CS_ClearPageFeedback in 31 × 17 × 1 groups. With no active recording, logs the skipped clear. Both paths return directly to the caller of 0354A0F0. Invalid bindings or recording errors stop the call.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_terrain_vt.rs"
+  },
+  {
+    "va": "0x051E23E9",
+    "role": "Begin an ordered movie draw. Without a legacy context, validate any nonzero target against the active colour-only UI pass and clear it if the engine gates permit.",
+    "inputs": "Target in RDI, red and green in RCX, blue and alpha in XMM0, clear flag in DL and the current thread’s binding state.",
+    "outputs": "Saves a dirty binding, binds the target and returns it in RAX with 0x100 plus the push bit in RDX. The wrapper keeps its null-target test and movie draw. Invalid native state stops here. A live context calls 051E2440.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x051E2422",
+    "role": "Restore ordered UI state at the movie wrapper’s tail. Match the target and push bit to the saved movie binding.",
+    "inputs": "Target in RDI, metadata in RSI and the current thread’s saved movie state. Without a preceding begin, only target zero and metadata 0x100 are accepted.",
+    "outputs": "Clears the dirty flag, pops only a binding saved by begin, clears the movie state and returns directly to the wrapper’s caller. Mismatches stop the restore. A live context tail-jumps to 051E26F0.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  }
+]

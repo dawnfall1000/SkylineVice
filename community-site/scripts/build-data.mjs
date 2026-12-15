@@ -57,7 +57,8 @@ for (const {va, ...anchor} of proof.anchors) {
   if (!byAddress.has(va)) byAddress.set(va, []);
   byAddress.get(va).push(anchor);
 }
-const contracts = loadContracts(root);
+// A standalone public build only has the checked-in site snapshot.
+const contracts = loadContracts(root, existsSync(join(root, '..', 'Cargo.toml')));
 const missingContracts = [];
 let verified = 0;
 for (const e of entries) {

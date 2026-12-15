@@ -6870,3 +6870,19 @@
         va: "0x0633970E"
   evidence:
     level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0530-a9-b2
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0530A9B2
+  kind: site
+  library:
+    id: game-app
+    source: link-slot
+  module: render.phase
+  parent:
+    va: "0x05309A50"
+    id: fn.render-startup-callback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0530A9B2"
+  evidence:
+    level: unreviewed

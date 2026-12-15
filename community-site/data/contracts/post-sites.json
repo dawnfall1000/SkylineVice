@@ -1,0 +1,135 @@
+[
+  {
+    "va": "0x03839B74",
+    "role": "Guard the early depth-of-field constant bind.",
+    "inputs": "Native depth-of-field flag, the receiver in RDI, R15 and the block at the incoming RDX + 0x1C0.",
+    "outputs": "Active native ownership traps before the legacy call. Otherwise calls 0x062A6940 with the original arguments and continues at 0x03839B79.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row179_depth_of_field.py"
+  },
+  {
+    "va": "0x0383BC5E",
+    "role": "Guard the depth-of-field constant bind before the receiver +0x13A branch.",
+    "inputs": "Native depth-of-field flag, the R14 receiver, thread context in R15 and constants at RSP + 0x14C0.",
+    "outputs": "Active native ownership traps before the legacy call. Otherwise calls 0x062A6940 with the original arguments and continues at 0x0383BC63.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row179_depth_of_field.py"
+  },
+  {
+    "va": "0x0383BD05",
+    "role": "Guard the repeated depth-of-field constant bind before the 0x062A6CB0 call.",
+    "inputs": "Native depth-of-field flag, the R14 receiver, R15 and the RSP + 0x14C0 block held in RBX.",
+    "outputs": "Active native ownership traps before the legacy call. Otherwise calls 0x062A6940 with the original arguments and continues at 0x0383BD0A.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row179_depth_of_field.py"
+  },
+  {
+    "va": "0x0383BD7F",
+    "role": "Guard depth-of-field tile stage recording.",
+    "inputs": "Native depth-of-field flag, the R14 receiver, R15 and the assembled tile record at RSP + 0xD90.",
+    "outputs": "Active native ownership traps before the legacy call. Otherwise calls 0x062A6E00 with the original arguments and continues at 0x0383BD84.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row179_depth_of_field.py"
+  },
+  {
+    "va": "0x0383BE4D",
+    "role": "Guard the Heat Haze stage B compute call on the nonzero branch of the test at 0x0383BDFC.",
+    "inputs": "Heat Haze ownership flag, byte at RSP + 0xC0, resource in RSI, RDX argument, R12D and the record at RSP + 0x2B8.",
+    "outputs": "An active native effect traps before the dispatch. Otherwise calls 0x0642A860 with the original arguments and continues at 0x0383BE52.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_blurred_heat.py"
+  },
+  {
+    "va": "0x0383BE9B",
+    "role": "Guard the Heat Haze stage B compute call on the zero branch of the test at 0x0383BDFC.",
+    "inputs": "Heat Haze ownership flag, byte at RSP + 0xC0, resource in RSI, RDX argument, R12D and the record at RSP + 0x2B8.",
+    "outputs": "An active native effect traps before the dispatch. Otherwise calls 0x0642A860 with the original arguments and continues at 0x0383BEA0.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_blurred_heat.py"
+  },
+  {
+    "va": "0x03841072",
+    "role": "Guard the main depth-of-field recording call.",
+    "inputs": "Native depth-of-field flag, the receiver in RDI and the prepared parameter block in RSI including the RBX field at +0x40.",
+    "outputs": "Active native ownership traps before the legacy call. Otherwise calls 0x062A4030 with the original arguments and continues at 0x03841077.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row179_depth_of_field.py"
+  },
+  {
+    "va": "0x03848042",
+    "role": "Guard display resource access bookkeeping.",
+    "inputs": "The hook checks the image, caller site and slot for 0x0BF0F1F0. The original call takes the thread context, mode zero, packed RCX range and access code 0x83.",
+    "outputs": "A matching native root or a failed ownership check traps before the legacy operation. Otherwise calls 0x0023F890 with the original arguments and continues at 0x03848047.",
+    "source": "tools/title-startup/installers/av/attach_ps5_row179_display_direct.py"
+  },
+  {
+    "va": "0x0384AF6C",
+    "role": "Guard depth resource access bookkeeping.",
+    "inputs": "The hook checks the image, caller site and slot for depth root 0x0BF0F130. The original call takes the thread context, R14, mode zero, range 0xFFFFFFFFFFFF and access code 0x99.",
+    "outputs": "A matching native root or a failed ownership check traps before the legacy operation. Otherwise calls 0x0023F890 with the original arguments and continues at 0x0384AF71.",
+    "source": "tools/title-startup/installers/av/attach_ps5_row179_display_direct_suffix.py"
+  },
+  {
+    "va": "0x0384B191",
+    "role": "Guard sampled depth access bookkeeping.",
+    "inputs": "The hook checks the image, caller site and slot for sampled depth alias 0x0BF0F138. The original call takes the thread context, mode one, packed RCX range and access code 0x85.",
+    "outputs": "A matching native alias or a failed ownership check traps before the legacy operation. Otherwise calls 0x0023F890 with the original arguments and continues at 0x0384B196.",
+    "source": "tools/title-startup/installers/av/attach_ps5_row179_display_direct_suffix.py"
+  },
+  {
+    "va": "0x0384B5FD",
+    "role": "Guard depth access bookkeeping before target selection.",
+    "inputs": "The hook checks the image, caller site and slot for depth root 0x0BF0F130. The original call takes the thread context, mode zero, packed RCX range and access code 0x8F.",
+    "outputs": "A matching native root or a failed ownership check traps before the legacy operation. Otherwise calls 0x0023F890 with the original arguments and continues at 0x0384B602.",
+    "source": "tools/title-startup/installers/av/attach_ps5_row179_display_direct_suffix.py"
+  },
+  {
+    "va": "0x0384B6C0",
+    "role": "Guard depth target selection following the color target call.",
+    "inputs": "The hook checks the image, caller site and slot for depth attachment alias 0x0BF0F140. The original call takes the R14 context, RBX target and EDX and ECX both set to one.",
+    "outputs": "A matching native alias or a failed ownership check traps before the legacy operation. Otherwise calls 0x011EB9D0 with the original arguments and continues at 0x0384B6C5.",
+    "source": "tools/title-startup/installers/av/attach_ps5_row179_display_direct_suffix.py"
+  },
+  {
+    "va": "0x0384BF4F",
+    "role": "Guard the freeze-frame technique rectangle after the caller selects it.",
+    "inputs": "Native freeze-frame flag, technique receiver loaded from the owner at +0x128 and the RSI argument.",
+    "outputs": "Active native ownership traps before rectangle recording. Otherwise calls 0x064A9C80 with the original arguments and continues at 0x0384BF54.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_post_effects.py"
+  },
+  {
+    "va": "0x0384C4F4",
+    "role": "Guard selection of the main color target.",
+    "inputs": "The hook checks the image, caller site and slot for main color root 0x0CD26080. The original call takes the thread context, R14 target in the array at RSP + 0x14C0, count zero or one according to whether R14 is null, and ECX set to one.",
+    "outputs": "A matching native root or a failed ownership check traps before the legacy operation. Otherwise calls 0x011EBD40 with the original arguments and continues at 0x0384C4F9.",
+    "source": "tools/title-startup/installers/av/attach_ps5_row179_display_direct_suffix.py"
+  },
+  {
+    "va": "0x038526CB",
+    "role": "Guard the BlurFilters copy before the repeated blur pass.",
+    "inputs": "The hook checks the image, caller site and slot for 0x0B3D1240. The original call takes the BlurFilters receiver, thread context and records at RSP + 0x280 and +0x940.",
+    "outputs": "A matching native root or a failed ownership check traps before the legacy operation. Otherwise calls 0x062A0E40 with the original arguments and continues at 0x038526D0.",
+    "source": "tools/title-startup/installers/av/attach_ps5_row179_display_direct.py"
+  },
+  {
+    "va": "0x0385272A",
+    "role": "Guard the repeated mode-two blur pass for TelescopicSight.",
+    "inputs": "Native TelescopicSight recipe flag, BlurFilters receiver, mode two, RBX, R12 and two outgoing stack arguments.",
+    "outputs": "An active native recipe traps before the legacy pass. Otherwise calls 0x062A1300 with the original arguments and continues at 0x0385272F.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_post_effects.py"
+  },
+  {
+    "va": "0x038527A0",
+    "role": "Guard the HDR copy after the blur loop.",
+    "inputs": "The hook checks the image, caller site and slot for 0x0B3D1240. The original call takes the record at RSP + 0x980, RCX pointing to RSP + 0x2C0 and two 32-byte stack records.",
+    "outputs": "A matching native root or a failed ownership check traps before the legacy operation. Otherwise calls 0x062A0F50 with the original arguments and continues at 0x038527A5.",
+    "source": "tools/title-startup/installers/av/attach_ps5_row179_display_direct.py"
+  },
+  {
+    "va": "0x03853104",
+    "role": "Guard the mode-zero BlurFilters pass.",
+    "inputs": "The hook checks the image, caller site and slot for 0x0BF0F2E0. The original call takes the BlurFilters receiver, mode zero, RBX, R13, R14 and the two outgoing stack arguments.",
+    "outputs": "A matching native root or a failed ownership check traps before the legacy operation. Otherwise calls 0x062A1300 with the original arguments and continues at 0x03853109.",
+    "source": "tools/title-startup/installers/av/attach_ps5_row179_display_direct.py"
+  },
+  {
+    "va": "0x0385396C",
+    "role": "Guard the null depth selection after clearing the color targets.",
+    "inputs": "The hook checks the image, caller site and slot for depth root 0x0BF0F130. The original call takes the R14 context, null target in RBX, EDX set to one and ECX cleared.",
+    "outputs": "A matching native root or a failed ownership check traps before the legacy operation. Otherwise calls 0x011EB9D0 with the original arguments and continues at 0x03853971.",
+    "source": "tools/title-startup/installers/av/attach_ps5_row179_display_direct_suffix.py"
+  }
+]

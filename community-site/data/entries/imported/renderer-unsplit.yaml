@@ -5414,7 +5414,7 @@
   module: renderer-unsplit
   parent:
     va: "0x0120ACB0"
-    id: null
+    id: fn.sub-120-acb0-0120-acb0
   locate:
     addresses:
       ps5-1.00:
@@ -5430,7 +5430,7 @@
   module: renderer-unsplit
   parent:
     va: "0x0120ACB0"
-    id: null
+    id: fn.sub-120-acb0-0120-acb0
   locate:
     addresses:
       ps5-1.00:
@@ -61010,5 +61010,436 @@
     addresses:
       ps5-1.00:
         va: "0x08C03FA0"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-024-a2-e44
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_024A2E44
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x024A0420"
+    id: fn.build-scheduled-compute-item-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x024A2E44"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-024-a33-f9
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_024A33F9
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x024A0420"
+    id: fn.build-scheduled-compute-item-batches
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x024A33F9"
+  evidence:
+    level: unreviewed
+- id: site.call-sub-6445-eb0-0354-a323
+  name: Call_sub_6445EB0_0354A323
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0354A0F0"
+    id: fn.update-terrain-virtual-texture-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0354A323"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0354-d383
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0354D383
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0354A0F0"
+    id: fn.update-terrain-virtual-texture-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0354D383"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0354-d44-d
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0354D44D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0354A0F0"
+    id: fn.update-terrain-virtual-texture-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0354D44D"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0354-d7-db
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0354D7DB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0354A0F0"
+    id: fn.update-terrain-virtual-texture-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0354D7DB"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0354-d84-b
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0354D84B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0354A0F0"
+    id: fn.update-terrain-virtual-texture-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0354D84B"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-constant-slot-ref-and-release-0354-d9-a5
+  name: Call_ReplaceLegacyConstantSlotRefAndRelease_0354D9A5
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0354A0F0"
+    id: fn.update-terrain-virtual-texture-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0354D9A5"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0354-e18-d
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0354E18D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0354A0F0"
+    id: fn.update-terrain-virtual-texture-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0354E18D"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0354-e2-db
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0354E2DB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0354A0F0"
+    id: fn.update-terrain-virtual-texture-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0354E2DB"
+  evidence:
+    level: unreviewed
+- id: site.call-replace-legacy-texture-slot-ref-and-release-0354-e396
+  name: Call_ReplaceLegacyTextureSlotRefAndRelease_0354E396
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0354A0F0"
+    id: fn.update-terrain-virtual-texture-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0354E396"
+  evidence:
+    level: unreviewed
+- id: fn.sub-120-acb0-0120-acb0
+  name: sub_120ACB0_0120ACB0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0120ACB0"
+  evidence:
+    level: unreviewed
+- id: site.call-create-keyed-transient-buffer-0386-eb9-b
+  name: Call_CreateKeyedTransientBuffer_0386EB9B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0386E900"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0386EB9B"
+  evidence:
+    level: unreviewed
+- id: site.call-create-keyed-transient-buffer-0386-ec02
+  name: Call_CreateKeyedTransientBuffer_0386EC02
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0386E900"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0386EC02"
+  evidence:
+    level: unreviewed
+- id: site.call-create-keyed-transient-buffer-0386-ec6-b
+  name: Call_CreateKeyedTransientBuffer_0386EC6B
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0386E900"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0386EC6B"
+  evidence:
+    level: unreviewed
+- id: site.call-create-keyed-transient-buffer-0386-ecda
+  name: Call_CreateKeyedTransientBuffer_0386ECDA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0386E900"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0386ECDA"
+  evidence:
+    level: unreviewed
+- id: site.call-create-keyed-transient-buffer-0387155-e
+  name: Call_CreateKeyedTransientBuffer_0387155E
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x038701F0"
+    id: fn.init-compute-graph-ops-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0387155E"
+  evidence:
+    level: unreviewed
+- id: site.call-create-keyed-transient-buffer-0387159-d
+  name: Call_CreateKeyedTransientBuffer_0387159D
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x038701F0"
+    id: fn.init-compute-graph-ops-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0387159D"
+  evidence:
+    level: unreviewed
+- id: site.call-release-buffer-root-064-b3359
+  name: Call_ReleaseBufferRoot_064B3359
+  aliases:
+    - Call_ReleaseRetailBufferRoot_064B3359
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064B1C60"
+    id: fn.shutdown-post-fx-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064B3359"
+  evidence:
+    level: unreviewed
+- id: site.call-release-deferred-tiled-resource-banks-064-de2-cd
+  name: Call_ReleaseDeferredTiledResourceBanks_064DE2CD
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064DAA70"
+    id: fn.shutdown-c-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064DE2CD"
+  evidence:
+    level: unreviewed
+- id: site.call-release-camera-constant-resource-record-backing-064-de7-f4
+  name: Call_ReleaseCameraConstantResourceRecordBacking_064DE7F4
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064DAA70"
+    id: fn.shutdown-c-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064DE7F4"
+  evidence:
+    level: unreviewed
+- id: site.call-release-texture-backing-reference-064-debbc
+  name: Call_ReleaseTextureBackingReference_064DEBBC
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064DAA70"
+    id: fn.shutdown-c-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064DEBBC"
+  evidence:
+    level: unreviewed
+- id: site.call-release-texture-backing-reference-064-debd8
+  name: Call_ReleaseTextureBackingReference_064DEBD8
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064DAA70"
+    id: fn.shutdown-c-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064DEBD8"
+  evidence:
+    level: unreviewed
+- id: site.call-release-texture-backing-reference-064-dec1-c
+  name: Call_ReleaseTextureBackingReference_064DEC1C
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064DAA70"
+    id: fn.shutdown-c-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064DEC1C"
+  evidence:
+    level: unreviewed
+- id: site.call-release-texture-backing-reference-064-dec38
+  name: Call_ReleaseTextureBackingReference_064DEC38
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064DAA70"
+    id: fn.shutdown-c-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064DEC38"
+  evidence:
+    level: unreviewed
+- id: site.call-release-texture-backing-reference-064-dec7-c
+  name: Call_ReleaseTextureBackingReference_064DEC7C
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064DAA70"
+    id: fn.shutdown-c-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064DEC7C"
+  evidence:
+    level: unreviewed
+- id: site.call-release-texture-backing-reference-064-dec98
+  name: Call_ReleaseTextureBackingReference_064DEC98
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064DAA70"
+    id: fn.shutdown-c-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064DEC98"
   evidence:
     level: unreviewed

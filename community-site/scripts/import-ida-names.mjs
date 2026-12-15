@@ -71,6 +71,22 @@ const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Z]+)(
 const PREFIX = { function: 'fn', site: 'site', data: 'data', vtable: 'vt', table: 'tbl' };
 const MODULE_MAP = { 'unknown-renderer': 'renderer-unsplit' };
 
+// Renderer cuts can occur at instructions without a canonical label.
+const named = new Set(names.map(n => n.va));
+const renderer = JSON.parse(readFileSync(join(root, 'data/renderer.json'), 'utf8'));
+const installed = new Set(proof.hooks.map(h => h.va));
+for (const [site, caller, target, , status] of Object.values(renderer.groups).flat()) {
+  const addr = {'site-arm':site, 'caller-entry-cut':caller, 'callee-entry-cut':target}[status];
+  if (!addr) continue;
+  const va = parseInt(addr, 16);
+  if (!installed.has(va)) throw Error('Missing installed hook at ' + addr);
+  if (named.has(va)) continue;
+  const atSite = status === 'site-arm';
+  const label = atSite ? 'Call_' + renderer.names[target] : renderer.names[addr];
+  names.push({va, name: label + '_' + addr, kind: atSite ? 'code' : 'function'});
+  named.add(va);
+}
+
 // ---- classify ----
 const tables = GENERATED.map((g) => ({ rule: g.rule, description: g.description, rows: [] }));
 const stats = { total: names.length, generated: 0, curated: 0, renamed: 0, nameCollisions: 0, byKind: {}, linkSlot: 0 };
