@@ -8,10 +8,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [tiledepth](tools/ida/batches/tiledepth/README.md) pin 3bca057a. Ten names and comments verified on reopen. Eight query copies refreshed, Zword revision 112.
-- **Latest boot** City35 recorded the diffuse argument reset and material depth seed. 31 RT frames retired through epoch 1285. Loading art at 1274. CS2705 masks, CS2706 reduction and the dependent lighting draws remain open.
+- **Canonical IDA** [tilebind](tools/ida/batches/tilebind/README.md) pin 12e24799. Eleven names and comments verified on reopen. Eight query copies refreshed, Zword revision 113.
+- **Latest boot** City38 built CS2705 and CS2706 pipelines and acquired 18/19 inherited inputs. 27 RT frames retired through epoch 1375. Loading art at 125 seconds. Scene 26 reader changed since this boot. Material dispatch, downstream lighting and PO-13 remain open.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,124/5,116 (61.06%) PE isolation on City35. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,617 documented installed hooks across 14,495 anchored entries.
+- **Coverage** 3,124/5,116 (61.06%) PE isolation on City38. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,617 documented installed hooks across 14,495 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Follow the PO-13 scene tuple through its by-reference calls and swaps. Verify projection, previous frame, motion conventions, exposure and output identity before RSF evaluation. Check the LUT reader, CS1447, rollover replay and keyed buffers.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 - City36 to City38 material inputs
+- [MV-08 input owners](docs/design/ps5-upscaler-boundary.md#city36-through-city38-material-inputs) advanced from 13 to 16 to 18 of 19. City38 B456 read 0x29. Replaced the guest wrapper walk with scene 26 primary acquisition after this run.
+- Local target/ps5-kyty-city38.log.err and target/city38-frame.png show loading art with diagnostic caster omissions, no outstanding RT receipts and PO-13 skipped. No proof of a deadlock or native world presentation.
+- Staging passed and the PE digest stayed d821ecf6. City38 passed 52 focused tests. The scene 26 follow-up passed 54 tests without a boot. Engine Map rebuilt with 14,506 anchored entries. [Canonical batch](tools/ida/batches/tilebind/README.md) verified 11 entries.
 
 ### 2026-12-15 - City35 diffuse arguments
 - [MV-02 CS518](docs/design/ps5-upscaler-boundary.md#city35-diffuse-argument-reset) reset both indirect triples on the same 64-byte allocation resolved by the CS2705 audit. The preceding constant upload and downstream shader consumption are still open.

@@ -1,5 +1,50 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City36 through City38 material inputs
+
+With SKYLINEVICE_DIAG_RSF_INPUTS=1 the first MV-08 row 93 checks the mounted
+CS2705 and CS2706 code hashes before applying integer image hints. The audit
+builds Vulkan pipelines and acquires leases without submitting either shader.
+A successful pipeline build says nothing about the values read by the shader.
+
+City36 resolved 13 of the 19 inherited CS2705 inputs. The frame reader selects
+the CPU lane and ring generation for F75, A285, A146, A286 and A144. B10 and
+B169 must match their current frame and placed records. B488 shares the
+weathering reader. A pending publication cannot use these fallback readers.
+
+City37 resolved 16. Row 89 now publishes F86 on the graphics table before
+light capture. CS123 retains the same slice even when another input is missing.
+F12 reads the CPU data at BE3CE20 directly, including the word at +9D8.
+B11 checks the GBuffer2 semantic and uses transparent black only for a null
+wrapper. Both typed pipelines built. The image captured at 147 seconds was
+loading art. All 43 submitted RT scenes retired through epoch 1308.
+
+[Eleven verified sites and cells](../../tools/ida/batches/tilebind/README.md)
+connect B456 and F10 to the shared frame publishers. The original B456 branch
+tests the bitwise intersection of BF5F4DC and BF5F4DE. A missing active texture
+is an error. Only the other arm uses opaque black. F10 reuses the 48 by 16 byte
+count/stride allocation at BDB0110. The private F11 projection uses the mip
+extents at 036A53FF and the mode at 036A663A. CS2705 reads +DC at 1948h and
+CS2706 reads +18 and +1C at 54h. Padding has no meaning outside those two
+hash-checked consumers. Never publish this projection as the 544-byte block.
+
+City38 resolved 18/19. B456 failed with a title read at 0x29. The legacy
++8 then +28 walk does not apply to a native scene publication. 04239E0A
+creates target 26 and 04239E1B publishes its primary at BF1A4E0. The log
+shows 160 by 90, format 3E (R8_UINT), usage 88. The follow-up reads the
+opaque primary through the scene registry and checks its generation at
+acquisition. This still needs live verification. Confirm the inactive opaque
+black arm's numeric view class before using it with an unsigned shader.
+Neither acquisition nor a successful build authorizes dispatch. In particular
+the formatted buffers, output transitions and dependency on the mask writer
+must be checked before passing the result to the lighting consumer.
+
+The City38 log also shows PO-13 skipped with no temporal recorder and
+missing LocalExposureA and LocalExposureD target publications. All 27 RT
+submissions retired through epoch 1375. Loading art was still visible at
+125 seconds. This timed capture does not establish a deadlock or identify
+a single cause for missing world presentation.
+
 ## City35 diffuse argument reset
 
 Both profiling arms at 0369E902 and 0369E943 call the same producer. The
