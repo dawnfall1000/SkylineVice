@@ -79,7 +79,7 @@ pub(super) fn program(
     let link = link_graphics_pass(db, effect, name, ordinal, &mut |class, hash| engine_semantic_id(image, class, hash))?;
     let user = PassUserData::from_link_bytes(link.user)?;
     let programs = stages.iter().map(binder::LoweredStage::program).collect::<Vec<_>>();
-    let plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
+    let plan = binder::range81_plan(&user, &link.keys(), &programs)?;
     Ok(Program { plan, stages })
 }
 
@@ -184,7 +184,7 @@ pub(super) fn record(
     label: &'static str,
 ) -> Result<()> {
     let command = *ctx.segment().with_context(|| format!("{label}: no job command segment"))?;
-    let pushes = plan.push(|_, _| None)?;
+    let pushes = binder::range81_push(plan, &packet.inputs.native)?;
     let NativeBinding::Image { view: color_view, extent: color_extent, role: ImageRole::Color, .. } = &targets.color else {
         bail!("{label}: range-81 color is not a color attachment")
     };

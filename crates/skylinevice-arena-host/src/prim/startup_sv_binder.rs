@@ -761,6 +761,56 @@ fn stride_claim(name: &str, at: u32) -> String {
     format!("{STRIDE_CLAIM} {name} (1 dword at {at}): only its typed buffer owner supplies it")
 }
 
+/// sv-shader names the field after the stage-local descriptor number. The
+/// draw packet holds the relocated binding, which may be shared across stages.
+fn range81_stride_binding(stage: &StagePlan, name: &str) -> Result<u32> {
+    let local = name.strip_prefix("buffer_stride_").context("range-81 stride field")?.parse::<u32>()?;
+    let mut bindings = stage.remap.iter().filter(|(slot, _)| *slot == local);
+    let &(_, binding) = bindings.next().with_context(|| format!("range-81 {:?} {name} lacks a descriptor", stage.flags))?;
+    ensure!(bindings.next().is_none(), "range-81 {:?} {name} has ambiguous bindings", stage.flags);
+    Ok(binding)
+}
+
+/// MV-15 P9/P10 and R4 acquire their own S3 table snapshots. Admit a stride
+/// only for a single storage buffer whose aliases all read that same slot.
+/// The byte stride itself belongs to the per-draw snapshot, never the pipeline.
+pub(crate) fn range81_plan(user: &PassUserData, slots: &[SlotKey], programs: &[StageProgram<'_>]) -> Result<BindPlan> {
+    let mut plan = plan_with_inline(user, slots, programs)?;
+    let mut keys = std::collections::BTreeSet::new();
+    for stage in &plan.stages {
+        for (name, at) in &stage.strides {
+            ensure!(keys.insert((stage.flags.as_raw(), *at)), "range-81 {:?} duplicate stride dword {at}", stage.flags);
+            let binding = range81_stride_binding(stage, name)?;
+            let slot = plan.bindings[binding as usize].slot.with_context(|| format!("range-81 {name} lacks a table slot"))?;
+            ensure!(read_only_storage_buffer(&plan, programs, slot), "range-81 {name} requires read-only storage at {slot:?}");
+            let claim = (stage.flags, stride_claim(name, *at));
+            let index = plan.owner_claims.iter().position(|c| c == &claim)
+                .with_context(|| format!("range-81 missing claim {claim:?}"))?;
+            plan.owner_claims.swap_remove(index);
+        }
+    }
+    Ok(plan)
+}
+
+pub(crate) fn range81_push(
+    plan: &BindPlan,
+    native: &BTreeMap<u32, crate::startup_reader_chokes::NativeBinding>,
+) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
+    use crate::startup_reader_chokes::NativeBinding;
+    let mut values = BTreeMap::new();
+    for stage in &plan.stages {
+        for (name, at) in &stage.strides {
+            let binding = range81_stride_binding(stage, name)?;
+            let Some(NativeBinding::Buffer { element_stride: Some(stride), .. }) = native.get(&binding) else {
+                bail!("range-81 {:?} {name} has no typed stride at binding {binding}", stage.flags);
+            };
+            ensure!(values.insert((stage.flags.as_raw(), *at), *stride).is_none(),
+                "range-81 {:?} duplicate stride dword {at}", stage.flags);
+        }
+    }
+    plan.push(|stage, word| values.get(&(stage.as_raw(), u32::from(word))).copied())
+}
+
 /// WMG_RasterizeHW pass 12 indexes the live image bank in both stages.
 /// WMG_RasterizeOrthographic pass 27 indexes it only in PS6836.
 /// Each consumer declares one array and count. Keep local count references for
@@ -3097,6 +3147,75 @@ mod tests {
         let mut stage = sampler_bank_stage();
         stage.descriptors.pop();
         assert!(plan_for(&stage).and_then(|p| p.require_complete()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn range81_strides_follow_relocated_draw_buffers_and_stage_dwords() -> Result<()> {
+        use crate::startup_reader_chokes::NativeBinding;
+        use ash::vk::Handle;
+        use sv_shader::PushField;
+        use vk::ShaderStageFlags as Flags;
+        let user = PassUserData { tables: [Some(0), None, None, None], ..Default::default() };
+        let slots = [
+            SlotKey { stage: 0, table: Table::A, slot: 143, dword: 10 },
+            SlotKey { stage: 0, table: Table::A, slot: 144, dword: 12 },
+        ];
+        let mut vs = sampler_bank_stage();
+        vs.stage = sv_shader::Stage::Vertex;
+        vs.descriptors = vec![
+            desc(3, DescKind::StorageBuffer, 0, vec![], 0x60),
+            desc(0, DescKind::StorageBuffer, 0, vec![], 0x50),
+        ];
+        vs.push.dwords = 6;
+        vs.push.fields = vec![
+            PushField { name: "user".into(), at: 0, dwords: 4 },
+            PushField { name: "buffer_stride_0".into(), at: 4, dwords: 1 },
+            PushField { name: "buffer_stride_3".into(), at: 5, dwords: 1 },
+        ];
+        let mut ps = sampler_bank_stage();
+        ps.descriptors = vec![desc(0, DescKind::StorageBuffer, 0, vec![], 0x60)];
+        ps.push.dwords = 5;
+        ps.push.fields = vs.push.fields[..2].to_vec();
+        let build = |vertex: &Lowered, pixel: &Lowered| {
+            range81_plan(&user, &slots, &[
+                StageProgram { flags: Flags::VERTEX, lowered: vertex, vertex_tables: vec![], user_end: 2 },
+                StageProgram { flags: Flags::FRAGMENT, lowered: pixel, vertex_tables: vec![], user_end: 2 },
+            ])
+        };
+        let plan = build(&vs, &ps)?;
+        plan.require_complete()?;
+        let buffer = |element_stride| NativeBinding::Buffer {
+            owner: "range81 test", buffer: vk::Buffer::from_raw(1), offset: 0, range: 2048,
+            shader_offset: 0, element_stride, format: None, lease: Arc::new(()),
+        };
+        let mut inputs = BTreeMap::from([(0, buffer(Some(4))), (1, buffer(Some(64)))]);
+        let pushes = range81_push(&plan, &inputs)?;
+        assert_eq!(&pushes[0].2[16..20], &64u32.to_le_bytes());
+        assert_eq!(&pushes[0].2[20..24], &4u32.to_le_bytes());
+        assert_eq!(pushes[1].1, 24);
+        assert_eq!(&pushes[1].2[16..20], &4u32.to_le_bytes());
+        inputs.insert(1, buffer(Some(32)));
+        assert_eq!(&range81_push(&plan, &inputs)?[0].2[16..20], &32u32.to_le_bytes());
+        for invalid in [buffer(None), buffer(Some(0)), comp_image(vk::Format::R8_UNORM)] {
+            inputs.insert(1, invalid);
+            assert!(range81_push(&plan, &inputs).is_err());
+        }
+        inputs.remove(&1);
+        assert!(range81_push(&plan, &inputs).is_err());
+        ps.descriptors[0].writable = true;
+        ps.push.fields.truncate(1);
+        assert!(build(&vs, &ps).is_err(), "writable alias without its own stride");
+        ps.descriptors[0].writable = false;
+        vs.push.fields[2].at = 4;
+        assert!(build(&vs, &ps).is_err(), "duplicate dword");
+        vs.push.fields[2].at = 5;
+        vs.push.fields[2].name = "buffer_stride_9".into();
+        assert!(build(&vs, &ps).is_err(), "no local descriptor 9");
+        vs.push.fields[2].name = "unrelated".into();
+        let unserved = build(&vs, &ps)?;
+        assert_eq!(unserved.owner_claims.len(), 1);
+        assert!(unserved.require_complete().is_err());
         Ok(())
     }
 
