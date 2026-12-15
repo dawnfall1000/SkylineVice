@@ -40,12 +40,16 @@ class WindLanes(unittest.TestCase):
     def test_untouched_or_invalid(self):
         self.assertFalse(summarize([
             lane(0, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN),
-            lane(256, 1, 2, 2, 1),
+            lane(768, 1, 2, 2, 1),
             lane(2, UNKNOWN + 1, 2, 2, 1),
             lane(3, 0, 0, 0, "1x"),
             "wind_lane index=4 v73=0 v15=0 v71=0",
             "unrelated log line",
         ]))
+
+    def test_six_group_capture(self):
+        groups = summarize([lane(256, 0, 5, 5, 1), lane(767, 0, 2, 2, 2)])
+        self.assertEqual(set(groups), {(2, 1), (5, 2)})
 
 
 if __name__ == "__main__":

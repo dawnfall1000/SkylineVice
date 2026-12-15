@@ -1,5 +1,27 @@
 # AJ: wind-tree shadow caster GPU hang (evidence so far, diagnosis open)
 
+## Per-draw checks for 0-6682
+
+Use the normal staged boot with `SKYLINEVICE_GPU_BREADCRUMBS=1`.
+Set `SKYLINEVICE_DIAG_TREE_PACKETS=all` for the buffer copies,
+`SKYLINEVICE_DIAG_TRUNK_MARKERS=1` for a completion marker after
+each issued trunk draw and `SKYLINEVICE_DIAG_WIND_LANES=1` for the
+shader probe. Keep the 1-6423 omission only for comparisons with City97.
+
+The marker mode ends dynamic rendering before the next issued draw,
+stores the D16 atlas and waits for earlier commands before the marker
+fill. The next draw waits for the fill and reloads the same atlas.
+This changes timing. The original batched path remains the default.
+The probe samples X groups 0 through 5 at Y=Z=0, using 128 lanes and
+four words per lane. Its 12 KiB allocation belongs to one draw.
+
+Run `py -3.12 -B tools/boot/caster_readbacks.py <log>` for marker IDs
+and `py -3.12 -B tools/boot/wind_groups.py <log>` for each draw and
+group. Match the material, frame, draw and pipeline before comparing.
+Legacy headers omit groups_cap and cover only two groups. An untouched
+sixth group is expected for a five-group draw. Progress 2 records a
+wave exit at 1F6Ch, before the later loops at 2A9Ch and 2C38h.
+
 ## City97
 
 With the diagnostic 1-6423 omission still active, generation 467 reached
@@ -25,6 +47,11 @@ and 80000006h respectively. Binding 2 (inline dword 8) has ranges 3880h
 and 4BA4h. Follow these two resources separately when checking the
 mesh shader's per-draw reads. Equal sampled words cannot establish equal
 contents outside the copied prefix.
+
+Binding 17 (USER[4] field 0) spans 4010h in both City97 draws.
+The 550h span belongs to binding 18 in these packets. The historical
+stride-16 check in wind_lanes.py uses the City10 range and cannot
+establish a City97 out-of-range fetch.
 
 ## Facts
 - Device loss (nvlddmkm event 153, GPU timeout) right after the first world present in most boots. GPU breadcrumbs (opt-in `SKYLINEVICE_GPU_BREADCRUMBS=1`, per caster batch indirect-row readback) put the stop inside the draws of one shadow caster batch: `trees_standard_wind` (effect 0x326, mesh stage 0-6471) / `trees_camera_facing_wind` (0x31e, 0-6401), pixel 1-6423 (live2l, live2n, live2r, same drawable/batch). Task counts sane (7, 1).

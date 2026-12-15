@@ -130,8 +130,8 @@ pub(super) fn record(
             if let Some(binding) = pipeline.wind_probe {
                 let index = plans.len();
                 let detail = format!(
-                    "stage=0-6682 draw={index} sel={} rel={} drawable={:#x} model={:#x} material={:#x} pipeline={:?} key={:?}",
-                    packet.selector, packet.relative, packet.item.drawable, packet.item.model,
+                    "stage=0-6682 draw={index} groups_cap={} sel={} rel={} drawable={:#x} model={:#x} material={:#x} pipeline={:?} key={:?}",
+                    sv_shader::WIND_PROBE_GROUPS, packet.selector, packet.relative, packet.item.drawable, packet.item.model,
                     packet.item.material, draw.pipeline, rec.key
                 );
                 // SAFETY: this pipeline includes the diagnostic SSBO in its set layout.
@@ -170,6 +170,10 @@ pub(super) fn record(
         // GPU breadcrumbs (AE): copy the GPU-produced indirect rows to host memory before the
         // draws so a device-lost report prints the task counts the hung draw read.
         let breadcrumbs = sv_vkcore::vk_diag::active();
+        static SPLIT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let split = breadcrumbs && *SPLIT.get_or_init(|| {
+            std::env::var("SKYLINEVICE_DIAG_TRUNK_MARKERS").as_deref() == Ok("1")
+        });
         let mut issued_trunks = Vec::new();
         if breadcrumbs {
             let detail = packets
@@ -215,7 +219,7 @@ pub(super) fn record(
         // SAFETY: the same targets supplied the pipeline formats and extent.
         // No other scope is open on this job segment.
         let extent = unsafe { chokes::begin_selected_mesh_rendering(rec, image, &targets)? };
-        let _scope = Rendering(rec.device, command);
+        let mut scope = Rendering(rec.device, command);
         ensure!(extent == size, "caster extent changed");
         // SAFETY: all commands use the live proxy rows, retained descriptor
         // sets and compatible D16 pipelines validated before begin rendering.
@@ -227,6 +231,23 @@ pub(super) fn record(
                 // lowered stage keys such as `1-6423`): omit those caster draws, logged once.
                 if diag_skipped(&packets[index]) {
                     continue;
+                }
+                // A fill is illegal inside dynamic rendering. Only split at an
+                // actual following draw. The same D16 atlas uses STORE then
+                // LOAD and prepare_attachment tracks the dependency on reopen.
+                if split && !issued_trunks.is_empty() {
+                    drop(scope);
+                    let detail = format!(
+                        "caster batch stage=0-6682 issued=1 materials={issued_trunks:#x?} before_draw={index} key={:?}",
+                        rec.key
+                    );
+                    mark_trunk_batch(rec, &instance, physical, detail, true)?;
+                    issued_trunks.clear();
+                    let extent = chokes::begin_selected_mesh_rendering(rec, image, &targets)?;
+                    scope = Rendering(rec.device, command);
+                    ensure!(extent == size, "caster extent changed on diagnostic rejoin");
+                    rec.device.cmd_set_viewport(command, 0, &[viewport]);
+                    rec.device.cmd_set_scissor(command, 0, &[scissor]);
                 }
                 // GPU breadcrumbs (AE): one checkpoint per caster draw, naming its row source.
                 if breadcrumbs {
@@ -281,7 +302,7 @@ pub(super) fn record(
                 }
             }
         }
-        drop(_scope);
+        drop(scope);
         if !wind_barriers.is_empty() {
             // SAFETY: rendering ended and each draw owns a separate retained SSBO.
             unsafe {
@@ -297,7 +318,7 @@ pub(super) fn record(
                 issued_trunks.len(), rec.key
             );
             // SAFETY: rendering ended and the recording retains the diagnostic buffer.
-            unsafe { mark_trunk_batch(rec, &instance, physical, detail) }?;
+            unsafe { mark_trunk_batch(rec, &instance, physical, detail, split) }?;
         }
         Ok(())
     })?;
@@ -358,7 +379,7 @@ unsafe fn mapped_destination(
     Ok((buffer, mapped))
 }
 
-/// Two workgroups of 128 lanes, each with [v73, v15, v71, progress].
+/// Match the shader's workgroup cap, each lane has [v73, v15, v71, progress].
 /// A lost device can leave any subset of the words at the initial sentinel.
 unsafe fn wind_destination(
     rec: &mut crate::startup_reader_chokes::Recording<'_>,
@@ -366,7 +387,7 @@ unsafe fn wind_destination(
     physical: vk::PhysicalDevice,
     detail: String,
 ) -> Result<draws::BufferSlice> {
-    const WORDS: usize = 2 * 128 * 4;
+    const WORDS: usize = sv_shader::WIND_PROBE_WORDS;
     const BYTES: u64 = (WORDS * std::mem::size_of::<u32>()) as u64;
     let (buffer, mapped) = unsafe {
         mapped_destination(rec, instance, physical, BYTES, vk::BufferUsageFlags::STORAGE_BUFFER)?
@@ -415,6 +436,7 @@ unsafe fn mark_trunk_batch(
     instance: &ash::Instance,
     physical: vk::PhysicalDevice,
     detail: String,
+    serialize: bool,
 ) -> Result<()> {
     use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
     let (buffer, mapped) = unsafe { readback_destination(rec, instance, physical, 4)? };
@@ -425,7 +447,8 @@ unsafe fn mark_trunk_batch(
     let after = [vk::MemoryBarrier2::default()
         .src_stage_mask(S::CLEAR)
         .src_access_mask(A::TRANSFER_WRITE)
-        .dst_stage_mask(S::HOST)
+        // In split mode the next draw must not start ahead of the fill.
+        .dst_stage_mask(if serialize { S::HOST | S::ALL_COMMANDS } else { S::HOST })
         .dst_access_mask(A::HOST_READ)];
     unsafe {
         mapped.write(u32::MAX);

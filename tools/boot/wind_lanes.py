@@ -12,6 +12,8 @@ import re
 
 
 UNKNOWN = 0xFFFFFFFF
+LANES = 128
+MAX_GROUPS = 6
 PROGRESS = {1: "bound", 2: "exited", UNKNOWN: "unknown"}
 ROW = re.compile(
     r"\bwind_lane index=(\d+) v73=(\d+) v15=(\d+) v71=(\d+) progress=(\d+)(?=\s|$)"
@@ -49,9 +51,9 @@ def summarize(lines):
         for match in ROW.finditer(line):
             index, v73, v15, v71, progress = map(int, match.groups())
             fields = (v73, v15, v71, progress)
-            if index >= 256 or max(fields) > UNKNOWN or min(fields) == UNKNOWN:
+            if index >= LANES * MAX_GROUPS or max(fields) > UNKNOWN or min(fields) == UNKNOWN:
                 continue
-            buckets[index // 128, progress].observe(v73, v15, v71)
+            buckets[index // LANES, progress].observe(v73, v15, v71)
     return buckets
 
 

@@ -19,6 +19,7 @@ pub mod ctx;
 pub mod decode;
 pub mod driver;
 mod wind_probe;
+pub use wind_probe::{WIND_PROBE_GROUPS, WIND_PROBE_WORDS};
 pub const WIND_PROBE_NOTE: &str = "diagnostic wind lane storage";
 pub const WIND_PROBE_BINDING: u32 = 32767;
 pub mod exec;

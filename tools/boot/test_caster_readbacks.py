@@ -54,6 +54,15 @@ class CasterReadbacks(unittest.TestCase):
         self.assertIn("markers_reached=1 markers_unreached=1", first)
         self.assertIn("last_registered_copy=none", second)
         self.assertIn("markers_reached=0 markers_unreached=1", second)
+        self.assertIn("highest_reached_id=0 lowest_pending_id=1", first)
+        self.assertIn("highest_reached_id=None lowest_pending_id=2", second)
+
+    def test_registration_ids_can_overlap_without_implying_order(self):
+        lines = [
+            f"{PREFIX}caster completion marker #{index} frame 467 reached={flag} word=0x0"
+            for index, flag in [(221, "false"), (173, "true"), (246, "true"), (199, "false")]
+        ]
+        self.assertIn("highest_reached_id=246 lowest_pending_id=199", next(report(lines)))
 
 
 if __name__ == "__main__":

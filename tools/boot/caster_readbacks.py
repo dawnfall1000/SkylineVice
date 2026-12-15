@@ -12,7 +12,7 @@ import re
 
 PREFIX = "SkylineVice GPU device lost: "
 CASTER = re.compile(r"readback #(\d+) caster indirect rows\b.*? frame (\d+): (.*?) \| (.*)")
-MARKER = re.compile(r"caster completion marker #\d+ frame (\d+) reached=(true|false)\b")
+MARKER = re.compile(r"caster completion marker #(\d+) frame (\d+) reached=(true|false)\b")
 ROW = re.compile(r"(?:^|\s)(\d+):\[(\d+),\s*(\d+),\s*(\d+)\](?=\s|$)")
 STAGES = re.compile(r"\bstages=\[([^\]]*)\]")
 
@@ -26,6 +26,8 @@ class Frame:
     stages: str = "unknown"
     reached: int = 0
     unreached: int = 0
+    highest_reached: int | None = None
+    lowest_pending: int | None = None
 
     def observe(self, index, row, xyz, packets):
         # A partial sentinel triplet is not a usable indirect command either.
@@ -48,11 +50,16 @@ def summarize(lines):
             continue
         message = line.partition(PREFIX)[2]
         if match := MARKER.match(message):
-            frame = frames[int(match[1])]
-            if match[2] == "true":
+            index = int(match[1])
+            frame = frames[int(match[2])]
+            if match[3] == "true":
                 frame.reached += 1
+                if frame.highest_reached is None or index > frame.highest_reached:
+                    frame.highest_reached = index
             else:
                 frame.unreached += 1
+                if frame.lowest_pending is None or index < frame.lowest_pending:
+                    frame.lowest_pending = index
         elif match := CASTER.match(message):
             frame = frames[int(match[2])]
             packets = match[4].split("; ")
@@ -68,7 +75,8 @@ def report(lines):
         yield (f"frame={number} copied_indirect_rows={frame.copied} "
                f"last_registered_copy={last} stages=[{frame.stages}] "
                f"groups={frame.groups} max_xyz={frame.maximum} "
-               f"markers_reached={frame.reached} markers_unreached={frame.unreached}")
+               f"markers_reached={frame.reached} markers_unreached={frame.unreached} "
+               f"highest_reached_id={frame.highest_reached} lowest_pending_id={frame.lowest_pending}")
 
 
 def main():
