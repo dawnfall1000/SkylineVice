@@ -893,6 +893,163 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
     Ok(0)
 }
 
+// ---------------------------------------------------------------------------
+// AD5b: the same 08C10070 fade inside the native job 30 (02DA4F70 step 8).
+// ---------------------------------------------------------------------------
+
+/// The scene attachment 7 colour (`[0BF1A5C0]`, producer `04238DFD`) the job-30 fade draws
+/// into, resolved by record identity. Only attachments of the keyed factory are served: the
+/// attachment view of `sv_prim::startup_prim_keyedtarget::color_attachment` (never its sampled
+/// view), one mip, one layer, 2D.
+pub(crate) fn job30_fade_attachment(binding: &crate::startup_reader_chokes::NativeBinding) -> Result<vk::Extent2D> {
+    use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+    let NativeBinding::Image { role, image, view, format, extent, usage, range, .. } = binding else {
+        bail!("job-30 fade colour is a buffer binding")
+    };
+    ensure!(
+        *role == ImageRole::Color
+            && *image != vk::Image::null()
+            && *view != vk::ImageView::null()
+            && usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT)
+            && range.aspect_mask == vk::ImageAspectFlags::COLOR
+            && range.base_mip_level == 0
+            && range.level_count == 1
+            && range.base_array_layer == 0
+            && range.layer_count == 1
+            && extent.depth == 1
+            && extent.width != 0
+            && extent.height != 0
+            && *format != vk::Format::UNDEFINED,
+        "job-30 fade colour {binding:?} is not a single-plane 2D colour attachment"
+    );
+    Ok(vk::Extent2D { width: extent.width, height: extent.height })
+}
+
+/// Per-device, per-format pipeline of the job-30 fade (same program and state as the regular
+/// fade, `build_fade_pipeline`; the regular cache is left untouched).
+static JOB30_FADE_PIPELINE: Mutex<Option<(vk::Device, vk::Format, Arc<ProgressPipeline>)>> = Mutex::new(None);
+
+/// `RetailFadeDraw 08C10070` reached from `sub_5251F00` inside the native job 30: the
+/// draw block `05251F70` selects `v509` as colour with no depth, so `colour` is the
+/// scene attachment 7 engine record the step-4 selection resolved (`job30_ui`). Same
+/// vertices, blend, raster and program as `record_fade`; the target is the keyed attachment
+/// view of that record, recorded on the job's frame recording
+/// (`native_mainview::services::with_job_recording`) with LOAD/STORE and the shared reader
+/// image tracker for its barriers (`drain_first_init_of`, `begin_color_image_attachment`:
+/// the STORE -> LOAD/write dependency or the layout transition from the tracked state).
+/// The context scissor has no native owner in a job: the full target is used (logged once).
+/// Returns false when stock draws nothing (fade alpha <= 0 or NaN, `jbe 08C10CC4`).
+///
+/// # Safety
+/// `image` is the mapped retail image; called on the renderer worker inside a native render job.
+pub(crate) unsafe fn record_job30_fade(image: *const u8, colour: usize) -> Result<bool> {
+    let dword = |va: usize| unsafe { image.add(va + SHIFT).cast::<u32>().read_unaligned() };
+    ensure!(!image.is_null() && colour != 0, "job-30 fade without an image or a colour record");
+    let fade = f32::from_bits(dword(fade_value()));
+    let Some(alpha) = fade_alpha(fade) else {
+        return Ok(false);
+    };
+    let blend_id = (dword(fade_state()) >> 16) as u16;
+    ensure!(blend_id != FADE_INIT_BLEND_ID, "fade blend id {blend_id:#06x} was never registered by the map warmup");
+    let rgb = dword(fade_rgb());
+
+    // The record keys scene attachment 7 (skylinevice_adopt_scene_attachment); its backing
+    // `[record+8]` keys the keyedtarget publication with the attachment view.
+    let backing = unsafe { (colour as *const usize).add(1).read_unaligned() };
+    {
+        let owners = sv_frame::startup_scene_registry::SCENE_ATTACHMENTS
+            .lock()
+            .ok()
+            .context("scene attachment lock poisoned")?;
+        let adopted = owners[7].as_ref().map(|owner| owner.target.binding().title);
+        ensure!(
+            adopted == Some(colour),
+            "job-30 fade colour {colour:#x} is not scene attachment 7 (adopted {adopted:#x?})"
+        );
+    }
+    let binding = sv_prim::startup_prim_keyedtarget::color_attachment(image.addr(), backing, colour)?
+        .with_context(|| format!("job-30 fade colour {colour:#x} (backing {backing:#x}) has no keyed colour attachment"))?;
+    let extent = job30_fade_attachment(&binding)?;
+    let crate::startup_reader_chokes::NativeBinding::Image { image: vk_image, view, format, .. } = &binding else {
+        unreachable!()
+    };
+    let (vk_image, view, format) = (*vk_image, *view, *format);
+    sv_core::startup_guard_log::observe_once("job 30 fade scissor", 0, || {
+        "SkylineVice job 30 fade (08C10070): the context scissor has no native owner inside the job; the full \
+         target rectangle is used"
+            .to_string()
+    });
+    let full = vk::Rect2D { offset: vk::Offset2D::default(), extent };
+    let (viewport, scissor) = ui_rectangles(
+        [0.0, 0.0, extent.width as f32, extent.height as f32, 0.0, 1.0],
+        [0, 0, i32::try_from(extent.width)?, i32::try_from(extent.height)?],
+        extent,
+        full,
+    )?;
+
+    let memory = with_startup_device(|instance, physical, _| {
+        Ok(unsafe { instance.get_physical_device_memory_properties(physical) })
+    })?;
+    let readiness = with_effect_view(false, |view| {
+        let effects = view.effects.as_ref().context("missing mounted effects")?;
+        ensure!(effects.renderer == view.owner, "effects belong to another renderer");
+        Ok(Arc::clone(&effects.readiness))
+    })?;
+    // The job's segments are the regular frame owner's active recording (services.rs).
+    let frame = WORKER_CONTEXT.with_borrow(|context| {
+        context
+            .first_frame
+            .as_ref()
+            .and_then(|frame| frame.commands.active())
+            .context("job-30 fade without an active frame recording")
+    })?;
+    with_startup_device(|_, _, device| {
+        let pipeline = {
+            let mut cache = JOB30_FADE_PIPELINE.lock().map_err(|_| anyhow::anyhow!("job-30 fade pipeline cache poisoned"))?;
+            if cache.as_ref().is_none_or(|(owner, cached, _)| *owner != device.handle() || *cached != format) {
+                *cache = Some((device.handle(), format, Arc::new(build_fade_pipeline(device, &readiness, format)?)));
+            }
+            Arc::clone(&cache.as_ref().expect("job-30 fade pipeline").2)
+        };
+        let mut buffer = unsafe {
+            OwnedBuffer::allocate(
+                device,
+                &memory,
+                PROGRESS_VERTEX_BYTES as u64,
+                vk::BufferUsageFlags::VERTEX_BUFFER,
+                vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+            )?
+        };
+        unsafe { buffer.write_full(&fade_vertices(rgb, alpha))? };
+        let slice = ProgressVertices { buffer: buffer.handle(), offset: 0, size: PROGRESS_VERTEX_BYTES as u64 };
+        let backing: crate::startup_reader_chokes::Lease = Arc::new(FadeBacking { _pipeline: Arc::clone(&pipeline), _vertices: buffer });
+        crate::native_mainview::services::with_job_recording(&mut |rec| {
+            ensure!(
+                rec.key == Some(frame.key()) && rec.command == frame.command_buffer() && rec.dynamic_rendering,
+                "job-30 fade recording is not the active frame recording"
+            );
+            (rec.retain)(Arc::clone(&backing))?;
+            crate::startup_reader_chokes::drain_first_init_of(rec, image.addr(), vk_image)?;
+            crate::startup_reader_chokes::begin_color_image_attachment(rec, image.addr(), &binding)?;
+            let attachment = [rendering_attachment(view, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)];
+            let scope = vk::RenderingInfo::default().layer_count(1).render_area(full).color_attachments(&attachment);
+            // The barrier was recorded by the tracker above; the scope opens with none.
+            unsafe { record_load_scope(rec.device, rec.command, &[], &scope, || pipeline.record(frame, slice, &identity_transforms(), viewport, scissor)) }
+        })?;
+        Ok(())
+    })?;
+    if sv_core::svtrace::on() {
+        sv_core::svtrace::emit("native.draw", |e| {
+            e.site(0x08c1_0070)
+                .owner("ui.job30_fade")
+                .u("count", u64::from(PROGRESS_VERTEX_COUNT))
+                .u("alpha", u64::from(alpha))
+                .target(colour as u64, format.as_raw(), extent.width, extent.height);
+        });
+    }
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -965,6 +1122,37 @@ mod tests {
         state.bind(1, 0, true);
         assert!(state.take_dirty());
         assert!(!state.take_dirty());
+    }
+
+    #[test]
+    fn job30_fade_takes_only_a_single_plane_colour_attachment() {
+        use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+        use ash::vk::Handle;
+        let binding = |role, usage, level_count, depth| NativeBinding::Image {
+            owner: "keyedtarget",
+            role,
+            image: vk::Image::from_raw(1),
+            view: vk::ImageView::from_raw(2),
+            format: vk::Format::R8G8B8A8_UNORM,
+            extent: vk::Extent3D { width: 1920, height: 1080, depth },
+            usage,
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                .level_count(level_count)
+                .layer_count(1),
+            dimensions: (1, 1),
+            clear: None,
+            lease: Arc::new(()),
+        };
+        let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED;
+        assert_eq!(
+            job30_fade_attachment(&binding(ImageRole::Color, usage, 1, 1)).unwrap(),
+            vk::Extent2D { width: 1920, height: 1080 }
+        );
+        assert!(job30_fade_attachment(&binding(ImageRole::Sampled, usage, 1, 1)).is_err(), "sampled view");
+        assert!(job30_fade_attachment(&binding(ImageRole::Color, vk::ImageUsageFlags::SAMPLED, 1, 1)).is_err());
+        assert!(job30_fade_attachment(&binding(ImageRole::Color, usage, 2, 1)).is_err(), "one mip");
+        assert!(job30_fade_attachment(&binding(ImageRole::Color, usage, 1, 2)).is_err(), "2D");
     }
 
     #[test]

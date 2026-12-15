@@ -14,7 +14,7 @@
 //! | 5 | `02DA54A8..02DA739D` | `sub_1203FF0`, TLS flag stores, `BuildRetailRegularContextConstantPayloads` and the ordered-UI composite bank passes; bit 2 `PrepareSelectedRenderTargets(ctx, 15, 0, 0)` | omitted by name |
 //! | 6 | `02DA73FC`/`02DA744C`..`02DA766E` | range 183 when `v509` and `UiCompositePostBank` has work: LUT bake x2, composite compute, `sub_12DE6D0` x2 | range 183 selected when stock would; recorders omitted (W11) |
 //! | 7 | `02DA7683..02DA797B` | `MarkRetailOrderedUiRenderCallback`, `02F5F0C0(v509, 0)` arms | gate bytes logged once ([`super::job30_ui::observe_step7`]); composite omitted by name (wave 2) |
-//! | 8 | `02DA7836..02DA7876` | `sub_5251F00(0)`, `DrawRetailQrCode`, scheduler once-byte, `DrawOrderedUiRecordBanks(0)`, `sub_5251F00(1)` | [`super::job30_ui::step8`]: fade and QR gates evaluated, each requested draw omitted by name; Scaleform target override set from step 4 ([`super::job30_ui::Job30UiScope`]) |
+//! | 8 | `02DA7836..02DA7876` | `sub_5251F00(0)`, `DrawRetailQrCode`, scheduler once-byte, `DrawOrderedUiRecordBanks(0)`, `sub_5251F00(1)` | [`super::job30_ui::step8`]: both fades drawn natively into the step-4 colour record (scene attachment 7) when their gate holds (AD5b), QR and record banks omitted by name; Scaleform target override with the resolved engine records set from step 4 ([`super::job30_ui::Job30UiScope`]) |
 //! | 9 | `02DA7907..02DA7A5E` | span submit, `PopRendererStateStack`, tail `02F5F0C0`, `ActivateCameraForRendererWorker(0, 1)`, context depth/stencil defaults, `fs:-0xA3C` restore, `EndRenderPhaseJob` | omitted except the TLS restore and the job-scope end |
 //!
 //! The last native write onto the selected output (when any recorder made one) is handed to the
@@ -108,6 +108,18 @@ impl SelectorTitle for LiveSelector<'_> {
     }
 }
 
+/// The live step-8 draws (AD5b): the job-30 fade owner of `ui/startup_ui_composite.rs`.
+struct LiveDraws {
+    image: *const u8,
+}
+
+impl job30_ui::Step8Draws for LiveDraws {
+    fn fade(&self, colour: std::num::NonZeroUsize) -> Result<bool> {
+        // SAFETY: `image` is the mapped retail image of the running job (run_body).
+        unsafe { crate::startup_output::startup_regular_ui::startup_ui_context::record_job30_fade(self.image, colour.get()) }
+    }
+}
+
 /// What one job-30 run did (log and tests).
 #[derive(Debug, Default)]
 pub(crate) struct Job30Run {
@@ -197,7 +209,7 @@ impl Job30 {
         run.selection = Some(selection);
         let live = LiveSelector { mem: &mem, tls: tls_base };
         // AB11 section 6: the Scaleform default target of this job follows the step-4 selection.
-        let ui_target = job30_ui::target_for(run.view, &selection);
+        let ui_target = job30_ui::target_for(run.view, &selection, &live, &job30_ui::LiveSceneRecords);
         let _ui_scope = job30_ui::Job30UiScope::enter(ui_target);
 
         // Step 5.
@@ -235,7 +247,7 @@ impl Job30 {
         }
 
         // Step 8 (02DA7836..02DA7876) in stock order.
-        run.step8 = Some(job30_ui::step8(&live, &ui_target, &omit));
+        run.step8 = Some(job30_ui::step8(&live, &ui_target, &omit, &LiveDraws { image }));
 
         // Step 9.
         omit(
