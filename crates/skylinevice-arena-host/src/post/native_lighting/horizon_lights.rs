@@ -134,6 +134,8 @@ pub enum FrameSource {
 pub struct FrameScalar {
     pub value: u32,
     pub source: FrameSource,
+    /// Full pointer before the stock 32-bit storage-base subtraction.
+    raw: u64,
 }
 
 /// 036BAC8B..036BACB1.
@@ -148,7 +150,18 @@ pub fn frame_scalar(title: &dyn TitleRead) -> Result<FrameScalar> {
         (title.u64(Addr::Global(FRAME_FALLBACK_CELL))?, FrameSource::Fallback)
     };
     let base = title.u32(Addr::Global(FRAME_BASE_CELL))?;
-    Ok(FrameScalar { value: (raw as u32).wrapping_sub(base), source })
+    Ok(FrameScalar { value: (raw as u32).wrapping_sub(base), source, raw })
+}
+
+/// CS340 loads the A150 descriptor at USER[2]+0x280 (PC 0x74) and reads
+/// exactly two words at s7+0x114 (PC 0x8c). Keep the immediate offset in
+/// the private descriptor and relocate s7 to zero for this dispatch only.
+fn capture_cs340_block(title: &dyn TitleRead, raw: u64) -> Result<Arc<[u8]>> {
+    ensure!(raw != 0, "null frame block");
+    raw.checked_add(0x11b).context("frame block address overflow")?;
+    let mut block = [0u8; 0x120];
+    title.bytes(Addr::Ptr(raw + 0x114), &mut block[0x114..0x11c])?;
+    Ok(Arc::from(block))
 }
 
 /// The five semantic ids at `0B4234E0..0B4234E8` (`startup_lod_lights_configs.rs` publishes
@@ -186,6 +199,7 @@ pub struct HorizonRequest {
     pub guest_args: u64,
     pub guest_visible: u64,
     pub frame: FrameScalar,
+    cs340_block: Option<Arc<[u8]>>,
     pub groups: [u32; 3],
 }
 
@@ -230,6 +244,10 @@ impl HorizonRequest {
         let qword = |va| title.u64(Addr::Global(va));
         let (mut cull_selector, mut draw_selector, mut effect, mut recipe, mut args, mut visible) = (0, 0, 0, 0, 0, 0);
         note("cull selector 0A9123B8", byte(CULL_SELECTOR_CELL).map(|v| cull_selector = v));
+        let mut cs340_block = None;
+        if cull_selector == 6 && let Some(f) = frame {
+            note("CS340 A150 frame+0x114", capture_cs340_block(title, f.raw).map(|b| cs340_block = Some(b)));
+        }
         note("draw selector 0A9123B7", byte(DRAW_SELECTOR_CELL).map(|v| draw_selector = v));
         note("DistantObjects effect 0CD29000", qword(EFFECT_CELL).and_then(|v| {
             ensure!(v != 0, "null (stock reads [effect+0xC68] at 036BAD8D)");
@@ -254,6 +272,7 @@ impl HorizonRequest {
             guest_args: args,
             guest_visible: visible,
             frame: frame.context("frameScalar")?,
+            cs340_block,
             groups: cull_groups(lights),
         })
     }
@@ -468,6 +487,19 @@ fn record_cull(image: usize, request: &HorizonRequest, ops: &[HorizonOp], buffer
                     }
                     cx.set_user_dwords(usize::from(first), &values[..fit])?;
                 }
+                HorizonOp::Dispatch { groups } if request.cull_selector == 6 => {
+                    let window = crate::startup_native_pass_slots::linked_scalar_window(&layout);
+                    ensure!(
+                        (stage.family, stage.ordinal) == (5, 340) && matches!(window, Some((6, 2..))),
+                        "MV-15 horizon cannot relocate A150 for stage {stage:?} scalar window {window:?}"
+                    );
+                    let block = request.cs340_block.as_ref().context("missing CS340 A150 frame snapshot")?;
+                    cx.set_user_dwords(7, &[0])?;
+                    let dispatched = crate::startup_compute_items::dispatch_horizon(cx, groups, Arc::clone(block));
+                    let restored = cx.set_user_dwords(7, &[request.frame.value]);
+                    dispatched?;
+                    restored?;
+                }
                 HorizonOp::Dispatch { groups } => cx.dispatch(groups)?,
                 _ => {}
             }
@@ -674,6 +706,7 @@ mod tests {
         t.put_u64(Addr::Global(FRAME_ROOT_CELL), ROOT);
         t.put_u64(Addr::Ptr(ROOT + 0x760), OWNER);
         t.put_u64(Addr::Ptr(OWNER + 0x150), 1000);
+        t.put(Addr::Ptr(1000 + 0x114), &[0xA5; 8]);
         t.put_u64(Addr::Global(FRAME_FALLBACK_CELL), 5000);
         t.put_u32(Addr::Global(FRAME_BASE_CELL), 400);
         t
@@ -702,10 +735,10 @@ mod tests {
     #[test]
     fn frame_scalar_takes_both_stock_sources() {
         let t = title(1, 1);
-        assert_eq!(frame_scalar(&t).unwrap(), FrameScalar { value: 600, source: FrameSource::Owner });
+        assert_eq!(frame_scalar(&t).unwrap(), FrameScalar { value: 600, source: FrameSource::Owner, raw: 1000 });
         let mut zero = title(1, 1);
         zero.put_u64(Addr::Ptr(OWNER + 0x150), 0);
-        assert_eq!(frame_scalar(&zero).unwrap(), FrameScalar { value: 4600, source: FrameSource::Fallback });
+        assert_eq!(frame_scalar(&zero).unwrap(), FrameScalar { value: 4600, source: FrameSource::Fallback, raw: 5000 });
         let mut null = title(1, 1);
         null.put_u64(Addr::Ptr(ROOT + 0x760), 0);
         assert_eq!(frame_scalar(&null).unwrap().source, FrameSource::Fallback);
@@ -717,6 +750,40 @@ mod tests {
         let mut no_root = title(1, 1);
         no_root.put_u64(Addr::Global(FRAME_ROOT_CELL), 0);
         assert!(frame_scalar(&no_root).is_err());
+    }
+
+    #[test]
+    fn cs340_captures_the_selected_full_pointer_and_preserves_p5() {
+        let raw = 0x1_0000_0000 + 1000;
+        for source in [FrameSource::Owner, FrameSource::Fallback] {
+            let mut t = title(2, 4);
+            match source {
+                FrameSource::Owner => t.put_u64(Addr::Ptr(OWNER + 0x150), raw),
+                FrameSource::Fallback => {
+                    t.put_u64(Addr::Ptr(OWNER + 0x150), 0);
+                    t.put_u64(Addr::Global(FRAME_FALLBACK_CELL), raw);
+                }
+            }
+            t.put(Addr::Ptr(raw + 0x114), &[1, 2, 3, 4, 5, 6, 7, 8]);
+            let request = HorizonRequest::capture(&t).unwrap();
+            t.put(Addr::Ptr(raw + 0x114), &[0; 8]);
+            assert_eq!(request.frame.source, source);
+            assert_eq!(request.scalars(), [2, 600]);
+            let mut expected = [0; 0x120];
+            expected[0x114..0x11c].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
+            assert_eq!(request.cs340_block.as_deref(), Some(expected.as_slice()));
+        }
+    }
+
+    #[test]
+    fn only_cs340_requires_both_words_of_the_frame_block() {
+        let mut t = title(2, 4);
+        t.put_u64(Addr::Ptr(ROOT + 0x760), 0);
+        t.put(Addr::Ptr(5000 + 0x114), &[0; 7]);
+        let error = HorizonRequest::capture(&t).unwrap_err().to_string();
+        assert!(error.contains("CS340 A150"), "{error}");
+        t.put_u8(Addr::Global(CULL_SELECTOR_CELL), 4);
+        assert!(HorizonRequest::capture(&t).unwrap().cs340_block.is_none());
     }
 
     #[test]

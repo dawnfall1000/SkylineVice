@@ -52,6 +52,7 @@
 
 use crate::startup_compute_item::{Admission, ItemCx, ItemTables, run_entry};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use sv_prim::bind_tables::{BindTables, SlotClass};
 use sv_prim::startup_prim_rawview::RootBacking;
 use sv_frame::FrameGeneration;
 use sv_frame::renderer_context::{DispatchItem, SelectedProgram};
@@ -660,16 +661,33 @@ fn indirect_dependency(backing: &RootBacking) -> vk::BufferMemoryBarrier2<'stati
 pub(crate) fn dispatch_item_indirect(cx: &ItemCx, root: usize) -> Result<()> {
     let backing = crate::startup_prim_grid_roots::resolve_root(cx.image, root)
         .with_context(|| format!("08543148 has no live indirect grid root {root:#x}"))?;
-    dispatch_with_groups(cx, DispatchGroups::indirect(root, backing)?)
+    dispatch_with_groups(cx, DispatchGroups::indirect(root, backing)?, None)
 }
 
 /// `ctx == 0` dispatch of the current scope's item (`cx`): an owned snapshot of the sticky item,
 /// recorded on the scope's frame generation, at FIFO drain for JobServices.
 pub(crate) fn dispatch_item(cx: &ItemCx, groups: [u32; 3]) -> Result<()> {
-    dispatch_with_groups(cx, DispatchGroups::Direct(groups))
+    dispatch_with_groups(cx, DispatchGroups::Direct(groups), None)
 }
 
-fn dispatch_with_groups(cx: &ItemCx, groups: DispatchGroups) -> Result<()> {
+const HORIZON_FRAME: SlotKey = SlotKey { stage: 0, table: crate::startup_reader_draws::Table::A, slot: 150, dword: 80 };
+const HORIZON_BYTES: u16 = 0x120;
+
+/// CS340 loads the frame descriptor at USER[2]+0x280, then reads two dwords
+/// at s7+0x114. The producer rebases s7 to zero for this owned frame block.
+pub(crate) fn dispatch_horizon(cx: &ItemCx, groups: [u32; 3], block: Arc<[u8]>) -> Result<()> {
+    dispatch_with_groups(cx, DispatchGroups::Direct(groups), Some(block))
+}
+
+fn horizon_tables(tables: &BindTables, block: Arc<[u8]>) -> Result<BindTables> {
+    ensure!(block.len() == usize::from(HORIZON_BYTES), "CS340 frame block has {} bytes, expected 0x120", block.len());
+    let mut local = tables.clone();
+    let compute = local.compute.as_mut().context("CS340 needs the job compute domain")?;
+    compute.bind_owned_cpu(SlotClass::C0, (HORIZON_FRAME.slot << 2) | 1, block, HORIZON_BYTES)?;
+    Ok(local)
+}
+
+fn dispatch_with_groups(cx: &ItemCx, groups: DispatchGroups, horizon: Option<Arc<[u8]>>) -> Result<()> {
     // t_9035cb1c finding 2: state found stale at entry was dropped; refuse by name first.
     if cx.stale().is_some() {
         cx.check_recording()?;
@@ -683,6 +701,16 @@ fn dispatch_with_groups(cx: &ItemCx, groups: DispatchGroups) -> Result<()> {
         bail!("{selected:?} dispatch {groups:?} out of scope: {why}");
     }
     let route = route(cx.image, selected.name, &selected.ready, selected.stage)?;
+    if horizon.is_some() {
+        ensure!(matches!(cx.tables, ItemTables::Job { .. }), "CS340 frame block needs job bind tables");
+        ensure!(
+            selected.name == "DistantObjects" && selected.source.technique == 6 && selected.source.variation == 0
+                && selected.stage == (StageId { family: 5, ordinal: 340 })
+                && route.keys.contains(&HORIZON_FRAME)
+                && route.plan.slots.iter().any(|(key, _)| *key == HORIZON_FRAME),
+            "unexpected horizon program or missing CS340 A150 dword 80: {selected:?}"
+        );
+    }
     if groups.empty() {
         // 00920B80 with an empty grid emits nothing.
         return Ok(());
@@ -701,6 +729,10 @@ fn dispatch_with_groups(cx: &ItemCx, groups: DispatchGroups) -> Result<()> {
         // The job's JobServices tables: resolved and recorded when the job drains its FIFO
         // queue, after every publication queued before this dispatch (t_9035cb1c finding 4).
         ItemTables::Job { .. } => cx.read_tables(move |tables| {
+            // Snapshot only at FIFO drain so preceding job publications are visible.
+            // The relocated A150 must never replace a sibling dispatch's frame input.
+            let local = horizon.map(|block| horizon_tables(tables, block)).transpose()?;
+            let tables = local.as_ref().unwrap_or(tables);
             let binds = crate::startup_reader_draws::compute_descriptors_in(image, tables, &route.keys, &route.plan.slots)?;
             record_item(image, &route, binds, &item, groups, active)
         }),
@@ -1170,6 +1202,25 @@ unsafe fn record(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn horizon_dispatch_keeps_the_job_frame_binding_intact() -> Result<()> {
+        use sv_prim::bind_tables::Bound;
+        let mut job = BindTables::new(true);
+        let saved: Arc<[u8]> = vec![3; 16].into();
+        job.compute.as_mut().unwrap().bind_owned_cpu(SlotClass::C0, (150 << 2) | 1, saved.clone(), 16)?;
+        let block: Arc<[u8]> = vec![7; 0x120].into();
+        let local = horizon_tables(&job, block.clone())?;
+        for (tables, expected) in [(&job, &saved), (&local, &block)] {
+            let domain = tables.compute.as_ref().unwrap();
+            assert!(matches!(domain.get(SlotClass::C0, 150), Some(Bound::OwnedCpu { bytes, .. }) if Arc::ptr_eq(bytes, expected)));
+            assert_eq!(domain.pending_len(SlotClass::C0, 150), Some(expected.len() as u16));
+            assert!(tables.gfx.get(SlotClass::C0, 150).unwrap().is_null());
+        }
+        assert!(horizon_tables(&job, saved).is_err());
+        assert!(horizon_tables(&BindTables::new(false), block).is_err());
+        Ok(())
+    }
 
     #[test]
     fn depth_pyramid_push_preserves_inverse_extents_and_requires_relocated_words() -> Result<()> {
