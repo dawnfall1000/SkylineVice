@@ -94,6 +94,7 @@ pub struct EagerTexture {
     _owner: DestinationOwner,
     image: vk::Image,
     view: vk::ImageView,
+    usage: vk::ImageUsageFlags,
     device: ash::Device,
     upload_point: UploadPoint,
 }
@@ -109,6 +110,11 @@ impl EagerTexture {
 
     pub fn image(&self) -> vk::Image {
         self.image
+    }
+
+    /// Includes the caller's extra flags passed at image creation.
+    pub fn usage(&self) -> vk::ImageUsageFlags {
+        self.usage
     }
 
     pub fn view(&self) -> vk::ImageView {
@@ -337,6 +343,7 @@ pub fn realize_eager_texture_with_usage<H: EagerTextureHost>(
             _owner: texture.owner,
             image: texture.image,
             view: texture.view,
+            usage,
             device: texture.device,
             upload_point,
         })

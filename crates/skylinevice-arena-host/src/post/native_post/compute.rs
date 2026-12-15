@@ -2029,6 +2029,7 @@ pub(crate) fn sampled_pairs(spirv: &[u32]) -> Result<BTreeSet<(u32, u32)>> {
 // ------------------------------------------------------------------ device input and program
 
 /// The logical device the program is built on, supplied by its owner.
+#[derive(Clone)]
 pub(crate) struct ComputeDevice {
     pub device: ash::Device,
     pub instance: ash::Instance,

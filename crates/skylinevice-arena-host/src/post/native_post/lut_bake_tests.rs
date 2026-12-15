@@ -311,6 +311,23 @@ fn mounted_lut_uses_selector_not_config_index_and_preserves_guest_pass() {
     let (request, selected) = select_lut_pass(&bake, &effect, bytes).unwrap();
     assert_eq!((request.effect, request.technique_ordinal, request.relative_pass), ("postfx_lut", 16, 0));
     assert_eq!((selected.technique_hash, selected.absolute_pass, selected.stage.ordinal), (0xFA48_CC28, 21, 952));
+    let identity = ProgramIdentity {
+        effect: EFFECT,
+        technique_ordinal: 16,
+        technique_hash: 0xFA48_CC28,
+        relative_pass: 0,
+        absolute_pass: 21,
+        stage: StageId { family: 5, ordinal: 952 },
+        workgroup: [8, 8, 1],
+    };
+    check_program(request, selected, identity).unwrap();
+    for wrong in [
+        ProgramIdentity { absolute_pass: 24, ..identity },
+        ProgramIdentity { stage: StageId { family: 5, ordinal: 955 }, ..identity },
+        ProgramIdentity { technique_ordinal: 19, ..identity },
+    ] {
+        assert!(check_program(request, selected, wrong).is_err());
+    }
     bake.first_pass = Some(21);
     assert_eq!(select_lut_pass(&bake, &effect, bytes).unwrap().1, selected);
     bake.first_pass = Some(0);
@@ -363,6 +380,38 @@ fn dictionary_lut_requires_a_float_colour_volume() {
     ] {
         assert!(check_dictionary_volume(bad).is_err(), "{bad:?}");
     }
+}
+
+#[test]
+fn dictionary_facts_preserve_default_view_and_publication_generation() {
+    use ash::vk::Handle;
+    let image = vk::Image::from_raw(1);
+    let view = vk::ImageView::from_raw(2);
+    let desc = TxdViewDescription {
+        format: vk::Format::R16G16B16A16_SFLOAT,
+        components: vk::ComponentMapping { r: vk::ComponentSwizzle::B, ..Default::default() },
+        extent: vk::Extent3D { width: 33, height: 33, depth: 33 },
+        mip_levels: 3, array_layers: 1,
+        view_type: vk::ImageViewType::TYPE_3D,
+        range: vk::ImageSubresourceRange {
+            aspect_mask: vk::ImageAspectFlags::COLOR,
+            base_mip_level: 0, level_count: 3, base_array_layer: 0, layer_count: 1,
+        },
+    };
+    let usage = vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_SRC;
+    let token = 0x1234_5678_aaaa_bbbb;
+    let facts = dictionary_facts(desc, image, view, usage, token).unwrap();
+    assert_eq!((facts.image, facts.view), (image, view));
+    assert_eq!((facts.usage, facts.view_usage), (usage, usage));
+    assert_eq!((facts.image_type, facts.view_type), (vk::ImageType::TYPE_3D, desc.view_type));
+    assert_eq!((facts.extent, facts.mips, facts.layers), (desc.extent, 3, 1));
+    assert_eq!((facts.view_format, facts.components.r), (desc.format, vk::ComponentSwizzle::B));
+    assert_eq!((facts.view_range.level_count, facts.view_range.layer_count), (3, 1));
+    assert_eq!((facts.samples, facts.tiling), (vk::SampleCountFlags::TYPE_1, vk::ImageTiling::OPTIMAL));
+    assert_eq!(facts.allocation_generation, token as u64);
+    assert!(dictionary_facts(desc, image, view, usage, 0).is_err());
+    assert!(dictionary_facts(desc, image, view, vk::ImageUsageFlags::TRANSFER_DST, token).is_err());
+    assert!(dictionary_facts(desc, image, vk::ImageView::null(), usage, token).is_err());
 }
 
 #[test]
@@ -424,7 +473,7 @@ struct Owners {
 }
 
 fn resolved(owner: &str) -> ResolvedImage {
-    ResolvedImage { owner: owner.into(), image: vk::Image::null(), view: vk::ImageView::null(), lease: Arc::new(()) }
+    ResolvedImage { owner: owner.into(), image: vk::Image::null(), view: vk::ImageView::null(), facts: None, lease: Arc::new(()) }
 }
 
 impl LutOwners for Owners {
@@ -450,6 +499,9 @@ fn mixed_row_retains_resolved_leases_in_call_order() {
     let calls = [call(0, false), call(T, false), missing];
     let report = row(&m, &calls, &Owners { sampled: vec![TEX + 0x1000], target: true });
     assert_eq!(report.resolved.len(), calls.len());
+    assert_eq!(report.programs.len(), calls.len());
+    assert!(report.programs.iter().all(Option::is_none), "CPU-only owners never create a device");
+    assert_eq!(report.bakes.iter().map(|b| b.call).collect::<Vec<_>>(), calls);
     assert!(report.lines[0].contains("raster arm") && report.resolved[0].is_none());
     assert!(report.lines[1].contains(DISPATCH_FRONTIER));
     assert!(report.lines[2].contains("MissingPublication") && report.resolved[2].is_none());
