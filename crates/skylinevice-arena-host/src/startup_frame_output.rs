@@ -784,7 +784,7 @@ impl FrameOutput {
         unsafe {
             device.begin_command_buffer(command, &vk::CommandBufferBeginInfo::default()
                 .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))
-                .context("begin abandon transition command buffer")?;
+                .context("begin abandon transition command buffer")?; #[allow(unused_unsafe)] unsafe { sv_vkcore::vk_diag::mark_begin(command) };
             let barrier = vk::ImageMemoryBarrier2::default()
                 .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
                 .dst_stage_mask(vk::PipelineStageFlags2::NONE)

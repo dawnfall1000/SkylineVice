@@ -662,7 +662,7 @@ impl UploadQueue {
                 command,
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
-            )?;
+            )?; #[allow(unused_unsafe)] unsafe { crate::vk_diag::mark_begin(command) };
             // Queue submission makes preceding host writes available (after
             // any required noncoherent flush). The barriers below deal with
             // the destination's GPU dependencies and image layouts.

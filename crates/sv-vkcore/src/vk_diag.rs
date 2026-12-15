@@ -163,6 +163,23 @@ pub unsafe fn install(instance: &Instance, device: &Device, queue: vk::Queue, fe
     );
 }
 
+/// A checkpoint right after `vkBeginCommandBuffer` of a side submission (uploads, clears,
+/// lane work), labelled with the caller's file and line.
+///
+/// # Safety
+/// As [`mark`].
+#[track_caller]
+#[inline]
+pub unsafe fn mark_begin(command: vk::CommandBuffer) {
+    if !active() {
+        return;
+    }
+    let at = std::panic::Location::caller();
+    unsafe {
+        mark(command, Crumb { label: at.file(), va: at.line(), invocation: 0, frame_generation: 0, phase: Phase::Enter })
+    };
+}
+
 /// Record `crumb` as the next checkpoint of `command`. No-op unless breadcrumbs are active.
 ///
 /// # Safety

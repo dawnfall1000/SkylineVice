@@ -970,7 +970,7 @@ mod tests {
                 cb,
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
-            )?;
+            )?; #[allow(unused_unsafe)] unsafe { sv_vkcore::vk_diag::mark_begin(cb) };
             device.cmd_pipeline_barrier(
                 cb,
                 vk::PipelineStageFlags::TOP_OF_PIPE,

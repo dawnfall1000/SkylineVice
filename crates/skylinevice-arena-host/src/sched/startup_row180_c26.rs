@@ -1847,7 +1847,7 @@ mod tests {
             ctx[0x1251C..0x12520].copy_from_slice(&3u32.to_le_bytes());
             device
                 .begin_command_buffer(command, &vk::CommandBufferBeginInfo::default())
-                .unwrap();
+                .unwrap(); #[allow(unused_unsafe)] unsafe { sv_vkcore::vk_diag::mark_begin(command) };
             let mut leases = Vec::new();
             let extent = chokes::begin_rendering(
                 &mut chokes::Recording {

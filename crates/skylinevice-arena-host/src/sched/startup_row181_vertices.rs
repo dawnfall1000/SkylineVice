@@ -387,7 +387,7 @@ impl Uploader {
                 command,
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
-            )?;
+            )?; #[allow(unused_unsafe)] unsafe { sv_vkcore::vk_diag::mark_begin(command) };
             // Host writes become available to the device at submission.
             device.cmd_copy_buffer(
                 command,
@@ -910,7 +910,7 @@ mod tests {
                         .level(vk::CommandBufferLevel::PRIMARY)
                         .command_buffer_count(1),
                 )?[0];
-                device.begin_command_buffer(command, &vk::CommandBufferBeginInfo::default())?;
+                device.begin_command_buffer(command, &vk::CommandBufferBeginInfo::default())?; #[allow(unused_unsafe)] unsafe { sv_vkcore::vk_diag::mark_begin(command) };
                 device.cmd_copy_buffer(
                     command,
                     lease.buffer(),

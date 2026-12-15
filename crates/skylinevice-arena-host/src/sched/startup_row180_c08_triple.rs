@@ -1133,7 +1133,7 @@ mod tests {
                 .unwrap()[0];
             device
                 .begin_command_buffer(cb, &vk::CommandBufferBeginInfo::default())
-                .unwrap();
+                .unwrap(); #[allow(unused_unsafe)] unsafe { sv_vkcore::vk_diag::mark_begin(cb) };
             // 16 records x 8 bytes: fill ids = 7, then epoch words through an update (id/epoch interleaved)
             let mut data = Vec::new();
             for i in 0..16u32 {

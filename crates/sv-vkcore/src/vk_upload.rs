@@ -100,7 +100,7 @@ impl ImageUploadContext<'_> {
                     &vk::CommandBufferBeginInfo::default()
                         .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
                 )
-                .context("begin sampled image upload")?;
+                .context("begin sampled image upload")?; #[allow(unused_unsafe)] unsafe { crate::vk_diag::mark_begin(command) };
             let image = pending.atlas.as_ref().unwrap().image;
             let to_transfer = image_barrier(image)
                 .old_layout(vk::ImageLayout::UNDEFINED)

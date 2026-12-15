@@ -4580,7 +4580,7 @@ mod tests {
                 cmd,
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
-            )?;
+            )?; #[allow(unused_unsafe)] unsafe { sv_vkcore::vk_diag::mark_begin(cmd) };
             let sub = |layers| vk::ImageSubresourceLayers {
                 aspect_mask: vk::ImageAspectFlags::COLOR,
                 mip_level: 0,

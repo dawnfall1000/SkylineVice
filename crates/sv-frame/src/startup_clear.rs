@@ -457,7 +457,7 @@ mod tests {
             )?;
             device.bind_buffer_memory(readback.buffer, readback.memory, 0)?;
 
-            device.begin_command_buffer(command, &vk::CommandBufferBeginInfo::default())?;
+            device.begin_command_buffer(command, &vk::CommandBufferBeginInfo::default())?; #[allow(unused_unsafe)] unsafe { sv_vkcore::vk_diag::mark_begin(command) };
             let whole_image = |aspect| {
                 vk::ImageSubresourceRange::default()
                     .aspect_mask(aspect)
