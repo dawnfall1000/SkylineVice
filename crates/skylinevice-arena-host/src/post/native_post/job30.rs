@@ -133,6 +133,25 @@ impl job30_ui::Step8Draws for LiveDraws {
     }
 
     fn ordered_banks(&self) -> Result<()> {
+        // 018E4600 calls CompositeRetailOrderedUiHdrOutput 018E4F80 unconditionally; its body runs
+        // only when `g_retailActiveRenderCallbackRecord` 0E6B7038 (two qwords, +0 / +0x10) is
+        // empty, which is the in-game job-30 case (the regular callback sets it). That body
+        // switches to legacy range 184 and loads `RendererOutputColorTargetArray[selected]`
+        // (018E5075..507C), a table that is null natively, and composites the ordered UI. Until
+        // that composite has its native owner the stock call would dereference absent console
+        // data (live2t crash at 018E507C): refuse by name instead (AGENTS refusal class b).
+        let record = |offset: usize| unsafe {
+            self.image
+                .add(0x0E6B_7038 + offset + 0x10000)
+                .cast::<u64>()
+                .read_unaligned()
+        };
+        anyhow::ensure!(
+            record(0) != 0 || record(0x10) != 0,
+            "CompositeRetailOrderedUiHdrOutput 018E4F80 body would run (no active render callback record): \
+             it reads RendererOutputColorTargetArray (null natively) at 018E507C; the native ordered-UI post \
+             composite owner (range 184) does not exist yet"
+        );
         // SAFETY: reads the verified title prologue, then calls the stock CPU function (SysV, edi =
         // 0 as at 02DA785x). No native borrow is held: its hooks reach the UI owners through the
         // open job-30 scope.
