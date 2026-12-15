@@ -2115,7 +2115,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_color(
         })?;
         let owner = PublishedSceneColor::new(
             output_generation, inputs, targets, &PackedVtables::from_image(image),
-        );
+        )?;
         let publication = owner.publication();
         let attachment = owner.color();
         let companion = owner.companion();

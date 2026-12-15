@@ -35,6 +35,8 @@ pub(crate) const MODE_TAA2U: u32 = 6;
 
 /// Title side of one evaluation: cell access and the two stock CPU calls.
 pub(crate) trait TemporalTitle {
+    /// Original tuple writes between seq 8 and 9. Offline selection fixtures have no GPU owners.
+    fn scene_inputs(&self, _seq: u16, _frame: &mut super::frame_contract::PostFrame) {}
     fn byte(&self, va: u32) -> u8;
     fn dword(&self, va: u32) -> u32;
     fn write_dword(&mut self, va: u32, value: u32);

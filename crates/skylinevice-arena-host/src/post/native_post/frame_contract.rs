@@ -404,6 +404,7 @@ impl<const N: usize> ConstantPublication<N> {
 
 pub(crate) struct PostState {
     pub scene: PostTuple,
+    pub pending_scene_pair: Option<[usize; 2]>,
     pub staging: Option<PostTuple>,
     /// Post working target. No owner publishes it yet (U3 section 7 question 1: which PO
     /// targets are working targets vs the selected output); `None` until one does.
@@ -439,6 +440,7 @@ impl PostState {
     pub fn new(selected_primary: TargetRef) -> Self {
         Self {
             scene: PostTuple::default(),
+            pending_scene_pair: None,
             staging: None,
             working: None,
             selected_primary,

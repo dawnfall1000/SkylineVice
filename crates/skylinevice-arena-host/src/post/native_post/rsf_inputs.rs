@@ -23,6 +23,7 @@ pub(super) struct Source {
 }
 
 struct Inputs {
+    tracked: [Option<vk::ImageLayout>; 3],
     seed: Result<Source>,
     colour: Result<Source>,
     depth: Result<Source>,
@@ -98,15 +99,28 @@ fn capture(frame: &PostFrame, mem: &dyn TitleMemory, tls: Option<usize>) -> Resu
     ]) {
         *out = mem.u32_at(mem.global(va))?;
     }
+    let colour = rsf_colour::selected(frame);
+    let depth = mem
+        .global_ptr(0x0BF1_A428)
+        .and_then(|token| rsf_depth::acquire(token, generation));
+    let motion = rsf_motion::acquire(mem, image);
+    // Inspect mip/layer zero only. The reader tracker does not prove a full
+    // producer write, an aspect-specific transition or completion on the GPU.
+    let tracked = [&colour, &depth, &motion].map(|source| {
+        let runs = sv_prim::startup_reader_chokes::tracked_runs(image, source.as_ref().ok()?.image)
+            .ok()?;
+        runs.into_iter()
+            .find(|&(m, n, l, k, _)| m == 0 && l == 0 && n > 0 && k > 0)?
+            .4
+    });
     Ok(Inputs {
+        tracked,
         seed: mem
             .global_ptr(0x0BF1_A3A0)
             .and_then(|token| rsf_colour::seed(token, generation)),
-        colour: rsf_colour::selected(frame),
-        depth: mem
-            .global_ptr(0x0BF1_A428)
-            .and_then(|token| rsf_depth::acquire(token, generation)),
-        motion: rsf_motion::acquire(mem, image),
+        colour,
+        depth,
+        motion,
         camera,
         transforms,
         taa_sizes,
@@ -161,13 +175,16 @@ pub(super) fn observe(frame: &PostFrame) {
     ]
     .into_iter()
     .fold(0u64, |bits, ok| bits * 2 + u64::from(ok));
+    let flags = s.tracked.iter().fold(flags, |bits, layout| {
+        bits * 2 + u64::from(layout.is_some_and(|l| l != vk::ImageLayout::UNDEFINED))
+    });
     let key = (frame.view as u32 as u64) << 32
-        | u64::from(s.mode & 255) << 16
-        | u64::from(s.route.as_ref().copied().unwrap_or(255)) << 8
+        | u64::from(s.mode & 255) << 20
+        | u64::from(s.route.as_ref().copied().unwrap_or(255)) << 12
         | flags;
     sv_core::startup_guard_log::observe_once("RSF outer input sources", key, || {
         format!(
-            "SkylineVice RSF PO13 {:?} view={} mode={} owner={:#x} branch-byte={:?} render/output={:?} seed=[{}] selected=[{}] depth=[{}] motion=[{}] camera={:?} TAA2-render/reconstruction={:?} (vertical-fov-radians,projection-inverted)={:?} output and history pending, no provider call",
+            "SkylineVice RSF PO13 {:?} view={} mode={} owner={:#x} branch-byte={:?} render/output={:?} seed=[{}] native-G/A=[{}] tracked-colour-depth-motion={:?} depth=[{}] motion=[{}] camera={:?} TAA2-render/reconstruction={:?} (vertical-fov-radians,projection-inverted)={:?} producer writes, output and history pending, no provider call",
             frame.frame.segment,
             frame.view,
             s.mode,
@@ -176,6 +193,7 @@ pub(super) fn observe(frame: &PostFrame) {
             s.sizes,
             describe(&s.seed),
             describe(&s.colour),
+            s.tracked,
             describe(&s.depth),
             describe(&s.motion),
             s.camera,

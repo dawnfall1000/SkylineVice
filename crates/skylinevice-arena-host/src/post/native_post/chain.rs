@@ -567,6 +567,9 @@ impl PostChain {
                 ctx.select_range(range)?;
                 report.ranges.push(range);
             }
+            if matches!(segment.first, 9 | 54) && let Ok(frame) = record.as_mut() {
+                title.scene_inputs(segment.first, frame);
+            }
             Self::cpu_effects(def.id, title, record, &mut report);
             if def.id == "PO-13" && let Ok(frame) = record.as_ref() {
                 super::rsf_inputs::observe(frame);

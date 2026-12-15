@@ -146,6 +146,63 @@ impl AttestedTarget {
 const KEYED_OWNER: u64 = 0x0386_A690;
 const TEXFAMILY_OWNER: u64 = 0x0133_FEE0;
 
+/// Mint both views from one locked factory snapshot. The caller supplies its exact lookup keys.
+pub(super) fn keyed_views(epoch: u64, wrapper: usize, backing: usize, k: sv_prim::startup_prim_keyedtarget::KeyedViewFacts) -> AttestedTarget {
+    let publication = PublicationKey { device_epoch: epoch, owner_instance: KEYED_OWNER, generation: k.generation };
+    let base = ImageFacts {
+        image: k.image,
+        view: k.sampled,
+        image_type: k.creation.image_type,
+        view_type: k.creation.view_type,
+        view_format: k.creation.sampled.0,
+        extent: k.info.extent,
+        mips: k.info.mips,
+        layers: k.info.layers,
+        samples: vk::SampleCountFlags::TYPE_1,
+        tiling: vk::ImageTiling::OPTIMAL,
+        usage: k.info.usage,
+        view_usage: k.creation.sampled.1,
+        components: k.info.sampled_swizzle,
+        view_range: vk::ImageSubresourceRange {
+            aspect_mask: k.info.sampled_aspect,
+            base_mip_level: 0,
+            level_count: k.info.mips,
+            base_array_layer: 0,
+            layer_count: k.info.layers,
+        },
+        allocation_generation: k.generation,
+    };
+    let target = |facts: ImageFacts| TargetRef {
+        engine_view_identity: wrapper,
+        backing_identity: backing,
+        publication,
+        // SAFETY: `factory_view_facts` returns the keyed owner's exact create-info of this
+        // image generation and of the view (`create_texture`: OPTIMAL, one sample,
+        // `VkImageViewUsageCreateInfo`), with a strong lease held by the TargetRef.
+        facts: unsafe { facts.attest() },
+        lease: k.lease.clone(),
+    };
+    let sampled = k.creation.sampled.1.contains(vk::ImageUsageFlags::SAMPLED).then(|| target(base));
+    let attachment = match (k.attachment, k.creation.attachment) {
+        (Some(view), Some((format, usage, aspect))) => Some(target(ImageFacts {
+            view,
+            view_format: format,
+            view_usage: usage,
+            components: vk::ComponentMapping::default(),
+            view_range: vk::ImageSubresourceRange {
+                aspect_mask: aspect,
+                base_mip_level: 0,
+                level_count: 1,
+                base_array_layer: 0,
+                layer_count: k.info.layers,
+            },
+            ..base
+        })),
+        _ => None,
+    };
+    AttestedTarget { sampled, attachment }
+}
+
 /// The image of `owner`, minted by the registry that owns it, or a named refusal naming the
 /// cell, the record and the stock creator when that registry has no native image for it.
 /// # Safety
@@ -171,59 +228,7 @@ pub(crate) unsafe fn attest_target(image: usize, epoch: u64, owner: TargetOwner,
                      the keyed-target registry; created by {creator}"
                 );
             };
-            let publication = PublicationKey { device_epoch: epoch, owner_instance: KEYED_OWNER, generation: k.generation };
-            let base = ImageFacts {
-                image: k.image,
-                view: k.sampled,
-                image_type: k.creation.image_type,
-                view_type: k.creation.view_type,
-                view_format: k.creation.sampled.0,
-                extent: k.info.extent,
-                mips: k.info.mips,
-                layers: k.info.layers,
-                samples: vk::SampleCountFlags::TYPE_1,
-                tiling: vk::ImageTiling::OPTIMAL,
-                usage: k.info.usage,
-                view_usage: k.creation.sampled.1,
-                components: k.info.sampled_swizzle,
-                view_range: vk::ImageSubresourceRange {
-                    aspect_mask: k.info.sampled_aspect,
-                    base_mip_level: 0,
-                    level_count: k.info.mips,
-                    base_array_layer: 0,
-                    layer_count: k.info.layers,
-                },
-                allocation_generation: k.generation,
-            };
-            let target = |facts: ImageFacts| TargetRef {
-                engine_view_identity: wrapper,
-                backing_identity: backing,
-                publication,
-                // SAFETY: `factory_view_facts` returns the keyed owner's exact create-info of this
-                // image generation and of the view (`create_texture`: OPTIMAL, one sample,
-                // `VkImageViewUsageCreateInfo`), with a strong lease held by the TargetRef.
-                facts: unsafe { facts.attest() },
-                lease: k.lease.clone(),
-            };
-            let sampled = k.creation.sampled.1.contains(vk::ImageUsageFlags::SAMPLED).then(|| target(base));
-            let attachment = match (k.attachment, k.creation.attachment) {
-                (Some(view), Some((format, usage, aspect))) => Some(target(ImageFacts {
-                    view,
-                    view_format: format,
-                    view_usage: usage,
-                    components: vk::ComponentMapping::default(),
-                    view_range: vk::ImageSubresourceRange {
-                        aspect_mask: aspect,
-                        base_mip_level: 0,
-                        level_count: 1,
-                        base_array_layer: 0,
-                        layer_count: k.info.layers,
-                    },
-                    ..base
-                })),
-                _ => None,
-            };
-            Ok(AttestedTarget { sampled, attachment })
+            Ok(keyed_views(epoch, wrapper, backing, k))
         }
         TargetOwner::Texfamily { cell, name } => {
             // SAFETY: engine cell of the mapped image (a texfamily view record pointer).

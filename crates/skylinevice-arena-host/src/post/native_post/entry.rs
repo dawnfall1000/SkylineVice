@@ -133,6 +133,10 @@ impl LiveTitle {
 }
 
 impl TemporalTitle for LiveTitle {
+    fn scene_inputs(&self, seq: u16, frame: &mut super::frame_contract::PostFrame) {
+        super::scene_seed::publish(self.image as usize, seq, frame);
+    }
+
     fn byte(&self, va: u32) -> u8 {
         // SAFETY: title data cell inside the mapped image.
         unsafe { self.at(va).read_volatile() }

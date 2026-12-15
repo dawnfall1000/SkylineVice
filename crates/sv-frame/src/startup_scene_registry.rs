@@ -576,6 +576,8 @@ pub fn lookup_packed(address: usize) -> anyhow::Result<PackedLookup> {
 
 pub struct PublishedSceneColor {
     pub output_generation: u64,
+    // Both views share this allocation identity across a recording's leases.
+    resource_publication: std::num::NonZeroU64,
     pub inputs: ([u8; 14], u32, [u32; 4]),
     /// Shared with recordings that retained a binding (range-81 colour); the image and views
     /// live until the last lease drops.
@@ -600,12 +602,18 @@ impl PublishedSceneColor {
         inputs: ([u8; 14], u32, [u32; 4]),
         targets: SceneColorTarget,
         vtables: &PackedVtables,
-    ) -> Box<Self> {
+    ) -> anyhow::Result<Box<Self>> {
+        anyhow::ensure!(output_generation != 0, "zero scene color output generation");
         // SceneColorTarget::create already validated the exact format, mip
         // count and 0x1A8 usage of the description passed to this producer.
         let (backing, primary, companion) =
             scene_records(vtables, &inputs.0, inputs.1 as u16, Self::BYTES_PER_TEXEL);
-        Box::new(Self { output_generation, inputs, targets: Arc::new(targets), backing, primary, companion })
+        Ok(Box::new(Self { output_generation, inputs, targets: Arc::new(targets), backing, primary, companion,
+            resource_publication: next_scene_publication()? }))
+    }
+
+    pub fn resource_publication(&self) -> std::num::NonZeroU64 {
+        self.resource_publication
     }
 
     pub fn color(&self) -> AttachmentBinding<'_> {

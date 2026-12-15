@@ -337,13 +337,14 @@ mod tests {
             usage_flags: 0x1a8,
             clear: StartupClear::Color([0.0; 4]),
         };
-        let target = unsafe { SceneColorTarget::create(&instance, physical, &device, desc)? };
-        let owner = PublishedSceneColor::new(
+        let allocate = || PublishedSceneColor::new(
             1,
             (fields, 0x1a8, [0; 4]),
-            target,
+            unsafe { SceneColorTarget::create(&instance, physical, &device, desc)? },
             &PackedVtables { backing: 0x1000_0000, color_view: 0x1000_0100, sampled_view: 0x1000_0200, companion_view: 0x1000_0300 },
         );
+        let owner = allocate()?;
+        let generation = owner.resource_publication();
         let publication = owner.publication();
         *SCENE_COLOR.lock().unwrap() = Some(owner);
         let binding = scene_color_binding(publication.attachment).expect("primary resolves");
@@ -358,6 +359,9 @@ mod tests {
         let keep = lease.clone();
         drop(SCENE_COLOR.lock().unwrap().take());
         drop(binding);
+        // Reallocating on the same output must not alias the still-leased image.
+        let replacement = allocate()?;
+        assert_ne!(replacement.resource_publication(), generation);
         drop(keep);
         Ok(())
     }
