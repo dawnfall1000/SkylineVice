@@ -11,6 +11,25 @@ The final ranking counts sites uncovered in both builds. A change to an
 existing native implementation may affect runtime results without changing
 any of these classifications.
 
+## Terrain indirection block
+
+City95 adds `caller-block-cut` for exactly 18 direct edges in
+`UpdateTerrainVirtualTextureState` (0354A0F0). The cut at 0354D2FD
+retains row 54, calls `skylinevice_terrain_vt_indirection` through IAT
+RVA 0FF03AA0 and restores the stack guard before 0354E68B. The native
+owner in `sched/native_terrain_vt.rs` records pending clear, remap and
+update work for FXDB 2691 through 2694. Its error branch traps.
+
+The original ELF direct control-flow walk follows both conditional arms,
+falls through calls and follows tail jumps. Model the page cut at 0354BC2E
+as rejoining 0354D2F4 first. This excludes the side entrance from 0354D1FF
+to 0354E1A7. All 18 sites remain reachable. Adding the indirection cut
+removes all 18, including the cold rollovers at 0354F1D1 and 0354F200.
+The three feedback rollovers and the refused page work remain open. The
+scanner pins both reviewed PE hashes and checks the complete indirection
+thunk. A different image needs another walk and import check. This proves
+isolation on this build only. It gives no credit for GPU completion.
+
 ## Coverage contract for continuation
 
 Start with the union of the stock operation inventory, mounted selections, native source candidates and observed work. A log provides one observation of this union. Loss of a log line must never shrink the expected set. Track three outcomes separately.

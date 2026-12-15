@@ -11,7 +11,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Canonical IDA** [frameindex](tools/ida/batches/frameindex/README.md) pin 55a3e3fb. Three sites verified on reopen. Eight query copies refreshed, Zword revision 115.
 - **Latest boot** City94 reached frame 463 with caster stage 1-6423 skipped. No device loss observed in 235 seconds. Loading art remained visible at 212 seconds. MV-14 omitted all 180 draws. No RSF provider call.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,149/5,116 (61.55%) PE isolation on City88 through City90, 1,967 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,618 documented installed hooks across 14,570 anchored entries.
+- **Coverage** 3,230/5,116 (63.14%) PE isolation on the reviewed City95 pair, 1,886 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,577 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Follow the PO-13 scene tuple through its by-reference calls and swaps. Verify projection, previous frame, motion conventions, exposure and output identity before RSF evaluation. Check the LUT reader, CS1447, rollover replay and keyed buffers.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-15 — [City95 terrain isolation](docs/design/renderer-coverage.md#terrain-indirection-block)
+- Preboot census had 1,904 uncovered. Review of the same PE pair verified 18 terrain calls behind the native indirection cut, leaving 1,886. The page refusal and feedback rollovers remain open.
+- 35 boundary tests and five terrain tests passed. Community refresh, contract checks and build passed. Local comparison in target/city95-reviewed-coverage against target/city95-coverage.
 
 ### 2026-12-15 — [Directional visibility feedback](docs/design/ps5-upscaler-boundary.md#directional-visibility-feedback)
 - Implemented the row 88 lane and store decisions from 0643AA30. Confirmed the single-component CS130 store at +1D4 in mounted stage df1237b913100fbe. All 23 focused tests passed. Live ring creation, producer, completion and CPU publication remain open.

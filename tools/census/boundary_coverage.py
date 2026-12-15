@@ -4,6 +4,7 @@ Static map, not a boot: joins docs/engine/renderer-boundary/boundary_edges.tsv (
 from game-side code into renderer entry points) with the byte diff of the staged PE against the
 converted stock PE. An edge is covered when
   * its call site branches into mapped .svtext, or
+  * a reviewed caller block routes the operation through its native owner, or
   * a reviewed whole-body callee entry cut is installed, or
   * a reviewed whole-body caller entry cut is installed, or
   * a reviewed covered.tsv rule proves every named inside-cut is installed, or
@@ -498,8 +499,10 @@ def main():
     base = Path(sys.argv[1] if len(sys.argv) > 1 else "D:/SkylineVice/target/ps5-boot-current/retail.exe").read_bytes()
     stage = Path(sys.argv[2] if len(sys.argv) > 2 else "D:/SkylineVice/target/stage/retail.exe").read_bytes()
     rb, rs = reader(base), reader(stage)
-    print(f"baseline_sha256={hashlib.sha256(base).hexdigest()}", file=sys.stderr)
-    print(f"staged_sha256={hashlib.sha256(stage).hexdigest()}", file=sys.stderr)
+    base_hash = hashlib.sha256(base).hexdigest()
+    stage_hash = hashlib.sha256(stage).hexdigest()
+    print(f"baseline_sha256={base_hash}", file=sys.stderr)
+    print(f"staged_sha256={stage_hash}", file=sys.stderr)
     stage_sections = sections(stage)
 
     def section_at(rva):
@@ -534,12 +537,19 @@ def main():
     print(f"inventory_sha256={digest} direct_sites={len(edges)}", file=sys.stderr)
     w = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
     w.writerow(["caller", "caller_name", "call_site", "kind", "callee", "callee_name", "callee_subsystem", "status"])
+    if __package__:
+        from .terrain_indirection import reviewed_sites
+    else:
+        from terrain_indirection import reviewed_sites
+    terrain_sites = reviewed_sites(base_hash, stage_hash, rb, rs, section_at)
     classified = []
     by_status = defaultdict(int)
     uncovered_callees = defaultdict(int)
     for e in edges:
         caller, site, callee = (int(e[k], 16) for k in ("caller", "call_site", "callee"))
         status = edge_status(caller, site, callee, rb, rs, cuts, coverage, section_at)
+        if status == "UNCOVERED" and caller == 0x0354A0F0 and site in terrain_sites:
+            status = "caller-block-cut"
         if status == "UNCOVERED":
             uncovered_callees[(e["callee"], e["callee_name"], e["callee_subsystem"])] += 1
         by_status[status] += 1
@@ -566,8 +576,8 @@ def main():
         bodies = {body for _, _, body in jobs}
         result = frontier(base, edges, rs, report / "frontier.tsv", report / "addresses.tsv", bodies)
         result.update(statuses=dict(by_status), inventory_sha256=digest,
-                      baseline_sha256=hashlib.sha256(base).hexdigest(),
-                      staged_sha256=hashlib.sha256(stage).hexdigest())
+                      baseline_sha256=base_hash,
+                      staged_sha256=stage_hash)
         with (ROOT / "docs/engine/renderer-boundary/boundary.tsv").open(encoding="utf-8") as src:
             roots = {int(r["va"], 16) for r in csv.DictReader(src, delimiter="\t")
                      if r["side"] in {"RENDERER", "MIXED"}}

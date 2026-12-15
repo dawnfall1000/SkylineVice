@@ -8,7 +8,7 @@ from pathlib import Path
 
 ADDRESS = re.compile(r"[0-9A-Fa-f]{8,16}")
 STATUSES = {
-    "UNCOVERED", "caller-entry-cut", "callee-entry-cut", "site-arm",
+    "UNCOVERED", "caller-entry-cut", "caller-block-cut", "callee-entry-cut", "site-arm",
     "callee-covered-inside", "callee-stock-ok", "callee-stock-guard",
 }
 
