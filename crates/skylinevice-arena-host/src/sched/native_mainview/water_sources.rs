@@ -33,7 +33,7 @@ pub(super) enum Source {
     },
     /// Placement leases storage only. Dispatch still needs the writer dependency.
     Placed(WaterView),
-    Filtered(WaterView),
+    RecordedPlacement(WaterView, Writer),
 }
 
 impl Source {
@@ -59,8 +59,8 @@ impl Source {
                 view.view_generation(),
                 view.format(),
             ),
-            Self::Filtered(view) => format!(
-                "recorded CS1434 gen={} {:?} needs write-to-sample barrier",
+            Self::RecordedPlacement(view, writer) => format!(
+                "recorded {writer} gen={} {:?} needs write-to-sample barrier",
                 view.generation, view.format
             ),
             Self::Placed(view) => format!(
@@ -78,7 +78,7 @@ fn check_recorded_plane(
     range: vk::ImageSubresourceRange,
 ) -> Result<()> {
     let expected = match writer {
-        Writer::Compute(728 | 729 | 1446) => vk::Format::R16_SFLOAT,
+        Writer::Compute(728 | 729 | 1446 | 1447) => vk::Format::R16_SFLOAT,
         Writer::ColorClear => vk::Format::R32_SFLOAT,
         _ => anyhow::bail!("unexpected wetupdate writer {writer}"),
     };
@@ -223,7 +223,9 @@ pub(super) fn acquire(m: &dyn TitleMemory, image: usize, backing: usize) -> Resu
             Ok(())
         })?;
         let source = match writer {
-            Some(Writer::Compute(1434)) if format == vk::Format::R16_SFLOAT => Source::Filtered(view),
+            Some(writer @ Writer::Compute(1434 | 1446 | 1447)) if format == vk::Format::R16_SFLOAT => {
+                Source::RecordedPlacement(view, writer)
+            }
             Some(other) => anyhow::bail!("unexpected placed wet writer {other}"),
             None => Source::Placed(view),
         };
@@ -286,6 +288,8 @@ mod tests {
         let clear = Writer::ColorClear;
         let scalar = vk::Format::R32_SFLOAT;
         assert!(check_recorded_plane(compute, format, ty, plane).is_ok());
+        assert!(check_recorded_plane(Writer::Compute(1447), format, ty, plane).is_ok());
+        assert!(check_recorded_plane(Writer::Compute(1447), scalar, ty, plane).is_err());
         assert!(check_recorded_plane(compute, scalar, ty, plane).is_err());
         assert!(check_recorded_plane(Writer::Compute(727), format, ty, plane).is_err());
         assert!(check_recorded_plane(clear, scalar, ty, plane).is_ok());

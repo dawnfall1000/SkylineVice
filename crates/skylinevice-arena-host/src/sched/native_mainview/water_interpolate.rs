@@ -1,4 +1,4 @@
-//! WaterSimMgr variation 9 selected at 0249D068. Preparing descriptors
+//! WaterSimMgr interpolation at 0249D068 and extra clear at 0249CE63. Preparing descriptors
 //! retains resources but does not establish keyframe or prior UAV contents.
 use super::{
     water_jobs::backing,
@@ -82,6 +82,70 @@ fn check_inputs(inputs: &[Input]) -> Result<()> {
         "CS1446 incomplete interpolation descriptors {inputs:?}"
     );
     Ok(())
+}
+
+fn clear_extent(grid: &Grid) -> Result<vk::Extent2D> {
+    let [width, height] = grid.extent;
+    ensure!(
+        matches!(&grid.source, Source::ClearExtra { .. })
+            && grid.variation == 10
+            && width != 0
+            && height != 0
+            && grid.groups == [width.div_ceil(8), height.div_ceil(8), 1],
+        "CS1447 invalid clear source, variation or grid"
+    );
+    Ok(vk::Extent2D { width, height })
+}
+
+// The preceding 061545E0 ocean pass owns the primary and consumes both
+// origin fields. CS1447 only writes the extra plane at table D slot 5.
+pub(super) fn prepare_clear(m: &dyn TitleMemory, image: usize, grid: &Grid) -> Result<Step> {
+    let extent = clear_extent(grid)?;
+    let program = crate::startup_row181_rest::water_programs(image)?.simulation(false)?;
+    let pipeline = &program.pipeline;
+    let push = pipeline.push_layout(0);
+    ensure!(
+        push.dwords == 2
+            && matches!(push.fields.as_slice(),
+            [field] if field.name == "user" && field.at == 0 && field.dwords == 2),
+        "unexpected CS1447 push layout {push:?}"
+    );
+    let ([Input::Extra], [d]) = (program.inputs.as_ref(), pipeline.descriptors(0)) else {
+        bail!("CS1447 requires one extra output descriptor");
+    };
+    let view = early_output(
+        image,
+        backing(m, grid.extra)?,
+        grid.extra,
+        vk::Format::R16_SFLOAT,
+        extent,
+    )?;
+    let access = Access {
+        image: view.image,
+        format: view.format,
+        range: view.range,
+        storage: true,
+        read_old: false,
+        immutable: false,
+        generation: view.generation,
+        alias: view.alias,
+    };
+    // The linked storage descriptor replaces the USER[0:1] table pointer.
+    let bindings = pipeline.prepare_bindings(&[StageBindings {
+        bindings: &[Binding {
+            binding: d.binding,
+            source: d.source.clone(),
+            resource: image_resource(view.view, access),
+            lease: view.lease,
+        }],
+        push: &[0; 2],
+    }])?;
+    Ok(Step {
+        variation: 10,
+        bindings,
+        groups: grid.groups,
+        accesses: vec![access],
+    })
 }
 
 pub(super) fn prepare(m: &dyn TitleMemory, image: usize, grid: &Grid) -> Result<Step> {
@@ -188,6 +252,28 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, grid: &Grid) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clear_uses_two_dimensional_eight_wide_tiles() {
+        let mut grid = Grid {
+            primary: 0,
+            extra: 0,
+            grid: 0,
+            extent: [17, 8],
+            groups: [3, 1, 1],
+            variation: 10,
+            source: Source::ClearExtra {
+                origin_word: 0,
+                origin_byte: 0,
+            },
+        };
+        assert!(clear_extent(&grid).is_ok());
+        grid.groups = [1, 3, 1];
+        assert!(clear_extent(&grid).is_err());
+        grid.extent = [0, 17];
+        grid.groups = [0, 3, 1];
+        assert!(clear_extent(&grid).is_err());
+    }
 
     #[test]
     fn interpolation_needs_each_role_once_in_linker_order() {

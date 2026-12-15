@@ -97,7 +97,7 @@ fn prepare(
     let mut clears = Vec::new();
     for source in std::iter::once(&c.source).chain(c.extra.iter()) {
         match source {
-            Source::Recorded { .. } | Source::Filtered(_) => (),
+            Source::Recorded { .. } | Source::RecordedPlacement(..) => (),
             Source::Initialized(v) => {
                 let handle = v.image().image;
                 clears.push((

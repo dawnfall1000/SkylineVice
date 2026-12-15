@@ -22,7 +22,7 @@ pub(super) struct Store(HashMap<(usize, vk::Image), Content>);
 
 /// Ocean spectrum, transform, keyframe and interpolation writers (CS725+).
 fn ocean_writer(shader: u32) -> bool {
-    matches!(shader, 725..=734 | 1446)
+    matches!(shader, 725..=734 | 1446 | 1447)
 }
 
 impl Store {

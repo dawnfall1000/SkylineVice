@@ -60,7 +60,7 @@ fn placed(view: &WaterView, storage: bool) -> (vk::ImageView, Access, Lease) {
 
 fn sampled(source: &Source) -> Result<(vk::ImageView, Access, Lease)> {
     match source {
-        Source::Placed(view) | Source::Filtered(view) => Ok(placed(view, false)),
+        Source::Placed(view) | Source::RecordedPlacement(view, _) => Ok(placed(view, false)),
         Source::Recorded { view, .. } | Source::Initialized(view) => {
             let access = Access {
                 image: view.image().image,

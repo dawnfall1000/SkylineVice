@@ -21,6 +21,35 @@ struct Grid {
     steps: Vec<Step>,
 }
 
+fn shader_id(variation: usize) -> u32 {
+    match variation {
+        9 => 1446,
+        10 => 1447,
+        _ => 725 + variation as u32,
+    }
+}
+
+fn simulation_steps(m: &dyn TitleMemory, image: usize, i: usize) -> Result<Vec<Step>> {
+    let grid = water_sim_grid::select(m, i)?;
+    match &grid.source {
+        water_sim_grid::Source::Interpolate { .. } => {
+            Ok(vec![water_interpolate::prepare(m, image, &grid)?])
+        }
+        water_sim_grid::Source::ClearExtra {
+            origin_word,
+            origin_byte,
+        } => {
+            // 0249CCB0 calls 061545E0 for the primary before binding only
+            // Extra to CS1447. The outer loop alone resets grid+C.
+            let ocean =
+                super::water_ocean::select(m, grid.grid, *origin_word, *origin_byte, grid.primary)?;
+            let mut steps = water_ocean_resources::prepare(m, image, &ocean)?;
+            steps.push(water_interpolate::prepare_clear(m, image, &grid)?);
+            Ok(steps)
+        }
+    }
+}
+
 // Only a matching write makes a transform readable. The immutable
 // dictionary is published after eager upload on this graphics queue.
 fn validate_access(
@@ -94,17 +123,10 @@ fn validate(
         // Validate reads before appending any write of this dispatch.
         for storage in [false, true] {
             for &a in step.accesses.iter().filter(|a| a.storage == storage) {
-                validate_access(writers, a, &|x| water_ocean_content::check(image, x, rec.key)).with_context(|| {
-                    format!(
-                        "CS{} {:?}",
-                        if step.variation == 9 {
-                            1446
-                        } else {
-                            725 + step.variation
-                        },
-                        a.image
-                    )
-                })?;
+                validate_access(writers, a, &|x| {
+                    water_ocean_content::check(image, x, rec.key)
+                })
+                .with_context(|| format!("CS{} {:?}", shader_id(step.variation), a.image))?;
             }
         }
     }
@@ -130,10 +152,16 @@ pub(super) fn transition(
             let state = chokes::tracked_whole_access(image, access.image)?;
             // The last use is a write, or (AF) an earlier frame's ocean writer left these
             // contents and only reads followed (live2p: the water draw sampled it in between).
-            let written = state.is_some_and(|s| s.access.intersects(
-                vk::AccessFlags2::TRANSFER_WRITE | vk::AccessFlags2::SHADER_STORAGE_WRITE
-            ));
-            let provenance = if written { Ok(0) } else { water_ocean_content::check(image, access, rec.key) };
+            let written = state.is_some_and(|s| {
+                s.access.intersects(
+                    vk::AccessFlags2::TRANSFER_WRITE | vk::AccessFlags2::SHADER_STORAGE_WRITE,
+                )
+            });
+            let provenance = if written {
+                Ok(0)
+            } else {
+                water_ocean_content::check(image, access, rec.key)
+            };
             ensure!(
                 provenance.is_ok(),
                 "CS1446 prior primary contents unverified {:?} generation {} state {state:?} ({})",
@@ -230,14 +258,12 @@ pub(super) fn record(
             }
         } else if phase == "interpolation" {
             for i in 0..3 {
-                match water_sim_grid::select(m, i)
-                    .and_then(|grid| water_interpolate::prepare(m, image, &grid))
-                {
-                    Ok(step) => grids.push(Grid {
+                match simulation_steps(m, image, i) {
+                    Ok(steps) => grids.push(Grid {
                         address: None,
-                        steps: vec![step],
+                        steps,
                     }),
-                    Err(e) => failures.push(e.context(format!("interpolation grid {i}"))),
+                    Err(e) => failures.push(e.context(format!("simulation grid {i}"))),
                 }
             }
         }
@@ -274,20 +300,11 @@ pub(super) fn record(
                         step.bindings.dispatch(rec, step.groups)?;
                     }
                     for a in step.accesses.iter().filter(|a| a.storage) {
-                        let shader = if step.variation == 9 {
-                            1446
-                        } else {
-                            725 + step.variation as u32
-                        };
+                        let shader = shader_id(step.variation);
                         water_ocean_content::record(image, *a, shader, key);
-                        if matches!(step.variation, 3 | 4 | 9)
+                        if matches!(step.variation, 3 | 4 | 9 | 10)
                             && matches!(a.format, vk::Format::R16_SFLOAT | vk::Format::R32_SFLOAT)
                         {
-                            let shader = if step.variation == 9 {
-                                1446
-                            } else {
-                                725 + step.variation as u32
-                            };
                             super::water_writes::publish(rec, image, *a, shader)?;
                         }
                         if !recorded.contains(&a.image) {
@@ -306,7 +323,7 @@ pub(super) fn record(
                     "outer" => "ocean outer grids recorded",
                     "masked" => "ocean compute recorded",
                     "keyframes" => "ocean keyframes recorded",
-                    _ => "ocean interpolation recorded",
+                    _ => "ocean simulation recorded",
                 },
                 snapshot.scene as u64,
                 || {
