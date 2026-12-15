@@ -1,0 +1,206 @@
+diff --git a/core/kyty/graphics/host_gpu/renderer/pipeline/imageHeap.cpp b/core/kyty/graphics/host_gpu/renderer/pipeline/imageHeap.cpp
+index d30901a..0e2c2f2 100644
+--- a/core/kyty/graphics/host_gpu/renderer/pipeline/imageHeap.cpp
++++ b/core/kyty/graphics/host_gpu/renderer/pipeline/imageHeap.cpp
+@@ -25,10 +25,12 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
++#include <functional>
+ #include <iterator>
+ #include <optional>
+ #include <span>
+ #include <string>
++#include <thread>
+ #include <tuple>
+ #include <utility>
+ #include <xxhash.h>
+@@ -204,6 +206,83 @@ std::unique_ptr<Buffer> HostBuffer(RenderContext& context, uint64_t size) {
+ 	    size);
+ }
+ 
++struct DccReuseCounts {
++	uint32_t checks = 0, hits = 0, verify_bypass = 0, deferred = 0;
++	uint32_t range_ok = 0, no_sole = 0, zero_epoch = 0, image_unknown = 0, image_overlap = 0;
++	uint32_t unmapped = 0, backing_unknown = 0, backing_overlap = 0;
++	uint32_t serial = 0, surface = 0, metadata = 0, not_written = 0, frame = 0, uploads = 0;
++	uint32_t verify_fail = 0, clear_unknown = 0, cleared = 0;
++	std::array<uint32_t, 256> clear_fail {};
++
++	void Append(std::string& line, const char* phase) const {
++		if (checks == 0) return;
++		line += fmt::format(
++		    " {}[checks={} hits={} verify_bypass={} deferred={} range_ok={} range_fail={} no_sole={} zero_epoch={} "
++		    "image_unknown={} image_overlap={} unmapped={} backing_unknown={} backing_overlap={} "
++		    "serial={} surface={} metadata={} not_written={} frame={} uploads={} verify_fail={} clear_unknown={} cleared={}",
++		    phase, checks, hits, verify_bypass, deferred, range_ok, checks - range_ok, no_sole, zero_epoch, image_unknown, image_overlap,
++		    unmapped, backing_unknown, backing_overlap, serial, surface, metadata, not_written, frame, uploads,
++		    verify_fail, clear_unknown, cleared);
++		for (size_t i = 0; i < clear_fail.size(); ++i) {
++			if (clear_fail[i] != 0) line += fmt::format(" clear_fail_{}={}", i, clear_fail[i]);
++		}
++		line += "]";
++	}
++};
++
++thread_local DccReuseCounts* g_dcc_reuse_counts = nullptr;
++
++struct DccReuseScope {
++	explicit DccReuseScope(DccReuseCounts& counts): previous(std::exchange(g_dcc_reuse_counts, &counts)) {}
++	~DccReuseScope() { g_dcc_reuse_counts = previous; }
++	DccReuseCounts* previous;
++};
++
++bool DccMiss(uint32_t DccReuseCounts::*field) {
++	if (g_dcc_reuse_counts != nullptr) ++(g_dcc_reuse_counts->*field);
++	return false;
++}
++
++bool DccReuseProfileEnabled() {
++	static const bool enabled = [] {
++		const char* value = std::getenv("KYTY_DCC_REUSE_PROFILE");
++		return value != nullptr && std::strcmp(value, "1") == 0;
++	}();
++	return enabled;
++}
++
++struct DccReuseWindow {
++	DccReuseCounts retry, after;
++};
++
++thread_local DccReuseWindow g_dcc_reuse_window;
++
++template <typename Check>
++bool ProfileDccReuse(bool post, const bool& verify, Check&& check) {
++	if (!DccReuseProfileEnabled()) return check();
++
++	auto& window = g_dcc_reuse_window;
++	auto& counts = post ? window.after : window.retry;
++	bool hit;
++	{
++		DccReuseScope scope {counts};
++		hit = check();
++	}
++	++counts.checks;
++	if (hit) {
++		++counts.hits;
++		if (!post && verify) ++counts.verify_bypass;
++	}
++	if (window.retry.checks + window.after.checks == 65'536) {
++		auto line = fmt::format("[kyty-dcc-reuse] thread={}", std::hash<std::thread::id> {}(std::this_thread::get_id()));
++		window.retry.Append(line, "retry");
++		window.after.Append(line, "post");
++		Log::WriteToConsoleAndLog(line + "\n");
++		window = {};
++	}
++	return hit;
++}
++
+ bool SlotCheckRequested() {
+ 	const char* value = std::getenv("KYTY_IMAGE_HEAP_SLOT_CHECK");
+ 	return value != nullptr && value[0] == '1';
+@@ -2338,7 +2417,8 @@ ImageHeap::Discovery ImageHeap::RecordDiscovery(uint32_t index, const TextureCac
+ }
+ 
+ bool ImageHeap::RangeUnchanged(Discovery& last, RangeEpochCache* epoch_cache) {
+-	if (!last.sole_image || last.image_epoch == 0) return false;
++	if (!last.sole_image) return DccMiss(&DccReuseCounts::no_sole);
++	if (last.image_epoch == 0) return DccMiss(&DccReuseCounts::zero_epoch);
+ 	auto& textures = m_context.GetTextureCache();
+ 	const auto images = textures.ImageSetEpoch();
+ 	if (images != last.image_epoch) {
+@@ -2365,12 +2445,14 @@ bool ImageHeap::RangeUnchanged(Discovery& last, RangeEpochCache* epoch_cache) {
+ 				overlaps |= ImageRangeOverlaps(last.data, {start, size});
+ 			});
+ 		}
+-		if (!known || overlaps) return false;
++		if (!known) return DccMiss(&DccReuseCounts::image_unknown);
++		if (overlaps) return DccMiss(&DccReuseCounts::image_overlap);
+ 		last.image_epoch = images;
+ 	}
+ 	const auto mappings = m_context.MappingEpoch();
+ 	if (mappings != last.mapping_epoch) {
+-		if (m_context.UnmappedSince(last.mapping_epoch, last.data.address, last.data.size)) return false;
++		if (m_context.UnmappedSince(last.mapping_epoch, last.data.address, last.data.size))
++			return DccMiss(&DccReuseCounts::unmapped);
+ 		last.mapping_epoch = mappings;
+ 	}
+ 	const auto backing = LibKernel::Memory::BackingEpoch();
+@@ -2404,7 +2486,8 @@ bool ImageHeap::RangeUnchanged(Discovery& last, RangeEpochCache* epoch_cache) {
+ 				});
+ 			}
+ 		}
+-		if (!known || overlaps) return false;
++		if (!known) return DccMiss(&DccReuseCounts::backing_unknown);
++		if (overlaps) return DccMiss(&DccReuseCounts::backing_overlap);
+ 		last.backing_epoch = backing;
+ 	}
+ 	return true;
+@@ -2479,16 +2562,17 @@ void ImageHeap::LogRebindStats() {
+ bool ImageHeap::ReuseDcc(DccEntry& entry, bool& settled, bool& watched, RangeEpochCache* epoch_cache) {
+ 	watched = false;
+ 	if (!RangeUnchanged(entry.last, epoch_cache)) return false;
++	if (g_dcc_reuse_counts != nullptr) ++g_dcc_reuse_counts->range_ok;
+ 	auto& textures = m_context.GetTextureCache();
+ 	const auto& desc = entry.desc;
+ 	uint64_t    uploads = 0;
+ 	{
+ 		Common::ScopedLock lock {textures.m_lock};
+ 		auto& image = textures.m_slot_images[entry.last.sole_image];
+-		if (image.serial != m_elements[entry.last.index].serial ||
+-		    !CoversColorMetadataSurface(image.info, image.color_metadata_base, desc.info) ||
+-		    textures.m_surface_metas.contains(desc.info.metadata.range.address))
+-			return false;
++		if (image.serial != m_elements[entry.last.index].serial) return DccMiss(&DccReuseCounts::serial);
++		if (!CoversColorMetadataSurface(image.info, image.color_metadata_base, desc.info))
++			return DccMiss(&DccReuseCounts::surface);
++		if (textures.m_surface_metas.contains(desc.info.metadata.range.address)) return DccMiss(&DccReuseCounts::metadata);
+ 		uploads = image.uploads;
+ 	}
+ 	bool watched_fast = false;
+@@ -2499,7 +2583,11 @@ bool ImageHeap::ReuseDcc(DccEntry& entry, bool& settled, bool& watched, RangeEpo
+ 		                                &watched_fast, nullptr, &entry.watch_aliases)) {
+ 			const bool written = fail == TextureCache::ColorClearFailReason::VerDiff ||
+ 			                     fail == TextureCache::ColorClearFailReason::GpuEpoch;
+-			if (!written || entry.frame != m_frame || entry.uploads != uploads || m_verify_discovery) return false;
++			if (g_dcc_reuse_counts != nullptr) ++g_dcc_reuse_counts->clear_fail[static_cast<uint8_t>(fail)];
++			if (!written) return DccMiss(&DccReuseCounts::not_written);
++			if (entry.frame != m_frame) return DccMiss(&DccReuseCounts::frame);
++			if (entry.uploads != uploads) return DccMiss(&DccReuseCounts::uploads);
++			if (m_verify_discovery) return DccMiss(&DccReuseCounts::verify_fail);
+ 			const auto overlaps = [](const GuestRange& range, uint64_t start, uint64_t size) {
+ 				return start < range.End() && range.address < start + size;
+ 			};
+@@ -2507,7 +2595,9 @@ bool ImageHeap::ReuseDcc(DccEntry& entry, bool& settled, bool& watched, RangeEpo
+ 			const bool known   = textures.ForEachColorClearChangeSince(entry.clears, [&](uint64_t start, uint64_t size) {
+ 				cleared |= overlaps(entry.last.data, start, size) || overlaps(entry.last.metadata, start, size);
+ 			});
+-			if (!known || cleared) return false;
++			if (!known) return DccMiss(&DccReuseCounts::clear_unknown);
++			if (cleared) return DccMiss(&DccReuseCounts::cleared);
++			if (g_dcc_reuse_counts != nullptr) ++g_dcc_reuse_counts->deferred;
+ 			++m_cost.deferred;
+ 		}
+ 	}
+@@ -2765,7 +2855,9 @@ void ImageHeap::Rebind(RenderExecutor& executor) {
+ 		if (element.evicting) return false;
+ 		bool settled = false;
+ 		bool watched = false;
+-		const bool kept = dcc != nullptr ? ReuseDcc(*dcc, settled, watched, cache) : [&] {
++		const bool kept = dcc != nullptr ? ProfileDccReuse(false, m_verify_discovery, [&] {
++			return ReuseDcc(*dcc, settled, watched, cache);
++		}) : [&] {
+ 			if (!RangeUnchanged(last, cache)) return false;
+ 			Common::ScopedLock lock {textures.m_lock};
+ 			const auto* holder = textures.m_slot_images.try_get(last.sole_image);
+@@ -3154,7 +3246,9 @@ void ImageHeap::Rebind(RenderExecutor& executor) {
+ 				pre_has_hot       = textures.HasHotPages();
+ 				bool post_settled = false;
+ 				bool post_watched = false;
+-				if (ReuseDcc(entry, post_settled, post_watched, &epoch_cache)) {
++				if (ProfileDccReuse(true, false, [&] {
++					    return ReuseDcc(entry, post_settled, post_watched, &epoch_cache);
++				    })) {
+ 					settled = post_settled;
+ 					watched = post_watched;
+ 				}

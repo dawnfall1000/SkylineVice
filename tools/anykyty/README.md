@@ -2,6 +2,14 @@
 
 [AnyKyty](https://github.com/simnJS/AnyPS5/tree/AnyKyty) is AnyPS5's relinker and system libraries with the Kyty GPU core. It runs PPSA38500 1.002 in game on this machine (RTX 5080, 64 GB): the title draws its 3D world through its own console renderer, so it is the stock reference beyond the loading screen that plain Kyty never reached (it died on the title watchdog). SkylineVice uses it for evidence only: which renderer paths and console calls run in world, with counts, at the canonical ELF addresses. The product renderer stays at the engine boundary.
 
+## Profiling slow reference frames
+
+Apply `0003-dcc-reuse-profile.patch` and `0004-replay-ab.patch` with `git apply` in the AnyKyty tree and rebuild with `build-win.cmd`. Both patches built against the local branch on December 15. Runtime comparison is pending.
+
+* Set `KYTY_DCC_REUSE_PROFILE=1` for per-thread summaries after 65,536 checks. Read retry and post-resolve counts separately. Clear failure reasons overlap the other counts.
+* Use `KYTY_AB=40:KYTY_REPLAY_GPU_PAGE_READS` and `KYTY_AB_SETTLE=8` in measure mode to alternate replay in the same process. Delay the comparison until gameplay with `KYTY_AB_START`. Replay defaults on. Check phase transitions and output before interpreting `tools/kyty_ab_report.py` from the external tree.
+* The unpatched trace-free baseline for city-measure1 frames 1900–1999 was 1.296 FPS with zero compiles. Match draw and dispatch counts before comparing separate runs.
+
 ## Setup (outside the repository, on G:)
 
 | Step | Location | Notes |

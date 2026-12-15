@@ -1,0 +1,98 @@
+diff --git a/core/kyty/common/runtimeSwitches.cpp b/core/kyty/common/runtimeSwitches.cpp
+index bd1ce7f..ba80d66 100644
+--- a/core/kyty/common/runtimeSwitches.cpp
++++ b/core/kyty/common/runtimeSwitches.cpp
+@@ -25,19 +25,21 @@ struct Entry {
+ 
+ constexpr Entry Entries[] = {
+     {"KYTY_GENERIC_COMPUTE_VARIANT", "0", "1"},
++    {"KYTY_REPLAY_GPU_PAGE_READS", "0", "1"},
+ };
+ 
+ static_assert(std::size(Entries) == SwitchCount);
+ 
+ bool Initial(size_t index) {
+ 	const char* value = std::getenv(Entries[index].name);
++	if (static_cast<Switch>(index) == Switch::ReplayGpuPageReads) return value == nullptr || value[0] != '0';
+ 	return value == nullptr || std::string_view {value} != Entries[index].off;
+ }
+ 
+ }
+ 
+ namespace Detail {
+-constinit std::atomic<bool> g_on[SwitchCount] {true};
++constinit std::atomic<bool> g_on[SwitchCount] {true, true};
+ }
+ 
+ namespace {
+diff --git a/core/kyty/common/runtimeSwitches.h b/core/kyty/common/runtimeSwitches.h
+index 4f389a0..e842970 100644
+--- a/core/kyty/common/runtimeSwitches.h
++++ b/core/kyty/common/runtimeSwitches.h
+@@ -13,6 +13,7 @@ namespace Common::RuntimeSwitches {
+ 
+ enum class Switch : uint32_t {
+ 	GenericComputeVariant,
++	ReplayGpuPageReads,
+ 	Count
+ };
+ 
+diff --git a/core/libs/prx/libSceAgcDriver/KytyShim/src/Faults.cpp b/core/libs/prx/libSceAgcDriver/KytyShim/src/Faults.cpp
+index 31108b4..4b8f797 100644
+--- a/core/libs/prx/libSceAgcDriver/KytyShim/src/Faults.cpp
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/src/Faults.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "common/debugCounters.h"
+ #include "common/guardedCopy.h"
++#include "common/runtimeSwitches.h"
+ #include "graphics/guest_gpu/graphicsRun.h"
+ #include "graphics/host_gpu/renderer/cache/bufferCache.h"
+ #include "graphics/host_gpu/pageManager.h"
+@@ -122,7 +123,7 @@ bool ReplayReady() {
+ }
+ 
+ bool ReplayEnabled() {
+-    static const bool on = SwitchOn("KYTY_REPLAY_GPU_PAGE_READS");
++    const bool on = Common::RuntimeSwitches::On(Common::RuntimeSwitches::Switch::ReplayGpuPageReads);
+     return on && ReplayReady() && !Libs::Graphics::GuestGpu::IsCommandProcessorThread();
+ }
+ 
+diff --git a/core/libs/prx/libSceAgcDriver/KytyShim/tests/AbSwitches.cpp b/core/libs/prx/libSceAgcDriver/KytyShim/tests/AbSwitches.cpp
+index 0e7f6e6..c9eba27 100644
+--- a/core/libs/prx/libSceAgcDriver/KytyShim/tests/AbSwitches.cpp
++++ b/core/libs/prx/libSceAgcDriver/KytyShim/tests/AbSwitches.cpp
+@@ -176,6 +176,25 @@ void EnvironmentArms() {
+ 	Switches::Reload();
+ }
+ 
++void ReplayArms() {
++	constexpr auto id = Switch::ReplayGpuPageReads;
++	SetVariable("KYTY_REPLAY_GPU_PAGE_READS", "0suffix");
++	Switches::Reload();
++	Check(!Switches::On(id), "a leading zero disables GPU page read replay");
++	Ab::Config config;
++	Check(Ab::Parse("1:KYTY_REPLAY_GPU_PAGE_READS", "", "0", config).empty(), "the replay A/B parses");
++	Ab::Run run(config);
++	static_cast<void>(run.AtPresent(1, 0.0, 0.0));
++	Check(!Switches::On(id), "phase A keeps replay off");
++	static_cast<void>(run.AtPresent(2, 1.0, 1.0));
++	Check(Switches::On(id), "phase B enables replay");
++	static_cast<void>(run.AtPresent(3, 2.0, 2.0));
++	Check(!Switches::On(id), "phase A restores replay off");
++	SetVariable("KYTY_REPLAY_GPU_PAGE_READS", nullptr);
++	Switches::Reload();
++	Check(Switches::On(id), "GPU page read replay defaults to on");
++}
++
+ int Flips() {
+ 	Ab::Start();
+ 	Check(Ab::Configured() && Ab::Listed(Switch::GenericComputeVariant), "KYTY_AB lists KYTY_GENERIC_COMPUTE_VARIANT");
+@@ -209,6 +228,7 @@ int main() {
+ 	Refusals();
+ 	Phases();
+ 	EnvironmentArms();
++	ReplayArms();
+ 	if (g_failures != 0) {
+ 		std::fprintf(stderr, "%d failure(s)\n", g_failures);
+ 		return 1;
