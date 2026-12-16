@@ -1,0 +1,289 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/tile146-names.tsv
+- id: fn.bind-tiled-lighting-texture-bank
+  name: BindTiledLightingTextureBank
+  aliases:
+    - BindRetailTiledLightingTextureBank
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092B060"
+  use:
+    role: Publishes the four tiled lighting textures in engine order.
+    inputs: Four slot IDs at BDB0454 and four backing pointers at BDB0460.
+    outputs: Each slot gets the sampled record at +28. Null backings select transparent black in 3D, except the third which uses 2D.
+  evidence:
+    level: static
+
+- id: site.select-tiled-subsurface-table
+  name: SelectTiledSubsurfaceTable
+  aliases:
+    - SelectRetailTiledSubsurfaceTable
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00932710"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00932736"
+  use:
+    role: Selects the sampled subsurface table.
+    inputs: CE94CDE4 at BF1FEA8 and the record on BF1FEA0.
+    outputs: Tiled lighting reads table A at dword 90. The native reader requires the 128 × 48-byte upload.
+  evidence:
+    level: static
+
+- id: site.select-tiled-subsurface-image
+  name: SelectTiledSubsurfaceImage
+  aliases:
+    - SelectRetailTiledSubsurfaceImage
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00932710"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00932788"
+  use:
+    role: Selects the companion subsurface image.
+    inputs: A8B3F448 at BF1FEAA and the backing at BF1FEB8.
+    outputs: Table B dword 464 receives the sampled record or null.
+  evidence:
+    level: static
+
+- id: site.select-tiled-buffer8311-ff80
+  name: SelectTiledBuffer8311FF80
+  aliases:
+    - SelectRetailTiledBuffer8311FF80
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009339C0"
+    id: fn.bind-phase-inputs-and-rotating-constant-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00933BFE"
+  use:
+    role: Selects the structured buffer for 8311FF80.
+    inputs: The semantic ID at C37AD80 and backing at C37AD70.
+    outputs: Table A dword 30 receives the sampled record or null. The payload role remains unresolved.
+  evidence:
+    level: static
+
+- id: data.g-tiled-texture-slot89725666
+  name: g_TiledTextureSlot89725666
+  aliases:
+    - g_RetailTiledTextureSlot89725666
+  kind: data
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BDB0454"
+  use:
+    role: Stores the tiled lighting slot ID for 89725666.
+    inputs: The class zero semantic lookup for 89725666.
+    outputs: The upper bits select the binding read at dword 336. The low two bits select the dirty flag.
+  evidence:
+    level: static
+
+- id: data.g-tiled-texture-slot97-bcf2-fb
+  name: g_TiledTextureSlot97BCF2FB
+  aliases:
+    - g_RetailTiledTextureSlot97BCF2FB
+  kind: data
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BDB0456"
+  use:
+    role: Stores the tiled lighting slot ID for 97BCF2FB.
+    inputs: The class zero semantic lookup for 97BCF2FB.
+    outputs: The upper bits select the binding read at dword 144. The low two bits select the dirty flag.
+  evidence:
+    level: static
+
+- id: data.g-tiled-texture-slot4-e50-e024
+  name: g_TiledTextureSlot4E50E024
+  aliases:
+    - g_RetailTiledTextureSlot4E50E024
+  kind: data
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BDB0458"
+  use:
+    role: Stores the tiled lighting slot ID for 4E50E024.
+    inputs: The class zero semantic lookup for 4E50E024.
+    outputs: The upper bits select the binding read at dword 208. The low two bits select the dirty flag.
+  evidence:
+    level: static
+
+- id: data.g-tiled-texture-slot17-c3730-a
+  name: g_TiledTextureSlot17C3730A
+  aliases:
+    - g_RetailTiledTextureSlot17C3730A
+  kind: data
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BDB045A"
+  use:
+    role: Stores the tiled lighting slot ID for 17C3730A.
+    inputs: The class zero semantic lookup for 17C3730A.
+    outputs: The upper bits select the binding read at dword 220. The low two bits select the dirty flag.
+  evidence:
+    level: static
+
+- id: data.g-tiled-texture-backing89725666
+  name: g_TiledTextureBacking89725666
+  aliases:
+    - g_RetailTiledTextureBacking89725666
+  kind: data
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BDB0460"
+  use:
+    role: Holds the four optional lighting backings.
+    inputs: Four pointers at eight-byte intervals.
+    outputs: 0092B060 reads each +28 record and supplies the matching default for absent backings.
+  evidence:
+    level: static
+
+- id: data.g-tiled-subsurface-table-slot
+  name: g_TiledSubsurfaceTableSlot
+  aliases:
+    - g_RetailTiledSubsurfaceTableSlot
+  kind: data
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BF1FEA8"
+  use:
+    role: Stores the tiled lighting slot ID for CE94CDE4.
+    inputs: The class zero semantic lookup for CE94CDE4.
+    outputs: The upper bits select the binding read at dword 90. The low two bits select the dirty flag.
+  evidence:
+    level: static
+
+- id: data.g-tiled-subsurface-image-slot
+  name: g_TiledSubsurfaceImageSlot
+  aliases:
+    - g_RetailTiledSubsurfaceImageSlot
+  kind: data
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BF1FEAA"
+  use:
+    role: Stores the tiled lighting slot ID for A8B3F448.
+    inputs: The class zero semantic lookup for A8B3F448.
+    outputs: The upper bits select the binding read at dword 464. The low two bits select the dirty flag.
+  evidence:
+    level: static
+
+- id: data.g-tiled-subsurface-image
+  name: g_TiledSubsurfaceImage
+  aliases:
+    - g_RetailTiledSubsurfaceImage
+  kind: data
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BF1FEB8"
+  use:
+    role: Holds the optional subsurface image.
+    inputs: 02997812 stores the lookup result for 438270DE.
+    outputs: 0093278F reads the backing for the A8B3F448 binding.
+  evidence:
+    level: static
+
+- id: data.g-tiled-buffer8311-ff80
+  name: g_TiledBuffer8311FF80
+  aliases:
+    - g_RetailTiledBuffer8311FF80
+  kind: data
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0C37AD70"
+  use:
+    role: Holds the structured buffer for 8311FF80.
+    inputs: 02BC009A stores the factory result.
+    outputs: 00933C05 reads the root for tiled lighting and 05B9DCED loads it at retirement.
+  evidence:
+    level: static
+
+- id: data.g-tiled-slot8311-ff80
+  name: g_TiledSlot8311FF80
+  aliases:
+    - g_RetailTiledSlot8311FF80
+  kind: data
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0C37AD80"
+  use:
+    role: Stores the tiled lighting slot ID for 8311FF80.
+    inputs: The class zero semantic lookup for 8311FF80.
+    outputs: The upper bits select the binding read at dword 30. The low two bits select the dirty flag.
+  evidence:
+    level: static

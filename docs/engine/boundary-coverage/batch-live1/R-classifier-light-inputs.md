@@ -974,3 +974,25 @@ Row 180 owns the R8_UNORM coverage plane at shell+30 (key 00940020, ceil of each
 011E9A5E and 011E9A83 feed the two ordered lists to 02AB5370. The selector checks visibility, pass bits, exclusions and draw counts. Nonempty lists still need the coverage draws and tiled resolve. 03142D58 prepares the indirect data, 03142D7A binds the alias and 03142F90 dispatches variation 7 at offset E0 on shell+20. Publication stays withheld for incomplete work. See the [canonical sites](../live-anykyty/hair143-names.tsv).
 
 At 1206 bank 1 recorded an empty clear. The classifier selected Default(TransparentBlack2d), so the active BF00018 read remains unverified. Four caster slices recorded 130, 45, 191 and 192 draws. The reveal audit had no missing inputs. CS137 selector 11 stopped at the tiled comparison sampler check. CS2707 and PO-13 remained omitted. Local evidence in target/ps5-kyty-city143.log.err and target/city143-frame.png shows loading art fading toward black. The diagnostic caster exclusion remained enabled.
+
+## City144 comparison samplers
+
+The tiled pipeline follows SPIR-V Dref sample and gather operands back to their actual sampler and image bindings before set relocation. The immutable sampler uses the decoded comparison operation, including NEVER. Descriptor preparation requires a float sampled depth view and device support for comparison. Ambiguous pairs and conflicting sampler uses remain rejected.
+
+At 1306 the decoded +1A8 path recorded three draws for 32 poses. Six classifier stages recorded. The reveal loop reached CS144 selector 11, binding 27, USER[2]+460. The mounted side table for each of the 18 variants maps this to 36D8D85F. The view failed the comparison check. CS2707 lacked the shadow result. The frame watchdog ended the run before the requested capture. Local evidence in target/ps5-kyty-city144.log and its .err companion.
+
+## City146 tiled inputs
+
+0092F9B0 selects BE85BB8+8 when the auxiliary cascade wrapper exists and E769EE8 otherwise. The reveal path represents the latter White2d constant as a D32 image cleared to 1.0, with its own allocation lease and transfer to shader read tracking. The ordinary classifier view stays unchanged. City146 observed R8G8B8A8_UNORM on this branch. There is no live proof of the separate 00470036 wrapper on this run.
+
+Mounted standard, wetness and underwater VS6348 pairs share the following fields. [The canonical table](../live-anykyty/tile146-names.tsv) records the selectors. Runtime slot IDs must still agree. Null table entries alone do not authorize a default.
+
+| Table and dword | Semantic | Producer and selection |
+| --- | --- | --- |
+| A 62 | B2D1C3BC | The same worker-selected 2047 by 32 sampled alias used in reveal, validated by root and backlink. |
+| A 90 | CE94CDE4 | 00932736 reads BF1FEA0+28. Row 180 owns 128 records of 48 bytes and exposes the allocation only after the full 0406A3F5 copy records. |
+| B 336, 144, 208, 220 | 89725666, 97BCF2FB, 4E50E024, 17C3730A | 0092B060 selects records at backing+28 from BDB0460..78. Missing backings select transparent black 3D except dword 208 which selects 2D. |
+| A 30 | 8311FF80 | 00933BFE reads C37AD70+28 or null. 02BC008A calls the structured factory. Payload role unresolved. |
+| B 464 | A8B3F448 | 00932788 reads BF1FEB8+28 or null. The 02997806 lookup uses 438270DE. |
+
+At epoch 1264 the four slices recorded 137, 53, 261 and 230 draws. All six classifier stages recorded. The last logged variant was reveal slot 14. The heartbeat reported 31 seconds without a frame end and the sampled lane had zero pending GPU work. 08BD3A40 fired before submission of this epoch. These logs do not establish which individual operation consumed the interval. The test build, IDA refresh and site build overlapped parts of this diagnostic run. No completed reveal, tiled draws or gameplay frame established by City146. Local evidence in target/ps5-kyty-city146.log and its .err companion.
