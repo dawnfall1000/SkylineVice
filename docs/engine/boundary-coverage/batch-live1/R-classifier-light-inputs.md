@@ -958,3 +958,11 @@ City139 recorded 115,200 eye flags and reached the reveal descriptor checks. The
 City140 stopped earlier. Object 10350a31e0 in slices 0 and 3 had +374 flags 9452. Missing embedded draws for views 201 and 208 prevented the CS131 receipt. The classifier then found 814466D0 mips 1 through 7 unwritten. The [callback sites](../live-anykyty/pose141-names.tsv) select proxy vtable+B8 and +C0 with bit 7 clear. A38C768 resolves 028A9980 and 0634FF60. Both decode the packed XY and Z scales before composing the model pose. Bit 7 set keeps the inline matrices. A rotated-pose fixture distinguishes the orders.
 
 City141 recorded 139, 52, 259 and 229 caster draws. The first +1A8 witness used the inline path with 32 poses and two draws. It does not prove a live virtual pair. At epoch 1323 all six classifier dispatches recorded and the reveal audit reported no missing inputs. The first CS137 packet still failed. USER2+50 defaulted to Float for the R32_UINT flags and push fields 7 and 8 lacked their byte strides. Seed Uint only for A-table 72161051 at that path. The validated flag and skin allocations supply strides 4 and 32. The sampled presentation still showed loading art. Caster exclusions 1-6423 remained enabled.
+
+## City142 classifier image arm
+
+The CS137 packet now seeds an unsigned component hint before first lowering when USER2+50 is linked to table A and 72161051. The descriptor must still be a read-only uniform texel buffer. The flag and skin stride entries are 4 and 32 bytes. Tests reject a mismatched table or semantic.
+
+The normal diagnostic boot recorded the 115,200-flag clear at epoch 1321 and 139, 55, 252 and 226 caster draws. Five of six classifier stages prepared. CS123 USER2+D0 selected D9865C25 at B622 with a null BF00018 wrapper. 0643BB14..22 intersects E676600 and C2FD0A0. 0643BB28..51 selects BF00018+8 with BF032F6 bit 0 and a nonzero mask, otherwise E769EF8. The active branch requires a real publication. Do not silently substitute the inactive texture. The classifier withheld its range-70 output and CS137 did not run. CS2707 and PO-13 stayed omitted.
+
+The sampled presentation receipt was for 1321. Private proxy work reached 1346 before timeout. Local evidence is target/ps5-kyty-city142.log.err and target/city142-frame.png. The image shows loading art. No completed world image or provider evaluation is established.
