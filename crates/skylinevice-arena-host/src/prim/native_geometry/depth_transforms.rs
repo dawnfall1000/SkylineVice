@@ -15,6 +15,19 @@ pub(super) struct Batch {
     first_error: Option<String>,
 }
 
+// 00324BF2..00324C1C selects the same 48-byte row in both pose tables.
+// Zero requests the raw proxy transform pair, even when tables are present.
+fn embedded_records(record: usize, current: usize, previous: usize) -> Result<(usize, usize)> {
+    if record == 0 {
+        return Ok((0, 0));
+    }
+    ensure!(current != 0 && previous != 0, "missing embedded pose table");
+    let offset = record.checked_sub(current).context("embedded pose before current table")?;
+    ensure!(offset % 48 == 0, "misaligned embedded pose offset {offset:#x}");
+    let prior = previous.checked_add(offset).context("previous embedded pose overflow")?;
+    Ok((record, prior))
+}
+
 impl Batch {
     pub(super) fn capture(
         mem: &dyn TitleMemory,
@@ -53,6 +66,24 @@ impl Batch {
         let mut batch = Self::collect(packets.iter().map(|p| p.item.model), |model| {
             let record = *records.get(&model).context("missing carried pose")?;
             depth_transform::carried_transform::pair(mem, camera, proxy, record, record)
+        });
+        batch.per_model = true;
+        batch
+    }
+
+    pub(super) fn capture_embedded(
+        mem: &dyn TitleMemory,
+        camera: usize,
+        proxy: usize,
+        packets: &[Packet],
+        records: &HashMap<usize, usize>,
+        current: usize,
+        previous: usize,
+    ) -> Self {
+        let mut batch = Self::collect(packets.iter().map(|p| p.item.model), |model| {
+            let record = *records.get(&model).context("missing embedded pose")?;
+            let (now, prior) = embedded_records(record, current, previous)?;
+            depth_transform::carried_transform::pair(mem, camera, proxy, now, prior)
         });
         batch.per_model = true;
         batch
@@ -203,6 +234,24 @@ impl Summary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_pose_uses_the_same_relative_row_or_raw_pair() -> Result<()> {
+        assert_eq!(embedded_records(0, 0, 0)?, (0, 0));
+        assert_eq!(embedded_records(0, 0x1000, 0x2400)?, (0, 0));
+        assert_eq!(embedded_records(0x1000, 0x1000, 0x2400)?, (0x1000, 0x2400));
+        assert_eq!(embedded_records(0x1090, 0x1000, 0x2400)?, (0x1090, 0x2490));
+        Ok(())
+    }
+
+    #[test]
+    fn embedded_pose_rejects_missing_bases_and_invalid_offsets() {
+        assert!(embedded_records(48, 0, 0x2400).is_err());
+        assert!(embedded_records(0x1030, 0x1000, 0).is_err());
+        assert!(embedded_records(0x0fd0, 0x1000, 0x2400).is_err());
+        assert!(embedded_records(0x1031, 0x1000, 0x2400).is_err());
+        assert!(embedded_records(0x1030, 0x1000, usize::MAX - 47).is_err());
+    }
 
     #[test]
     fn exact_proxy_join_preserves_order_across_missing_transforms() {

@@ -347,6 +347,86 @@ impl ListCapture {
     }
 }
 
+#[path = "caster_embedded_pair.rs"]
+mod caster_embedded_pair;
+
+// 0634253E..06342558 passes +1A8, not the ordinary +140 owner.
+// The optional +1D0 block uses the same selection under 06555F40.
+struct Embedded {
+    offset: usize,
+    drawable: usize,
+    lane: u32,
+    view: u32,
+    table: depth_transform::carried_transform::Table,
+    previous: usize,
+}
+
+fn embedded_tables(m: &dyn TitleMemory, block: usize) -> Result<(usize, u32, usize)> {
+    // 06343835..59 selects the previous table. 025FE8A8..B6 publishes
+    // both bases but only the current count to the model loop.
+    let base = m.u64_at(block)? as usize;
+    let count = m.u32_at(block + 8)?;
+    ensure!(count == 0 || base != 0, "missing current embedded pose table");
+    let prior = m.u64_at(block + 0x10)? as usize;
+    let previous = if prior != 0 && m.u32_at(block + 0x18)? != 0
+        && m.u32_at(block + 0x1c)? != u32::MAX {
+        prior
+    } else {
+        base
+    };
+    Ok((base, count, previous))
+}
+
+fn embedded_draw(
+    m: &dyn TitleMemory, tls: usize, obj: usize, p: DrawParams, bits: u64,
+    pass: u64, force: bool, offset: usize,
+) -> Result<Option<Embedded>> {
+    use crate::native_geometry::world_proxy;
+    let Some((owner, original)) = world_proxy::embedded_drawable(m, obj, tls)? else {
+        return Ok(None);
+    };
+    if !caster_pass::embedded_lane(m, obj, original, p.flags, p.input)? {
+        return Ok(None);
+    }
+    let flags = m.u16_at(obj + 0x374)?;
+    // 06343BDF gates the only call to 00324390.
+    if flags & 0x10 == 0 {
+        anyhow::bail!("embedded +374={flags:x} needs state-only continuation");
+    }
+    let block = obj + offset;
+    let Some(drawable) = world_proxy::embedded_model(m, owner, original, block)? else {
+        return Ok(None);
+    };
+    let indexed = m.u8_at(block + 0x24)? != 0 && m.u16_at(owner + 0xd8)? != u16::MAX;
+    let mode = m.u8_at(obj + 0x122)?;
+    // 003258AB forces lane zero and clears the signed override. 0032589B
+    // replaces the upper view bits independently of the lane selection.
+    let lane = if force { 0 } else { (p.flags & 31).trailing_zeros() };
+    let view = if force || p.flags & 32 != 0 { (p.view_kind & 255) | 256 } else { p.view_kind };
+    ensure!(mode != 5 && (!indexed || force),
+        "embedded needs LOD selection 03238940 mode={mode} indexed={indexed} force={force}");
+    if lane >= 4 || m.u64_at(drawable + 0x50 + lane as usize * 8)? == 0 {
+        return Ok(None);
+    }
+    let alternate = m.u32_at(tls - 0x1304)? != 0 && m.u8_at(obj + 0x1a0)? & 1 != 0;
+    let hash = m.u16_at(obj + 0x11c)?;
+    let table_path = world_proxy::embedded_uses_table(m, obj, block, pass)?;
+    let method = (m.u64_at(m.u64_at(drawable)? as usize + 0x20)? as usize).wrapping_sub(m.global(0));
+    let special = m.u8_at(drawable + 0x9e)? & 1 != 0 && m.global_ptr(0xe383ee8)? != 0;
+    ensure!(flags & 0x80 != 0 && !alternate && hash == u16::MAX && (force || p.lane == u16::MAX)
+        && bits & ((1 << 36) | 0x200) == 0 && bits & 0x44000 != 0x44000
+        && matches!((p.input, p.kind), (1, 0 | 3)) && pass == 0
+        && (!table_path || (method == 0x3235f0 && !special && m.u64_at(tls - 0xab0)? == 0)),
+        "embedded draw owner={owner:x} drawable={drawable:x} flags={flags:x} bits={bits:x} input={} kind={} lane={lane}/{:x} view={view:x} pass={pass:x} alternate={alternate} hash={hash:x} table={table_path} method={method:x} special={special}",
+        p.input, p.kind, p.lane);
+    // 00324A38 passes the raw transform pair to 00322D80. Only the
+    // 00325709 model loop consumes the block's 48-byte pose records.
+    let (base, count, previous) = if table_path { embedded_tables(m, block)? } else { (0, 0, 0) };
+    Ok(Some(Embedded {
+        offset, drawable, lane, view, table: depth_transform::carried_transform::Table { base, count }, previous,
+    }))
+}
+
 pub(crate) fn record(
     ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
     projection: Option<&job::DepthProjection>,
@@ -356,6 +436,7 @@ pub(crate) fn record(
     obj: usize,
     p: DrawParams,
     carried: bool,
+    embedded_force: Option<bool>,
     stage: ListStage,
     capture: &mut ListCapture,
     fixed: &mut FixedState,
@@ -368,9 +449,29 @@ pub(crate) fn record(
     } else {
         None
     };
-    with_carried_state(fixed, scope, |fixed| {
-        record_inner(ctx, projection, raw, m, tls, obj, p, carried, stage, capture, fixed, target, bits, pass)
-    })
+    let mut draw = |offset| {
+        let embedded = if let Some(force) = embedded_force {
+            let Some(selected) = embedded_draw(m, tls, obj, p, bits, pass, force, offset)
+                .map_err(|e| cascade_draw::MissingDraw(format!("063433C0 +{offset:x} {e:#}")))?
+            else { return Ok(Outcome::Empty) };
+            Some(selected)
+        } else {
+            None
+        };
+        with_carried_state(fixed, scope, |fixed| {
+            record_inner(ctx, projection, raw, m, tls, obj, p, carried, stage, capture, fixed, target, bits, pass, embedded)
+        })
+    };
+    if embedded_force.is_some() && m.u8_at(obj + 0x374)? & 0x20 != 0 {
+        // 0634255F/578. The original CPU writer sets row +30 and dirty
+        // bit 1. mesh_frame_row copies the active 44h bytes during recording.
+        // SAFETY: pinned 06555F40, SysV DIL argument, live worker TLS.
+        // Both context dirty writes are independently null guarded.
+        let toggle: extern "sysv64" fn(u8) = unsafe { std::mem::transmute(m.global(0x06555f40)) };
+        caster_embedded_pair::record(draw, |value| toggle(value))
+    } else {
+        draw(0x1a8)
+    }
 }
 
 fn record_inner(
@@ -388,13 +489,19 @@ fn record_inner(
     target: &(u64, NativeBinding),
     bits: u64,
     pass: u64,
+    embedded: Option<Embedded>,
 ) -> Result<Outcome> {
     let image = services::job_env()?.image;
     let state = sv_frame::thread_render_state::current().context("missing model state")?;
     let current_profile = m.u8_at(state + 0x125d2)?;
-    let drawable = m.u64_at(obj + 8)? as usize;
+    let mut p = p;
+    let (drawable, lane) = if let Some(e) = &embedded {
+        p.view_kind = e.view;
+        (e.drawable, e.lane)
+    } else {
+        (m.u64_at(obj + 8)? as usize, (p.flags as u32 & 31).trailing_zeros())
+    };
     ensure!(drawable != 0, "missing drawable");
-    let lane = (p.flags as u32 & 31).trailing_zeros();
     let selector = m.u32_at(tls - 0x12d0)?;
     let callback = m.u64_at(tls - 0x12c8)?;
     if p.input == 32 && caster_pass::skinned_lane(m, obj, drawable, lane)? {
@@ -409,7 +516,9 @@ fn record_inner(
     } else {
         (selector, None)
     };
-    let (drawable, table) = if carried {
+    let (drawable, table) = if let Some(e) = &embedded {
+        (drawable, Some(e.table))
+    } else if carried {
         let Some((inner, table)) = carried_draw(m, tls, obj, drawable, lane, p, bits)? else {
             return Ok(Outcome::Empty);
         };
@@ -626,11 +735,14 @@ fn record_inner(
         (count, plan)
     });
     if !packets.is_empty() {
-        let batch = match &materials.carried {
-            Some(records) => {
+        let batch = match (&materials.carried, &embedded) {
+            (Some(records), Some(e)) => depth_transforms::Batch::capture_embedded(
+                m, camera, obj, &packets, records, e.table.base, e.previous,
+            ),
+            (Some(records), None) => {
                 depth_transforms::Batch::capture_carried(m, camera, obj, &packets, records)
             }
-            None => depth_transforms::Batch::capture(m, Some(camera), &packets),
+            (None, _) => depth_transforms::Batch::capture(m, Some(camera), &packets),
         };
         packets = depth_techniques::upload(packets, |bytes| job::upload_depth_records(ctx, bytes))?;
         let transforms = batch.upload(&mut packets, |bytes| {
@@ -693,7 +805,12 @@ fn record_inner(
             reason: format!("recorded {draws}/{} model draws {detail}", packets.len()),
         });
     }
-    if let Some(table) = table {
+    if let Some(e) = embedded {
+        observe_once("embedded compound caster", e.offset as u64, || format!(
+            "063433C0 +{:x} obj={obj:x} drawable={drawable:x} view={:x} lane={} poses={} draws={draws} recorded",
+            e.offset, e.view, e.lane, e.table.count
+        ));
+    } else if let Some(table) = table {
         eprintln!(
             "SkylineVice carried caster obj={obj:x} drawable={drawable:x} poses={} draws={draws} recorded input={}",
             if carried_override { 0 } else { table.count }, p.input
@@ -808,6 +925,26 @@ mod tests {
             preserved: [0, 1, 1], batch_bit10: 0, batch_bit11: 0, batch_any_c: 0,
         };
         Ok((m, p))
+    }
+
+    #[test]
+    fn embedded_previous_pose_requires_all_three_fields() -> Result<()> {
+        let mut m = FakeMemory::default();
+        for offset in [0x1a8, 0x1d0] {
+            let block = OBJ + offset;
+            m.put_u64(block, 0x4000)?;
+            m.put_u32(block + 8, 5)?;
+            for (prev, count, id, expected) in [
+                (0x8000, 5, 0, 0x8000), (0, 5, 0, 0x4000),
+                (0x8000, 0, 0, 0x4000), (0x8000, 5, u32::MAX, 0x4000),
+            ] {
+                m.put_u64(block + 0x10, prev)?;
+                m.put_u32(block + 0x18, count)?;
+                m.put_u32(block + 0x1c, id)?;
+                assert_eq!(embedded_tables(&m, block)?, (0x4000, 5, expected));
+            }
+        }
+        Ok(())
     }
 
     #[test]

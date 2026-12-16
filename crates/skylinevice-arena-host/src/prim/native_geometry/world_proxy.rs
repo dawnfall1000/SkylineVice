@@ -16,6 +16,8 @@ const RESOURCE_HANDLE: usize = 0x100;
 const RECORD_TABLE: u32 = 0x0E75_8058;
 const RECORD_STRIDE: u32 = 0x0E75_8060;
 const RECORD_OCCUPIED: u32 = 0x0E75_8078;
+const EMBEDDED_TABLE: u32 = 0x0E79_9668;
+const EMBEDDED_STRIDE: u32 = 0x0E79_9670;
 const RESOURCE_TYPE: u32 = 0x0C15_01D4;
 const RESOURCE_EXTENSION_VTABLE: u32 = 0x0A1C_60E0;
 const RESOURCE_TYPE_GETTER: u32 = 0x0673_A640;
@@ -79,6 +81,112 @@ pub(super) fn caster_key(mem: &dyn TitleMemory, proxy: usize) -> Result<Option<u
 pub(super) fn transient_key(mem: &dyn TitleMemory, proxy: usize) -> Result<u64> {
     let record = resource_record(mem, proxy)?;
     if record == 0 { Ok(0) } else { mem.u64_at(at(record, 0x60)?) }
+}
+
+/// 063433F7..0634349F selects the embedded owner and its +18 drawable.
+/// The cold checks at 0634366B..8A lead to INT41 on invalid record state.
+pub(crate) fn embedded_drawable(
+    mem: &dyn TitleMemory,
+    proxy: usize,
+    tls: usize,
+) -> Result<Option<(usize, usize)>> {
+    let record = resource_record(mem, proxy)?;
+    if record == 0 {
+        return Ok(None);
+    }
+    let flags = mem.u16_at(at(record, 0x84)?)?;
+    ensure!(
+        flags & 7 == 1,
+        "world proxy 06343448: embedded record {record:#x} has invalid kind ({flags:#x})"
+    );
+    if flags & 8 == 0 {
+        let gate = tls.checked_sub(0x420).context("world proxy: missing embedded TLS")?;
+        ensure!(
+            mem.u8_at(gate)? != 0,
+            "world proxy 0634366B: embedded record {record:#x} requires TLS override"
+        );
+    }
+    let handle = mem.u32_at(at(record, 0x58)?)? & 0x003F_FFFF;
+    ensure!(handle != 0x003F_FFFF, "world proxy 0634346B: embedded handle sentinel");
+    let stride = mem.u32_at(mem.global(EMBEDDED_STRIDE))?;
+    let offset = handle.wrapping_mul(stride) as usize;
+    let owner = ptr(mem, mem.global_ptr(EMBEDDED_TABLE)?, offset)?;
+    ensure!(owner != 0, "world proxy 0634349F: null embedded owner for {handle:#x}");
+    let drawable = ptr(mem, owner, 0x18)?;
+    Ok((drawable != 0).then_some((owner, drawable)))
+}
+
+/// 00324443..00324479 and 0032601C..0032603B select a model only after
+/// an ordered positive comparison. The caller handles the separate +25 gate.
+pub(crate) fn embedded_model(
+    mem: &dyn TitleMemory,
+    owner: usize,
+    drawable: usize,
+    block: usize,
+) -> Result<Option<usize>> {
+    if drawable == 0 {
+        return Ok(None);
+    }
+    let value = mem.f32_at(at(drawable, 0x2C)?)?;
+    if value.is_nan() || value <= 0.0 {
+        let members = mem.u16_at(at(owner, 0x34)?)? as i16;
+        ensure!(
+            members <= 0,
+            "world proxy 00326768: embedded child traversal required for {members} members"
+        );
+        return Ok(None);
+    }
+    if mem.u8_at(at(block, 0x24)?)? != 0 {
+        let index = mem.u16_at(at(owner, 0xD8)?)?;
+        if index != u16::MAX {
+            return Ok(Some(at(drawable, usize::from(index) * 0x110)?));
+        }
+    }
+    Ok(Some(drawable))
+}
+
+/// 00324479..00324533. The first matching key ends only its record's
+/// search. A later record may still enable the table for pass zero.
+pub(crate) fn embedded_uses_table(
+    mem: &dyn TitleMemory,
+    proxy: usize,
+    block: usize,
+    pass: u64,
+) -> Result<bool> {
+    if mem.u8_at(at(block, 0x25)?)? == 0 {
+        return Ok(true);
+    }
+    let outer = ptr(mem, proxy, 8)?;
+    let list = ptr(mem, outer, 0x10)?;
+    if list == 0 {
+        return Ok(pass != 0);
+    }
+    let count = mem.u16_at(at(list, 0x18)?)?;
+    if count == 0 {
+        return Ok(pass != 0);
+    }
+    let entries = ptr(mem, list, 0x10)?;
+    for i in 0..usize::from(count) {
+        let entry = ptr(mem, entries, i * 8)?;
+        let record = ptr(mem, ptr(mem, entry, 0)?, 0xC98)?;
+        let keys = mem.u8_at(at(record, 0xB)?)?;
+        if keys == 0 {
+            continue;
+        }
+        let offset = mem.u16_at(at(record, 0x16)?)?;
+        let start = at(record, 8 + usize::from(offset))?;
+        for j in 0..usize::from(keys) {
+            let pair = at(start, j * 8)?;
+            let key = mem.u32_at(pair)?;
+            if key & !3 == 0xA18F_B8B8 {
+                if key & 3 == 0 && mem.u32_at(at(pair, 4)?)? != u32::MAX {
+                    return Ok(true);
+                }
+                break;
+            }
+        }
+    }
+    Ok(pass != 0)
 }
 
 fn resource_record(mem: &dyn TitleMemory, proxy: usize) -> Result<usize> {
@@ -215,6 +323,125 @@ mod tests {
         )
         .unwrap();
         m
+    }
+
+    #[test]
+    fn embedded_model_requires_positive_drawable_before_block_selection() {
+        let mut m = FakeMemory::default();
+        assert_eq!(embedded_model(&m, 0, 0, 0).unwrap(), None);
+        for value in [f32::NAN, -1.0, -0.0, 0.0] {
+            m.put_f32(PAYLOAD + 0x2C, value).unwrap();
+            for count in [0, 0xFFFF] {
+                m.put_u32(NODE + 0x34, count).unwrap();
+                assert_eq!(embedded_model(&m, NODE, PAYLOAD, 0).unwrap(), None);
+            }
+            m.put_u32(NODE + 0x34, 3).unwrap();
+            let err = embedded_model(&m, NODE, PAYLOAD, 0).unwrap_err();
+            assert!(err.to_string().contains("3 members"));
+        }
+    }
+
+    #[test]
+    fn embedded_table_gate_and_empty_list_fallback() {
+        let mut m = FakeMemory::default();
+        m.put_u8(BITMAP + 0x25, 0).unwrap();
+        assert!(embedded_uses_table(&m, 0, BITMAP, 0).unwrap());
+        m.put_u8(BITMAP + 0x25, 1).unwrap();
+        m.put_u64(PROXY + 8, NODE as u64).unwrap();
+        m.put_u64(NODE + 0x10, 0).unwrap();
+        assert!(!embedded_uses_table(&m, PROXY, BITMAP, 0).unwrap());
+        assert!(embedded_uses_table(&m, PROXY, BITMAP, 1 << 40).unwrap());
+        m.put_u64(NODE + 0x10, u64::MAX).unwrap();
+        assert!(embedded_uses_table(&m, PROXY, BITMAP, 1).is_err());
+    }
+
+    #[test]
+    fn embedded_table_first_match_stops_only_the_current_record() {
+        let mut m = FakeMemory::default();
+        m.put_u8(BITMAP + 0x25, 1).unwrap();
+        m.put_u64(PROXY + 8, NODE as u64).unwrap();
+        m.put_u64(NODE + 0x10, PAYLOAD as u64).unwrap();
+        m.put_u64(PAYLOAD + 0x10, TABLE as u64).unwrap();
+        m.put_u32(PAYLOAD + 0x18, 1).unwrap();
+        for i in 0..2 {
+            let entry = TABLE + 0x100 + i * 8;
+            let object = TABLE + 0x1000 * (i + 1);
+            let record = RECORD + i * 0x100;
+            m.put_u64(TABLE + i * 8, entry as u64).unwrap();
+            m.put_u64(entry, object as u64).unwrap();
+            m.put_u64(object + 0xC98, record as u64).unwrap();
+            m.put_u8(record + 0xB, 2).unwrap();
+            m.put_u32(record + 0x16, 0x20).unwrap();
+            m.put_u32(record + 0x28, 0x1234).unwrap();
+            m.put_u32(record + 0x30, 0xA18F_B8B8).unwrap();
+            m.put_u32(record + 0x34, 0).unwrap();
+        }
+        assert!(embedded_uses_table(&m, PROXY, BITMAP, 0).unwrap());
+        m.put_u32(RECORD + 0x28, 0xA18F_B8B9).unwrap();
+        assert!(!embedded_uses_table(&m, PROXY, BITMAP, 0).unwrap());
+        m.put_u32(RECORD + 0x28, 0xA18F_B8B8).unwrap();
+        m.put_u32(RECORD + 0x2C, u32::MAX).unwrap();
+        assert!(!embedded_uses_table(&m, PROXY, BITMAP, 0).unwrap());
+        assert!(embedded_uses_table(&m, PROXY, BITMAP, 1).unwrap());
+        m.put_u32(PAYLOAD + 0x18, 2).unwrap();
+        assert!(embedded_uses_table(&m, PROXY, BITMAP, 0).unwrap());
+    }
+
+    #[test]
+    fn embedded_model_uses_only_block_24_and_non_sentinel_owner_index() {
+        let mut m = FakeMemory::default();
+        m.put_f32(PAYLOAD + 0x2C, 1.0).unwrap();
+        m.put_u8(PROXY + 0x24, 0).unwrap();
+        m.put_u8(PROXY + 0x25, 1).unwrap();
+        assert_eq!(embedded_model(&m, 0, PAYLOAD, PROXY).unwrap(), Some(PAYLOAD));
+        m.put_u8(PROXY + 0x24, 0x80).unwrap();
+        m.put_u8(PROXY + 0x25, 0).unwrap();
+        m.put_u32(NODE + 0xD8, 0xFFFF).unwrap();
+        assert_eq!(embedded_model(&m, NODE, PAYLOAD, PROXY).unwrap(), Some(PAYLOAD));
+        m.put_u32(NODE + 0xD8, 0xFFFF_0003).unwrap();
+        assert_eq!(
+            embedded_model(&m, NODE, PAYLOAD, PROXY).unwrap(),
+            Some(PAYLOAD + 3 * 0x110)
+        );
+    }
+
+    fn embedded_fixture() -> FakeMemory {
+        let mut m = fixture(0);
+        m.put_u32(RECORD + 0x84, 0xFF09).unwrap();
+        m.put_u32(RECORD + 0x58, 0xFFC0_0002).unwrap();
+        m.put_u32(m.g(EMBEDDED_STRIDE), 0x8000_0008).unwrap();
+        m.put_u64(m.g(EMBEDDED_TABLE), TABLE as u64).unwrap();
+        m.put_u64(TABLE + 16, NODE as u64).unwrap();
+        m.put_u64(NODE + 0x18, PAYLOAD as u64).unwrap();
+        m
+    }
+
+    #[test]
+    fn embedded_masks_handle_wraps_stride_and_short_circuits_tls() {
+        let mut m = embedded_fixture();
+        let expected = Some((NODE, PAYLOAD));
+        assert_eq!(embedded_drawable(&m, PROXY, 0).unwrap(), expected);
+        let tls = 0x80000;
+        m.put_u32(RECORD + 0x84, 1).unwrap();
+        m.put_u8(tls - 0x420, 0).unwrap();
+        assert!(embedded_drawable(&m, PROXY, tls).is_err());
+        m.put_u8(tls - 0x420, 0x80).unwrap();
+        assert_eq!(embedded_drawable(&m, PROXY, tls).unwrap(), expected);
+        m.put_u32(RECORD + 0x84, 0x0B).unwrap();
+        assert!(embedded_drawable(&m, PROXY, tls).is_err());
+    }
+
+    #[test]
+    fn embedded_distinguishes_absent_record_and_drawable_from_invalid_owner() {
+        let mut m = embedded_fixture();
+        m.put_u64(NODE + 0x18, 0).unwrap();
+        assert_eq!(embedded_drawable(&m, PROXY, 0).unwrap(), None);
+        m.put_u64(TABLE + 16, 0).unwrap();
+        assert!(embedded_drawable(&m, PROXY, 0).is_err());
+        m.put_u32(RECORD + 0x58, u32::MAX).unwrap();
+        assert!(embedded_drawable(&m, PROXY, 0).unwrap_err().to_string().contains("sentinel"));
+        m.put_u8(BITMAP + 1, 0).unwrap();
+        assert_eq!(embedded_drawable(&m, PROXY, 0).unwrap(), None);
     }
 
     #[test]

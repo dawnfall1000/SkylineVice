@@ -51,6 +51,40 @@ pub(super) fn skinned_lane(
     Ok(false)
 }
 
+/// 06343501..063436AD, embedded A38C768 proxy. The lane here determines
+/// which of inputs 32 and 64 continues. The draw keeps its original flags.
+pub(super) fn embedded_lane(
+    m: &dyn TitleMemory,
+    obj: usize,
+    drawable: usize,
+    flags: u8,
+    input: u32,
+) -> Result<bool> {
+    if !matches!(input, 32 | 64) {
+        return Ok(true);
+    }
+    let mode = field::<1>(m, obj, 0x331)?[0];
+    if mode & 2 != 0 {
+        return Ok(true);
+    }
+    let word = u16::from_le_bytes(field(m, obj, 0x374)?);
+    if (mode & 1 != 0 && word & 0x10 == 0) || field::<1>(m, obj, 0x122)?[0] == 5 {
+        return Ok(true);
+    }
+    let lane_zero = mode & 8 != 0
+        || word & 0x200 != 0
+        || (word & 0x840 == 0x840 && field::<1>(m, obj, 0x1cd)?[0] != 1)
+        || field::<0x80>(m, obj, 0x218)? != [0; 0x80]
+        || (word & 0x800 != 0 && field::<0x80>(m, obj, 0x298)? != [0; 0x80])
+        || word & 0x400 != 0
+        || {
+            let linked = ptr(m, obj, 0x148)?;
+            linked != 0 && field::<1>(m, linked, 0x40)?[0] & 8 != 0
+        };
+    let lane = if lane_zero { 0 } else { (flags & 31).trailing_zeros() };
+    Ok(skinned_lane(m, obj, drawable, lane)? == (input == 64))
+}
+
 /// The caller supplies the mask-filtered, reverse-order pass spans.
 pub(super) fn select(
     m: &dyn TitleMemory,
@@ -163,13 +197,15 @@ mod tests {
     const PASS: usize = 0x20000;
     const MODEL: usize = 0x30000;
 
-    #[test]
-    fn override_uses_lane_zero_capability_then_requested_skin() -> Result<()> {
+    const OBJ: usize = 0x50000;
+
+    fn lane_one_skinned() -> Result<FakeMemory> {
         let mut m = FakeMemory::default();
-        m.put_u64(0x50000, 0x60000)?;
-        m.put_u64(0x600e8, m.g(0x01914620) as u64)?;
+        m.put_u64(OBJ, m.g(0x0a38c768) as u64)?;
+        m.put_u64(m.g(0x0a38c768) + 0xe8, m.g(0x01914620) as u64)?;
         m.put_u64(DRAW + 0x50, 0x70000)?;
         m.put_u64(0x70000, 0x70100)?;
+        m.write(0x70008, &1u16.to_le_bytes())?;
         m.put_u64(0x70100, MODEL as u64)?;
         m.put_u8(MODEL + 0x31, 1)?;
         m.put_u64(DRAW + 0x58, 0x71000)?;
@@ -178,9 +214,69 @@ mod tests {
         m.put_u64(0x71100, 0x72000)?;
         m.write(0x72014, &0u16.to_le_bytes())?;
         m.put_u8(0x72035, 1)?;
-        assert!(skinned_lane(&m, 0x50000, DRAW, 1)?);
+        Ok(m)
+    }
+
+    #[test]
+    fn override_uses_lane_zero_capability_then_requested_skin() -> Result<()> {
+        let mut m = lane_one_skinned()?;
+        assert!(skinned_lane(&m, OBJ, DRAW, 1)?);
         m.put_u8(MODEL + 0x31, 0)?;
-        assert!(!skinned_lane(&m, 0x50000, DRAW, 1)?);
+        assert!(!skinned_lane(&m, OBJ, DRAW, 1)?);
+        Ok(())
+    }
+
+    fn check_embedded(m: &FakeMemory, ordinary: bool, skinned: bool) -> Result<()> {
+        assert_eq!(embedded_lane(m, OBJ, DRAW, 0x22, 32)?, ordinary);
+        assert_eq!(embedded_lane(m, OBJ, DRAW, 0x22, 64)?, skinned);
+        Ok(())
+    }
+
+    #[test]
+    fn embedded_bypass_gates_leave_both_inputs_active() -> Result<()> {
+        let mut m = lane_one_skinned()?;
+        assert!(embedded_lane(&m, 0, 0, 0, 1)?);
+        check_embedded(&m, false, true)?;
+        m.put_u8(OBJ + 0x331, 2)?;
+        check_embedded(&m, true, true)?;
+        m.put_u8(OBJ + 0x331, 1)?;
+        check_embedded(&m, true, true)?;
+        m.put_u8(OBJ + 0x374, 0x10)?;
+        check_embedded(&m, false, true)?;
+        m.put_u8(OBJ + 0x122, 5)?;
+        check_embedded(&m, true, true)?;
+        Ok(())
+    }
+
+    #[test]
+    fn embedded_lane_zero_flags_and_link_split_the_inputs() -> Result<()> {
+        let mut m = lane_one_skinned()?;
+        m.put_u8(OBJ + 0x331, 8)?;
+        check_embedded(&m, true, false)?;
+        m.put_u8(OBJ + 0x331, 0)?;
+        for word in [0x200u16, 0x400, 0x840] {
+            m.write(OBJ + 0x374, &word.to_le_bytes())?;
+            check_embedded(&m, true, false)?;
+        }
+        m.put_u8(OBJ + 0x1cd, 1)?;
+        check_embedded(&m, false, true)?;
+        m.put_u64(OBJ + 0x148, 0x80000)?;
+        m.put_u8(0x80040, 4)?;
+        check_embedded(&m, false, true)?;
+        m.put_u8(0x80040, 8)?;
+        check_embedded(&m, true, false)?;
+        Ok(())
+    }
+
+    #[test]
+    fn embedded_byte_banks_have_distinct_enable_and_end_offsets() -> Result<()> {
+        for offset in [0x218, 0x297, 0x298, 0x317, 0x318] {
+            let mut m = lane_one_skinned()?;
+            m.put_u8(OBJ + offset, 0x80)?;
+            check_embedded(&m, offset < 0x298, offset >= 0x298)?;
+            m.write(OBJ + 0x374, &0x800u16.to_le_bytes())?;
+            check_embedded(&m, offset < 0x318, offset >= 0x318)?;
+        }
         Ok(())
     }
 

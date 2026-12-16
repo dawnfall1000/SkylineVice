@@ -476,9 +476,17 @@ fn describe(
     ))
 }
 
-/// 063540A0, staged A38C768. Only the default 06344070 route can use
-/// the ordinary native caster draw with these callbacks.
-pub(super) fn compound_default(
+/// 0032453A..003245BE applies the shared view test to the embedded draw.
+pub(super) fn embedded_force(m: &dyn TitleMemory, obj: usize) -> Result<Option<bool>> {
+    let field = obj.checked_add(0x374).context("embedded caster flags overflow")?;
+    if m.u8_at(field)? & 0x40 == 0 {
+        return Ok(None);
+    }
+    Ok(Some(caster_view::force(m, obj)?))
+}
+
+/// 063540A0, staged A38C768. Admit the default and embedded bodies.
+pub(super) fn compound_pending(
     m: &dyn TitleMemory,
     obj: usize,
     p: DrawParams,
@@ -518,10 +526,6 @@ pub(super) fn compound_default(
     let child = m.u64_at(obj + 0x318)?;
     if child != 0 {
         return Ok(pending(format!("0634250D +318={child:x} needs 06343260")));
-    }
-    let flags = m.u8_at(obj + 0x374)?;
-    if flags & 0x40 != 0 {
-        return Ok(pending(format!("06342527 +374={flags:02x} needs 063433C0")));
     }
     Ok(None)
 }
@@ -568,13 +572,13 @@ mod tests {
             view: 0, view_kind: 1, queue_view: 0, key_low: 0, key_high: 0,
             preserved: [0, 1, 1], batch_bit10: 0, batch_bit11: 0, batch_any_c: 0,
         };
-        assert!(compound_default(&m, obj, p)?.unwrap().contains("A38C768"));
+        assert!(compound_pending(&m, obj, p)?.unwrap().contains("A38C768"));
         m.put_u64(obj, vt as u64)?;
         for (offset, target) in [
             (0x80, 0x028AC9A0), (0x88, 0x0634FAB0),
             (0xe8, 0x01914620), (0x148, 0x063DFAD0),
         ] {
-            assert!(compound_default(&m, obj, p)?.unwrap().contains(&format!("vt+{offset:X}")));
+            assert!(compound_pending(&m, obj, p)?.unwrap().contains(&format!("vt+{offset:X}")));
             m.put_u64(vt + offset, m.g(target) as u64)?;
         }
         m.put_u8(obj + 0x126, 0xfb)?;
@@ -584,17 +588,26 @@ mod tests {
             p.slice = job as i32 - 23;
             for count in [0, 1, u32::MAX] {
                 m.put_u32(obj + 0x208, count)?;
-                assert_eq!(compound_default(&m, obj, p)?.is_none(), (23..=26).contains(&job));
+                assert_eq!(compound_pending(&m, obj, p)?.is_none(), (23..=26).contains(&job));
             }
         }
         p.job = 26;
         p.slice = 3;
-        m.put_u8(obj + 0x374, 0x40)?;
-        assert!(compound_default(&m, obj, p)?.unwrap().contains("063433C0"));
+        assert_eq!(embedded_force(&m, obj)?, None);
+        for flags in [0x40, 0xd2] {
+            m.put_u8(obj + 0x374, flags)?;
+            assert_eq!(compound_pending(&m, obj, p)?, None);
+            assert_eq!(embedded_force(&m, obj)?, Some(false));
+            m.put_u8(obj + 0x331, 8)?;
+            assert_eq!(embedded_force(&m, obj)?, Some(true));
+            m.put_u8(obj + 0x331, 0)?;
+        }
+        m.put_u8(obj + 0x374, 0x60)?;
+        assert_eq!(compound_pending(&m, obj, p)?, None);
         m.put_u64(obj + 0x318, 0x100000000)?;
-        assert!(compound_default(&m, obj, p)?.unwrap().contains("06343260"));
+        assert!(compound_pending(&m, obj, p)?.unwrap().contains("06343260"));
         m.put_u8(obj + 0x126, 4)?;
-        assert!(compound_default(&m, obj, p)?.unwrap().contains("016707F0"));
+        assert!(compound_pending(&m, obj, p)?.unwrap().contains("016707F0"));
         Ok(())
     }
 

@@ -721,10 +721,10 @@ impl NativeListSink for Sink<'_, '_> {
                 let carried = compound || f == 0x0634ffd0;
                 let result = (|| -> Result<Outcome> {
                     if compound {
-                        if let Some(reason) = caster_proxy::compound_default(m, obj, p)? {
+                        if let Some(reason) = caster_proxy::compound_pending(m, obj, p)? {
                             return Err(MissingDraw(reason).into());
                         }
-                        // 06342505 precedes the default 06344070 route. This is
+                        // 06342505 precedes both compound routes. This is
                         // the original CPU invalidation of the thread's cached
                         // rows. The context dirty flags are null guarded.
                         // SAFETY: Live range 54 worker, active title TLS and
@@ -743,6 +743,7 @@ impl NativeListSink for Sink<'_, '_> {
                         obj,
                         p,
                         carried,
+                        if compound { caster_proxy::embedded_force(m, obj)? } else { None },
                         inv.stage,
                         &mut self.capture,
                         self.fixed,

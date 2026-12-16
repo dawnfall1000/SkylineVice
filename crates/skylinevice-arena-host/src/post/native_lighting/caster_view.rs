@@ -7,7 +7,7 @@ fn any_mask(m: &dyn TitleMemory, address: usize) -> Result<bool> {
     Ok(bytes.iter().any(|&byte| byte != 0))
 }
 
-fn force(m: &dyn TitleMemory, obj: usize) -> Result<bool> {
+pub(super) fn force(m: &dyn TitleMemory, obj: usize) -> Result<bool> {
     obj.checked_add(0x377).context("caster view object overflow")?;
     if m.u8_at(obj + 0x331)? & 8 != 0 {
         return Ok(true);
