@@ -14,7 +14,7 @@
 //! | 167 | `06493D50` footage `F -> W` | gate; null/identity shortcut `Ok(false)` (return kept for 169); else named refusal |
 //! | 168 | `062BADF0` noise into `W` | gate; `rec_postfx_ops::turbulent_displace_composite`; `view(W)` kept for 169 |
 //! | 169 | `062B3070` | CPU (`rec_blur::prepare_levels`) |
-//! | 170 | `062B3420` mode 2 | no positive layer: `Ok(false)`; else named refusal (no native 062B3420) |
+//! | 170 | `062B3420` mode 2 | no positive layer: `Ok(false)`; otherwise `blur_mode_two::record` owns the staging publications |
 //! | 171 | `062A1300` raw 0 local tuple | G25 fade replay (title stores), `rec_blur::raw_pass` |
 //! | 172 | `06492830` x2 | range 174; [`lut_bake::run_row`] (AS2): selection, record, `[L+9830]` / `[L+9848]` and the layer images through the native registries; named refusal under `K` |
 //! | 173 | `064939E0` set 2 `F -> [L+9868]` | as 167; replays the `L+9888` store on the null/identity arms |
@@ -395,6 +395,8 @@ pub(crate) trait Po25Gpu {
     fn select_range(&mut self, range: u16) -> Result<()>;
     /// `062BADF0` after its gate held.
     fn noise_composite(&mut self, site: u32, record: &[u8; TURBULENT_RECORD], destination: NoiseDestination) -> Result<()>;
+    /// Row 170 `062B3420` owns the staging tuple and any private copies.
+    fn blur_mode_two(&mut self, layers: &[BlurParams; 5], bank: BankShape) -> Result<BlurOutcome>;
     /// Row 171 `062A1300` raw 0 on the local tuple `([CD4E250], 0, 0, [BF1A628], 0, 0, 0)`.
     fn blur_local_raw(&mut self, params: &BlurParams, bank: BankShape) -> Result<BlurOutcome>;
     /// Row 177 `012DE6D0` rel 29 `cur(S) -> D`.
@@ -525,17 +527,13 @@ pub(crate) fn record_row(seq: u16, t: &mut dyn Title, gpu: &mut dyn Po25Gpu, st:
         }
         170 => {
             let layers = st.layers.as_ref().context("PO-25 row 170 ran before row 169 prepared its layers")?;
-            let live: Vec<(usize, u8)> =
-                layers.iter().enumerate().filter(|(_, p)| p.strength() > 0.0).map(|(i, p)| (i, p.first())).collect();
-            if live.is_empty() {
+            if !layers.iter().any(|p| p.strength() > 0.0) {
                 return no_work(170, 0, || "no prepared layer has ordered strength > 0 (062B3487..34DE)".into());
             }
-            bail!(
-                "SelectedShaderUnavailable: PO-25 row 170 {}: live layers (raw index, byte +2 private-copy selector) {live:?}; \
-                 rec_blur owns only 062A1300, not the 062B3420 mode-2 wrapper (private pair B3D1240/B3D1248 copy 48, HdrCopy \
-                 49/50, direct raw calls on S with bank BF0F2E0/BF0F310)",
-                row_name(170)
-            )
+            match gpu.blur_mode_two(layers, bank_shape(t)?)? {
+                BlurOutcome::NoWork => no_work(170, 1, || "062B3420 selects no draw".into()),
+                BlurOutcome::Drew { .. } => Ok(true),
+            }
         }
         171 => {
             let mode = u32_at(t, cell_addr(t, cell::FADE_MODE))?;
@@ -836,6 +834,10 @@ impl Po25Gpu for LiveGpu<'_, '_> {
         })?;
         let prepared = prepared.context("TurbulentDisplace noise gate changed between the row and the recorder")?;
         env.record(prepared, self.frame).map(|_| ())
+    }
+
+    fn blur_mode_two(&mut self, layers: &[BlurParams; 5], bank: BankShape) -> Result<BlurOutcome> {
+        super::blur_mode_two::record(self.image, self.ctx, self.frame, layers, bank)
     }
 
     fn blur_local_raw(&mut self, params: &BlurParams, bank: BankShape) -> Result<BlurOutcome> {

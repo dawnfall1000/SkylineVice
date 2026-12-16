@@ -32,6 +32,18 @@
 
 [R] Blur pass details: `062A0980` draws three vertices with config/attachment-format bank selection; all configs have relative 0. Raw 1–4 use direction/radial/circular/sharpen families (including parameter-selected prepass and mask variants). Raw 0 selects separable H/V (e.g. configs 30/31), depth-aware H/V, or bank-backed analysis/synthesis for the pyramid kernel; `+80` selects prepass, `+10` kernel, `+40` vignette, `+A4/+A8/+B0` entity/mask, `+14/+E2` write-back/tonemap. Config 18 (`PS_GaussianPyramidAnalysisWithTonemapping`) and config 6 (tonemapped pass-through) are conditional selections, not fixed for either PO-25 call. See AB3 §§3–4 / `diagnosis/blur.md` for variant indices and level accesses. `062A0E40:61–64` and `062A0F50:217–220` select **destination `G ?: A` of the destination tuple**, not its D; their copy calls don't rotate it. `062B3420` mode 2 can still pass **the caller tuple** to raw calls (e.g. layer 0 with `layer+2 != 1`); only raw publications on S affect the parity below.
 
+### Row 170 staging and private intervals
+
+[R] `03852F7F` passes staging S at `rsp+280`. Only ordered positive strength at layer `+4` enters selection. A skipped layer leaves a pending private interval open. Layer 0 uses private processing only for byte `+2 == 1` at `062B35CA`. Later layers use any nonzero selector. An active direct layer (selector zero on layers 1–4) first resolves any pending result to `cur(S)`.
+
+| Layer 0 private path | Source → destination | Effect on S |
+|---|---|---|
+| `062B3627` DownsampleCopy 48 | `cur(S)` via its applicable sampled view → private A | None |
+| `062B3912` raw 0 | Private tuple, using the half-size pair `B3D1240/B3D1248` | Swaps stay private |
+| `062B3542` final HdrCopy if still pending | Current private result → `cur(S)` | Writes pixels without swapping S |
+
+The HDR scalar is at accumulator `+C`. Keep it distinct from the strength at layer `+4`. The native schedule in `blur_mode_two.rs` shares a seed across consecutive active private layers and delegates raw draws to `rec_blur.rs`. It counts only direct raw publications on S. Config 49 is implemented. Config 50 needs its vignette ramp, and general pyramid levels and raw 1–4 constants remain unresolved. See [AB3 §6.6](AB3-blur-contract.md#66-po-25-rows-166-180-blur-rows-169-171-only) for the recorder contract. This mapping does not establish GPU completion or visible output.
+
 ## Footage draw vs `PS_Composite` (AB5 item 3)
 
 [R] `06493D50` uses `[0C31D4A0]+1270` and the **init-member** `postfx_footage` effect from `029A17C0`, not `postfx:PS_Composite*`. `Lyr+700` is not a per-layer field: the set's signed count is at `+700`, layer stride `E0`. Skip nonpositive opacity, no positive tint lane, missing footage/bank image, or take the one-layer identity shortcut (AK §3). Stock chooses `FootagePostFxDisplace` if either displacement lane is nonzero, otherwise the bank selector for `i32[Lyr+8C]` (29 techniques total); relative 0 for single/bank fallback, 1 for array, 2/3 for the explicit plane arm depending on flag 0/1, never 4 here. Config comes from owner format/config rows, target depth-extent match bank, technique and relative pass (`06495000–5087`). Main draw `064951A0` is 3 vertices. Projected constants are **448 B** per drawn layer from layer bytes, view/camera state, `0CD4E270` bank, HDR `0E7BBBB4`, and destination extent (AK §2).

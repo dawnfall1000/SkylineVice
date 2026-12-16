@@ -717,10 +717,9 @@ pub(crate) unsafe fn technique_rectangle(
     unsafe { prepare(request, env) }
 }
 
-/// `DrawBlurFiltersQuad 062A0980` for one `RecordBlurFiltersPass` draw (AB3 sections 1, 8):
-/// the source view at `CA9160AC`, the call's 160 B record at `0C22B4DD`, no vertex recipe,
-/// `RendererDrawAuto(ctx, 3, 0)` into `destination` (no depth). Every other descriptor the
-/// selected pass reflects (mask, entity/depth, taps) is a named refusal of `bind_sources`.
+/// `DrawBlurFiltersQuad 062A0980` uses the source view at `CA9160AC` and draws three
+/// vertices into `destination`. Config 48 samples only the source. Other configurations
+/// also supply the 160-byte record at `0C22B4DD` and any selected taps.
 pub(crate) struct BlurDrawCall<'a> {
     pub site: u32,
     pub taps: Option<super::frame_contract::BufferRef>,
@@ -732,20 +731,32 @@ pub(crate) struct BlurDrawCall<'a> {
     pub destination: &'a TargetRef,
 }
 
-/// `062A0980`: one BlurFilters draw on the shared raster core.
-/// # Safety
-/// As [`postfx_pass`].
-pub(crate) unsafe fn blur_draw(call: BlurDrawCall<'_>, state: RasterStateFacts, env: PrepareEnv<'_>) -> Result<PreparedPostfx> {
-    let request = Request {
+fn blur_request(call: BlurDrawCall<'_>, state: RasterStateFacts) -> Result<Request> {
+    // 062A0E40 selects config 48 (DownsampleCopy, PS70). Its only
+    // non-sampler descriptor is the source texture at USER[0]+0.
+    let records = if call.technique == 0xCECA_A54F {
+        ensure!(call.taps.is_none(), "BlurFilters DownsampleCopy cannot consume taps");
+        Vec::new()
+    } else {
+        vec![(semantic::BLUR_CONSTANTS, call.constants.to_vec())]
+    };
+    Ok(Request {
         site: call.site,
         program: PostfxProgram::BlurFilters { technique: call.technique },
         images: vec![SemanticImage { hash: semantic::BLUR_SOURCE, target: call.source.clone() }],
         buffers: call.taps.into_iter().map(|buffer| SemanticBuffer { hash: semantic::BLUR_TAPS, buffer }).collect(),
-        records: vec![(semantic::BLUR_CONSTANTS, call.constants.to_vec())],
+        records,
         vertex: Vertex::None,
         destination: call.destination.clone(),
         state,
-    };
+    })
+}
+
+/// `062A0980`: one BlurFilters draw on the shared raster core.
+/// # Safety
+/// As [`postfx_pass`].
+pub(crate) unsafe fn blur_draw(call: BlurDrawCall<'_>, state: RasterStateFacts, env: PrepareEnv<'_>) -> Result<PreparedPostfx> {
+    let request = blur_request(call, state)?;
     unsafe { prepare(request, env) }
 }
 
@@ -1573,6 +1584,69 @@ fn log_once(program: PostfxProgram, line: impl FnOnce() -> String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blur_request_downsample_has_only_source_while_upsample_and_raw_keep_records() -> Result<()> {
+        use super::super::compute::{BufferFacts, ImageFacts};
+        use super::super::frame_contract::{BufferRef, PublicationKey};
+        use ash::vk::Handle;
+
+        // CPU-only request snapshots. No fixture handle reaches a device.
+        let publication = PublicationKey { device_epoch: 1, owner_instance: 2, generation: 3 };
+        let target = |id: u64, usage| {
+            let facts = ImageFacts {
+                image: vk::Image::from_raw(id), view: vk::ImageView::from_raw(id + 10),
+                image_type: vk::ImageType::TYPE_2D, view_type: vk::ImageViewType::TYPE_2D,
+                view_format: vk::Format::R16G16B16A16_SFLOAT,
+                extent: vk::Extent3D { width: 16, height: 16, depth: 1 },
+                mips: 1, layers: 1, samples: vk::SampleCountFlags::TYPE_1,
+                tiling: vk::ImageTiling::OPTIMAL, usage, view_usage: usage, components: Default::default(),
+                view_range: vk::ImageSubresourceRange::default()
+                    .aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+                allocation_generation: publication.generation,
+            };
+            TargetRef {
+                engine_view_identity: id as usize + 10, backing_identity: id as usize,
+                publication, facts: unsafe { facts.attest() }, lease: Arc::new(()),
+            }
+        };
+        let source = target(1, vk::ImageUsageFlags::SAMPLED);
+        let destination = target(2, vk::ImageUsageFlags::COLOR_ATTACHMENT);
+        let taps = BufferRef {
+            engine_root_identity: 3, publication, offset: 0, length: 64, stride: 8, lease: Arc::new(()),
+            facts: unsafe { BufferFacts {
+                buffer: vk::Buffer::from_raw(3), size: 64, usage: vk::BufferUsageFlags::STORAGE_BUFFER,
+                allocation_generation: publication.generation,
+            }.attest() },
+        };
+        let state = RasterStateFacts {
+            ids: StockStateIds { raster: 1, depth: 2, color: 3 },
+            raster: raster::Raster { cull: vk::CullModeFlags::NONE, front_face: vk::FrontFace::CLOCKWISE, depth_bias: None },
+            blend: Default::default(), blend_constants: [0.; 4], viewport: Default::default(), scissor: Default::default(),
+        };
+        let constants = [0x5a; 160];
+        let request = |technique, taps| blur_request(BlurDrawCall {
+            site: 0x062A_0980, technique, taps, source: &source, constants: &constants, destination: &destination,
+        }, state);
+        let copy = request(0xCECA_A54F, None)?;
+        assert_eq!(copy.program.technique_hash(), 0xCECA_A54F);
+        assert!(matches!(copy.vertex, Vertex::None));
+        assert_eq!(copy.images.len(), 1);
+        assert_eq!(copy.images[0].hash, semantic::BLUR_SOURCE);
+        assert!(Arc::ptr_eq(&copy.images[0].target.lease, &source.lease));
+        assert!(Arc::ptr_eq(&copy.destination.lease, &destination.lease));
+        assert!(copy.records.is_empty() && copy.buffers.is_empty());
+        assert!(request(0xCECA_A54F, Some(taps.clone())).is_err());
+        let up = request(0x901E_E1A7, None)?;
+        assert_eq!(up.records, [(semantic::BLUR_CONSTANTS, constants.to_vec())]);
+        assert!(up.buffers.is_empty());
+        let raw = request(0xA921_ABA6, Some(taps.clone()))?; // GaussianSeparableHorizontal
+        assert_eq!(raw.records, up.records);
+        assert_eq!(raw.buffers.len(), 1);
+        assert_eq!(raw.buffers[0].hash, semantic::BLUR_TAPS);
+        assert!(Arc::ptr_eq(&raw.buffers[0].buffer.lease, &taps.lease));
+        Ok(())
+    }
 
     fn f32s(bytes: &[u8]) -> Vec<f32> {
         bytes.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect()

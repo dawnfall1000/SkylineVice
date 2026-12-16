@@ -776,14 +776,32 @@ impl BlurSourceFacts {
     }
 }
 
+/// General blur contributions to (additive, vignette maximum) at 062A1AC3..1CEC.
+/// The weight uses the adjusted strength before tap-count clamping.
+pub(crate) fn general_accumulation(p: &BlurParams, source: BlurSourceFacts) -> Result<(f32, f32)> {
+    if p.first() & 1 == 0 {
+        return Ok((0.0, 0.0));
+    }
+    let multiplier = match p.kernel() {
+        1..=5 => 19.0, // 09C7E2FC
+        7 | 8 => 65.0, // 09C9489C
+        _ => 228.0,    // 09C94898
+    };
+    let weight = adjusted_strength(BlurRaw::General, p, Some(source.height))? * multiplier;
+    Ok(if p.v() & 1 != 0 && !matches!(p.kernel(), 2 | 8) {
+        (0.0, weight)
+    } else {
+        (weight, 0.0)
+    })
+}
+
 /// The 160 B record published at owner+0x1B2 (`0C22B4DD`) by `062A1E52`, base `RBP-0x120`.
 /// Every initialized store of `062A18B7..1E28` in order; bytes stock never stores (`+0x3C`,
-/// `+0x98..0x9F`) stay zero instead of host stack padding. Transcribed for raw 0 with
-/// `first & 1 == 0` (PO-18/22 blocks); the other per-raw scalar branches of table 09D2EF78
-/// (`062A1A9B..1CEC`, accumulation) are refused by name until transcribed.
+/// `+0x98..0x9F`) stay zero instead of host stack padding. Transcribed for raw 0.
+/// The separate accumulator contributions are returned by [`general_accumulation`].
 pub(crate) fn constants_record(raw: BlurRaw, p: &BlurParams, source: BlurSourceFacts, camera: &BlurCamera) -> Result<[u8; 160]> {
     ensure!(
-        raw == BlurRaw::General && p.first() & 1 == 0,
+        raw == BlurRaw::General,
         "SelectedShaderUnavailable: BlurFilters 160 B record for raw {} first {} (062A19EF..1CF0 scalar branch) is not transcribed",
         raw as u8,
         p.first()
@@ -815,13 +833,16 @@ pub(crate) fn constants_record(raw: BlurRaw, p: &BlurParams, source: BlurSourceF
     put(&mut r, 0x28, &p.0[0x98..0x9C]); // 062A1A44 lane 2
     put(&mut r, 0x2C, &u32::from(p.u8(0xA0)).to_le_bytes()); // 062A1A4B
     put(&mut r, 0x30, &p.0[0x84..0x88]); // 062A19E9
+    if p.first() & 1 != 0 && pyramid_kernel(raw, p) {
+        put(&mut r, 0x30, &f(p.f32(0x84) * lit::HALF)); // 062A1A91..1AC3
+    }
     // 062A191D..1931 zero stores: +0x34..0x3B, +0x40..0x4F, +0x50..0x57, +0x60..0x6F, +0x70..0x77.
     put(&mut r, 0x7C, &u32::from(p.u8(0xB8)).to_le_bytes()); // 062A19AC
     put(&mut r, 0x80, &f(f32::from(p.u8(0xE0) & 1))); // 062A19C8
     put(&mut r, 0x84, &f(f32::from(p.u8(0xE1) & 1))); // 062A19D5
     put(&mut r, 0x88, &p.0[0xC0..0xC8]); // 062A19B3 unpcklpd(C0, D0)
     put(&mut r, 0x90, &p.0[0xD0..0xD8]);
-    // 062A1CF8: +0x70 = P.q(+0x30) (raw 0, first&1 == 0 path keeps xmm1 = [rbp-0x1C0]).
+    // 062A1CF8: +0x70 = P.q(+0x30) for General.
     put(&mut r, 0x70, &p.0[0x30..0x38]);
     for (lane, value) in camera.depth_transform().iter().enumerate() {
         put(&mut r, 0x60 + 4 * lane, &f(*value)); // 062A1DA7
@@ -919,6 +940,7 @@ pub(crate) struct BlurDrawRequest<'a> {
     pub program: JoinedProgram,
     pub family: u8,
     pub depth_flag: bool,
+    pub depth_wrapper_absent: bool,
     pub fixed: BlurFixedState,
     pub source: &'a TargetRef,
     /// Explicit sampled alias (tuple C) when present.
@@ -1007,7 +1029,7 @@ impl BlurOps {
         Ok(())
     }
 
-    fn raster(&self) -> Option<Arc<dyn BlurRaster>> {
+    pub(super) fn raster(&self) -> Option<Arc<dyn BlurRaster>> {
         self.raster.read().ok().and_then(|slot| slot.clone())
     }
 
@@ -1138,6 +1160,7 @@ impl BlurOps {
                         program: joined,
                         family: planned.family,
                         depth_flag: planned.depth_flag,
+                        depth_wrapper_absent: matches!(call.site, 0x062B3912 | 0x062B3B67 | 0x062B3BFC | 0x062B3C95 | 0x062B3D27),
                         fixed: if planned.alternate_blend { BlurFixedState::PassAlternateBlend } else { BlurFixedState::Pass },
                         source: &source,
                         sampled_alias: if call.tuple.g.is_some() { None } else { alias.as_ref() },
@@ -1157,11 +1180,21 @@ impl BlurOps {
     pub fn record_site(&self, site: BlurSite, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, seq: u16) -> Result<bool> {
         match site {
             BlurSite::Po18Seq101 => {
-                if let Ok(env) = crate::native_mainview::services::job_env()
-                    && !super::po16::range157(&super::po16::JobImage { image: env.image }, 101)? {
-                    return Ok(false);
+                let Ok(env) = crate::native_mainview::services::job_env() else {
+                    // Preserve the combined missing-input report without a live image.
+                    return self.po18_seq101(ctx, frame).map(|()| true);
+                };
+                let outcome = if super::po16::range157(&super::po16::JobImage { image: env.image }, 101)? {
+                    self.po18_seq101(ctx, frame).map(|()| true)
+                } else {
+                    Ok(false)
+                };
+                // Both arms join before 03849114, including when an optional
+                // row 101 draw was omitted. Retain the exact source now.
+                if let Err(error) = super::staging_seed::save_working(frame, env.image) {
+                    sv_core::startup_guard_log::observe_once("PO-18 working colour", 0, || format!("{error:#}"));
                 }
-                self.po18_seq101(ctx, frame).map(|()| true)
+                outcome
             }
             // Stock draws nothing for a zero bank.
             BlurSite::Po28Seq212 | BlurSite::Po28Seq214 => {
@@ -1623,8 +1656,55 @@ mod tests {
         assert_eq!(f(0x6C), -(100.0 / 99.5));
         assert_eq!((f(0x88), f(0x8C), f(0x90), f(0x94)), (1.0, 1.0, 0.0, 0.0));
         assert!(r[0x34..0x60].iter().all(|&b| b == 0) && r[0x70..0x88].iter().all(|&b| b == 0) && r[0x98..].iter().all(|&b| b == 0));
-        // The raw-1..4 and first&1 scalar branches are not transcribed: refused by name.
+        // The raw-1..4 scalar branches are not transcribed.
         assert!(constants_record(BlurRaw::Radial, &p, source, &camera).is_err());
+    }
+
+    #[test]
+    fn general_odd_first_halves_only_the_pyramid_scalar() {
+        let camera = BlurCamera { near: 0.5, far: 100.0, perspective: true, data_6f0: [2.0, 3.0], vector_550: [0.0; 4] };
+        let source = BlurSourceFacts { width: 240, height: 135, mip: 0, sampled_alias: false };
+        for kernel in [0, 6, 1, 7] {
+            let mut p = BlurParams::default_d0(kernel);
+            p.set_u8(0x02, 2);
+            p.set_f32(0x84, 5.0);
+            let mut even = constants_record(BlurRaw::General, &p, source, &camera).unwrap();
+            assert_eq!(even[0x30..0x34], 5.0f32.to_le_bytes());
+            p.set_u8(0x02, 3);
+            let odd = constants_record(BlurRaw::General, &p, source, &camera).unwrap();
+            if matches!(kernel, 0 | 6) {
+                even[0x30..0x34].copy_from_slice(&2.5f32.to_le_bytes());
+                assert_eq!(odd, even);
+            } else {
+                assert_eq!(odd[0x30..0x34], 5.0f32.to_le_bytes());
+                assert_eq!(odd[0x10..0x14], 0.5f32.to_le_bytes());
+            }
+            assert!(constants_record(BlurRaw::Radial, &p, source, &camera).is_err());
+        }
+    }
+
+    #[test]
+    fn general_accumulation_routes_unclamped_adjusted_strength() {
+        let source = BlurSourceFacts { width: 240, height: 135, mip: 0, sampled_alias: false };
+        for (kernel, weight) in [
+            (0, 912.0), (1, 38.0), (2, 38.0), (3, 38.0), (4, 38.0), (5, 38.0),
+            (6, 912.0), (7, 130.0), (8, 130.0), (9, 456.0),
+        ] {
+            let mut p = BlurParams::default_d0(kernel);
+            p.set_strength(4.0);
+            p.set_u8(0x02, 2);
+            assert_eq!(general_accumulation(&p, source).unwrap(), (0.0, 0.0));
+            p.set_u8(0x02, 3);
+            p.set_u8(0x40, 2);
+            assert_eq!(general_accumulation(&p, source).unwrap(), (weight, 0.0));
+            p.set_u8(0x40, 3);
+            let expected = if matches!(kernel, 2 | 8) { (weight, 0.0) } else { (0.0, weight) };
+            assert_eq!(general_accumulation(&p, source).unwrap(), expected);
+        }
+        let mut scaled = BlurParams::default_d0(1);
+        scaled.set_u8(0x00, 1);
+        scaled.set_u8(0x02, 1);
+        assert_eq!(general_accumulation(&scaled, source).unwrap(), (135.0 * lit::MIP_SCALE * 19.0, 0.0));
     }
 
     #[test]

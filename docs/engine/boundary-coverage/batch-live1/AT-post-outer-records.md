@@ -127,12 +127,24 @@ Everything seq 177's PS needs from the 1392 B record is produced by two writers 
 |  | `0384C316` | `D = rdi` |
 |  | `0384C31E` | `E,F = 0` |
 |  | `0384C327` | `G = 0` |
-| resize (u32`[0D6FABB0/B4]`≠`[0CD4E260/64]`, `0384C333..341`) | `0384C364/6B/6F/73` | `B = [0BF1A620]` (`rcx−0x20`), `D = [0CD26080]` (`rcx−0x10`), `E = [0BF0F210]` (`rcx−8`), `F,G = 0` (`vmovups [rcx]`), `r14b=1` |
-| stable id | `0384C37E` | `[rsp+100] = rdi` (selected, independent of later rotation) |
-| G | `0384C3AB` | `G = r12 = [rsp+A0]` (saved working wrapper: `[0B3CF8B0]` at `0384860F`, else `[0CD4E250]` at `03849114`) – both direct and cold (`03858139/3E → 0384C3A3`) arms reach it |
+| resize (u32`[0D6FABB0/B4]`≠`[0CD4E260/64]`, `0384C333..341`) | `0384C367/6B/6F/73` | `B = [0BF1A620]` (`rcx−0x20`), `D = [0CD26080]` (`rcx−0x10`), `E = [0BF0F210]` (`rcx−8`), `F,G = 0` (`vmovups [rcx]`), `r14b=1` |
+| stable id | `0384C37E` | `[rsp+100] = rdi` preserves the original D selected at `0384C316`, even when resize has replaced the tuple's D |
+| G | `0384C3AB` | `G = r12 = [rsp+A0]` from the `[0CD4E250]` save at `03849114` on both direct and cold (`03858139/3E → 0384C3A3`) arms |
 | resize flag | `0384C3C8/3DE` | `[rsp+A0] = r14b & (u32[0B3D2130]==1)` |
 
-[I] After seeding `cur(S) = G ?: A = [rsp+A0]`.
+[R] In the retail ELF control-flow graph, `03849114` dominates both
+`0384C3AB` and the PO-25 row 170 call at `03852F7F`. It overwrites the
+earlier `[0B3CF8B0]` save at `0384860F`. G and A sample `[0CD4E250]`
+at **different times**. At the seed, `cur(S) = G ?: A`. The resize flag
+then reuses `[rsp+A0]`. The dominance result says nothing about which
+rotations in §3.2 execute before row 170.
+
+The native [seed](../../../../crates/skylinevice-arena-host/src/post/native_post/staging_seed.rs)
+keeps the [scene tail](../../../../crates/skylinevice-arena-host/src/post/native_post/scene_tail.rs)
+leases from rows 101 and 113 separate. Resize checks the scene companion B
+and [display suffix D/E](../../../../crates/skylinevice-arena-host/src/post/native_post/staging_suffix.rs)
+independently. See [AU](AU-post-outer-records-native.md#integrated-staging-path)
+for the partial publication rules. This is static and source evidence only.
 
 ### 3.2 Rotation / mutation sites (`P` = `(D,E,F,A,B,C,0)`)
 | Site (VA) | PO / seq | Kind | Note |

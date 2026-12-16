@@ -557,9 +557,26 @@ pub(crate) struct PostfxBlurRaster;
 /// `RetailBlurFiltersOwner` (`[CD4E258]`); `RecordBlurFiltersPass` selects its blend word `+8`.
 const BLUR_OWNER_CELL: usize = super::rec_blur::RETAIL_BLUR_FILTERS_OWNER_CELL as usize;
 
-/// Fixed state of one blur draw (`RecordBlurFiltersPass`: raster preset 2, blend `owner+8`,
-/// clear-disabled depth). The copies keep or partly set the caller's context state, which the
-/// native draw does not carry: named refusals.
+/// 062A0E40 inherits all three IDs. 062A120F changes only the HDR copy's blend word.
+fn blur_copy_ids(
+    fixed: BlurFixedState,
+    inherited: Option<StockStateIds>,
+    hdr_blend: impl FnOnce() -> u16,
+) -> Result<StockStateIds> {
+    let name = match fixed {
+        BlurFixedState::Copy => "RecordBlurFiltersCopy 062A0E40",
+        BlurFixedState::HdrCopy => "RecordBlurFiltersHdrCopy 062A0F50",
+        _ => bail!("expected a blur copy, got {fixed:?}"),
+    };
+    let mut ids = inherited.with_context(|| format!("MissingPublication: {name} has no active render state block"))?;
+    if fixed == BlurFixedState::HdrCopy {
+        ids.color = hdr_blend();
+    }
+    Ok(ids)
+}
+
+/// Fixed state of one blur draw. Passes select presets and the owner blend word.
+/// Copies inherit the executing job's current render state.
 /// # Safety
 /// `image` is the live mapped title image.
 pub(crate) unsafe fn blur_state_ids(image: usize, fixed: BlurFixedState) -> Result<StockStateIds> {
@@ -577,15 +594,31 @@ pub(crate) unsafe fn blur_state_ids(image: usize, fixed: BlurFixedState) -> Resu
             "SelectedShaderUnavailable: BlurFilters kernel-5 RGBA alternative blend word (RetailBlurFiltersOwner) has no \
              transcribed offset"
         ),
-        BlurFixedState::Copy => bail!(
-            "SelectedShaderUnavailable: RecordBlurFiltersCopy 062A0E40 keeps the caller's raster/blend/depth state, which the \
-             native draw does not carry"
-        ),
-        BlurFixedState::HdrCopy => bail!(
-            "SelectedShaderUnavailable: RecordBlurFiltersHdrCopy 062A0F50 sets only the blend (StartupBlendPreset2StateId) and \
-             keeps the caller's raster/depth state, which the native draw does not carry"
-        ),
+        BlurFixedState::Copy | BlurFixedState::HdrCopy => {
+            use sv_frame::thread_render_state as state;
+            let inherited = state::current().filter(|&ctx| state::is_state_block(ctx)).map(|ctx| {
+                // SAFETY: the live scope on this thread owns the validated block.
+                unsafe {
+                    StockStateIds {
+                        raster: ((ctx + state::RASTER_STATE_ID) as *const u8).read(),
+                        depth: ((ctx + state::DEPTH_STENCIL_STATE_ID) as *const u16).read_unaligned(),
+                        color: ((ctx + state::BLEND_STATE_ID) as *const u16).read_unaligned(),
+                    }
+                }
+            });
+            blur_copy_ids(fixed, inherited, || {
+                // SAFETY: StartupBlendPreset2StateId in the job's mapped title image.
+                unsafe { ((image + PE_SHIFT + cells::BLEND_PRESET_2) as *const u16).read_unaligned() }
+            })
+        }
     }
+}
+
+// 062A2879/062A2954 pass the saved depth wrapper, zero from 062B3912.
+// The family-2 GaussianSeparable shaders (AB3 §1) read only the source,
+// taps and constants even though these draws carry the depth flag.
+fn gaussian_without_depth(config: u8, family: u8, depth_wrapper_absent: bool, taps_present: bool) -> bool {
+    matches!(config, 30 | 31) && family == 2 && depth_wrapper_absent && taps_present
 }
 
 impl BlurRaster for PostfxBlurRaster {
@@ -595,7 +628,9 @@ impl BlurRaster for PostfxBlurRaster {
             Ok(env) => env.image,
             Err(error) => bail!("MissingPublication: BlurFilters draw at {:08X} outside a native render job: {error:#}", request.site),
         };
-        if request.depth_flag {
+        if request.depth_flag
+            && !gaussian_without_depth(request.config.config, request.family, request.depth_wrapper_absent, request.taps.is_some())
+        {
             misses.push(format!(
                 "SelectedShaderUnavailable: BlurFilters config {} depth-aware draw (entity/depth B91F838F) has no native source",
                 request.config.config
@@ -661,6 +696,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn gaussian_depth_exception_requires_verified_config_family_absent_wrapper_and_taps() {
+        for config in [30, 31] {
+            assert!(gaussian_without_depth(config, 2, true, true));
+            assert!(!gaussian_without_depth(config, 1, true, true));
+            assert!(!gaussian_without_depth(config, 2, false, true));
+            assert!(!gaussian_without_depth(config, 2, true, false));
+        }
+        for config in [29, 32, 48, 49] {
+            assert!(!gaussian_without_depth(config, 2, true, true));
+        }
+    }
+
+    #[test]
     fn default_texture_reads_the_sampled_record_from_the_backing() -> Result<()> {
         let mut backing = [0u8; 0x30];
         backing[..8].copy_from_slice(&0x1234usize.to_ne_bytes());
@@ -723,16 +771,33 @@ mod tests {
     }
 
     #[test]
-    fn blur_copies_refuse_by_name() {
+    fn blur_copy_keeps_caller_ids_and_hdr_changes_only_blend() -> Result<()> {
+        let caller = StockStateIds { raster: 7, depth: 0x1234, color: 0x5678 };
+        assert_eq!(blur_copy_ids(BlurFixedState::Copy, Some(caller), || panic!("ordinary copy read HDR blend"))?, caller);
+        assert_eq!(
+            blur_copy_ids(BlurFixedState::HdrCopy, Some(caller), || 0x9abc)?,
+            StockStateIds { color: 0x9abc, ..caller }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn blur_copies_require_active_state_before_reading_any_preset() {
         for (fixed, name) in [
             (BlurFixedState::Copy, "062A0E40"),
             (BlurFixedState::HdrCopy, "062A0F50"),
-            (BlurFixedState::PassAlternateBlend, "kernel-5"),
         ] {
-            // SAFETY: these arms read no title memory.
-            let error = unsafe { blur_state_ids(0, fixed) }.unwrap_err();
+            let error = blur_copy_ids(fixed, None, || panic!("missing context read HDR blend")).unwrap_err();
             assert!(format!("{error:#}").contains(name), "{error:#}");
+            assert!(error.to_string().contains("no active render state block"));
         }
+    }
+
+    #[test]
+    fn blur_alternate_blend_still_refuses_by_name() {
+        // SAFETY: the alternate blend arm reads no title memory.
+        let error = unsafe { blur_state_ids(0, BlurFixedState::PassAlternateBlend) }.unwrap_err();
+        assert!(format!("{error:#}").contains("kernel-5"), "{error:#}");
     }
 
     #[test]

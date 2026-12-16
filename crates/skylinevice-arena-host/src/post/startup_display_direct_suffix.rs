@@ -79,6 +79,18 @@ pub(crate) struct DisplaySuffixRoot {
 }
 
 impl DisplaySuffixRoot {
+    pub(crate) fn stock_identity(&self) -> (usize, usize, u16, u16) {
+        (self.stock.wrapper, self.stock.backing, self.stock.id, self.stock.last_pass)
+    }
+
+    pub(crate) fn attachment_spec(&self) -> AttachmentSpec {
+        self.native.image.spec
+    }
+
+    pub(crate) fn native_lease(&self) -> Arc<dyn Send + Sync> {
+        self.native.clone()
+    }
+
     pub(crate) fn extent(&self) -> vk::Extent2D {
         self.stock.extent
     }

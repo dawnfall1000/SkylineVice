@@ -1,0 +1,13 @@
+va	name	kind	comment
+03849114	SaveWorkingColourForStaging	code	Save CD4E250 token at rsp+A0. Dominates 0384C3AB and replaces the earlier working colour save.
+0384C305	SeedPostStagingColourA	code	Seed A at rsp+280. Staging is distinct from the scene tuple at rsp+2E0.
+0384C316	SeedPostStagingDestinationD	code	Initial D at rsp+298 before comparing render and output dimensions. Resize replaces D.
+0384C367	InstallResizedStagingCompanionB	code	Store B at rsp+288 on size mismatch. D and E follow at rsp+298 and rsp+2A0.
+0384C37E	SavePreResizeDestination	code	Save the original D independently at rsp+100, even on resize.
+0384C3AB	PublishSavedWorkingColourG	code	R12 to rsp+2B0, staging G from the 03849114 save for the late blur chain.
+062B35CA	TestFirstPrivateBlurLayer	code	Compare initial layer byte +2 to one. Later layers test nonzero. Positive strength is required for processing.
+062B3627	SeedPrivateBlurPair	code	Call 062A0E40 config 48 then set the pending private flip in R14B.
+062B3912	RecordFirstPrivateBlurPass	code	Call 062A1300 for raw pass zero on the private pair. This call supplies no depth wrapper.
+062B3542	ResolvePrivateBlurHdr	code	Call 062A0F50 for the HDR copy after private work. Preserve accumulated weights.
+062A1A91	TestPyramidFirstPassParity	code	Odd first-pass path checks the pyramid flag before halving the scalar at 062A1AB3.
+062A1AC3	SelectBlurKernelMultiplierGroup	code	Unsigned kernel minus one below five selects kernels one through five.

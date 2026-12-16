@@ -93549,6 +93549,7 @@ va	name	kind
 03848CEE	ApplyBaseLogLuminanceConfiguration	code
 03848DE9	DrawBaseLogLuminanceTriangle	code
 03848F56	PO18BuildLocalExposureBlurParams	code
+03849114	SaveWorkingColourForStaging	code
 0384AB89	call_sceAgcCbReleaseMem_384ab89	code
 0384AE80	PostDepthSelectSceneSourceBacking	code
 0384AFE4	CopyFullSceneDepthScalarToDisplaySuffix	code
@@ -93559,7 +93560,12 @@ va	name	kind
 0384C07B	PublishSelectedOutputDescriptorIndexBytes	code
 0384C2BE	primary_frame_load_companion_view_array	code
 0384C2DA	primary_frame_compare_color_and_companion_backing	code
+0384C305	SeedPostStagingColourA	code
+0384C316	SeedPostStagingDestinationD	code
+0384C367	InstallResizedStagingCompanionB	code
+0384C37E	SavePreResizeDestination	code
 0384C386	TemporalModeInlineCopy4_Branch	code
+0384C3AB	PublishSavedWorkingColourG	code
 0384C41F	TemporalModeInlineCopy5_Branch	code
 038530CF	call_memcpy_38530cf	code
 038539C9	call_memcpy_38539c9	code
@@ -168156,6 +168162,8 @@ va	name	kind
 062A16DB	GuardRetailBlurFiltersDrawBindings	code
 062A188E	def_62A1A4F	code
 062A19FF	call_sincosf_62a19ff	code
+062A1A91	TestPyramidFirstPassParity	code
+062A1AC3	SelectBlurKernelMultiplierGroup	code
 062A1FB9	ReadRetailStartupEasingCurveForFirstConsumer	code
 062A37F0	RebuildDepthOfFieldTargets	function
 062A3850	ReleaseRetailDepthOfFieldCore	function
@@ -168299,6 +168307,7 @@ va	name	kind
 062B343F	NormalizeBlurPyramidMode	code
 062B3542	ResolvePrivateBlurTupleToOutput	code
 062B35C3	call___stack_chk_fail_62b35c3	code
+062B35CA	TestFirstPrivateBlurLayer	code
 062B3627	SeedPrivateBlurTupleForLayerZero	code
 062B3912	RecordBlurPyramidLayerZero	code
 062B3D40	ReleasePostFxSplinesOwner	function

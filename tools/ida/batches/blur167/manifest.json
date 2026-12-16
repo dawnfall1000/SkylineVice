@@ -1,0 +1,252 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "f4d8074e35894138382b074839310674d7084abc",
+  "sources": {
+    "c9b593b330f4": [
+      "docs/engine/boundary-coverage/live-anykyty/blur167-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "03849114",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59035924,
+      "stock": "48898424a00000000f44d1803dda446c",
+      "requests": [
+        {
+          "name": "SaveWorkingColourForStaging",
+          "comment": "Save CD4E250 token at rsp+A0. Dominates 0384C3AB and replaces the earlier working colour save.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c9b593b330f4:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0384C305",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59048709,
+      "stock": "48898c2480020000c5f8118424880200",
+      "requests": [
+        {
+          "name": "SeedPostStagingColourA",
+          "comment": "Seed A at rsp+280. Staging is distinct from the scene tuple at rsp+2E0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c9b593b330f4:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0384C316",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59048726,
+      "stock": "4889bc2498020000c5f8118424a00200",
+      "requests": [
+        {
+          "name": "SeedPostStagingDestinationD",
+          "comment": "Initial D at rsp+298 before comparing render and output dimensions. Resize replaces D.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c9b593b330f4:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0384C367",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59048807,
+      "stock": "488941e0488951f0488971f8c5f81101",
+      "requests": [
+        {
+          "name": "InstallResizedStagingCompanionB",
+          "comment": "Store B at rsp+288 on size mismatch. D and E follow at rsp+298 and rsp+2A0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c9b593b330f4:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0384C37E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59048830,
+      "stock": "4889bc24000100000f8578bd0000803d",
+      "requests": [
+        {
+          "name": "SavePreResizeDestination",
+          "comment": "Save the original D independently at rsp+100, even on resize.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c9b593b330f4:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0384C3AB",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59048875,
+      "stock": "4c89a424b00200007405e8463c7bfc64",
+      "requests": [
+        {
+          "name": "PublishSavedWorkingColourG",
+          "comment": "R12 to rsp+2B0, staging G from the 03849114 save for the late blur chain.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c9b593b330f4:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062A1A91",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103438993,
+      "stock": "41f6c7010f840a02000080bd34feffff",
+      "requests": [
+        {
+          "name": "TestPyramidFirstPassParity",
+          "comment": "Odd first-pass path checks the pyramid flag before halving the scalar at 062A1AB3.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c9b593b330f4:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062A1AC3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103439043,
+      "stock": "8d48ff83f9050f83df010000c5fa1005",
+      "requests": [
+        {
+          "name": "SelectBlurKernelMultiplierGroup",
+          "comment": "Unsigned kernel minus one below five selects kernels one through five.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c9b593b330f4:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062B3542",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103511362,
+      "stock": "e809dafeff4883c440eb5ac5f82ec10f",
+      "requests": [
+        {
+          "name": "ResolvePrivateBlurHdr",
+          "comment": "Call 062A0F50 for the HDR copy after private work. Preserve accumulated weights.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c9b593b330f4:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062B35CA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103511498,
+      "stock": "807a02014989d44889b540ffffff4889",
+      "requests": [
+        {
+          "name": "TestFirstPrivateBlurLayer",
+          "comment": "Compare initial layer byte +2 to one. Later layers test nonzero. Positive strength is required for processing.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c9b593b330f4:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062B3627",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103511591,
+      "stock": "e814d8feff41b60131c048898555ffff",
+      "requests": [
+        {
+          "name": "SeedPrivateBlurPair",
+          "comment": "Call 062A0E40 config 48 then set the pending private flip in R14B.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c9b593b330f4:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062B3912",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103512338,
+      "stock": "e8e9d9feff4c89e24c89fe4889d94883",
+      "requests": [
+        {
+          "name": "RecordFirstPrivateBlurPass",
+          "comment": "Call 062A1300 for raw pass zero on the private pair. This call supplies no depth wrapper.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c9b593b330f4:10"
+          ]
+        }
+      ]
+    }
+  ]
+}

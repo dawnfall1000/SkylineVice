@@ -406,8 +406,7 @@ pub(crate) struct PostState {
     pub scene: PostTuple,
     pub pending_scene_pair: Option<[usize; 2]>,
     pub staging: Option<PostTuple>,
-    /// Post working target. No owner publishes it yet (U3 section 7 question 1: which PO
-    /// targets are working targets vs the selected output); `None` until one does.
+    /// 03849114 saves the scene-tail lease for staging slot G at 0384C3AB.
     pub working: Option<TargetRef>,
     pub selected_primary: TargetRef,
     pub selected_companion: Option<TargetRef>,

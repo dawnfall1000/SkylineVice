@@ -1152,7 +1152,7 @@ impl SiteRecorder for Po2027Site {
                 }
             }
         }
-        match plan_row(&mut mem, guest_tls(), seq, staging, primary)? {
+        let result = match plan_row(&mut mem, guest_tls(), seq, staging, primary)? {
             Action::Nothing(why) => {
                 log_gate("AP3 row omitted by stock", &[u64::from(seq), key_str(&why)], || format!("{pass} row {seq}: {why}"));
                 Ok(false)
@@ -1165,7 +1165,16 @@ impl SiteRecorder for Po2027Site {
                 }
                 Ok(true)
             }
+        };
+        if seq == 122 {
+            // 0384C289 follows the optional rectangle. The current frame
+            // owns the staging tuple even when there was no rectangle.
+            let env = crate::native_mainview::services::job_env()?;
+            if let Err(error) = super::staging_seed::seed(frame, env.image, env.tls) {
+                log_gate("PO-20 staging inputs", &[0], || format!("{error:#}"));
+            }
         }
+        result
     }
 }
 

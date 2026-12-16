@@ -76,6 +76,8 @@ struct FakeGpu {
     /// `(destination D, source cur(S))` of the Mosaic draw.
     mosaic: Option<(Option<u32>, Option<u32>)>,
     blur: Option<BlurParams>,
+    mode_two: Option<([BlurParams; 5], BankShape)>,
+    mode_two_result: Option<Result<BlurOutcome>>,
 }
 
 impl Po25Gpu for FakeGpu {
@@ -86,6 +88,10 @@ impl Po25Gpu for FakeGpu {
     fn noise_composite(&mut self, site: u32, _: &[u8; TURBULENT_RECORD], destination: NoiseDestination) -> Result<()> {
         self.calls.push(format!("noise {site:08X} {destination:?}"));
         Ok(())
+    }
+    fn blur_mode_two(&mut self, layers: &[BlurParams; 5], bank: BankShape) -> Result<BlurOutcome> {
+        self.mode_two = Some((*layers, bank));
+        self.mode_two_result.take().unwrap_or(Ok(BlurOutcome::NoWork))
     }
     fn blur_local_raw(&mut self, params: &BlurParams, _: BankShape) -> Result<BlurOutcome> {
         self.blur = Some(*params);
@@ -286,6 +292,31 @@ fn row_167_gate_and_identity_return() {
 }
 
 #[test]
+fn row_170_requires_ordered_positive_strength_and_propagates_missing_owner() {
+    let (mut t, mut gpu, mut st) = (FakeTitle::default(), FakeGpu::default(), Po25State::default());
+    let mut layers = [BlurParams::zeroed(); 5];
+    layers[0].set_strength(f32::NAN);
+    layers[1].set_strength(-1.0);
+    st.layers = Some(layers);
+    assert!(!run(170, &mut t, &mut gpu, &mut st).unwrap());
+    assert!(gpu.mode_two.is_none());
+
+    layers[4].set_strength(1.0);
+    st.layers = Some(layers);
+    gpu.tuple = [Some(1), Some(2), Some(3), Some(4), Some(5), Some(6), Some(7)];
+    let before = gpu.tuple;
+    gpu.mode_two_result = Some(Err(anyhow::anyhow!("MissingPublication: private blur pair")));
+    let error = run(170, &mut t, &mut gpu, &mut st).unwrap_err();
+    assert!(format!("{error:#}").contains("MissingPublication: private blur pair"));
+    assert_eq!(gpu.mode_two.take(), Some((layers, bank_shape(&t).unwrap())));
+    assert_eq!(st.layers, Some(layers));
+    assert_eq!(gpu.tuple, before);
+    assert!(!run(170, &mut t, &mut gpu, &mut st).unwrap());
+    assert!(gpu.mode_two.is_some());
+    assert_eq!(gpu.tuple, before);
+}
+
+#[test]
 fn rows_168_to_170_carry_their_results() {
     let mut t = FakeTitle::default();
     let v = t.v();
@@ -304,17 +335,28 @@ fn rows_168_to_170_carry_their_results() {
     assert_eq!(gpu.calls, ["noise 03852E35 Working"]);
     assert_eq!(st.noise_168, 0xABC0, "view(W) = [W+8]");
     // 169: kind 5 gets a7; the layer keeps its strength.
+    t.put_u8(v + v::BLUR_LAYERS + 2, 1);
     assert!(!run(169, &mut t, &mut gpu, &mut st).unwrap());
     let layers = st.layers.unwrap();
     assert_eq!(layers[0].mask(), 0xABC0);
     assert_eq!(layers[0].strength(), 1.0);
-    // 170: a live layer refuses by name (no native 062B3420).
-    let error = run(170, &mut t, &mut gpu, &mut st).unwrap_err();
-    assert!(format!("{error:#}").contains("062B3420"), "{error:#}");
+    // 170: forward the private-copy selector and leave publication to the GPU owner.
+    assert_eq!(layers[0].first(), 1);
+    for i in 0..5 {
+        t.put_u64(FakeTitle::cell(cell::BANK_T + 8 * i), 1);
+        t.put_u64(FakeTitle::cell(cell::BANK_U + 8 * i), 2);
+    }
+    gpu.tuple = [Some(1), Some(2), Some(3), Some(4), Some(5), Some(6), Some(7)];
+    let before = gpu.tuple;
+    gpu.mode_two_result = Some(Ok(BlurOutcome::Drew { draws: 2, published: 1 }));
+    assert!(run(170, &mut t, &mut gpu, &mut st).unwrap());
+    assert_eq!(gpu.mode_two.take(), Some((layers, BankShape { colour_complete: true, mask_complete: false })));
+    assert_eq!(gpu.tuple, before);
     // Without a7 the kind-5 layer is zeroed by 062B3070 and 170 records nothing.
     st.noise_168 = 0;
     assert!(!run(169, &mut t, &mut gpu, &mut st).unwrap());
     assert!(!run(170, &mut t, &mut gpu, &mut st).unwrap());
+    assert!(gpu.mode_two.is_none());
     // A live kind-3 layer needs [rsp+60].
     t.put_u32(v + v::BLUR_LAYERS + 0x220 + 0xA4, 3);
     t.put_f32(v + v::BLUR_LAYERS + 0x220 + 4, 1.0);

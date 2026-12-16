@@ -1,9 +1,45 @@
 # Brief AU: post chain outer records (96 B / 1392 B) and the staging tuple S in `PostFrame`
 
-## Diagnosis (director, AP1–AP3 handoffs + AT)
-The PO-25 late composite (177, rel 29) and the PO-27 copies into the selected primary (193/194/195a/195b) refuse for two reasons:
-- their two class-3 records have no native producer: semantic `67716450` (96 B, outer `rsp+320`) and `4EE7C63F` (1392 B, outer `rsp+380`);
-- the staging tuple `S` (outer `rsp+280`, `cur(S) = G ?: A`) is never published (`PostState::staging` stays `None`).
+## Integrated staging path
+
+The native chain now seeds `PostState::staging` after PO-20 row 122,
+including the arm that omits the rectangle. The [retail ELF map in AT §3](AT-post-outer-records.md)
+and the code establish the following handoffs.
+
+* **G and A.** The save of `[0CD4E250]` at `03849114` dominates
+  `0384C3AB` and `03852F7F` and overwrites the `0384860F` save.
+  [Row 101](../../../../crates/skylinevice-arena-host/src/post/native_post/rec_blur.rs)
+  saves G in `state.working` on both arms. [Row 113](../../../../crates/skylinevice-arena-host/src/post/native_post/po20_27.rs)
+  takes the later snapshot at `0384AE3A/4D` for A at `0384C305`.
+  [Scene tail acquisition](../../../../crates/skylinevice-arena-host/src/post/native_post/scene_tail.rs)
+  checks each token against scene 17 and the output generation. Each
+  successful capture retains its own lease. A missing capture is logged.
+* **D.** [The seed](../../../../crates/skylinevice-arena-host/src/post/native_post/staging_seed.rs)
+  uses the selected primary at `0384C316`. When HDR and transient mode
+  both equal 1, a nonzero `fs:[−0x418]` selects the keyed colour attachment
+  at `[0BF1A5B0]`. Missing TLS on this arm or an unavailable selected
+  attachment prevents normal seeding. A known zero TLS cell selects the
+  primary. Stock preserves the original D at `0384C37E` in `[rsp+100]`.
+  The native seed leaves `state.selected_primary` unchanged and does not
+  separately save an HDR override when resize replaces D.
+* **Resize.** A width or height mismatch selects the stores at
+  `0384C367/6B/6F`. B (`[0BF1A620]`) must be the storage companion of
+  the saved A with matching image and generation. [The display suffix](../../../../crates/skylinevice-arena-host/src/post/native_post/staging_suffix.rs)
+  supplies D (`[0CD26080]`) and optional sampled alias E (`[0BF0F210]`).
+  It matches the wrapper, backing, planner ID, pass interval 165–175,
+  allocation, views and lease at pass 173. B and D/E failures are logged
+  independently. Unresolved slots stay empty and the captured A/G survive.
+
+[Mode-two blur](../../../../crates/skylinevice-arena-host/src/post/native_post/blur_mode_two.rs)
+reads the staging tuple at row 170. A private copy can use `G ?: A`
+without a complete resize tuple. Consumers needing D still require its
+attachment. This source review establishes neither every intervening
+rotation nor the class-3 record writers, GPU completion or presentation.
+
+## Original diagnosis (AP1–AP3 handoffs + AT)
+The PO-25 late composite (177, rel 29) and PO-27 copies into the selected primary (193/194/195a/195b) originally lacked two inputs.
+- Their two class-3 records had no native producer for semantic `67716450` (96 B, outer `rsp+320`) and `4EE7C63F` (1392 B, outer `rsp+380`).
+- The staging tuple `S` (outer `rsp+280`, `cur(S) = G ?: A`) had no publisher.
 
 `AT-post-outer-records.md` gives every byte, its last writer, the expression, and the bytes each consuming shader reads ([R]). The tuple seed and every rotation site are in its §3.
 
@@ -20,7 +56,7 @@ The PO-25 late composite (177, rel 29) and the PO-27 copies into the selected pr
    - The other ranges are not read by any rel 25/26/29/32 stage (AT §2.3). Leave them zero and state that in the code comment, not a guess at their values.
    - Publish at semantic `4EE7C63F` for 177/193/194/195. Nothing rewrites it after `03853366`.
 3. **Staging tuple S (AT §3).** `PostFrame::staging` as a 7-slot tuple of native `TargetRef`s with `cur()`, `P()` (`(D,E,F,A,B,C,0)`):
-   - seed at the PO-20 end per §3.1: `A = [0CD4E250]`; `D` = the selected primary lease, or `[0BF1A5B0]` under the HDR/transient/TLS override; the resize arm (`B = [0BF1A620]`, `D = [0CD26080]`, `E = [0BF0F210]`) when `u32[0D6FABB0/B4] != u32[0CD4E260/64]`; `G = [0B3CF8B0]` else `[0CD4E250]` (the `[rsp+A0]` source); stable `P_sel` = the selected primary;
+   - Seed at the PO-20 end per §3.1 using the two separate saves of `[0CD4E250]` for G and A. Preserve the selected D independently of resize.
    - every direct-P site and the sight override (G replaced, never `P(S)`) in §3.2, each with its stock gate read from the ELF at that VA range;
    - the by-reference callers `062B3420` and `062BA480` rotate only where their recorders say they drew (rec_blur / rec_postfx_ops already return whether they published).
    - Resolve every cell through the existing native registries (keyed targets / scene attachments / primary lease). An unresolved cell is a named refusal listing all missing cells. The scene tuple (§4) is out of scope unless a row you touch reads it.

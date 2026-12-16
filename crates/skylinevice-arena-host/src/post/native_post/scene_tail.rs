@@ -50,6 +50,40 @@ pub(super) fn acquire(frame: &PostFrame, index: usize, token: usize) -> Result<T
     Ok(binding)
 }
 
+/// 0384C364 resize B is the storage view of the same scene colour as A.
+pub(super) fn companion(frame: &PostFrame, token: usize, saved: &TargetRef) -> Result<TargetRef> {
+    let owners = SCENE_TARGETS.lock().ok().context("scene target registry poisoned")?;
+    let owner = owners[17].as_ref().context("MissingPublication: scene 17")?;
+    let [target] = owner.target.targets() else {
+        bail!("MissingPublication: expected a single scene 17 colour target");
+    };
+    let view = target.companion();
+    check_publication(
+        frame.state.selected_primary.publication.generation,
+        owner.output_generation,
+        token,
+        owner.publication[1],
+        view.title,
+    )?;
+    let mut facts = *saved.facts.fact();
+    ensure!(
+        saved.publication.generation == owner.resource_publication().get()
+            && facts.image == *view.image && saved.engine_view_identity == owner.publication[0],
+        "GenerationChanged: staging A/B scene 17"
+    );
+    facts.view = *view.view;
+    facts.view_usage = vk::ImageUsageFlags::STORAGE;
+    facts.view_range = view.range;
+    let binding = TargetRef {
+        engine_view_identity: token,
+        // SAFETY: the locked scene owner created this storage-only companion on A.
+        facts: unsafe { facts.attest() },
+        ..saved.clone()
+    };
+    binding.validate(frame.frame.device_epoch)?;
+    Ok(binding)
+}
+
 fn check_publication(output: u64, published: u64, token: usize, cell: usize, title: usize) -> Result<()> {
     ensure!(
         output == published,

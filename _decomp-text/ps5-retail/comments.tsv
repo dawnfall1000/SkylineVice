@@ -144745,6 +144745,7 @@ va	kind	text
 03848CEE	line_rpt	gridinputs [76c61dceebba:10] | 0197A7F0 selects the retained LocalExposure configuration for technique 9C7F5BB2.
 03848DE9	line_rpt	gridinputs [76c61dceebba:11] | 0006E830 automatic triangle with VS523 and PS608. Pixel shader reads current DAAF2AC8 scalar at byte zero. A feeds blur at 03849056 and 03849077.
 03848F56	line_rpt	live1names [4da57ce53cdf:31] | [AD2-blur] AD2 [R 03848F56..0384904F]: inline default 272 B blur block D0 (kernel 1) and tuple (A=[0B3CF8E8], D=[0B3CF8F0]) for the two RecordBlurFiltersPass calls 03849056/03849077 (cfg 0B3CF988, bank and accumulation null).
+03849114	line_rpt	blur167 [c9b593b330f4:2] | Save CD4E250 token at rsp+A0. Dominates 0384C3AB and replaces the earlier working colour save.
 0384AB89	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 0384AE80	line_rpt	reconcile_20261211 [b8c79bde283d] | B-DEPTH-INIT: selected source is backing of view[BF1A428], adopted native scene attachment5 D32S8 DEPTH plane. Content readiness must come from actual same-generation scene producer, not allocation. Preserve any meaningful existing name; add role alias/comment.
 0384AFE4	line_rpt	reconcile_20261211 [e4ecd6c1f5e7] | Equal render/display extents arm reached0384AE66: dst[[BF0F130]+8],src[[BF1A428]+8]. Records+38=0 select mip0/layer0; +18=-1 is buffer byte count. Original0026A900 selects scalar depth-bit copy, not DS. See depth_copy_evidence CONTRACT.
@@ -144756,7 +144757,12 @@ va	kind	text
 0384C07B	line_rpt	close_20261211 [76fd4d980117:5] | Copies4-byte stackword derived image-descriptor index/32 intoBF0BFB0; not image content. Buffer creator02992DC0 count1,stride4,flags108h. E76B398 is separate buffer-descriptor index/16.
 0384C2BE	line_rpt	primary_frame_load_companion_view_array. Earliest primary frame reader found by direct array references. Loads 0x0E7BBB60 and indexes it with the selected output slot. Static evidence.
 0384C2DA	line_rpt	primary_frame_compare_color_and_companion_backing. Compares companion backing with the current color backing. Null or differing backing clears the equality flag consumed by later conditional CPU bookkeeping.
+0384C305	line_rpt	blur167 [c9b593b330f4:3] | Seed A at rsp+280. Staging is distinct from the scene tuple at rsp+2E0.
+0384C316	line_rpt	blur167 [c9b593b330f4:4] | Initial D at rsp+298 before comparing render and output dimensions. Resize replaces D.
+0384C367	line_rpt	blur167 [c9b593b330f4:5] | Store B at rsp+288 on size mismatch. D and E follow at rsp+298 and rsp+2A0.
+0384C37E	line_rpt	blur167 [c9b593b330f4:6] | Save the original D independently at rsp+100, even on resize.
 0384C386	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; copy 4 (PO-21); block 03858104\nreconcile_20261211 [f378ae3340f9]
+0384C3AB	line_rpt	blur167 [c9b593b330f4:7] | R12 to rsp+2B0, staging G from the 03849114 save for the late blur chain.
 0384C41F	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; copy 5 (PO-21); block 038583F3\nreconcile_20261211 [f378ae3340f9]
 038530CF	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 038539C9	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -233353,6 +233359,8 @@ va	kind	text
 062A19FF	line_rpt	call libc/libc sincosf, NID pztV4AF18iI, target ELF VA 0x8f68980
 062A1A2D	line	switch 4 cases
 062A1A4F	line	switch jump
+062A1A91	line_rpt	blur167 [c9b593b330f4:12] | Odd first-pass path checks the pyramid flag before halving the scalar at 062A1AB3.
+062A1AC3	line_rpt	blur167 [c9b593b330f4:13] | Unsigned kernel minus one below five selects kernels one through five.
 062A1ADC	line_rpt	jumptable 00000000062A1A4F case 4
 062A1B20	line_rpt	jumptable 00000000062A1A4F case 2
 062A1B9E	line_rpt	jumptable 00000000062A1A4F case 3
@@ -233500,10 +233508,11 @@ va	kind	text
 062B3410	line_rpt	jumptable 00000000062B32E2 case 5
 062B3434	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062B343F	line_rpt	unlink166 [28d39d3dac01:10] | Decrement R8D before the unsigned comparison at 062B347D. Modes 1 and 2 use the private tuple path. 03852F43 passes 2 during the late fade.
-062B3542	line_rpt	unlink166 [28d39d3dac01:13] | R14B pending near 062B34E4 selects the final HDR copy via 062A0F50. This is a static path, not a native GPU completion.
+062B3542	line_rpt	unlink166 [28d39d3dac01:13] | R14B pending near 062B34E4 selects the final HDR copy via 062A0F50. This is a static path, not a native GPU completion.\nblur167 [c9b593b330f4:11] Role/alias: ResolvePrivateBlurHdr. | Call 062A0F50 for the HDR copy after private work. Preserve accumulated weights.
 062B35C3	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
-062B3627	line_rpt	unlink166 [28d39d3dac01:11] | When the first live layer has byte +2 equal to one, call 062A0E40 for configuration 48 with the original tuple and the local half-size pair.
-062B3912	line_rpt	unlink166 [28d39d3dac01:12] | Raw layer zero call to 062A1300. The selected tuple follows the private-copy gate at 062B35CA. City162 observed a positive layer zero with selector one before recording.
+062B35CA	line_rpt	blur167 [c9b593b330f4:8] | Compare initial layer byte +2 to one. Later layers test nonzero. Positive strength is required for processing.
+062B3627	line_rpt	unlink166 [28d39d3dac01:11] | When the first live layer has byte +2 equal to one, call 062A0E40 for configuration 48 with the original tuple and the local half-size pair.\nblur167 [c9b593b330f4:9] Role/alias: SeedPrivateBlurPair. | Call 062A0E40 config 48 then set the pending private flip in R14B.
+062B3912	line_rpt	unlink166 [28d39d3dac01:12] | Raw layer zero call to 062A1300. The selected tuple follows the private-copy gate at 062B35CA. City162 observed a positive layer zero with selector one before recording.\nblur167 [c9b593b330f4:10] Role/alias: RecordFirstPrivateBlurPass. | Call 062A1300 for raw pass zero on the private pair. This call supplies no depth wrapper.
 062B4015	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 062B409D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062B41B5	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
