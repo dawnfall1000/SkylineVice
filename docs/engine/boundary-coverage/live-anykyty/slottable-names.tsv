@@ -1,0 +1,3 @@
+va	name	kind	comment
+036B5FCD	LoadAuxiliaryVertexSampleId	code	Correction to the earlier vertex label. B889 uses table 1 offset A0h, which is an engine binding table, not a Vulkan shader stage. The mounted pair audit identifies fragment-only (199 linked pairs) reads of 41037446.
+063D4175	LoadTiledVolumeWrapper	code	Correction to the earlier vertex attribution. B628 uses table 1 offset 100h. The mounted pair audit identifies fragment-only (199 linked pairs) reads of B95E05A2. CS124 independently references the same semantic.

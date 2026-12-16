@@ -458,6 +458,8 @@ pub(super) fn shared_bound(
                     Ok(receipt.buffer_slice())
                 }
                 let slice = match len {
+                    0x80 => upload::<0x80>(ctx, mem, frame, ptr)?,
+                    0x7fc => upload::<0x7fc>(ctx, mem, frame, ptr)?,
                     0x44 => upload::<0x44>(ctx, mem, frame, ptr)?,
                     0x290 => upload::<0x290>(ctx, mem, frame, ptr)?,
                     0x154 => upload::<0x154>(ctx, mem, frame, ptr)?,

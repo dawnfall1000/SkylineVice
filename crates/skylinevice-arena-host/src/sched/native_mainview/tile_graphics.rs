@@ -282,6 +282,7 @@ fn bank_slots(program: &Program) -> Result<[Bank; 2]> {
 #[ignore = "reads the mounted PS5 FXDB and lowers 240 lighting pairs"]
 fn mounted_lighting_pairs() -> Result<()> {
     use std::io::Write;
+    let mut table_one_reads = std::collections::BTreeMap::new();
     let mut routes = std::env::var_os("SV_TILE_ROUTES")
         .map(std::fs::File::create)
         .transpose()?
@@ -334,6 +335,23 @@ fn mounted_lighting_pairs() -> Result<()> {
                             4
                         );
                         assert_eq!(pair.program.plan.owner_claims.len(), 4);
+                        for row in &pair.program.plan.bindings {
+                            let Some(key) = row.slot else { continue };
+                            if key.stage != 1 || key.table != crate::startup_reader_draws::Table::B {
+                                continue;
+                            }
+                            let (hash, dim) = match u32::from(key.dword) * 8 {
+                                0xa0 => (0x4103_7446u32, sv_shader::ImageDim::D2),
+                                0x100 => (0xB95E_05A2u32, sv_shader::ImageDim::D3),
+                                _ => continue,
+                            };
+                            ensure!(ids.get(&(0, hash)).is_some_and(|id| id >> 2 == key.slot)
+                                && matches!(row.kind, sv_shader::DescKind::SampledImage {
+                                    dim: actual, arrayed: false, ms: false, comp: sv_shader::Comp::Float,
+                                } if actual == dim),
+                                "wrong table 1 route {hash:08X} in {name}/{variant}/{tile}");
+                            *table_one_reads.entry((hash, row.stages.as_raw())).or_insert(0usize) += 1;
+                        }
                         // The fixture uses unique synthetic IDs, never runtime
                         // slots. Join by relocated binding and semantic instead.
                         if let Some(out) = &mut routes {
@@ -409,6 +427,9 @@ fn mounted_lighting_pairs() -> Result<()> {
                 }
             }
         }
+    }
+    for ((hash, stages), n) in table_one_reads {
+        eprintln!("MV-14 table 1 {hash:08X} stages={:?} pairs={n}", vk::ShaderStageFlags::from_raw(stages));
     }
     eprintln!("MV-14 linked {count}/240 shader pairs before live bank acquisition");
     if let Some(out) = &mut routes {

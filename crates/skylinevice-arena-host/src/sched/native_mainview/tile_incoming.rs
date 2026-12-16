@@ -243,7 +243,9 @@ pub(super) fn acquire(
                 .gfx
                 .get(class, slot)
                 .context("outside graphics table")?;
-            if b.stages == vk::ShaderStageFlags::VERTEX && k.stage == 1
+            // Table 1 also carries fragment reads. reflected() above checks
+            // every consuming shader against this relocated binding.
+            if k.stage == 1
                 && k.table == Table::B && b.ty == Ty::SAMPLED_IMAGE && matches!(value, Bound::Null)
             {
                 use sv_shader::{Comp, DescKind, ImageDim};
