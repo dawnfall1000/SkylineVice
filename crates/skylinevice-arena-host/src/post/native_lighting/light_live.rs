@@ -1371,15 +1371,7 @@ fn classifier_n1(
         .iter()
         .map(|r| match r.texture0.as_ref().map(|t| &t.native) {
             None => Ok(None),
-            Some(CpuSource::Sampled(a, shape)) => {
-                if matches!(a, Access::Image { binding: NativeBinding::Image {
-                    owner: sv_prim::startup_prim_texfamily::STREAMED_OWNER, ..
-                }, .. }) {
-                    ensure!(*shape == Some(vk::ImageViewType::TYPE_2D),
-                        "CS124 streamed light texture needs a 2D view, got {shape:?}");
-                }
-                Ok(Some(a.clone()))
-            }
+            Some(CpuSource::Sampled(a, shape)) => Ok(Some((a.clone(), *shape))),
             // Only resource2 carries acceleration selections (Sources above).
             Some(CpuSource::PendingAcceleration) => {
                 anyhow::bail!("CS124 texture0 is an unresolved acceleration selection")

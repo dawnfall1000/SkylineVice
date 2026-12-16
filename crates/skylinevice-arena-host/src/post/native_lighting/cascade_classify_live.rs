@@ -826,12 +826,21 @@ impl<'a> Packer<'a> {
     }
 }
 
+fn check_streamed_shape(shape: Option<vk::ImageViewType>) -> Result<()> {
+    ensure!(
+        shape == Some(vk::ImageViewType::TYPE_2D),
+        "CS124 streamed light texture needs a 2D view, got {shape:?}"
+    );
+    Ok(())
+}
+
 /// CS124 light texture array. Retain the selected view and its publication per element.
 fn texture_element(
     frame: FrameIdentity,
     family: u32,
     d: &sv_shader::Descriptor,
     texture: &super::record::Access,
+    shape: Option<vk::ImageViewType>,
 ) -> Result<(Binding, InputUse)> {
     ensure!(
         !d.writable && matches!(d.kind, DescKind::SampledImage {
@@ -869,10 +878,13 @@ fn texture_element(
             path: d.source.clone(),
             sample: MountedSample::from_classifier_access(frame, &access, family)?,
         },
-        sv_prim::startup_prim_texfamily::STREAMED_OWNER => InputUse::StreamedSample {
-            path: d.source.clone(),
-            sample: super::record::StreamedLightSample::new(frame, &access, family)?,
-        },
+        sv_prim::startup_prim_texfamily::STREAMED_OWNER => {
+            check_streamed_shape(shape)?;
+            InputUse::StreamedSample {
+                path: d.source.clone(),
+                sample: super::record::StreamedLightSample::new(frame, &access, family)?,
+            }
+        }
         _ => bail!("CS124 light texture owner {owner:?} has no producer receipt for its contents"),
     };
     Ok((
@@ -1184,13 +1196,14 @@ fn row99(
                 for d in selected.descriptors(0) {
                     match d.detail {
                         sv_shader::BindingDetail::RuntimeSampledImageArray { .. } => {
-                            for texture in &n1.textures {
-                                match texture_element(n1.frame, owner.queue_family(), d, texture) {
+                            ensure!(n1.textures.len() == n1.view_types.len(), "CS124 view type count changed");
+                            for (i, texture) in n1.textures.iter().enumerate() {
+                                match texture_element(n1.frame, owner.queue_family(), d, texture, n1.view_types[i]) {
                                     Ok((b, u)) => {
                                         p.bindings.push(b);
                                         p.uses.push(u);
                                     }
-                                    Err(e) => p.errors.push(format!("{}: {e:#}", d.source.key())),
+                                    Err(e) => p.errors.push(format!("{}[{i}]: {e:#}", d.source.key())),
                                 }
                             }
                         }
@@ -1325,6 +1338,14 @@ mod tests {
     use super::*;
 
     const OWNER: u64 = 0x10000;
+
+    #[test]
+    fn streamed_classifier_requires_known_2d_view() {
+        assert!(check_streamed_shape(Some(vk::ImageViewType::TYPE_2D)).is_ok());
+        for shape in [None, Some(vk::ImageViewType::CUBE), Some(vk::ImageViewType::TYPE_2D_ARRAY)] {
+            assert!(check_streamed_shape(shape).is_err());
+        }
+    }
 
     #[test]
     fn classifier_reads_current_aux_constants_and_word() -> Result<()> {

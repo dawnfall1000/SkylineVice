@@ -13,6 +13,9 @@ pub(crate) struct ClassifierN1 {
     pub count: RingSlice,
     /// Real unique resources, in native ordinal order, with normalized ranges.
     pub textures: Vec<Access>,
+    /// Same native ordinal as textures. A cube must never be treated as
+    /// absent or packed into a 2D array, even when it shares the backing.
+    pub view_types: Vec<Option<vk::ImageViewType>>,
 }
 impl ClassifierN1 {
     /// Call only after all selected shader/resource capability admission. Each
@@ -21,7 +24,7 @@ impl ClassifierN1 {
     pub(crate) fn upload(
         ring: &mut FrameRing,
         uploads: &uploads::LightUploads,
-        texture0: &[Option<Access>],
+        texture0: &[Option<(Access, Option<vk::ImageViewType>)>],
     ) -> Result<Self> {
         let frame = uploads.frame;
         let numeric = uploads
@@ -35,10 +38,11 @@ impl ClassifierN1 {
             "CS124 numeric/remap namespace differs"
         );
         let mut textures: Vec<Access> = Vec::new();
+        let mut view_types = Vec::new();
         let mut keys = Vec::new();
         let mut rows = Vec::with_capacity(texture0.len());
         for source in texture0 {
-            let ordinal = if let Some(source) = source {
+            let ordinal = if let Some((source, shape)) = source {
                 source.validate(frame)?;
                 let Access::Image {
                     publication,
@@ -80,6 +84,7 @@ impl ClassifierN1 {
                     range.layer_count,
                 );
                 let index = if let Some(i) = keys.iter().position(|k| k == &key) {
+                    ensure!(view_types[i] == *shape, "one native texture identity has competing view types");
                     ensure!(
                         Arc::ptr_eq(textures[i].lease(), lease),
                         "one native texture identity has competing leases"
@@ -88,6 +93,7 @@ impl ClassifierN1 {
                 } else {
                     keys.push(key);
                     textures.push(source.clone());
+                    view_types.push(*shape);
                     textures.len() - 1
                 };
                 u32::try_from(index + 1)?
@@ -114,6 +120,7 @@ impl ClassifierN1 {
             remap,
             count,
             textures,
+            view_types,
         })
     }
     /// The sorted 738C9838 numeric publication CS124 binds at `USER[2]+0xB0`.

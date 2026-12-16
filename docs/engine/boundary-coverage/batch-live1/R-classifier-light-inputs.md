@@ -483,3 +483,14 @@ or increased misses. The remaining 1,316 misses span 23 slots. The
 full first batch omitted 180 draws. CS124 no longer reported the B628
 failure but still rejected streamed light textures on the immutable
 sample route. The submitted capture at 1247 showed loading artwork.
+
+## City118 tiled lighting
+
+The [tilebank evidence](../live-anykyty/tilebank-names.tsv) ties two MV-14 inputs to earlier engine publications.
+
+- B780 at 036B6069 uses ID B9AAA8E, populated by table entry 39 at 0252BFE3 (A11AE320). Fragment USER4+0xe0 selects the primary black float view at E769EF0+28 when B3F0020 is zero or the selected B3F0030[B3EFE5C] child is null. The immediate bank at 06300961 supplies R16_UINT otherwise. The pipeline cache separates both sampled types for each recipe. Each mounted variant linked 199 of 240 recipes. All 199 consume B780.
+- A1588 at 036B612F..036B6179 reads 3697FF0A via ID B9AAA90 at table 1+20. The one-element 16-byte read at 031140A6 uses CC56960. The full writable alias CC56948 is selected at 031140D7. MV-08 publishes the leased slice after CS273 or the transition clear and barrier, with frame and alias identities. Two zero counts publish nothing. Twelve linked recipes use the read-only input.
+
+City118 recorded CS273 21 times. Comparing the same 145 draws with City117 using tools/census/tile_binding_delta.py resolves B780 145 times and A1588 eight times, with no new misses. Missing slots fell from 23 to 21 and occurrences from 1,316 to 1,163. All 180 first-batch draws were still omitted. Recording and descriptor resolution do not establish completed lighting or presentation.
+
+CS124 now retains the streamed image generation, lease and uploaded mip range. The run rejected a CUBE during N1 upload. The shader queries at 22B4 and samples at 2330..235C require 2D views. The follow-up carries the view type through deduplication to descriptor validation so errors name the element and other inputs can be checked. It does not choose a cube face. Verify the selected light and remap against stock before changing this sampling contract. The follow-up has yet to run in the title.

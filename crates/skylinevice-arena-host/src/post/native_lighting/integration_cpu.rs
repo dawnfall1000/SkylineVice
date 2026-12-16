@@ -145,7 +145,7 @@ pub(crate) fn prepare_cpu_with_existing(
         let textures = batch
             .resources
             .iter()
-            .map(|r| r.texture0.as_ref().map(|r| sampled(r, frame)).transpose())
+            .map(|r| r.texture0.as_ref().map(|r| sampled(r, frame).map(|a| (a, None))).transpose())
             .collect::<Result<Vec<_>>>()?;
         Some(record::n1::ClassifierN1::upload(ring, &uploads, &textures)?)
     } else {
