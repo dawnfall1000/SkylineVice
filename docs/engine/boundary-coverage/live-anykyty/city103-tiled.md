@@ -117,3 +117,17 @@ the shader requested float. Keep the component checks. B889 and B628
 remained null. The initial implementation incorrectly required Vulkan
 vertex visibility for table 1. The table identifier alone cannot identify
 the consuming shader. Both table 1 entries above describe engine slots.
+
+## City112 table 1 fragment reads
+
+The mounted pair audit logged Vulkan stage flags separately from engine
+table IDs. All 199 linked pairs read B889 and B628 in the fragment stage.
+The 41 unsupported pairs did not supply this evidence. The semantic route
+export matched City104 byte for byte. The historical IDA name at 036B5FCD
+remains for continuity. See the [corrected comments](slottable-names.tsv).
+
+B889 resolved on all 145 diagnosed draws after removing the incorrect vertex
+requirement. No new or increased misses. B628 selected the same child as
+CS124, with no owner at its sampled record. Missing inputs fell from
+1,896 to 1,751 across 26 slots. No tiled pass receipt. A sampled present
+at epoch 1212 preceded the watchdog at 08BD3A40.
