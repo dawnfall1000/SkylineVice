@@ -706,6 +706,23 @@ impl MainViewJob {
                         });
                         continue;
                     }
+                    if id == PassId("MV-08") {
+                        let mut m = crate::native_geometry::title_mem::ImageMemory::live()?;
+                        let (binds, ring) = services(ctx).context("MV-08 scene constants")?;
+                        let image = run.env.image;
+                        match super::tile_constants128::publish(
+                            &mut m, &mut binds.tables, &mut ring.ring,
+                            |class, hash| crate::startup_native_pass_slots::engine_semantic_id(image, class, hash),
+                        ) {
+                            Ok((word, dirty)) => log_once("mv08-constants128", || format!(
+                                "MV-08 E1931323 slot={} id={word:#x} refreshed={dirty} frame={:?}",
+                                word >> 2, run.recording
+                            )),
+                            Err(e) => log_once("mv08-constants128-error", || format!(
+                                "MV-08 E1931323 constants unavailable: {e:#}"
+                            )),
+                        }
+                    }
                     for registered in self.passes.lookup(id) {
                         let pass = &registered.pass;
                         if pass.gate(ctx.gates) == Gate::Skip {

@@ -39,6 +39,7 @@ mod tile_aux;
 mod tile_aux_views;
 mod tile_aux_program;
 mod tile_incoming;
+mod tile_constants128;
 mod tile_pixel_slots;
 #[cfg(test)]
 mod tile_aux_gpu;

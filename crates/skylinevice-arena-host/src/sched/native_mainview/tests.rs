@@ -587,6 +587,43 @@ impl RingMemory for Heap {
     }
 }
 
+#[test]
+fn tiled_constants128_rebind_clean_rows_and_drop_failed_refresh() -> Result<()> {
+    use crate::native_geometry::title_mem::{FakeMemory, TitleMemory};
+    use super::tile_constants128::publish;
+    let mut m = FakeMemory::default();
+    let mut tables = BindTables::new(false);
+    let mut ring = heap_ring();
+    let id = (9u16 << 2) | 3;
+    let semantic = |class, hash| {
+        assert_eq!((class, hash), (3, 0xE193_1323));
+        id
+    };
+    m.write(m.g(0x0BDB_00C0), &id.to_le_bytes())?;
+    m.put_u8(m.g(0x0BDB_00C2), 0)?;
+    m.write(m.g(0x0BDA_F8C0), &[0x35; 2048])?;
+    m.write(m.g(0x0BDA_F878), &1u16.to_le_bytes())?;
+    m.put_u64(m.g(0x0BDA_F870), 0x20000)?;
+    m.write(0x20000, &[0; 64])?;
+    m.put_u32(0x20004, 1)?;
+    m.put_u64(0x20010, 123)?;
+    assert_eq!(publish(&mut m, &mut tables, &mut ring, semantic)?, (id, true));
+    assert_eq!(m.u64_at(m.g(0x0BDA_F8E0))?, 123);
+    assert_eq!(m.u8_at(m.g(0x0BDB_00C2))?, 1);
+    let Some(Bound::Transient(first)) = tables.gfx.get(SlotClass::C3, 9).cloned() else { panic!() };
+    assert_eq!((first.vec4, first.bytes), (128, 2048));
+    m.put_u32(0x20004, 64)?;
+    assert_eq!(publish(&mut m, &mut tables, &mut ring, semantic)?, (id, false));
+    let Some(Bound::Transient(next)) = tables.gfx.get(SlotClass::C3, 9) else { panic!() };
+    assert_ne!(first.generation, next.generation);
+    assert_eq!(tables.gfx.pending_len(SlotClass::C3, 9), Some(0));
+    m.put_u8(m.g(0x0BDB_00C2), 0)?;
+    assert!(publish(&mut m, &mut tables, &mut ring, semantic).is_err());
+    assert!(matches!(tables.gfx.get(SlotClass::C3, 9), Some(Bound::Null)));
+    assert_eq!(m.u8_at(m.g(0x0BDB_00C2))?, 0);
+    Ok(())
+}
+
 fn heap_ring() -> FrameRing {
     let limits = RingLimits {
         min_storage_buffer_offset_alignment: 16,
