@@ -350,8 +350,26 @@ const FOUR_LAYER_PAIRS: &[MaterialPair] = &[
     (7, (5110, 0xf3b3_26b3_7cde_754e), (5199, 0x87be_b392_5dc2_f03b), 0x560, ModelLayout::FourLayer),
 ];
 
-fn four_layer_pair(ordinal: usize, mesh: (u32, u64), pixel: (u32, u64)) -> Option<ModelLayout> {
-    FOUR_LAYER_PAIRS.iter().find_map(|&(pass, ms, ps, _, kind)| {
+// City155: UV3 has the same prebuilt[2] scalar and USER[11]+0..40h
+// record, but distinct pass ordinals and typed mip access sites.
+const UV3_NAME: &str = "standard_uber_4lyr_spx_dm_hbb_uv3";
+const UV3_PAIRS: &[MaterialPair] = &[
+    (1, (5175, 0xdbf0_6805_8eb2_6666), (5192, 0x3300_1032_98b8_5793), 0x560, ModelLayout::FourLayer),
+    (2, (5176, 0xff1f_99ca_3c8a_c437), (5193, 0x318d_3084_6e31_d592), 0x560, ModelLayout::FourLayer),
+    (3, (5175, 0xdbf0_6805_8eb2_6666), (5194, 0x318d_3084_6e31_d592), 0x560, ModelLayout::FourLayer),
+    (4, (5176, 0xff1f_99ca_3c8a_c437), (5193, 0x318d_3084_6e31_d592), 0x560, ModelLayout::FourLayer),
+];
+
+fn four_layer_pairs(name: &str) -> Option<&'static [MaterialPair]> {
+    match name {
+        FOUR_LAYER_NAME => Some(FOUR_LAYER_PAIRS),
+        UV3_NAME => Some(UV3_PAIRS),
+        _ => None,
+    }
+}
+
+fn four_layer_pair(pairs: &[MaterialPair], ordinal: usize, mesh: (u32, u64), pixel: (u32, u64)) -> Option<ModelLayout> {
+    pairs.iter().find_map(|&(pass, ms, ps, _, kind)| {
         ((ordinal, mesh, pixel) == (pass, ms, ps)).then_some(kind)
     })
 }
@@ -368,7 +386,7 @@ pub(super) fn four_layer_sites(
     mesh: &sv_shader::StageInput<'_>,
     pixel: &sv_shader::StageInput<'_>,
 ) -> Option<([u32; 2], u32)> {
-    if !four_layer_stages(mesh, pixel) || !FOUR_LAYER_PAIRS.iter().any(|(_, ms, ps, _, _)|
+    if !four_layer_stages(mesh, pixel) || !FOUR_LAYER_PAIRS.iter().chain(UV3_PAIRS).any(|(_, ms, ps, _, _)|
         (ms.0, ps.0) == (mesh.key.ordinal, pixel.key.ordinal))
     {
         return None;
@@ -380,11 +398,12 @@ pub(super) fn four_layer_sites(
 }
 
 fn four_layer_site_pair(mesh: (u32, u64), pixel: (u32, u64)) -> Option<([u32; 2], u32)> {
-    if !FOUR_LAYER_PAIRS.iter().any(|&(_, ms, ps, _, _)| (ms, ps) == (mesh, pixel)) {
+    if !FOUR_LAYER_PAIRS.iter().chain(UV3_PAIRS).any(|&(_, ms, ps, _, _)| (ms, ps) == (mesh, pixel)) {
         return None;
     }
     match pixel.0 {
-        5197 => Some(([0x1E2C, 0x1F58], 0x3628)),
+        5192 | 5197 => Some(([0x1E2C, 0x1F58], 0x3628)),
+        5193 | 5194 => Some(([0x1E28, 0x1F58], 0x35DC)),
         5198 | 5199 => Some(([0x1E24, 0x1F54], 0x35DC)),
         _ => None,
     }
@@ -680,7 +699,7 @@ pub(super) fn material_pair_offset(kind: ModelLayout, mesh: u32, pixel: u32) -> 
     if kind == ModelLayout::FourLayer && super::terrain_pair::shared_record(mesh, pixel) {
         return Some(0x560);
     }
-    MATERIAL_PAIRS.iter().chain(FOUR_LAYER_PAIRS).find_map(|&(_, (ms, _), (ps, _), offset, layout)| {
+    MATERIAL_PAIRS.iter().chain(FOUR_LAYER_PAIRS).chain(UV3_PAIRS).find_map(|&(_, (ms, _), (ps, _), offset, layout)| {
         ((layout, ms, ps) == (kind, mesh, pixel)).then_some(offset)
     })
 }
@@ -767,11 +786,12 @@ pub(super) fn model_pair(
     pixel: &sv_shader::StageInput<'_>,
 ) -> Option<ModelLayout> {
     use sv_shader::Stage;
-    if name == FOUR_LAYER_NAME {
+    if let Some(pairs) = four_layer_pairs(name) {
         if !four_layer_stages(mesh, pixel) {
             return None;
         }
         return four_layer_pair(
+            pairs,
             ordinal,
             (mesh.key.ordinal, sv_shader::fnv1a64(mesh.code)),
             (pixel.key.ordinal, sv_shader::fnv1a64(pixel.code)),
@@ -931,7 +951,7 @@ pub(crate) fn plan<M: TitleMemory>(
         let active = id != 0xFF && !registry.inactive_graphics_scalar(image, pass, id);
         let trailing_scalar = active && id == 1 && layout.k3 == 1;
         let four_layer = active && id == 1 && layout.k3 == 2
-            && ((name == FOUR_LAYER_NAME && FOUR_LAYER_PAIRS.iter().any(|pair| pair.0 == ordinal))
+            && (four_layer_pairs(name).is_some_and(|pairs| pairs.iter().any(|pair| pair.0 == ordinal))
                 || shared_terrain_pass(name, ordinal).is_some());
         let model = if four_layer {
             registry.model_material_scalar(image, pass).filter(|&kind| kind == ModelLayout::FourLayer)
@@ -2408,9 +2428,10 @@ mod tests {
     #[test]
     fn four_layer_typed_sites_require_the_linked_stage_shapes_and_both_hashes() {
         use sv_shader::{Stage, StageInput, StageKey};
-        for &(_, ms, ps, _, _) in FOUR_LAYER_PAIRS {
+        for &(_, ms, ps, _, _) in FOUR_LAYER_PAIRS.iter().chain(UV3_PAIRS) {
             let sites = match ps.0 {
-                5197 => ([0x1E2C, 0x1F58], 0x3628),
+                5192 | 5197 => ([0x1E2C, 0x1F58], 0x3628),
+                5193 | 5194 => ([0x1E28, 0x1F58], 0x35DC),
                 5198 | 5199 => ([0x1E24, 0x1F54], 0x35DC),
                 _ => panic!("missing typed image sites"),
             };
@@ -2437,15 +2458,20 @@ mod tests {
 
     #[test]
     fn four_layer_checks_both_keys_and_copies_through_word_sixteen_before_stamp() {
-        for &(ordinal, mesh, pixel, _, kind) in FOUR_LAYER_PAIRS {
-            assert_eq!(four_layer_pair(ordinal, mesh, pixel), Some(ModelLayout::FourLayer));
+        for (name, other, &(ordinal, mesh, pixel, _, kind)) in FOUR_LAYER_PAIRS.iter()
+            .map(|pair| (FOUR_LAYER_NAME, UV3_NAME, pair))
+            .chain(UV3_PAIRS.iter().map(|pair| (UV3_NAME, FOUR_LAYER_NAME, pair)))
+        {
+            let pairs = four_layer_pairs(name).unwrap();
+            assert_eq!(four_layer_pair(pairs, ordinal, mesh, pixel), Some(ModelLayout::FourLayer));
+            assert!(four_layer_pair(four_layer_pairs(other).unwrap(), ordinal, mesh, pixel).is_none());
             assert_eq!(material_pair_offset(kind, mesh.0, pixel.0), Some(0x560));
-            assert!(four_layer_pair(ordinal ^ 1, mesh, pixel).is_none());
-            assert!(four_layer_pair(ordinal, (mesh.0, mesh.1 ^ 1), pixel).is_none());
-            assert!(four_layer_pair(ordinal, mesh, (pixel.0, pixel.1 ^ 1)).is_none());
-            assert!(four_layer_pair(ordinal, mesh, (pixel.0 ^ 1, pixel.1)).is_none());
+            assert!(four_layer_pair(pairs, ordinal ^ 1, mesh, pixel).is_none());
+            assert!(four_layer_pair(pairs, ordinal, (mesh.0, mesh.1 ^ 1), pixel).is_none());
+            assert!(four_layer_pair(pairs, ordinal, mesh, (pixel.0, pixel.1 ^ 1)).is_none());
+            assert!(four_layer_pair(pairs, ordinal, mesh, (pixel.0 ^ 1, pixel.1)).is_none());
             assert!(layered_model_pair(ordinal, mesh, pixel).is_none());
-            let registry = ModelRegistry(FOUR_LAYER_NAME, ordinal, Some(kind));
+            let registry = ModelRegistry(name, ordinal, Some(kind));
             for size in [17, 20] {
                 let mut m = four_layer_fixture(ordinal, size);
                 let expected: Vec<u8> = (0..4 * size).collect();
@@ -2468,6 +2494,8 @@ mod tests {
             (FOUR_LAYER_NAME, 5, Interior, 1, 2, 17, Refusal::PrebuiltScalarStorageRelative),
             (FOUR_LAYER_NAME, 6, FourLayer, 0, 2, 17, Refusal::PrebuiltScalarStorageRelative),
             (FOUR_LAYER_NAME, 4, FourLayer, 1, 2, 17, Refusal::PrebuiltScalarStorageRelative),
+            (UV3_NAME, 1, FourLayer, 1, 2, 16, Refusal::UnreadableInput),
+            (UV3_NAME, 5, FourLayer, 1, 2, 17, Refusal::PrebuiltScalarStorageRelative),
             ("other", 7, FourLayer, 1, 2, 17, Refusal::PrebuiltScalarStorageRelative),
         ] {
             let mut m = four_layer_fixture(ordinal, size);

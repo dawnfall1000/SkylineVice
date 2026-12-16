@@ -14,6 +14,10 @@ mod terrain_tess;
 
 const TERRAIN_TWO: &str = "terrain_lod_2lyr_grass_wetness";
 const TERRAIN: &str = "terrain_lod_grass_wetness";
+const FOUR_LAYER_RIPPLE: [(&str, [usize; 4]); 2] = [
+    ("standard_uber_4lyr_spx_dm_hbb", [2, 5, 6, 7]),
+    ("standard_uber_4lyr_spx_dm_hbb_uv3", [1, 2, 3, 4]),
+];
 
 #[derive(Default)]
 struct Layout {
@@ -134,16 +138,17 @@ fn mounted_model_shared_fields() -> Result<()> {
         let key = SlotKey { stage, table, slot, dword };
         ensure!(keys.contains(&key), "{hash:08X} missing {key:?}");
     }
-    let name = "standard_uber_4lyr_spx_dm_hbb";
-    let effect = ready.effect(name).context("missing terrain effect")?;
-    for ordinal in [2, 5, 6, 7] {
-        let link = link_graphics_pass(&ready, effect, name, ordinal, &mut |class, hash| {
-            full.semantics().lookup(class, hash).map_or(0, |id| id.value())
-        })?;
-        for (hash, slot, dword) in [(0x06AD2A7A, 2, 56), (0xD108AEFF, 227, 166)] {
-            let id = full.semantics().lookup(0, hash).context("missing terrain ripple semantic")?.value();
-            ensure!(id >> 2 == slot && link.keys().contains(&SlotKey { stage: 0, table: A, slot, dword }),
-                "{name} pass {ordinal} missing {hash:08X}");
+    for (name, passes) in FOUR_LAYER_RIPPLE {
+        let effect = ready.effect(name).with_context(|| format!("missing terrain effect {name}"))?;
+        for ordinal in passes {
+            let link = link_graphics_pass(&ready, effect, name, ordinal, &mut |class, hash| {
+                full.semantics().lookup(class, hash).map_or(0, |id| id.value())
+            })?;
+            for (hash, slot, dword) in [(0x06AD2A7A, 2, 56), (0xD108AEFF, 227, 166)] {
+                let id = full.semantics().lookup(0, hash).context("missing terrain ripple semantic")?.value();
+                ensure!(id >> 2 == slot && link.keys().contains(&SlotKey { stage: 0, table: A, slot, dword }),
+                    "{name} pass {ordinal} missing {hash:08X}");
+            }
         }
     }
     // 00938B10 supplies both ripple rings. PS6063 and PS6064 use
@@ -708,7 +713,9 @@ fn mounted_model_family() -> Result<()> {
             // Include all four live-family passes even if the proof regresses.
             let terrain_index = usize::from(name == TERRAIN_TWO);
             let target = (name == TERRAIN || name == TERRAIN_TWO) && pass.ordinal < 4;
-            let four_layer = (name == "standard_uber_4lyr_spx_dm_hbb" && matches!(pass.ordinal, 2 | 5..=7))
+            let four_layer = FOUR_LAYER_RIPPLE.iter().any(|(effect, passes)| {
+                name == *effect && passes.contains(&pass.ordinal)
+            })
                 || super::super::terrain_pair::model_pass(&name, pass.ordinal).is_some();
             let pxm = name == "standard_2lyr_pxm" && pass.ordinal == 0;
             let interior = INTERIORS.contains(&name.as_ref());
@@ -948,8 +955,10 @@ fn mounted_model_family() -> Result<()> {
     ensure!(traced == [true; 2] && totals[3] == 10, "missing job 70 model bank or compute plan");
     ensure!(siblings == [733, 847, 1142, 2887, 5276].into_iter().collect(),
         "missing scheduled model list sibling in {siblings:?}");
-    for pass in [2, 5, 6, 7] {
-        ensure!(covered.contains(&("standard_uber_4lyr_spx_dm_hbb".to_owned(), pass)), "missing four-layer pass {pass}");
+    for (name, passes) in FOUR_LAYER_RIPPLE {
+        for pass in passes {
+            ensure!(covered.contains(&(name.to_owned(), pass)), "missing four-layer {name} pass {pass}");
+        }
     }
     for name in LAYERED {
         for pass in [20, 21] {
