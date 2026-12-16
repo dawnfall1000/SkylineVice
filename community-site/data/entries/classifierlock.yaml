@@ -1,0 +1,123 @@
+# Classifier feedback, see R-classifier-light-inputs.md and classifierlock-names.tsv.
+- id: fn.update-cascade-shadow-classifier-aux-state
+  name: UpdateCascadeShadowClassifierAuxState
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643AA30"
+  use:
+    role: Updates cascade shadow classification before the light arrays are built.
+    inputs: The classifier owner, feedback ring, auxiliary state and active handle queries.
+    outputs: Updates the gated mode and visibility bit. A successful lock also stores the sampled float on the owner.
+  evidence:
+    level: static
+
+- id: site.stamp-shadow-classifier-feedback-lane
+  name: StampShadowClassifierFeedbackLane
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0643AA30"
+    id: fn.update-cascade-shadow-classifier-aux-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643AAC9"
+  use:
+    role: Marks the lane selected for the next directional visibility write.
+    inputs: The ring and the serial selected by the current thread.
+    outputs: Stores twice the serial plus one. GPU completion is tracked separately.
+  evidence:
+    level: static
+
+- id: site.test-shadow-classifier-feedback-wait
+  name: TestShadowClassifierFeedbackWait
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0643AA30"
+    id: fn.update-cascade-shadow-classifier-aux-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643AACE"
+  use:
+    role: Checks whether feedback needs a renderer wait.
+    inputs: Bit 3 of the flags at shell offset 0x54.
+    outputs: When set, branches to the context-dependent wait. The triple ring proceeds to the lock request.
+  evidence:
+    level: static
+
+- id: site.lock-shadow-classifier-feedback-for-cpu
+  name: LockShadowClassifierFeedbackForCpu
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0643AA30"
+    id: fn.update-cascade-shadow-classifier-aux-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643AB00"
+  use:
+    role: Locks the engine-selected CPU feedback lane.
+    inputs: The ring at owner offset 0xB0 and a stack request.
+    outputs: A successful lock supplies a pointer to one float. Failure keeps the previous owner sample and takes the default mode branch.
+  evidence:
+    level: static
+
+- id: site.read-shadow-classifier-feedback-scalar
+  name: ReadShadowClassifierFeedbackScalar
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0643AA30"
+    id: fn.update-cascade-shadow-classifier-aux-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643AB19"
+  use:
+    role: Reads directional visibility from a locked lane.
+    inputs: The pointer returned by the lock and the indexed threshold in auxiliary state.
+    outputs: Provides the sample for the threshold comparison and the visibility test against 0.25.
+  evidence:
+    level: static
+
+- id: site.publish-shadow-classifier-feedback-scalar
+  name: PublishShadowClassifierFeedbackScalar
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0643AA30"
+    id: fn.update-cascade-shadow-classifier-aux-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643AB51"
+  use:
+    role: Publishes the sampled visibility on the classifier owner.
+    inputs: The float read through the successful CPU lock.
+    outputs: Stores the sample at owner offset 0x12C before the handle queries gate the auxiliary fields.
+  evidence:
+    level: static

@@ -35697,19 +35697,6 @@
         va: "0x0643A4D9"
   evidence:
     level: unreviewed
-- id: fn.update-cascade-shadow-classifier-aux-state
-  name: UpdateCascadeShadowClassifierAuxState
-  kind: function
-  library:
-    id: game-renderer
-    source: link-slot
-  module: renderer-unsplit
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x0643AA30"
-  evidence:
-    level: unreviewed
 - id: fn.dispatch-cascade-shadow-classifier-work
   name: DispatchCascadeShadowClassifierWork
   kind: function
