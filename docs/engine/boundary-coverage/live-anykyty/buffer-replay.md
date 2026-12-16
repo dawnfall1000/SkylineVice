@@ -1,5 +1,9 @@
 # Keyed transient buffer replay on PS5 1.00
 
+## City168 stack keys
+
+The [C08 graph test](../../../../tools/census/test_denoising_keys.py) checks initialization and use of the five stack columns on both images. RBX is the aligned stack base. The first loop advances R13 through 0, 8 and 16 bytes, using columns 200h, 100h, 1C0h and 120h for five calls. The second loop advances R15 through the same offsets in column 140h, with the key spilled at 063289F2 to RBX+20h and reloaded on the selected branches. Every indexed low dword is nonzero. The twelve additional direct sites include these eleven calls and the lighting key saved to RBX+10h at 041FE6E3 and reloaded at 041FE883 for 041FE8A3. Both paths preserve the spill, including the staged grid and raw view redirects. Water 062C7AAC remains open because its key resides in an object initialized separately.
+
 ## City167 forwarded keys
 
 Five more calls have nonzero keys in the pinned direct call graph. Lifetime now covers 1,593 of 1,612 sites. The executable pair remains fixed and both caller windows and shared routes must match. These are static isolation results. They establish neither runtime selection nor successful Vulkan work.

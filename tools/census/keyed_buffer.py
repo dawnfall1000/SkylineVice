@@ -142,14 +142,49 @@ def reviewed_sites(base_hash, stage_hash, rb, rs, section_at):
     if (hashlib.sha256(rb(COMPUTED_START + SHIFT, size)).hexdigest() == COMPUTED_BASE
             and hashlib.sha256(rs(COMPUTED_START + SHIFT, size)).hexdigest() == COMPUTED_STAGE):
         sites.add(COMPUTED_SITE)
+        # RBX is the aligned stack base. Both arms rejoin without altering
+        # the saved key at +10. Include the reload and second call.
+        saved = 0x041FE6E3 + SHIFT
+        size = 0x041FE8A8 - 0x041FE6E3
+        if (hashlib.sha256(rb(saved, size)).hexdigest() ==
+                "c38db944516ae0c1daaafad71596cbb2187c61bdfb68d6615c2ef1aec41bd06c"
+                and hashlib.sha256(rs(saved, size)).hexdigest() ==
+                "1c0abb9f89e70c37218df80c941f707b8683790eea9d39689fb1686a8aa5c544"):
+            sites.add(0x041FE8A3)
     sites.update(forwarded_keys(rb, rs))
+    # Both original and staged graphs initialize the same three nonzero
+    # low dwords per column before either loop. See test_denoising_keys.
+    if all(hashlib.sha256(read(SR_ENTRY + SHIFT, 0x06328F68 - SR_ENTRY)).hexdigest()
+           == "55e2ccaebcbf613145cc0943a8325e5656719de5b0db2018786056a9bc5ff0b5"
+           for read in (rb, rs)):
+        sites.update(SR_SITES)
     return frozenset(sites)
 
 
+SR_ENTRY = 0x063263F0
+# Call -> pass table column relative to the aligned RBX stack base.
+SR_SITES = {
+    0x06326F68: 0x200,
+    0x0632755E: 0x100,
+    0x063276DD: 0x1C0,
+    0x06327757: 0x120,
+    0x063277CE: 0x120,
+    0x06328A13: 0x140,
+    0x06328A88: 0x140,
+    0x06328AF4: 0x140,
+    0x06328B56: 0x140,
+    0x06328BB8: 0x140,
+    0x06328C34: 0x140,
+}
+
+
 def caller_sites():
+    for site in SR_SITES:
+        yield SR_ENTRY, site
     for caller, site, _, _ in WINDOWS:
         yield caller, site
     yield 0x041FD000, COMPUTED_SITE
+    yield 0x041FD000, 0x041FE8A3
     yield 0x0386E620, 0x0386E670
     yield 0x0386E620, 0x0386E6C9
     yield 0x040B98F0, 0x040B9A21

@@ -1,6 +1,6 @@
 {
   "baseline_sha256": "f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4",
-  "staged_sha256": "20748a117c3e9201e86edcc9e99fbc362f65916733cc2216e7379b60d72127a0",
+  "staged_sha256": "e135fca06af4e2626c09813e19804a2d6666f077d08e16fc6efd2db591c5df9f",
   "hooks": [
     {
       "va": 112,
@@ -17683,6 +17683,22 @@
       ]
     },
     {
+      "va": 103510672,
+      "type": "stock-window",
+      "steps": [
+        "Read 16 bytes at VA 0x062B7290 in the original PS5 ELF using its executable load segment.",
+        "Compare with the retail-1.0-symbols.tsv window at that VA. Both have SHA-256 f60c97d96958c6009a883edd9bd81bfd799f5cb2fc83ea84bda8e6ce45dd477c."
+      ]
+    },
+    {
+      "va": 103511176,
+      "type": "stock-window",
+      "steps": [
+        "Read 16 bytes at VA 0x062B7488 in the original PS5 ELF using its executable load segment.",
+        "Compare with the retail-1.0-symbols.tsv window at that VA. Both have SHA-256 8446f09e85dae111dba636e9c86cdaadb558a0c418eedb63270e80cdbe2e9285."
+      ]
+    },
+    {
       "va": 103524343,
       "type": "stock-window",
       "steps": [
@@ -18088,6 +18104,14 @@
       "steps": [
         "Read 16 bytes at VA 0x06325567 in the original PS5 ELF using its executable load segment.",
         "Compare with the retail-1.0-symbols.tsv window at that VA. Both have SHA-256 2fddc7d268ad68de8e291606b168a24ccee7c08abca43bc6e9b62d7f8e5b2457."
+      ]
+    },
+    {
+      "va": 103973236,
+      "type": "stock-window",
+      "steps": [
+        "Read 16 bytes at VA 0x06328174 in the original PS5 ELF using its executable load segment.",
+        "Compare with the retail-1.0-symbols.tsv window at that VA. Both have SHA-256 be9997614a091da0fa6658520070a6f5a704c19838f0c52abb8ea10f463637ca."
       ]
     },
     {

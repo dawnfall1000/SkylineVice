@@ -1128,3 +1128,9 @@ City167 uses a 1,800 second diagnostic boot with the caster skip and capture tri
 ## City167 forwarded pass keys
 
 The first census read only literal keys even after the helper could prove computed keys. The boundary loop now reads the complete caller list. See [forwarded pass keys](../live-anykyty/buffer-replay.md#city167-forwarded-keys). The revised count is 3,516/5,116 on the same City167 image. The first public refresh used index-DI4U1FdB and RendererPage-C-XsdnpL. The subsequent IDA text refresh adds the ten pass-key comments.
+
+## City168 lifetime
+
+City167 reached 062B3627 with an active first layer. The service resolved the private targets, source and shader selection. The first draw refused before recording because thread_render_state::current() supplied no live block. The title image progressed from artwork to a black spinner. The saved City167 PE matched the boot plan and thunk 90FF54844 identified the named dispatcher stop at 08BD23B0. No row 170 submission or visible fade is claimed.
+
+City168 stage SHA-256 e135fca06af4e2626c09813e19804a2d6666f077d08e16fc6efd2db591c5df9f differs from City167 only at the five-byte calls 062B7290, 062B7488 and 084E585E. The first two now follow 01BC7E10 like their sibling calls, including the 01BC7EFE storage bridge. The last reaches 0330C590 and its ownership split at 0330C5BA before the shared 002F2630 tail. The camera publisher at 0853F99D retains the native allocation on the worker, leaving the guest backing cold. Attach checks caller bytes and every installed target. All 995 arena imports resolved. These three calls have not been observed live.

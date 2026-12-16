@@ -1,0 +1,7 @@
+{
+  "pre": "84d6b217a7b453a501dab6a76f46149bb2ea04892462aad2ff76d427e3cefa36",
+  "post_apply": "705741707adac716306c8c7087e137c7768f45766592d718a6c881fde90d6e57",
+  "post_verify": "f64b373312477e43f8cf07648b429a979641209ded568cd45104392bddc9b5a6",
+  "backup": "G:/sv-target-workers/ida-batches/SkylineVice-pass168/retail.i64.bak-20261216-pre-pass168",
+  "same_as_trial": false
+}

@@ -101,6 +101,26 @@ class KeyedBufferPaths(unittest.TestCase):
         self.assertIn(kb.COMPUTED_SITE, reviewed)
         for read in (rb, rs):
             seen, incoming = predecessors(decode, read, 0x041FD000)
+            self.assertEqual(seen[0x041FD018], ("mov", "rbx, rsp", 3))
+            self.assertEqual(seen[0x041FE6E3], ("mov", "qword ptr [rbx + 0x10], rdi", 4))
+            self.assertEqual(seen[0x041FE883], ("mov", "rdi, qword ptr [rbx + 0x10]", 4))
+            self.assertEqual(seen[0x041FE8A3], ("call", "0x386bc10", 5))
+            for start, end in [(0x041FE6E3, 0x041FE883), (0x041FE883, 0x041FE8A3)]:
+                pending, visited = [end], set()
+                while pending:
+                    addr = pending.pop()
+                    if addr == start or addr in visited:
+                        continue
+                    visited.add(addr)
+                    self.assertTrue(incoming[addr], hex(addr))
+                    if addr != end:
+                        self.assertNotIn("[rbx + 0x10]", seen[addr][1])
+                    pending.extend(incoming[addr])
+            if read is rs:
+                for redirect in (0x041FE7C6, 0x041FE7EC, 0x041FE84A, 0x041FE873):
+                    self.check_redirect(decode, rs, redirect, int(
+                        next(decode.disasm(rb(redirect + kb.SHIFT, 5), redirect, 1)).op_str, 16
+                    ), incoming, section)
             self.assertEqual(seen[kb.COMPUTED_START], ("xor", "r15d, r15d", 3))
             self.assertEqual(seen[0x041FE633], ("sete", "r15b", 4))
             self.assertEqual(seen[0x041FE6C5][0], "lea")
@@ -142,7 +162,7 @@ class KeyedBufferPaths(unittest.TestCase):
             return window
 
         for left, right in ((changed(rb), rs), (rb, changed(rs))):
-            self.assertEqual(kb.reviewed_sites(*hashes, left, right, section), reviewed - {kb.COMPUTED_SITE})
+            self.assertEqual(kb.reviewed_sites(*hashes, left, right, section), reviewed - {kb.COMPUTED_SITE, 0x041FE8A3})
 
     def test_literal_dominates_each_call(self):
         images = [ROOT / "target" / folder / "retail.exe" for folder in ("ps5-boot-current", "stage")]

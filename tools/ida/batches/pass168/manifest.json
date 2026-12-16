@@ -1,0 +1,432 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "bc510b2b94621ff957ad0fa09206119d3b67ad14",
+  "sources": {
+    "ac7931e210f3": [
+      "docs/engine/boundary-coverage/live-anykyty/pass168-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "041FE6E3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69215971,
+      "stock": "48897b104489e6ba0c00000031c941b8",
+      "requests": [
+        {
+          "name": "SaveTiledLightingPassKey",
+          "comment": "Spill the computed key at aligned stack base RBX plus 10h before 041FE703.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:18"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FE8A3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69216419,
+      "stock": "e868d366ff4883c410488b15f5c47a07",
+      "requests": [
+        {
+          "name": "CreateTiledLightingSavedKeyBuffer",
+          "comment": "The 041FE883 reload is dominated by the 041FE6E3 spill across both paths. Stride 8.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:19"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062B7290",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103527056,
+      "stock": "e87b0b91fb4883c4204885c00f84a300",
+      "requests": [
+        {
+          "name": "CreateAaFirstBankColorBacking",
+          "comment": "Format 1Ch flags 1A8h with zero clear and optional prior from the wrapper. Continue through 01BC71C0 on success.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:20"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062B7488",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103527560,
+      "stock": "e8830991fb4883c4204885c00f84a300",
+      "requests": [
+        {
+          "name": "CreateAaAlternateBankColorBacking",
+          "comment": "Alternate branch uses flags A8h and the shared backing producer, retaining the null-result branch.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:21"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06326C43",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103984195,
+      "stock": "be46004c0041b86c0079004801437844",
+      "requests": [
+        {
+          "name": "SeedSrDenoisingPassKeyColumns",
+          "comment": "Load 004C0046 for the aligned RBX stack columns. Stores through 06326D7C set all three low dwords of each keyed buffer column.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06326D1C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103984412,
+      "stock": "81c746004c004539f1450f4ff189bb00",
+      "requests": [
+        {
+          "name": "ComputeSrPrimaryPassInterval",
+          "comment": "004C0046 plus 80000h when signed stack input +54 is positive. Both alternatives are nonzero.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06326DBB",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103984571,
+      "stock": "4531ed89f84889bb80000000c1e00e89",
+      "requests": [
+        {
+          "name": "StartSrFirstBufferLoop",
+          "comment": "Clear R13D. Advance by 8 at 06327819 and repeat until 18h. Five keyed buffer calls use columns 200,100,1C0,120,120.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06326F68",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103985000,
+      "stock": "e8a34c54fd4883c4104b89443d004c8d",
+      "requests": [
+        {
+          "name": "CreateSrPrimaryColumnBuffer",
+          "comment": "Load the pass key from RBX plus 200h plus R13. Three nonzero entries, including the computed first interval.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0632755E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103986526,
+      "stock": "e8ad4654fd4883c4104b894435004c8d",
+      "requests": [
+        {
+          "name": "CreateSrColumn100Buffer",
+          "comment": "The pass key comes from stack column 100h plus R13.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063276DD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103986909,
+      "stock": "e82e4554fd4883c4104b894435004c8d",
+      "requests": [
+        {
+          "name": "CreateSrColumn1C0Buffer",
+          "comment": "The pass key comes from stack column 1C0h plus R13.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06327757",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103987031,
+      "stock": "e8b44454fd4883c410488d0de9ca0c05",
+      "requests": [
+        {
+          "name": "CreateSrFirstColumn120Buffer",
+          "comment": "Forward R14 loaded from stack column 120h plus R13.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063277CE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103987150,
+      "stock": "e83d4454fd4883c4104c8d3572ca0c05",
+      "requests": [
+        {
+          "name": "CreateSrSecondColumn120Buffer",
+          "comment": "Reuse the R14 interval for the second member.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06328174",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103989620,
+      "stock": "4531ff48894b38c5f97f8380000000c5",
+      "requests": [
+        {
+          "name": "StartSrSecondBufferLoop",
+          "comment": "Clear R15D. Advance by 8 at 06328F4F until 18h, using stack pass column 140h.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063289F2",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103991794,
+      "stock": "48897b204489e6ba04000000b92a0000",
+      "requests": [
+        {
+          "name": "SaveSrColumn140PassKey",
+          "comment": "Spill RDI from RBX plus 140h plus R15 into stack slot +20. Reload at 06328A62 or 06328C09.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06328A13",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103991827,
+      "stock": "e8f83154fd4883c4104b8904374c8d35",
+      "requests": [
+        {
+          "name": "CreateSrSharedIntervalBuffer",
+          "comment": "First buffer from column 140h before the per-index branch.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06328A88",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103991944,
+      "stock": "e8833154fd4883c410488b1538b90c05",
+      "requests": [
+        {
+          "name": "CreateSrFirstIndexBufferA",
+          "comment": "Use saved column 140h through R13 on the zero-index path.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06328AF4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103992052,
+      "stock": "e8173154fd4883c410488b15ecb80c05",
+      "requests": [
+        {
+          "name": "CreateSrFirstIndexBufferB",
+          "comment": "Use saved column 140h through R13 on the zero-index path.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06328B56",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103992150,
+      "stock": "e8b53054fd4883c410488b1572b80c05",
+      "requests": [
+        {
+          "name": "CreateSrFirstIndexBufferC",
+          "comment": "Use saved column 140h through R13 on the zero-index path.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:15"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06328BB8",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103992248,
+      "stock": "e8533054fd4883c410488b1530b80c05",
+      "requests": [
+        {
+          "name": "CreateSrFirstIndexBufferD",
+          "comment": "Use saved column 140h through R13 on the zero-index path.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:16"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06328C34",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103992372,
+      "stock": "e8d72f54fd4883c4104b8904374c8d35",
+      "requests": [
+        {
+          "name": "CreateSrConditionalColumn140Buffer",
+          "comment": "R13 reloads the same saved interval at 06328C09.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:17"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "084E585E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139368542,
+      "stock": "e82d6de2fa488b3d06abee05488d053f",
+      "requests": [
+        {
+          "name": "ReleaseTrailingCameraRecordViaSharedCleanup",
+          "comment": "RDI names 0E3D03A0. The installed camera producer leaves guest storage cold. Keep the 0330C590 cleanup and original reset at 084E5863.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ac7931e210f3:22"
+          ]
+        }
+      ]
+    }
+  ]
+}

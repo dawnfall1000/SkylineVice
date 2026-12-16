@@ -19750,6 +19750,262 @@
         va: "0x063263F0"
   evidence:
     level: unreviewed
+- id: site.seed-sr-denoising-pass-key-columns
+  name: SeedSrDenoisingPassKeyColumns
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06326C43"
+  evidence:
+    level: unreviewed
+- id: site.compute-sr-primary-pass-interval
+  name: ComputeSrPrimaryPassInterval
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06326D1C"
+  evidence:
+    level: unreviewed
+- id: site.start-sr-first-buffer-loop
+  name: StartSrFirstBufferLoop
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06326DBB"
+  evidence:
+    level: unreviewed
+- id: site.create-sr-primary-column-buffer
+  name: CreateSrPrimaryColumnBuffer
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06326F68"
+  evidence:
+    level: unreviewed
+- id: site.create-sr-column100-buffer
+  name: CreateSrColumn100Buffer
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0632755E"
+  evidence:
+    level: unreviewed
+- id: site.create-sr-column1-c0-buffer
+  name: CreateSrColumn1C0Buffer
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063276DD"
+  evidence:
+    level: unreviewed
+- id: site.create-sr-first-column120-buffer
+  name: CreateSrFirstColumn120Buffer
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06327757"
+  evidence:
+    level: unreviewed
+- id: site.create-sr-second-column120-buffer
+  name: CreateSrSecondColumn120Buffer
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063277CE"
+  evidence:
+    level: unreviewed
+- id: site.start-sr-second-buffer-loop
+  name: StartSrSecondBufferLoop
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06328174"
+  evidence:
+    level: unreviewed
+- id: site.save-sr-column140-pass-key
+  name: SaveSrColumn140PassKey
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063289F2"
+  evidence:
+    level: unreviewed
+- id: site.create-sr-shared-interval-buffer
+  name: CreateSrSharedIntervalBuffer
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06328A13"
+  evidence:
+    level: unreviewed
+- id: site.create-sr-first-index-buffer-a
+  name: CreateSrFirstIndexBufferA
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06328A88"
+  evidence:
+    level: unreviewed
+- id: site.create-sr-first-index-buffer-b
+  name: CreateSrFirstIndexBufferB
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06328AF4"
+  evidence:
+    level: unreviewed
+- id: site.create-sr-first-index-buffer-c
+  name: CreateSrFirstIndexBufferC
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06328B56"
+  evidence:
+    level: unreviewed
+- id: site.create-sr-first-index-buffer-d
+  name: CreateSrFirstIndexBufferD
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06328BB8"
+  evidence:
+    level: unreviewed
+- id: site.create-sr-conditional-column140-buffer
+  name: CreateSrConditionalColumn140Buffer
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06328C34"
+  evidence:
+    level: unreviewed
 - id: fn.allocate-sr-pass-resources-for-active-owner
   name: AllocateSrPassResourcesForActiveOwner
   aliases:

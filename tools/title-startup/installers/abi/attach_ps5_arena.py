@@ -357,6 +357,47 @@ def align_up(value, alignment):
     return (value + alignment - 1) & -alignment
 
 
+# Keep the stock calls and their CPU continuations. The shared owners below
+# handle native resources and retain the original fallback and unwind paths.
+_CAMERA_TEARDOWN = pe_sym("release_camera_trailing_record_on_teardown")
+_CAMERA_ANCHORS = (
+    (_CAMERA_TEARDOWN - 0x12, bytes.fromhex("488d3d4dabee05")),  # 084E584C lea rdi,[0E3D03A0]
+    (_CAMERA_TEARDOWN, bytes.fromhex("e82d6de2fa")),             # 084E585E call 0330C590
+)
+_CAMERA_CUTS = (
+    pe_sym("ReleaseCameraConstantResourceRecordBacking"),
+    pe_sym("ReleaseCameraConstantConsoleStorageBranch"),
+    pe_sym("PrimTexfamilyRetiresSite41"),
+)
+_AA_ANCHORS = (
+    (pe_sym("ArenaAttachAnchor1264"), bytes.fromhex("e87b0b91fb")),  # 062B7290 call 01BC7E10
+    (pe_sym("ArenaAttachAnchor1265"), bytes.fromhex("e8830991fb")),  # 062B7488 call 01BC7E10
+)
+_AA_CUTS = (
+    pe_sym("CreateColorTargetBacking"),
+    pe_sym("ColorBackingPriorStorageBranch"),
+    pe_sym("PrimRawviewRelease"),
+    pe_sym("AllocateRendererResourceRegistryEntry"),
+    pe_sym("CreateRetailNormalizedTextureView"),
+    pe_sym("BuildAuxiliaryColorTargetView"),
+    pe_sym("ConstructTextureViewOfExistingBacking"),
+)
+
+
+def _verify_shared_owners(read_instructions, anchors, cuts, installed, code_range):
+    """Check original caller bytes and each emitted jump into the current .svtext."""
+    for rva, expected in anchors:
+        if read_instructions(rva, len(expected)) != expected:
+            raise ValueError(f"Unexpected stock caller at PE RVA {rva:#x}")
+    for rva in cuts:
+        jump = read_instructions(rva, 5)
+        if len(jump) != 5 or jump[0] != 0xE9:
+            raise ValueError(f"Missing shared owner JMP at PE RVA {rva:#x}")
+        target = rva + 5 + struct.unpack_from("<i", jump, 1)[0]
+        if target != installed.get(rva) or target not in code_range:
+            raise ValueError(f"Unexpected shared owner JMP at PE RVA {rva:#x} to {target:#x}")
+
+
 # (reader of stock prologue, installer that subsequently replaces it).
 # stage_audit traces actual execution and enforces these checked-byte dependencies.
 CHECKED_PROLOGUE_DEPENDENCIES = (
@@ -1557,6 +1598,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
             raise ValueError(f"No guarded app state bridge space at {start:#x}")
         data[at:at + len(replacement)] = replacement
 
+    shared_cuts = set(_CAMERA_CUTS + _AA_CUTS)
+    shared_jumps = {}
+
     def app_retarget(site, original, target, opcode):
         expected = bytes.fromhex(original)
         at = file_offset(site, len(expected))
@@ -1565,6 +1609,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         data[at:at + len(expected)] = (
             opcode + struct.pack("<i", target - site - 5)
         ).ljust(len(expected), b"\x90")
+        if site in shared_cuts and opcode == b"\xe9":
+            shared_jumps[site] = target
 
     # The preceding CMP at ELF 06F78057 feeds the original secondary branch.
     # Preserve its flags across the native query as well as SysV alignment.
@@ -4851,6 +4897,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
                                    cut_bodies=SLOT_REF_CUT_BODIES)
     install_texture_slot_finalize(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
+    _verify_shared_owners(read_instructions, _CAMERA_ANCHORS, _CAMERA_CUTS, shared_jumps,
+                          range(scene_code_rva, scene_code_rva + len(scene_code)))
     camera_guards = []
     for slot in range(6):
         offset = slot * CAMERA_SLOT_STRIDE
@@ -4875,8 +4923,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("ReadRetailSceneHalfR32UintWritableBinding"), bytes.fromhex("488b0dae8ccf0a")),  # R32UI writable view
         (pe_sym("ReadRetailSceneQuarterUintWritableBinding"), bytes.fromhex("488b0d0a8ccf0a")),  # R8UI writable view
         (pe_sym("ReadRetailSceneSecondR8WritableView"), bytes.fromhex("488b05d522af05")),  # second R8 backing
-        (pe_sym("ArenaAttachAnchor1264"), bytes.fromhex("e87b0b91fb")),  # low-quality display bank attachment
-        (pe_sym("ArenaAttachAnchor1265"), bytes.fromhex("e8830991fb")),  # alternate low-quality display bank attachment
         (pe_sym("ReadRetailSceneFullResolutionR32UintWritableBinding"), bytes.fromhex("488b0581888708")),  # second R32UI writable view
         (pe_sym("BindRetailSceneDimensionConstants"), bytes.fromhex("488b0d9ff3e808")),  # dimension constant binding
         (pe_sym("ReadRetailSceneDimensionConstantsForRetirement"), bytes.fromhex("488b3da431a205")),  # dimension constant retirement
@@ -5011,7 +5057,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("select_zero_camera_constant_record_for_reset"), bytes.fromhex("488d0d6af71e0d")),  # reset default camera binding
         # r415: UpdateCameraConstantBinding 0196D630 and ResetCameraAndDefaultConstantBinding 011E0630 are
         # native entry cuts (attach_ps5_renderer_context_cuts.py), no stamp.
-        (pe_sym("release_camera_trailing_record_on_teardown"), bytes.fromhex("e82d6de2fa")),  # legacy constant teardown
         (pe_sym("ArenaAttachAnchor1404"), bytes.fromhex("e928fdffff")),  # resumed legacy allocation failure
         (pe_sym("call_camera_owner_from_separate_site"), bytes.fromhex("e8cc21e103")),  # other camera initializer caller
         (pe_sym("ArenaAttachAnchor1406"), bytes.fromhex("48c745d000000000")),  # constructor renderer branch
@@ -5070,6 +5115,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_mainview_rt_access(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
     install_color_backing_prior_storage(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # The AA banks can reuse a prior R12 backing. Its cleanup cut is installed last.
+    _verify_shared_owners(read_instructions, _AA_ANCHORS, _AA_CUTS, shared_jumps,
+                          range(scene_code_rva, scene_code_rva + len(scene_code)))
 
     raw_size = align_up(len(payload), file_align)
     data.extend(bytes(raw - len(data)))

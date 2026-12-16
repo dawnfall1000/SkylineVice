@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Pass keys](tools/ida/batches/keys167/README.md) and [private blur](tools/ida/batches/blur167/README.md) verified 22 sites on reopen, eight query copies and five pseudo-C bodies with one header-only fallback. Zword revision 131.
-- **Latest native boot** City162 reached the fade logic after about 19 minutes of startup and stopped in job 15, PO-25 row 170. Last observed lighting epoch 2990. The fade was active. No world image verified.
+- **Canonical IDA** [Denoising, lighting and cleanup](tools/ida/batches/pass168/README.md) verified 21 sites on reopen, eight query copies and four pseudo-C bodies.
+- **Latest native boot** City167 reached lighting epoch 2675 and selected the mode-two private pair. Job 15 refused the first copy at 062B3627 because no thread render-state block was installed. Black spinner, no world image verified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,516/5,116 (68.73%) PE isolation on City167, 1,600 uncovered. Resource access 747/747 and lifetime 1,593/1,612. [Community map](community-site/README.md#maintainer-refresh) has 1,630 documented installed hooks.
+- **Coverage** 3,531/5,116 (69.02%) PE isolation on City168, 1,585 uncovered. Resource access 747/747 and lifetime 1,608/1,612. [Community map](community-site/README.md#maintainer-refresh) has 1,630 documented installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Record the private mode-2 blur and fade in job 15. Verify the RT fallback and prior storage when selected. Keep the two legacy AA traps and dynamic grid paths open until resolved.
+- **Next** Install job 15 thread state for native post and verify the private copy, raw pass and fade. Remaining lifetime sites are Scaleform (two), water and mode-zero companion destruction.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City168 [Shared lifetime calls and private copy stop](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city168-lifetime)
+Reinstated two AA backing calls and camera teardown through their existing owners. Verified 12 more computed buffer keys. 290 census and four installer tests passed.
+City167 reached config 48 after about 18 minutes. The first copy lacks an active job state block.
 
 ### 2026-12-16 — City167 [Forwarded pass keys](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city167-forwarded-pass-keys)
 Water, hair and tiled lighting account for five additional verified lifetime edges. 289 census tests passed.

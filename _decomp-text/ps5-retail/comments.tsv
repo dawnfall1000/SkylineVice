@@ -169397,7 +169397,9 @@ va	kind	text
 041FE633	line_rpt	keys167 [83714d744e51:9] | R15D cleared at 041FE603. Set R15B on zero input to select the nine-step offset.
 041FE6AB	line_rpt	CreateRow180FirstSeededRawBufferAlias. Creates the full-range alias for the 32-byte root at 0x0B9AADB8. Normal native startup reached original return 0x041FE6B0; GPU consumption was not witnessed.
 041FE6C5	line_rpt	keys167 [83714d744e51:10] | 004F0046 plus nine times the R15 boolean yields 004F0046 or 004F004F.
+041FE6E3	line_rpt	pass168 [ac7931e210f3:18] | Spill the computed key at aligned stack base RBX plus 10h before 041FE703.
 041FE703	line_rpt	keys167 [83714d744e51:11] | Call 0386BC10 with the computed nonzero key and stride 12. Later reload at 041FE883 requires separate evidence.
+041FE8A3	line_rpt	pass168 [ac7931e210f3:19] | The 041FE883 reload is dominated by the 041FE6E3 spill across both paths. Stride 8.
 041FF0B9	line_rpt	tilephase [880baa0014c2:12] | 0386A690 uses key 0050004F and format 3E. The R8_UINT wrapper is stored to B9AACA0 at 041FF146.
 041FF191	line_rpt	tilephase [880baa0014c2:13] | 0386A690 uses key 0050004F and format 2A. The R32_UINT wrapper is stored to B9AACF0 at 041FF206.
 041FF2FF	line_rpt	LoadRow180ShadowMaskPreviousRootBank. Live row 180 stop at index zero. Begins CPU replacement of the prior root at 0x0B9AAD40 + 8*i, not a GPU recorder.
@@ -233546,10 +233548,10 @@ va	kind	text
 062B71C0	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 062B71F1	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 062B7211	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
-062B7290	line_rpt	r66 [r65-postgroup] UD2 guard in staged PE; dominates all 062B7200 view rows; gate GetSelectedTemporalReconstructionMode<=1 at 03868CF9.
+062B7290	line_rpt	r66 [r65-postgroup] UD2 guard in staged PE; dominates all 062B7200 view rows; gate GetSelectedTemporalReconstructionMode<=1 at 03868CF9.\npass168 [ac7931e210f3:20] | Format 1Ch flags 1A8h with zero clear and optional prior from the wrapper. Continue through 01BC71C0 on success.
 062B7345	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 062B743D	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
-062B7488	line_rpt	r66 [r65-postgroup] UD2 guard in staged PE; dominates all 062B7200 view rows; gate GetSelectedTemporalReconstructionMode<=1 at 03868CF9.
+062B7488	line_rpt	r66 [r65-postgroup] UD2 guard in staged PE; dominates all 062B7200 view rows; gate GetSelectedTemporalReconstructionMode<=1 at 03868CF9.\npass168 [ac7931e210f3:21] | Alternate branch uses flags A8h and the shared backing producer, retaining the null-result branch.
 062B753D	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 062B7635	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 062B7731	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -234441,15 +234443,31 @@ va	kind	text
 06326302	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06326337	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0632640B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+06326C43	line_rpt	pass168 [ac7931e210f3:2] | Load 004C0046 for the aligned RBX stack columns. Stores through 06326D7C set all three low dwords of each keyed buffer column.
 06326C67	line_rpt	r66 [r62-w2-07] w2-07: pass-key tables [rbx+100h..200h] (+0/+8/+10h) all non-zero constants (06326C67..06326D7C): every keyed producer of 063263F0 takes the transient arm.
+06326D1C	line_rpt	pass168 [ac7931e210f3:3] | 004C0046 plus 80000h when signed stack input +54 is positive. Both alternatives are nonzero.
+06326DBB	line_rpt	pass168 [ac7931e210f3:4] | Clear R13D. Advance by 8 at 06327819 and repeat until 18h. Five keyed buffer calls use columns 200,100,1C0,120,120.
 06326E95	line_rpt	r66 [r62-w2-07] w2-07: 0386A690 keyed (edi = slot of [rbx+200h] or 6F006D), fmt 1A; admitted via row180_next2 KEYED_TEXTURE_EXTRA; view 06326F0A -> stock 0E3D1F10 queue -> row-252 drain.
+06326F68	line_rpt	pass168 [ac7931e210f3:5] | Load the pass key from RBX plus 200h plus R13. Three nonzero entries, including the computed first interval.
 0632736B	line_rpt	r66 [r62-w2-07] w2-07: 0386A690 keyed ([rbx+180h] slots 4C004A/6F006F/670067), fmt 1A; keyedtarget TEXTURE_RETURNS; view 063273E0.
+0632755E	line_rpt	pass168 [ac7931e210f3:6] | The pass key comes from stack column 100h plus R13.
+063276DD	line_rpt	pass168 [ac7931e210f3:7] | The pass key comes from stack column 1C0h plus R13.
+06327757	line_rpt	pass168 [ac7931e210f3:8] | Forward R14 loaded from stack column 120h plus R13.
+063277CE	line_rpt	pass168 [ac7931e210f3:9] | Reuse the R14 interval for the second member.
 06327FEC	line_rpt	r66 [r62-w2-07] w2-07: 01BC6540 key 0 fmt 57 -> texfamily root_record (swizzled sampled); view 0632805C texture_view_of_native.
+06328174	line_rpt	pass168 [ac7931e210f3:10] | Clear R15D. Advance by 8 at 06328F4F until 18h, using stack pass column 140h.
 06328351	line_rpt	r66 [r62-w2-07] w2-07: 01BC7E10 (tag 0, flags A8) -> texfamily create_backing; 01BC71C0 0632838F target_view; views 0632841C (01BC9780) / 06328498 (01BCA490 sampled_view, req+1B=1 unread).
 06328498	line_rpt	tileadjacent [a1cbdfb891df:11] | 01BCA490 on the B3F4540 wrapper child. Format 2A at 063282D9. 063287A9 creates the adjacent sampled record using the format at 063285F5.
 06328647	line_rpt	r66 [r62-w2-07] w2-07: 01BC7E10 second aux colour target; views 0632870C / 063287A9 as above.
 06328730	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 06328747	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+063289F2	line_rpt	pass168 [ac7931e210f3:11] | Spill RDI from RBX plus 140h plus R15 into stack slot +20. Reload at 06328A62 or 06328C09.
+06328A13	line_rpt	pass168 [ac7931e210f3:12] | First buffer from column 140h before the per-index branch.
+06328A88	line_rpt	pass168 [ac7931e210f3:13] | Use saved column 140h through R13 on the zero-index path.
+06328AF4	line_rpt	pass168 [ac7931e210f3:14] | Use saved column 140h through R13 on the zero-index path.
+06328B56	line_rpt	pass168 [ac7931e210f3:15] | Use saved column 140h through R13 on the zero-index path.
+06328BB8	line_rpt	pass168 [ac7931e210f3:16] | Use saved column 140h through R13 on the zero-index path.
+06328C34	line_rpt	pass168 [ac7931e210f3:17] | R13 reloads the same saved interval at 06328C09.
 063292F4	line_rpt	r66 [r62-w2-07] w2-07: 0386BC10 key 4B004B (only if [rbx+54h] > 0); raw view 0632931E via keyedtarget buffer registry -> rawview STATUS_LATE.
 06329355	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0632942D	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
@@ -318447,7 +318465,7 @@ va	kind	text
 084E5445	line_rpt	load_nested_renderer_tail_state_for_teardown. Verified direct teardown reader of the second published object. Other indirect readers remain unresolved.
 084E57FF	line_rpt	load_startup_font_for_teardown. Reads the published Helvetica font for teardown.\nload_startup_font_for_atlas_teardown. Teardown owns arrays, texture and 0x40-byte font. No local release of the renderer-owned technique at font+0x18.
 084E5853	line_rpt	clear_startup_font_publication. Clears 0x0E3D1EF8 during teardown.
-084E585E	line_rpt	release_camera_trailing_record_on_teardown. Calls 0x0330C590 before clearing the trailing record and freeing camera slots.\ndestroy_original_default_camera_constant_record. Destroys original trailing constant record. Live native path owns its buffer separately and guards the original release path.
+084E585E	line_rpt	release_camera_trailing_record_on_teardown. Calls 0x0330C590 before clearing the trailing record and freeing camera slots.\ndestroy_original_default_camera_constant_record. Destroys original trailing constant record. Live native path owns its buffer separately and guards the original release path.\npass168 [ac7931e210f3:22] Role/alias: ReleaseTrailingCameraRecordViaSharedCleanup. | RDI names 0E3D03A0. The installed camera producer leaves guest storage cold. Keep the 0330C590 cleanup and original reset at 084E5863.
 084E5863	line_rpt	load_startup_camera_slot_for_teardown. Reads slot zero to free its CPU camera if present.
 084E587D	line_rpt	clear_original_default_camera_constant_record_fields. Clears trailing metadata and backing during original teardown before camera-slot release.
 084E5896	line_rpt	free_first_startup_camera. Calls the free helper for occupied slot zero.

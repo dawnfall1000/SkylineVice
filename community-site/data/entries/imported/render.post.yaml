@@ -7794,6 +7794,38 @@
         va: "0x062B7200"
   evidence:
     level: unreviewed
+- id: site.create-aa-first-bank-color-backing
+  name: CreateAaFirstBankColorBacking
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062B7200"
+    id: fn.build-legacy-temporal-aa-six-target-bank-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062B7290"
+  evidence:
+    level: unreviewed
+- id: site.create-aa-alternate-bank-color-backing
+  name: CreateAaAlternateBankColorBacking
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062B7200"
+    id: fn.build-legacy-temporal-aa-six-target-bank-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062B7488"
+  evidence:
+    level: unreviewed
 - id: fn.update-legacy-temporal-aa-jitter
   name: UpdateLegacyTemporalAaJitter
   kind: function
