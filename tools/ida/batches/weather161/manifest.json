@@ -1,0 +1,192 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "19dd5f84fde2bed9279cd44dd92e8aab9d6c885f",
+  "sources": {
+    "392c7465cb03": [
+      "docs/engine/boundary-coverage/live-anykyty/weather161-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0315EA39",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 51784249,
+      "stock": "e822f2190348833d7ab22807007405e8",
+      "requests": [
+        {
+          "name": "TrackWeatheringTileAccessBeforeResetContinuation",
+          "comment": "Calls 062FDC60. RAX is overwritten at 0315EA4D after the disabled weak branch.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "392c7465cb03:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0369F89D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57292957,
+      "stock": "e82e3fd70248833d16a4d406007405e8",
+      "requests": [
+        {
+          "name": "PrepareMainViewRtSceneAccess",
+          "comment": "Calls 064137D0 for the selected scene. Native MV-07 consumes the registered scene and pair leases. Observation path remains open.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "392c7465cb03:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B3FDD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57376733,
+      "stock": "488b05041c7d08488b50084885d27430",
+      "requests": [
+        {
+          "name": "LoadTileMaskShadowSampleWrapper",
+          "comment": "Load BE85BE8 wrapper for range 78 resource tracking before CS2707. A previous frame receipt does not prove a current write.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "392c7465cb03:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062FDCC5",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103816389,
+      "stock": "e8c61bf4f948833deebf0e04007405e8",
+      "requests": [
+        {
+          "name": "DeclareWeatheringTileFlagsWrite",
+          "comment": "Lane 1 kind 85h with packed six-byte range from flags view 0B3F53A8. Checks backing and one-based registry ID.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "392c7465cb03:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062FDD0B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103816459,
+      "stock": "48898cd7c03900002403b910000000c4",
+      "requests": [
+        {
+          "name": "PublishWeatheringTileFlagsSlot",
+          "comment": "On changed ID-selected view store at context +39C0 then OR 10h shifted by the low two semantic bits.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "392c7465cb03:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062FDDA5",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103816613,
+      "stock": "e8e61af4f948833d0ebf0e04007405e8",
+      "requests": [
+        {
+          "name": "DeclareWeatheringSourceSample",
+          "comment": "Lane 0 kind 83h. Texture 0B3F5410 supplies +28 view. Typed backing uses view range, otherwise all 48 range bits set.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "392c7465cb03:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062FDDEE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103816686,
+      "stock": "4a894cf3402403b9010000004889df4c",
+      "requests": [
+        {
+          "name": "PublishWeatheringSourceSlot",
+          "comment": "Changed C0 view only. Semantic 0B3F4F7E selects slot and dirty lane.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "392c7465cb03:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062FDE0B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103816715,
+      "stock": "e8c00263fa6642c78473006200000000",
+      "requests": [
+        {
+          "name": "ReleaseWeatheringPreviousSampleReference",
+          "comment": "Call 0092E0D0 with replacement zero before clearing pending length at +6200. Same-view path skips both.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "392c7465cb03:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0633BFDD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104071133,
+      "stock": "e87e1cfcff488b05cf8e0b050fb60dd0",
+      "requests": [
+        {
+          "name": "TrackWeatheringTileAccessBeforeClassifier",
+          "comment": "Shared 062FDC60 call before 0633BFE2 selects CS3146. RAX overwritten by the effect load.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "392c7465cb03:3"
+          ]
+        }
+      ]
+    }
+  ]
+}

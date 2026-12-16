@@ -1,0 +1,7 @@
+{
+  "pre": "4b89aab896be89ae3dc6a08697c89509dc281654b5456bd4032cafa388c9f8e8",
+  "post_apply": "fe13f5d4e6f25b6422edd4e455de57eef7d4f80e0fdf1751f202dc5a20357cf2",
+  "post_verify": "76e8d7fdf5212098feab4c07d39536cc23b2935e23f5658caec670d93054d510",
+  "backup": "G:/sv-target-workers/ida-batches/SkylineVice-weather161/retail.i64.bak-20261216-pre-weather161",
+  "same_as_trial": true
+}

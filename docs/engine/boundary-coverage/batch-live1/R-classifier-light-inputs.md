@@ -1099,8 +1099,10 @@ thunk and .svtext virtual size. Import, attach and loader checks passed.
 
 In target/ps5-kyty-city161.log.err the native MV-06 route recorded CS3145
 and CS3146 and published the CS3147 indirect arguments. The guest entry
-itself was not observed. MV-07 omitted slice 0 proxy 114FD12850 item 14,
-ped_standard_lod_muv_alpha pass 57 with program present and pipeline and
-storage absent. CS131 saw mask E at frame 1332 and withheld the min/max
+itself was not observed. Range 54 recorded 123 draws in slice 0 but left
+list 3 proxy 10341D78D0 pending. Its +1A8 draw had input 64, kind 0, view
+201h and pass 1017472800. The separate MV-07 prepass omitted proxy
+114FD12850 item 14, ped_standard_lod_muv_alpha pass 57 with program
+present and pipeline and storage absent. CS131 saw mask E at frame 1332 and withheld the min/max
 chain. CS123 rejected missing mips 1–7 for 814466D0. Exit 321 was a
 named refusal before the first capture.

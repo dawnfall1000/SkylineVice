@@ -82377,6 +82377,7 @@ va	name	kind
 0315E5DC	SelectDepthProcessingHBOClassificationPass	code
 0315E5E1	StoreDepthProcessingHboPassRecord	code
 0315E956	BindDepthProcessingHBOSceneFloatOutput	code
+0315EA39	TrackWeatheringTileAccessBeforeResetContinuation	code
 0315EA73	DispatchDepthProcessingHboCS280	code
 0315EEC3	call_sceAgcCbReleaseMem_315eec3	code
 0315F053	call_sceAgcAcbWaitRegMem_315f053	code
@@ -90250,6 +90251,7 @@ va	name	kind
 0369F58B	CallWeatheringWorldPassUnprofiled	code
 0369F5B6	AccumulateProfiledMainViewWeathering	code
 0369F886	LoadMainViewAuxiliaryRecordPredicate	code
+0369F89D	PrepareMainViewRtSceneAccess	code
 0369F8CD	BuildMainViewParticlePrerender	code
 0369F8D2	SelectMainViewCascadeCameraPath	code
 0369F90C	VisitMainViewEarlyRowPassDependencies	code
@@ -90342,6 +90344,7 @@ va	name	kind
 036B2070	call_sceAgcCbReleaseMem_36b2070	code
 036B2A8F	call_sceAgcCbReleaseMem_36b2a8f	code
 036B3F12	TestAuxiliaryPackedSceneAccess	code
+036B3FDD	LoadTileMaskShadowSampleWrapper	code
 036B4064	BindFullAuxiliaryTileWriter	code
 036B40CA	SelectFullAuxiliaryTileStage	code
 036B4234	DispatchFullAuxiliaryTileMask	code
@@ -168979,6 +168982,11 @@ va	name	kind
 062FD800	TransformDeferredTiledCpuWorkListEntries	function
 062FDBB0	VisitWeatheringTileResourceRanges	function
 062FDC60	TrackWeatheringTileResourceAccess	function
+062FDCC5	DeclareWeatheringTileFlagsWrite	code
+062FDD0B	PublishWeatheringTileFlagsSlot	code
+062FDDA5	DeclareWeatheringSourceSample	code
+062FDDEE	PublishWeatheringSourceSlot	code
+062FDE0B	ReleaseWeatheringPreviousSampleReference	code
 062FDE20	BuildKeyedTextureTargetFamilyFromSettings	function
 062FDE74	reference___stack_chk_guard_62fde74	code
 062FE40A	reference___stack_chk_guard_62fe40a	code
@@ -169208,6 +169216,7 @@ va	name	kind
 0633B760	RunRetailWeatheringFrameDriver_Candidate	function
 0633B771	reference___stack_chk_guard_633b771	code
 0633B7D7	WeatheringClassifierCtxAddressSlotStore	code
+0633BFDD	TrackWeatheringTileAccessBeforeClassifier	code
 0633BFE2	LoadPostDrainWeatheringEffect_0633BFE2	code
 0633C15A	site_DispatchWeatheringClassifier	code
 0633C15F	Row180Weathering3ClassifierJoin	code

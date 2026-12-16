@@ -130447,6 +130447,7 @@ va	kind	text
 0315E5DC	line_rpt	world72k [c6e335164ba0:3] | Pass record +78h, mounted deferred_tiled technique 1 variation 5 pass 14 CS280. This is static selection evidence only.
 0315E5E1	line_rpt	live1names [4da57ce53cdf:131] | [X3-reveal] mov [ctx+0x12198], rcx with rcx = effect.C70 + 24*(B+5) (0315E5DC lea ...+0x78): selects the CS280 pass record before 0315EA73.
 0315E956	line_rpt	world72k [c6e335164ba0:4] | BF1A430 writable companion of C042D08 to C12. CS280 USER[2]+130h stores at F18..10B4. World72k water consumer lacks a tracked writer.
+0315EA39	line_rpt	weather161 [392c7465cb03:2] | Calls 062FDC60. RAX is overwritten at 0315EA4D after the disabled weak branch.
 0315EA73	line_rpt	live1names [4da57ce53cdf:130] | [X3-reveal] RecordScheduledItemComputeDispatch(ctx, w>>3, h>>3, 1) in RenderFrameLightingAndWeatheringTail 0315CB80 after binding word_B3EFAA8 (82C35A4D, A4A0 companion 0BF1A4A8) and word_B3EFAAE (CEB1404A, scene13 companion 0BF1A430). Pass record B+5 = ComputeClassificationTechnique variation 5 = CS280 CS_DepthProcessingHBO (ELF bytes 0315E5DC lea rcx,[rdi+rcx*8+0x78]; selected-technique pass table, semantic-routes.tsv). Native owner: sched/native_mainview/depth_processing.rs (pass(selector 1, 5), ordinal 280). Unique writer of scene13 and A4A0 in 0315CB80 (no CS275 dispatch there).
 0315EEC3	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 0315F053	line_rpt	call libSceAgc/libSceAgc sceAgcAcbWaitRegMem, NID htn36gPnBk4, target ELF VA 0x8f69000\nr21-r24: Role alias call_AcbWaitRegMem_JobLabel_0315CB80: call_AcbWaitRegMem_JobLabel_0315CB80: p4(r22) [ida-queue-r22-p4.json] [kept existing name call_sceAgcAcbWaitRegMem_315f053]
@@ -141056,6 +141057,7 @@ va	kind	text
 0369F58B	line_rpt	r57: call 0633B210; profiling arm. 0369F590 is the profiling-end stub, 0369F595 jmp 0369F5C0; alternate arm 0369F5BB calls the same function. No installer window. r53-g1; static. | [ida-queue-r53-g1.json]
 0369F5B6	line_rpt	world72zd [120184ccb880:17] | Alternate profiler arm calls the same 0633AA60 producer exactly once.
 0369F886	line_rpt	world72zb [b50425963003:2] | Overwrites the worker dispatch flag in R12B with [rsp+10h], then inverts the auxiliary predicate at 0369F88F. Do not propagate the prior flag into 0369F8D2.
+0369F89D	line_rpt	weather161 [392c7465cb03:9] | Calls 064137D0 for the selected scene. Native MV-07 consumes the registered scene and pair leases. Observation path remains open.
 0369F8CD	line_rpt	world72zb [b50425963003:3] | Calls 08210420 with EDI zero if auxiliary record is ready and R15B is zero. Alternate tail callers 011F3BBE and 03163F12 are separate.
 0369F8D2	line_rpt	world72zb [b50425963003:4] | Inverted aux flag OR BL. BL is one unless both scene flags are set in the worker-selected lane. Zero reaches 0369F916 and the opposite-parity cascade enable test.
 0369F90C	line_rpt	world72zb [b50425963003:5] | Calls 08212500 outside the cascade camera arm. At 0369F8D7 BL folds in the original auxiliary predicate. Distinct from 0644F7A8.
@@ -141149,6 +141151,7 @@ va	kind	text
 036B2070	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 036B2A8F	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 036B3F12	line_rpt	tileaux [d522e9a5c8f5:4] | BE85DDC and BE869C0 bit 5 gate BF1A400 bookkeeping only. Both paths reach the two auxiliary mask dispatches.
+036B3FDD	line_rpt	weather161 [392c7465cb03:10] | Load BE85BE8 wrapper for range 78 resource tracking before CS2707. A previous frame receipt does not prove a current write.
 036B4064	line_rpt	tileaux [d522e9a5c8f5:5] | Publish B9AABF8 via B9AAAB4 for CS2707 USER2+10 storage. B9AABF0 is the primary wrapper of this R8_UNORM image.
 036B40CA	line_rpt	tileaux [d522e9a5c8f5:6] | Select tiled_lighting variation 4 at pass table +60h with selector B9AAAF2. Mounted selector 1 identifies CS2707.
 036B4234	line_rpt	tileaux [d522e9a5c8f5:7] | Group counts use the selected B9AABF0 mip extent. CS2707 gathers scene13 and the cascade composite, reads projection +4C and F11+30, then stores a full tile mask.
@@ -234172,6 +234175,11 @@ va	kind	text
 062FD228	line_rpt	r57: After an actual nonempty indexed light-proxy draw, consumes ctx+125D8 restore metadata, conditionally restores selected state/dirty bits, then clears ctx+125D8. Preserve this CPU-state obligation when replacing the upper 062FCD80 path. | [ida-queue-r53-g6.json]
 062FD32B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062FD7EF	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+062FDCC5	line_rpt	weather161 [392c7465cb03:4] | Lane 1 kind 85h with packed six-byte range from flags view 0B3F53A8. Checks backing and one-based registry ID.
+062FDD0B	line_rpt	weather161 [392c7465cb03:5] | On changed ID-selected view store at context +39C0 then OR 10h shifted by the low two semantic bits.
+062FDDA5	line_rpt	weather161 [392c7465cb03:6] | Lane 0 kind 83h. Texture 0B3F5410 supplies +28 view. Typed backing uses view range, otherwise all 48 range bits set.
+062FDDEE	line_rpt	weather161 [392c7465cb03:7] | Changed C0 view only. Semantic 0B3F4F7E selects slot and dirty lane.
+062FDE0B	line_rpt	weather161 [392c7465cb03:8] | Call 0092E0D0 with replacement zero before clearing pending length at +6200. Same-view path skips both.
 062FDE74	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062FE40A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062FE448	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -234473,6 +234481,7 @@ va	kind	text
 0633B760	line_rpt	r21-r24: RunRetailWeatheringFrameDriver_Candidate: Inference (static + stock menu-x1): per-frame weathering driver; effect loads 0633BFE2/0633C3E5/0633C8E8 of 0B3F4EB8, sceAgcCbDispatch, 0633C595 -> 0006E830, then 64 calls 0633CCBC..0633D7DD to 0633D990 (one per bank slot). menu-x1: 66 chains 0369E590 -> 0633B210 -> 0633B760. r24-g3 [ida-queue-r24-g3.json]\nr24-r25: Role alias RenderWeatheringFramePass: RenderWeatheringFramePass: r25-c2 inference: weathering frame pass body: compute (0633BFE2 -> 00920B80 @0633C15A), graphics select 011DE090 @0633C3FB + DRAW-AUTO 0006E830 @0633C595, compute 2 (0633C8E8 -> 00920B80 @0633CA6A), then 64x 0633D990 indirect draws. Args (rdi 0D6663E0 depth view, rsi 0D6FABF8 stencil SRV, rdx 0BF03180, r9 0BF03198, stack 0BF031A8/0CD4E160/...). Evidence: static; menu-x1 66 chains [ida-queue-r25-c2.json] [kept existing name RunRetailWeatheringFrameDriver_Candidate]
 0633B771	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0633B7D7	line_rpt	r57: r55-n3 D6 static: classifier pre-cut ctx+0x5540 address-slot write. Mounted 5-3146 side indices 00/08; USER[0]/USER[2] are two tables, no global bank. No observed native dispatch. | [ida-queue-r56-n3.json]
+0633BFDD	line_rpt	weather161 [392c7465cb03:3] | Shared 062FDC60 call before 0633BFE2 selects CS3146. RAX overwritten by the effect load.
 0633BFE2	line_rpt	LoadPostDrainWeatheringEffect_0633BFE2: Static load of 0B3F4EB8; owner guard is not a native reader lowering. Retail readers use stage/pass bindings; no frame execution claimed. [r13-1a]\nr26: Role alias SelectWeatheringTileClassifier: Weathering aux ordinal 3 via +0x48 stride 24, stage 5-3146. ClassifyWeatheringTiles, 16x16x1. Dispatch 0633C15A observed in menu-x1. [ida-queue-r26-s8.json] [kept existing name LoadPostDrainWeatheringEffect_0633BFE2]\nr57: Role alias: WeatheringClassifierCutSite, site_WeatheringClassifierStageSelect | Full evidence: target/r57-ida-preflight-r50-r56.tsv at 0x0633BFE2.
 0633C15A	line_rpt	r57: call 00920B80 for CS 5-3146 (classifier). r54-p9; static. | [ida-queue-r54-p9.json]
 0633C15F	line_rpt	r108 [symtab] symtab: sched/attach_ps5_row180_weathering3.py:95 (0x0633C15F ELF VA)
