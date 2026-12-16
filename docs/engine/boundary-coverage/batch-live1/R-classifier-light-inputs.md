@@ -1160,3 +1160,9 @@ Primary CS1125 and CS1126 reached 12 and 5 selections. The viewport stage cached
 ## City172 ui blend mode
 
 00513754 and 08ED75E1 call 08ED15A0. The mode and flags at HAL offsets 20C, 210, 211 and 214 are CPU state. The 9BA0 pointer test at 08ED160E returns to 08ED15B8 before the optional writes to 12228 and 123B2. All 194 bytes matched the original ELF and both PEs. The coverage rule pins the body digest and the guard window. Native UI derives blend state from HAL inputs in startup_ui_restore.rs. This accounts for a stock guard only.
+
+## City172 long loading verification
+
+City172 used the City171 PE, the updated host and the diagnostic caster exclusion 1-6423. Its preboot census had 1,405 open sites. The later guarded blend review brought this to 1,403 on the same PE. target/city172-run.txt records the 1800 s timeout. target/ps5-kyty-city172.log.err records primary CS1125 x12 and CS1126 x5 followed by CS1127 view 1 x5 and CS1128 view 0 x5. The last lighting record had 11 commands. The last sampled ledger had 3,575 issued and completed with zero pending. This does not certify the last recorded frame.
+
+At epoch 1258 view 15 had 2560x1440 color, depth and motion with camera data. The trace did not certify their producer writes or output history. PO-13 had no recorder and PO-27 row 194 omitted the 3840x2160 output for missing temporal resolve at 03856085. The initial row 170 gate had no positive layer. No evidence yet that the private copy succeeded or that the omission explains the whole loading interval. target/city172-frame.png and .2 showed loading artwork. Captures .3 through .10 showed a black screen with the spinner.
