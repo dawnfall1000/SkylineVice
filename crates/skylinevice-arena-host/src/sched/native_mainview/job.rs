@@ -1010,8 +1010,20 @@ impl MainViewJob {
                     if mem.u32_at(receiver+0x4c)? != 0 {
                         super::water_raster::prepare(&mem,env.image,receiver,ctx,run.recording.context("water raster frame")?)?;
                     }
+                    // 062DA4A8..062DA4E7 selects this span independently of the primary count.
+                    if let Some((first, count)) = super::water_raster_inputs::secondary_span(&mem, receiver, extra)? {
+                        ctx.sync_deferred();
+                        let sv_frame::frame_graph::JobServices { binds, declare, .. } = &mut ctx.services;
+                        let binds = binds.as_deref_mut().and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
+                            .context("water secondary tables")?;
+                        let accesses = declare.as_deref_mut().context("water secondary declarations")?;
+                        super::water_patch_inputs::publish_rotating(&mem, env.tls, receiver, &mut binds.tables,
+                            |key, span, kind| accesses.declare_title(0, key, span, kind))?;
+                        super::water_raster::prepare_secondary(&mem, env.image, receiver, ctx,
+                            run.recording.context("water secondary frame")?, first, count)?;
+                    }
                     let (binds,_) = services(ctx).context("water scene cleanup")?;
-                    super::water_raster_inputs::finish(&mem,receiver,extra,&mut binds.tables)?;
+                    super::water_raster_inputs::finish(&mem,&mut binds.tables)?;
                     log_once("water-raster-finished", || format!("water scene returned through 06514466 patches={count} extra={extra}"));
                 }
                 // 0369EA3D/5E. The next plan row selects range 66.

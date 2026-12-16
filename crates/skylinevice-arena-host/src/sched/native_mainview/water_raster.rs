@@ -1,5 +1,6 @@
 //! 065143DD invokes 062D9FD0 with two colors and the cleared scene depth.
 //! 062DA3A1 selects by receiver+F0h after the queue and patch tests.
+//! 062DA4E7 calls 062CFC70 for the optional direct draw on the same targets.
 use crate::{
     native_geometry::title_mem::TitleMemory,
     startup_effect_readiness::{EffectReadiness, PassStages},
@@ -112,7 +113,37 @@ pub(super) fn prepare(
     ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
     frame: sv_frame::FrameGeneration,
 ) -> Result<()> {
-    let variation = usize::from(m.u8_at(receiver + 0xf0)?);
+    prepare_scene(m, image, receiver, ctx, frame, None)
+}
+
+pub(super) fn prepare_secondary(
+    m: &dyn TitleMemory,
+    image: usize,
+    receiver: usize,
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+    frame: sv_frame::FrameGeneration,
+    first: u32,
+    count: u32,
+) -> Result<()> {
+    prepare_scene(m, image, receiver, ctx, frame, Some((first, count)))
+}
+
+fn prepare_scene(
+    m: &dyn TitleMemory,
+    image: usize,
+    receiver: usize,
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+    frame: sv_frame::FrameGeneration,
+    secondary: Option<(u32, u32)>,
+) -> Result<()> {
+    // 062DA4C9 selects variation 2 (pass 13, VS6765/PS6827), but
+    // 062DA4C1 takes fixed state from [BF63DF8+30h] (065143D6).
+    let (variation, state_index) = if secondary.is_some() {
+        (2, 6)
+    } else {
+        let selected = usize::from(m.u8_at(receiver + 0xf0)?);
+        (selected, selected)
+    };
     let selector = usize::from(m.u8_at(m.global(0x0B3D_3963))?);
     let (db, e, p) = selected_pass(image, m.global_ptr(0x0B3D_3958)?, selector, variation)
         .with_context(|| format!("water raster selector={selector} variation={variation}"))?;
@@ -135,7 +166,7 @@ pub(super) fn prepare(
     let (_, enabled) = vk_device::try_shader_device().context("raster device")?;
     let targets = [0x0BF6_3D98, 0x0D6F_ABE0, 0x0BF6_3DB8]
         .map(|cell| target(m, image, cell, cell == 0x0BF6_3DB8));
-    let args = indirect(m, image, receiver);
+    let args = secondary.is_none().then(|| indirect(m, image, receiver)).transpose();
     let vs = lower_pass_stage_with_features(&db, &pass.stages, vertex, enabled);
     let pixel = (|| -> Result<Lowered> {
         let mut formats = [vk::Format::UNDEFINED; 2];
@@ -200,7 +231,7 @@ pub(super) fn prepare(
         .map(binder::LoweredStage::program)
         .collect::<Vec<_>>();
     let plan = binder::plan_with_inline(&user, &keys, &programs)?;
-    let inputs = super::water_raster_resources::Owner {
+    let owner = super::water_raster_resources::Owner {
         m,
         image,
         tls,
@@ -210,8 +241,11 @@ pub(super) fn prepare(
         users: &link.user,
         frame,
         variation,
-    }
-    .acquire(&plan, &programs);
+    };
+    let inputs = match secondary {
+        Some((first, count)) => owner.acquire_secondary(&plan, &programs, first, count),
+        None => owner.acquire(&plan, &programs),
+    };
     let errors = targets
         .iter()
         .filter_map(|t| t.as_ref().err())
@@ -228,12 +262,21 @@ pub(super) fn prepare(
     let capacity = u32::try_from(bank.samples.len())?
         .checked_add(1)
         .context("water bank overflow")?;
-    ensure!(
-        enabled.null_descriptor() && enabled.draw_indirect_first_instance(),
-        "water requires nullDescriptor and drawIndirectFirstInstance"
-    );
+    ensure!(enabled.null_descriptor(), "water requires nullDescriptor");
+    if secondary.is_none() {
+        ensure!(enabled.draw_indirect_first_instance(), "water requires drawIndirectFirstInstance");
+    } else {
+        let scalar = crate::startup_native_pass_slots::linked_scalar_window(&link.user);
+        ensure!(scalar == Some((6, 1)), "secondary water scalar range {scalar:?}");
+    }
     let plan = binder::water_bank_plan(&plan, &programs, capacity, &inputs.strides)?;
     let pushes = plan.push(|flags, dword| {
+        // 062CFCAF saves R8D, then 062CFD75..83 publishes the first row.
+        if let Some((first, _)) = secondary
+            && flags == vk::ShaderStageFlags::VERTEX && dword == 6
+        {
+            return Some(first);
+        }
         inputs
             .strides
             .get(&(flags.as_raw(), u32::from(dword)))
@@ -241,7 +284,7 @@ pub(super) fn prepare(
     })?;
     let device = vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
     let pipeline =
-        super::water_raster_fixed::build(m, image, variation, &device, &plan, &stages, enabled)
+        super::water_raster_fixed::build(m, image, state_index, &device, &plan, &stages, enabled)
             .with_context(|| format!("WMG_RasterizeHW pipeline pass {p} capacity {capacity}"))?;
     let sets = super::water_raster_sets::write(
         &device,
@@ -252,11 +295,16 @@ pub(super) fn prepare(
     )
     .context("WMG_RasterizeHW descriptors")?;
     let dimensions = super::water_scene_targets::extent(m, m.global_ptr(0x0BF6_3DA0)?)?;
+    use super::water_raster_draw::Draw;
+    let draw = match secondary {
+        Some((first, count)) => Draw::Secondary { first, count, targets },
+        None => Draw::Scene { args: args?.context("missing primary water arguments")?, targets },
+    };
     let packet = super::water_raster_draw::Packet {
         sets,
         pipeline,
         inputs,
-        draw: super::water_raster_draw::Draw::Scene { args: args?, targets },
+        draw,
     };
     packet.record(ctx, image, frame, &plan, &pushes, dimensions)
 }

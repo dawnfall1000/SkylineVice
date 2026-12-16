@@ -133,30 +133,26 @@ pub(super) fn publish(
 
 // The optional second draw is selected by the original ESI argument,
 // receiver+44h and the nonempty list at (receiver+8)+14h.
-fn extra_draw(m: &dyn TitleMemory, receiver: usize, enabled: u8) -> Result<Option<u32>> {
+pub(super) fn secondary_span(
+    m: &dyn TitleMemory,
+    receiver: usize,
+    enabled: u8,
+) -> Result<Option<(u32, u32)>> {
     if enabled == 0 {
         return Ok(None);
     }
+    receiver.checked_add(0x47).context("water secondary receiver overflow")?;
     let count = m.u32_at(receiver + 0x44)?;
     if count == 0 || m.u32_at(receiver + 0x1c)? == 0 {
         return Ok(None);
     }
-    Ok(Some(count))
+    Ok(Some((m.u32_at(receiver + 0x40)?, count)))
 }
 
 pub(super) fn finish(
     m: &dyn TitleMemory,
-    receiver: usize,
-    enabled: u8,
     tables: &mut sv_prim::bind_tables::BindTables,
 ) -> Result<()> {
-    if let Some(count) = extra_draw(m, receiver, enabled)? {
-        anyhow::bail!(
-            "water secondary draw 062CFC70 requires {} items, first={}",
-            count,
-            m.u32_at(receiver + 0x40)?
-        );
-    }
     let id = m.u16_at(m.global(0x0B3D_39C2))?;
     if id != 0 {
         tables.bind_null(Route::GraphicsOnly, SlotClass::C3, id)?;
@@ -179,14 +175,20 @@ fn secondary_draw_requires_enabled_nonempty_list() -> Result<()> {
     use crate::native_geometry::title_mem::FakeMemory;
     let mut m = FakeMemory::default();
     let r = 0x10000;
-    assert_eq!(extra_draw(&m, r, 0)?, None);
-    m.put_u32(r + 0x44, 0)?;
-    assert_eq!(extra_draw(&m, r, 1)?, None);
-    m.put_u32(r + 0x44, 6)?;
-    m.put_u32(r + 0x1c, 0)?;
-    assert_eq!(extra_draw(&m, r, 1)?, None);
+    assert_eq!(secondary_span(&m, usize::MAX, 0)?, None);
+    m.put_u32(r + 0x40, 127)?;
     m.put_u32(r + 0x1c, 2)?;
-    assert_eq!(extra_draw(&m, r, 1)?, Some(6));
+    m.put_u32(r + 0x44, 0)?;
+    assert_eq!(secondary_span(&m, r, 1)?, None);
+    m.put_u32(r + 0x44, 1)?;
+    m.put_u32(r + 0x1c, 0)?;
+    assert_eq!(secondary_span(&m, r, 1)?, None);
+    m.put_u32(r + 0x1c, 2)?;
+    assert_eq!(secondary_span(&m, r, 0)?, None);
+    assert_eq!(secondary_span(&m, r, 1)?, Some((127, 1)));
+    m.put_u32(r + 0x40, 0)?;
+    m.put_u32(r + 0x44, 6)?;
+    assert_eq!(secondary_span(&m, r, 2)?, Some((0, 6)));
     Ok(())
 }
 

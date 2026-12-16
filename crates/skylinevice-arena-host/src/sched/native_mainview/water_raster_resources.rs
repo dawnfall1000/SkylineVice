@@ -81,7 +81,7 @@ impl Owner<'_> {
         plan: &BindPlan,
         programs: &[StageProgram<'_>],
         out: &mut Inputs,
-        ortho_count: Option<u32>,
+        direct: Option<(u32, u32)>,
     ) -> Result<()> {
         let Some(k) = b.slot else { return Ok(()) };
         let class = match k.table {
@@ -96,14 +96,9 @@ impl Owner<'_> {
             .context("absent slot")?;
         let user = self.users[k.stage as usize];
         let offset = u32::from(k.dword) * 8;
-        // Both shaders consume the same three snapshots. Variation 9
-        // addresses instances directly and omits the indirect prefix.
-        let rows_base = match (self.variation, ortho_count) {
-            (1, None) => Some(0x20),
-            (9, Some(_)) => Some(0),
-            _ => None,
-        };
-        let row_offset = rows_base.and_then(|base| offset.checked_sub(base));
+        // Direct draws omit the indirect prefix. Variation 2 USER4+20 is
+        // temporal semantic 314B8C17, served by water_frame_buffer below.
+        let row_offset = raster_row_offset(self.variation, direct, offset);
         let m = self.m;
         let image = self.image;
         let read = || binder::read_only_storage_buffer(plan, programs, k);
@@ -130,13 +125,19 @@ impl Owner<'_> {
                 );
                 // VS6764 s94 from +10C8 reads through +57. The shared s14/s12
                 // block at +10B8 reaches +28F in VS and +27F in PS6826.
-                match (self.variation, ortho_count, user, offset) {
+                match (self.variation, direct, user, offset) {
                     (1, None, 2, 0x10c8) => upload(
                         &water_patch_record::address_prefix::<0x58>(m, p.get())?,
                         None,
                     )?,
                     (1, None, 2, 0x10b8) => upload(
                         &water_patch_record::address_prefix::<0x290>(m, p.get())?,
+                        None,
+                    )?,
+                    // 07487391: VS6765 PC0084 reads +160..19F and
+                    // PS6827 PC06A0 reads +1A0..1DF.
+                    (2, Some(_), 4, 0x50) => upload(
+                        &water_patch_record::address_prefix::<0x1e0>(m, p.get())?,
                         None,
                     )?,
                     // VS6779 +90/+98 and PS6836 +12C read the first
@@ -191,7 +192,7 @@ impl Owner<'_> {
                     water_patch_bank::snapshot(m, image, p.get(), stride)?
                 };
                 if row_offset == Some(0) {
-                    let neighbor_word = if ortho_count.is_some() { 2 } else { 6 };
+                    let neighbor_word = if direct.is_some() { 2 } else { 6 };
                     let neighbor = plan
                         .bindings
                         .iter()
@@ -208,8 +209,11 @@ impl Owner<'_> {
                         bail!("no neighbor view")
                     };
                     let groups = self.groups(out, record.get())?;
-                    let (count, work) = if let Some(count) = ortho_count {
-                        (count, super::water_raster_bank::ortho_seeds(&data, count)?)
+                    let (count, work) = if let Some((first, count)) = direct {
+                        (
+                            count,
+                            super::water_raster_bank::direct_seeds(&data, first, count)?,
+                        )
                     } else {
                         let root = m.u64_at(self.receiver + 0x50)? as usize;
                         ensure!(root != 0, "missing raster work root");
@@ -341,25 +345,44 @@ impl Owner<'_> {
         programs: &[StageProgram<'_>],
         count: u32,
     ) -> Inputs {
-        self.acquire_route(plan, programs, Some(count))
-    }
-
-    fn acquire_route(
-        &self,
-        plan: &BindPlan,
-        programs: &[StageProgram<'_>],
-        ortho_count: Option<u32>,
-    ) -> Inputs {
-        let mut out = Inputs::direct(BTreeMap::new());
-        if ortho_count.is_some() && self.variation != 9 {
+        if self.variation != 9 {
+            let mut out = Inputs::direct(BTreeMap::new());
             out.errors.push(format!(
                 "water ortho requires variation 9, got {}",
                 self.variation
             ));
             return out;
         }
+        self.acquire_route(plan, programs, Some((0, count)))
+    }
+
+    pub fn acquire_secondary(
+        &self,
+        plan: &BindPlan,
+        programs: &[StageProgram<'_>],
+        first: u32,
+        count: u32,
+    ) -> Inputs {
+        if self.variation != 2 {
+            let mut out = Inputs::direct(BTreeMap::new());
+            out.errors.push(format!(
+                "secondary water requires variation 2, got {}",
+                self.variation
+            ));
+            return out;
+        }
+        self.acquire_route(plan, programs, Some((first, count)))
+    }
+
+    fn acquire_route(
+        &self,
+        plan: &BindPlan,
+        programs: &[StageProgram<'_>],
+        direct: Option<(u32, u32)>,
+    ) -> Inputs {
+        let mut out = Inputs::direct(BTreeMap::new());
         for b in &plan.bindings {
-            if let Err(e) = self.resolve(b, plan, programs, &mut out, ortho_count) {
+            if let Err(e) = self.resolve(b, plan, programs, &mut out, direct) {
                 out.errors
                     .push(format!("{} {:?}: {e:#}", b.binding, b.slot));
             }
@@ -397,5 +420,33 @@ impl Owner<'_> {
             }
         }
         out
+    }
+}
+
+fn raster_row_offset(variation: usize, direct: Option<(u32, u32)>, offset: u32) -> Option<u32> {
+    match (variation, direct) {
+        (1, None) => offset.checked_sub(0x20),
+        (2, Some(_)) if matches!(offset, 0 | 0x10) => Some(offset),
+        (9, Some((0, _))) => Some(offset),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn secondary_rows_exclude_the_temporal_frame_buffer() {
+        let span = Some((127, 1));
+        for offset in [0, 0x10] {
+            assert_eq!(raster_row_offset(2, span, offset), Some(offset));
+            assert_eq!(raster_row_offset(9, Some((0, 1)), offset), Some(offset));
+            assert_eq!(raster_row_offset(1, None, offset + 0x20), Some(offset));
+        }
+        assert_eq!(raster_row_offset(2, span, 0x20), None);
+        assert_eq!(raster_row_offset(2, None, 0), None);
+        assert_eq!(raster_row_offset(9, Some((0, 1)), 0x20), Some(0x20));
+        assert_eq!(raster_row_offset(1, None, 0x40), Some(0x20));
     }
 }

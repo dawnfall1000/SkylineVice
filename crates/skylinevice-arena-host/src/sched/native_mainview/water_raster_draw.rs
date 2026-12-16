@@ -1,4 +1,5 @@
 //! 062DA439 consumes the GPU-written argument block at receiver+D0h.
+//! 062DA4E7 calls 062CFC70 for the optional direct strip on the same targets.
 use super::{
     job::log_once, services, water_raster_access, water_raster_resources::Inputs,
     water_raster_sets::Sets,
@@ -35,11 +36,24 @@ pub(crate) enum Draw {
         args: BufferSlice,
         targets: [NativeBinding; 3],
     },
+    Secondary {
+        first: u32,
+        count: u32,
+        targets: [NativeBinding; 3],
+    },
     Grid {
         count: u32,
         target: NativeBinding,
         format: vk::Format,
     },
+}
+
+fn secondary_range(first: u32, count: u32) -> Result<()> {
+    ensure!(
+        count != 0 && first.checked_add(count).is_some(),
+        "invalid secondary water strip first={first} count={count}"
+    );
+    Ok(())
 }
 
 impl Packet {
@@ -84,6 +98,18 @@ impl Packet {
                 (std::slice::from_ref(target), None, Some(*format))
             }
             Draw::Scene { args, targets } => (targets, Some(args), None),
+            Draw::Secondary {
+                first,
+                count,
+                targets,
+            } => {
+                secondary_range(*first, *count)?;
+                ensure!(
+                    packet.inputs.pairs.is_none(),
+                    "secondary water strip has a pairs binding"
+                );
+                (targets, None, None)
+            }
             Draw::Grid { target, format, .. } => {
                 (std::slice::from_ref(target), None, Some(*format))
             }
@@ -250,11 +276,14 @@ impl Packet {
                     );
                 }
             }
+            // Both scene draws load two colors and depth, including the strip
+            // that takes its instance count directly from the engine.
+            let scene = matches!(&packet.draw, Draw::Scene { .. } | Draw::Secondary { .. });
             let info = vk::RenderingInfo::default()
                 .render_area(scissor)
                 .layer_count(1)
-                .color_attachments(&attachments[..if args.is_some() { 2 } else { 1 }]);
-            let info = if args.is_some() {
+                .color_attachments(&attachments[..if scene { 2 } else { 1 }]);
+            let info = if scene {
                 info.depth_attachment(&attachments[2])
             } else {
                 info
@@ -288,6 +317,8 @@ impl Packet {
                     Draw::Scene { args, .. } => {
                         d.cmd_draw_indirect(command, args.buffer, args.offset, 1, 16)
                     }
+                    // 062CFE4F uses a zero base instance. USER6 already carries first.
+                    Draw::Secondary { count, .. } => d.cmd_draw(command, 4, *count, 0, 0),
                     Draw::Direct {
                         vertex, vertices, ..
                     } => {
@@ -302,6 +333,11 @@ impl Packet {
             }
             match &packet.draw {
                 Draw::Direct { .. } => {}
+                Draw::Secondary { first, count, .. } => log_once("water-secondary-recorded", || {
+                    format!(
+                        "062CFC70 water secondary strip recorded frame={frame:?} command={command:?} extent={extent:?} first={first} count={count} targets={handles:?}"
+                    )
+                }),
                 Draw::Grid { count, format, .. } => log_once("water-grid-recorded", || {
                     format!(
                         "WMG_RasterizeOrthographic pass 27 VS6779 PS6836 recorded frame={frame:?} command={command:?} extent={extent:?} target={handles:?} format={format:?} instances={count}"
@@ -317,4 +353,12 @@ impl Packet {
             Ok(())
         })
     }
+}
+
+#[test]
+fn secondary_strip_requires_nonempty_nonwrapping_instance_range() {
+    assert!(secondary_range(0, 1).is_ok());
+    assert!(secondary_range(73, 2).is_ok());
+    assert!(secondary_range(73, 0).is_err());
+    assert!(secondary_range(u32::MAX - 1, 2).is_err());
 }

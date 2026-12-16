@@ -11,14 +11,18 @@ const NO_GROUP: u32 = 0x000f_ffff;
 
 // VS6779 +40/+68 selects rows by direct instance ID. PS6836 +50/+D8
 // reads the same group field and +224/+2E0/+324/+334 follows its links.
+// 062DA4E7 (variation 2) can start at a nonzero absolute instance.
 // The words here are CPU seeds for remap, never a shader work-list binding.
-pub(super) fn ortho_seeds(records: &[u8], count: u32) -> Result<std::sync::Arc<[u8]>> {
+pub(super) fn direct_seeds(records: &[u8], first: u32, count: u32) -> Result<std::sync::Arc<[u8]>> {
+    let end = first
+        .checked_add(count)
+        .context("water direct instance span overflow")?;
     ensure!(
-        count <= u32::from(u16::MAX) + 1 && count as usize <= records.len() / ROW,
-        "water ortho needs {count} addressable rows, got {}",
+        end <= u32::from(u16::MAX) + 1 && end as usize <= records.len() / ROW,
+        "water direct span {first}..{end} exceeds addressable rows, got {}",
         records.len() / ROW
     );
-    Ok((0..count)
+    Ok((first..end)
         .flat_map(u32::to_le_bytes)
         .collect::<Vec<_>>()
         .into())
@@ -103,7 +107,7 @@ mod tests {
         put(&mut records, ROW + 0x44, 0xabc0_0000);
         let mut links = [0xff; GROUP];
         put(&mut links, 4, 3);
-        let work = ortho_seeds(&records, 2)?;
+        let work = direct_seeds(&records, 0, 2)?;
         assert_eq!(&*work, &[0, 0, 0, 0, 1, 0, 0, 0]);
         let bank = remap(&records, &links, &work, 2)?;
         assert_eq!(bank.indices, [10, 11, 13]);
@@ -113,13 +117,43 @@ mod tests {
     }
 
     #[test]
-    fn ortho_seeds_cover_exactly_the_16_bit_row_domain() -> Result<()> {
-        assert!(ortho_seeds(&[], 0)?.is_empty());
-        assert!(ortho_seeds(&[0; ROW - 1], 1).is_err());
+    fn secondary_seeds_preserve_absolute_indices_and_ignore_unselected_rows() -> Result<()> {
+        // Earlier rows reference invalid groups. Only row 127 and its direct
+        // neighbor are reachable from the single instance at 062DA4E7.
+        let mut records = vec![0; ROW * 129];
+        let mut links = [0xff; GROUP];
+        put(&mut links, 0, 128);
+        for i in 0..127 {
+            put(&mut records, i * ROW + 4, 33);
+            put(&mut records, i * ROW + 0x44, 99);
+        }
+        put(&mut records, 127 * ROW + 4, 42);
+        put(&mut records, 128 * ROW + 4, 43);
+        let work = direct_seeds(&records, 127, 1)?;
+        assert_eq!(&*work, &127u32.to_le_bytes());
+        let bank = remap(&records, &links, &work, 1)?;
+        assert_eq!(bank.indices, [42, 43]);
+        assert_eq!(bank.rows, 2);
+        assert_eq!(&bank.records[..127 * ROW], &records[..127 * ROW]);
+        assert_eq!(
+            &bank.records[127 * ROW + 4..127 * ROW + 8],
+            &1u32.to_le_bytes()
+        );
+        assert!(direct_seeds(&records, 127, 3).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn direct_seeds_cover_exactly_the_16_bit_row_domain() -> Result<()> {
+        assert!(direct_seeds(&[], 0, 0)?.is_empty());
+        assert!(direct_seeds(&[0; ROW - 1], 0, 1).is_err());
         let records = vec![0; ROW * 65537];
-        let words = ortho_seeds(&records, 65536)?;
+        let words = direct_seeds(&records, 0, 65536)?;
         assert_eq!(&words[65535 * 4..], &65535u32.to_le_bytes());
-        assert!(ortho_seeds(&records, 65537).is_err());
+        assert_eq!(&*direct_seeds(&records, 65535, 1)?, &65535u32.to_le_bytes());
+        assert!(direct_seeds(&records, 0, 65537).is_err());
+        assert!(direct_seeds(&records, 65535, 2).is_err());
+        assert!(direct_seeds(&records, u32::MAX, 2).is_err());
         Ok(())
     }
 
