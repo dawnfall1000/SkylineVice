@@ -1222,3 +1222,13 @@ Compared r54binsc and City175 with City177. The former two logs have all three s
 The [row 22 review](../../../design/renderer-coverage.md#city179-row-22-textures) covers both callers and the ordered worker publication. The 997-import stage added one native export reference. 50 release tests, two installer tests, 17 paired coverage tests and six native entry tests passed. All 1,632 installed hooks have contracts and both public bundles matched the build. The direct entry log did not fire in City179. Keep installed coverage separate from execution and GPU completion.
 
 Normal startup with the wind-tree diagnostic skip selected the terrain item, recorded CS2319 and VS5146, and reached 139 of 180 MV-14 indirect draws at epoch 1254. The pass withheld its receipt. Job 15 returned exit 321 at 03853104. Scene 18 attachment 0xff2e80f0d0 and scene 17 sampled input 0xff2e80ead0 matched the same creator RVAs as City178. See target/ps5-kyty-city179.log.err, target/city179-verify.log and target/city179-coverage. The process exited before the first requested title PNG.
+
+## City180 scene composite
+
+City180 used the 997-import stage with SHA-256 ec056a3b969431b54783150d712af79b913e47b38313d5cd3e9d58475a7aaaae. The release native_post filter passed 325 tests with one ignored. The normal startup used the diagnostic caster-stage exclusion 1-6423. The census remained at 3,729 covered edges.
+
+At epoch 1344 the wet batch recorded 22 dispatches. PO19 at 0384AD23 selected flags 0, relative pass 0, null configuration, zero offset and unit scale. Scene 17 was present at 0xff2e7fead0. The row 180 registry had no postfx readiness publication. The 96 and 1392 byte records and image bindings remain open. No composite output or GPU completion was established.
+
+The terminal job was 011EEE70 slice 2, list 7, 003133A2 selector 20 pass 24 CS2319. Slot 5/A1028 was empty on worker 0x10df244a100 despite a global default at 0x10aec313130. The pointer alone cannot prove a worker publication. The first screenshot showed loading art.
+
+The map audit found 1,651 orange edges without complete owner documentation. The build now checks the role, inputs and outputs on all 3,729 covered edges and their 112 distinct original targets. The 414 caller pages group addresses by operation. For 369 callers the documented scope is the individual calls, without inferring the whole function signature. Eight site tests passed.

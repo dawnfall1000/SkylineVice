@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Scene 17 composite](tools/ida/batches/scene176/README.md) verified five sites and refreshed eight query copies. One pseudo-C body and one header-only fallback. Zword revision 131.
-- **Latest native boot** City179 recorded CS2319 and VS5146, then reached epoch 1254. Job 15 stopped at 03853104 on scene 18 attachment load and scene 17 sampled read. No visible world confirmed.
+- **Canonical IDA** [Composite selection](tools/ida/batches/composite180/README.md) verified nine names and comments, eight query copies and two pseudo-C bodies with one header-only fallback. Zword revision 132.
+- **Latest native boot** City180 reached epoch 1344 and selected composite pass 0. No postfx readiness publication. Cascade slice 2 stopped on an empty A1028 slot. The capture shows loading art.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,729/5,116 (72.89%) on City179, 1,387 open. Access 747/747, lifetime 1,612/1,612, state/targets 301/371, render jobs 121/370, draws 17/351, bindings 33/199 and techniques 2/155. The public map has 14,992 entries, 379 reviewed and 1,632 documented installed hooks.
+- **Coverage** 3,729/5,116 (72.89%) on City180, 1,387 open. Access 747/747, lifetime 1,612/1,612, state/targets 301/371, render jobs 121/370, draws 17/351, bindings 33/199 and techniques 2/155. All 2,137 orange and 1,592 blue sites have documented operations. The map has 15,214 entries, 403 reviewed and 1,634 installed hook contracts.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Recover the PO19 composite selection and scene 17/18 writers. Check row 22 entry execution and the terrain default on a real miss. Animal and billboard completion remain unverified.
+- **Next** Trace the missing terrain page publication on the cascade worker and the postfx effect in row 180. Recover the PO19 records and images before claiming the scene 17 write.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City180 [Scene composite and coverage documentation](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city180-scene-composite)
+The first composite selection reached relative pass 0. The effect registry lacked postfx. A separate cascade job failed on A1028.
+Every covered tile now links to its operation and original target.
 
 ### 2026-12-16 — City179 [Water texture bindings](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city179-water-texture-bindings)
 Fourteen additional bindings verified at 02349720. All other boundary statuses were unchanged. Job 15 still lacks both scene images.
