@@ -2,7 +2,7 @@
 //! its projected constants, masks, sorted lights and scene reads separately.
 use crate::{
     startup_reader_chokes::{self as chokes, NativeBinding},
-    startup_reader_draws::Table,
+    startup_reader_draws::{SlotKey, Table},
     startup_sv_pixel_binding::binder::{self, BindPlan, PlannedBinding},
     startup_texel_views,
 };
@@ -14,6 +14,11 @@ use sv_prim::{
     startup_prim_texfamily::PLACEHOLDER_OWNER,
 };
 use sv_shader::BindingDetail as Detail;
+
+fn skin_slot(k: SlotKey, semantic: impl FnOnce() -> u16) -> bool {
+    k.table == Table::A && k.stage == 0 && k.dword == 62
+        && matches!(semantic(), id if id != 0 && id >> 2 == k.slot)
+}
 
 fn class(table: Table) -> Result<SlotClass> {
     Ok(match table {
@@ -367,6 +372,18 @@ pub(super) fn acquire(
                         check(b, &grid)?;
                         return Ok(Some(grid));
                     }
+                    // PS6196 at 063D4BA9 inherits the same sampled skin table as MV-09.
+                    if skin_slot(k, || crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0xb2d1_c3bc))
+                        && binder::read_only_storage_buffer(plan, &programs, k)
+                    {
+                        let tls = crate::native_geometry::title_mem::guest_tls().context("missing skin table TLS")?;
+                        let slice = crate::native_lighting::cascade_reveal_live::sampled_skin_table(
+                            &m, image, tls, k.slot,
+                        )?;
+                        let binding = structured("MV-14 skin table", slice, 32);
+                        check(b, &binding)?;
+                        return Ok(Some(binding));
+                    }
                     // The first rotating root is published through C036A94
                     // (6E8725E4). Sample the current TLS lane at consumption.
                     let id = m.u16_at(m.global(0x0C03_6A94))?;
@@ -442,6 +459,22 @@ pub(super) fn acquire(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skin_table_matches_only_the_selected_stage_table_and_semantic() {
+        let k = SlotKey { stage: 0, table: Table::A, slot: 209, dword: 62 };
+        assert!(skin_slot(k, || 0x344));
+        assert!(skin_slot(SlotKey { slot: 17, ..k }, || (17 << 2) | 3));
+        assert!(!skin_slot(k, || 0x348));
+        assert!(!skin_slot(SlotKey { slot: 0, ..k }, || 0));
+        for other in [
+            SlotKey { stage: 1, ..k },
+            SlotKey { table: Table::F, ..k },
+            SlotKey { dword: 58, ..k },
+        ] {
+            assert!(!skin_slot(other, || panic!("unrelated semantic lookup")));
+        }
+    }
 
     #[test]
     fn dictionary_records_preserve_shader_shape() {

@@ -371,6 +371,17 @@ mod reveal_eye;
 #[path = "reveal_skin.rs"]
 mod reveal_skin;
 
+/// MV-09 and MV-14 both read B2D1C3BC through the worker-selected sampled alias.
+pub(crate) fn sampled_skin_table(
+    m: &dyn TitleMemory,
+    image: usize,
+    tls: usize,
+    slot: u16,
+) -> Result<crate::startup_reader_draws::BufferSlice> {
+    let (root, record) = crate::native_mainview::reveal_skin_record(m, tls, slot)?;
+    reveal_skin::acquire(m, image, root, record)
+}
+
 /// BC56297B `common+0x218` (scene13) is intercepted by `reveal_adapter`, never joined here.
 pub const ROLES: [(u32, Role); 46] = [
     (0x7BBD_A276, Role::Owned(0x28)),
@@ -1310,10 +1321,7 @@ pub(super) fn sources(
                 continue;
             }
             Role::SkinTable { .. } => word(hash)
-                .and_then(|id| {
-                    let (root, record) = crate::native_mainview::reveal_skin_record(&m, tls, id >> 2)?;
-                    reveal_skin::acquire(&m, image, root, record).map(Source::Buffer)
-                })
+                .and_then(|id| sampled_skin_table(&m, image, tls, id >> 2).map(Source::Buffer))
                 .unwrap_or_else(|e| Source::Refused(format!("B2D1C3BC: {e:#}"))),
             Role::Directional { .. } => word(hash).and_then(|id| {
                 let (wrapper, texture) = reveal_directional::select(&m, hash, id >> 2)?;
