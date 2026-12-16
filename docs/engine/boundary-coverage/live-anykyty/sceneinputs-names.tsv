@@ -1,0 +1,8 @@
+va	name	kind	comment
+00928A80	LoadIndexedSceneSampleId	code	Reads B9AAA52 for E6E82359. B9AAE58 indexes wrapper pointers at B9AACD0. The child +28h record supplies B493 in tiled lighting.
+00928ACF	LoadAlternateSceneSampleId	code	Reads B9AAA56 for F6EA1860. Nonzero B9AAEA4 selects B9AACB0 indexed by B9AAE58. Otherwise the source is B9AAC10. Child +28h supplies B494.
+00931D9D	SelectSceneBankOrDefault	code	BE85DDC equal to one and bit 5 of BE869C0 select the child of BF1A400. Otherwise use E769EE8. BED0AD0 names 1609AB73, B492 in the mounted tiled fragment shader.
+00933CE9	LoadSharedDictionarySampleId	code	C37AB0C selects 64CDCF0B. The texture at C37AB28 overrides E5401E0. Only a null texture selects the fallback before reading the +28h record for B212.
+0252BFE3	LoadSceneReadSemanticTable	code	Walk 42 hashes at 09E1B0D0 with class zero through 0299ADE0. Store 16-bit ids at B9AAA40. Entries 9, 11, 26 and 32 are tiled scene inputs.
+036B5FCD	LoadAuxiliaryVertexSampleId	code	B9AAA74 selects 41037446. Default E769EE8 unless BED1BF8 table and flags, then C167830 gates permit the wrapper selected by signed E6B6FEC. See 036BF732 and 036BF866. Tiled vertex B889.
+063D4175	LoadTiledVolumeWrapper	code	Load B9AAB60 wrapper and child +8. B9AAA80 selects B95E05A2. Same source at 02E3A31C and 036B5EBB. Tiled vertex B628 is a 3D sample and CS124 uses USER4+150h.
