@@ -285,6 +285,32 @@ pub struct RevealDispatch {
     pub scalar: u32,
 }
 
+fn ordered_preparation<T: Send>(count: usize, prepare: impl Fn(usize) -> Result<T> + Sync) -> Result<Vec<T>> {
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(6).min(count);
+    if workers < 2 {
+        return (0..count).map(prepare).collect();
+    }
+    let mut results = (0..count).map(|_| None).collect::<Vec<_>>();
+    std::thread::scope(|scope| -> Result<()> {
+        let prepare = &prepare;
+        let mut handles = Vec::new();
+        for lane in 0..workers {
+            handles.push(std::thread::Builder::new().name(format!("shadow-{lane}"))
+                .stack_size(8 * 1024 * 1024)
+                .spawn_scoped(scope, move || {
+                    (lane..count).step_by(workers).map(|i| (i, prepare(i))).collect::<Vec<_>>()
+                })?);
+        }
+        for handle in handles {
+            for (i, result) in handle.join().map_err(|_| anyhow::anyhow!("shadow preparation worker panicked"))? {
+                results[i] = Some(result);
+            }
+        }
+        Ok(())
+    })?;
+    results.into_iter().map(|r| r.context("missing shadow preparation result")?).collect()
+}
+
 /// Stock order of 0643D350's loop; no per-frame gating inside (always 18).
 pub fn dispatch_plan(quad_count: u32) -> Result<Vec<RevealDispatch>> {
     (0..REVEAL_SLOTS)
@@ -1889,31 +1915,33 @@ pub(super) fn record(
         let guard = crate::vk_device::lock_renderer_pool()?;
         let pool = guard.as_ref().context("reveal renderer")?;
         let mounted = NonZeroU64::new(Arc::as_ptr(&db) as u64).context("mounted publication")?;
-        let mut passes = Vec::with_capacity(plan.len());
-        for (d, scalar) in plan.iter().zip(&scalars) {
-            let inputs = DeviceInputs {
-                instance: &pool.owner.instance,
-                physical: pool.physical,
-                device: &pool.device,
-                features: &pool.core_features,
-                shader_features: pool.enabled_shader_features,
-            };
+        ensure!(plan.len() == scalars.len(), "reveal scalar count does not match the dispatch plan");
+        // Resolve title state, TLS, leases and scalar uploads on the render
+        // thread. Only immutable preparation can overlap. Recording stays
+        // on this command segment in 0643D350 order.
+        let instance = &pool.owner.instance;
+        let physical = pool.physical;
+        let device = &pool.device;
+        let features = &pool.core_features;
+        let shader_features = pool.enabled_shader_features;
+        let start = std::time::Instant::now();
+        let passes = ordered_preparation(plan.len(), |i| {
+            let d = &plan[i];
             let stage = &links[d.slot.index() as usize];
-            passes.push(
-                PreparedCompute::prepare_reveal(
-                    inputs,
-                    &db,
-                    mounted,
-                    d.slot,
-                    u16::from(selector),
-                    frame,
-                    source13.clone(),
-                    &reveal_hints(stage),
-                    |lowered| packet(d.ordinal, lowered, stage, &sources, scalar, &c.owner, &c.quads, &strides),
-                )
-                .with_context(|| format!("CS{} selector={selector}", d.ordinal))?,
-            );
-        }
+            PreparedCompute::prepare_reveal(
+                DeviceInputs { instance, physical, device, features, shader_features },
+                &db,
+                mounted,
+                d.slot,
+                u16::from(selector),
+                frame,
+                source13.clone(),
+                &reveal_hints(stage),
+                |lowered| packet(d.ordinal, lowered, stage, &sources, &scalars[i], &c.owner, &c.quads, &strides),
+            )
+            .with_context(|| format!("CS{} selector={selector}", d.ordinal))
+        })?;
+        super::log_once("reveal-preparation", || format!("MV-09 prepared {} reveal passes in {:?}", passes.len(), start.elapsed()));
         let outputs = [
             shadow::next_output_publication(primary.publication)?,
             shadow::next_output_publication(companion.publication)?,
@@ -2101,6 +2129,18 @@ mod tests {
         assert!(a4a0_join(&t, &scene, &w).is_err());
         t.put_u64(Addr::Ptr(0x1008), 0);
         assert!(fallback(&t).is_err());
+    }
+
+    #[test]
+    fn parallel_preparation_returns_title_order_and_first_failure() -> Result<()> {
+        let passes = ordered_preparation(18, |i| Ok(137 + i))?;
+        assert_eq!(passes, (137..155).collect::<Vec<_>>());
+        let err = ordered_preparation(18, |i| {
+            ensure!(i != 5 && i != 6, "failure {i}");
+            Ok(i)
+        }).unwrap_err();
+        assert_eq!(err.to_string(), "failure 5");
+        Ok(())
     }
 
     #[test]
