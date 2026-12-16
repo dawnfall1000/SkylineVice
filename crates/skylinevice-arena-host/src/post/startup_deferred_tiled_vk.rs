@@ -374,6 +374,7 @@ pub(crate) struct TiledPipeline {
 struct LayoutStage {
     set: vk::DescriptorSetLayout,
     flags: vk::ShaderStageFlags,
+    shader: (u8, u32),
     offset: u32,
     push: sv_shader::PushLayout,
     bindings: Vec<Descriptor>,
@@ -774,6 +775,7 @@ impl TiledPipeline {
             this.stages.push(LayoutStage {
                 set,
                 flags,
+                shader: (stage.key.family, stage.key.ordinal),
                 offset: next,
                 push: stage.push.clone(),
                 bindings: stage.descriptors.clone(),
@@ -943,6 +945,9 @@ impl Drop for Modules<'_> {
 pub(crate) enum Resource {
     /// An engine-defined absent texture at sampled array index zero.
     NullSampledSlot,
+    /// 0643AE32..0643AE48 publishes the absent auxiliary at +0x270.
+    /// 08526A19 clears the corresponding descriptor for CS123.
+    NullClassifierAux,
     /// Zero planes at 0643BA40 / 0643D44B clear the read slot via 0009114B.
     NullPlaneBuffer,
     /// Uniform texel interpretation of the same absent plane publication.
@@ -1026,6 +1031,28 @@ fn check_null_sampled_slot(
             (DescKind::SampledImage { dim, .. }, BindingDetail::RuntimeSampledImageArray { dim: array_dim, .. })
                 if *dim == array_dim),
         "null slot requires a read-only runtime sampled image array"
+    );
+    Ok(())
+}
+
+fn check_null_classifier_aux(
+    shader: (u8, u32),
+    d: &Descriptor,
+    element: u32,
+    count: u32,
+    enabled: bool,
+) -> Result<()> {
+    ensure!(enabled, "null classifier auxiliary requires enabled nullDescriptor");
+    ensure!(
+        shader == (5, 123) && d.source == ResourcePath::user(2, 0x110),
+        "null classifier auxiliary requires CS123 USER2+0x110"
+    );
+    ensure!(
+        element == 0 && count == 1 && !d.writable && d.detail == BindingDetail::Single
+            && matches!(d.kind, DescKind::SampledImage {
+                dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float,
+            }),
+        "null classifier auxiliary requires one read-only float 2D sampled image"
     );
     Ok(())
 }
@@ -1198,7 +1225,7 @@ fn write(
         .descriptor_type(ty(&d.kind));
     unsafe {
         match resource {
-            Resource::NullSampledSlot => {
+            Resource::NullSampledSlot | Resource::NullClassifierAux => {
                 let info = vk::DescriptorImageInfo::default()
                     .image_view(vk::ImageView::null())
                     .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
@@ -1380,6 +1407,8 @@ impl TiledPipeline {
                             .find(|p| p.stage == i && p.binding == d.binding)
                             .and_then(|p| p.ordered_views.first().copied());
                         check_null_sampled_slot(d, element, self.null_descriptor, first_view)
+                    } else if matches!(resource, Resource::NullClassifierAux) {
+                        check_null_classifier_aux(stage.shader, d, element, count, self.null_descriptor)
                     } else if matches!(resource, Resource::NullPlaneBuffer | Resource::NullPlaneTexel) {
                         check_null_plane(d, resource, element, count, self.null_descriptor)
                     } else {
@@ -1954,6 +1983,52 @@ mod tests {
             source: path(0x200, false),
             writable: false,
             detail: BindingDetail::RuntimeSampledImageCount { array_binding },
+        }
+    }
+
+    #[test]
+    fn null_classifier_aux_requires_cs123_single_static_float_read() {
+        let d = Descriptor {
+            source: ResourcePath::user(2, 0x110),
+            kind: array(1).kind,
+            ..scalar(1)
+        };
+        let shader = (5, 123);
+        assert!(check_null_classifier_aux(shader, &d, 0, 1, true).is_ok());
+        assert!(check_null_classifier_aux(shader, &d, 0, 1, false).is_err());
+        assert!(check_null_classifier_aux(shader, &d, 1, 1, true).is_err());
+        assert!(check_null_classifier_aux(shader, &d, 0, 2, true).is_err());
+        assert!(check_null_classifier_aux((1, 123), &d, 0, 1, true).is_err());
+        assert!(check_null_classifier_aux((5, 124), &d, 0, 1, true).is_err());
+        assert!(check_resource(&d, Resource::NullClassifierAux, &vk::PhysicalDeviceLimits::default()).is_err());
+        assert!(check_null_sampled_slot(&d, 0, true, Some(vk::ImageView::null())).is_err());
+        assert!(check_null_plane(&d, Resource::NullClassifierAux, 0, 1, true).is_err());
+        let mut dynamic = d.source.clone();
+        dynamic.dynamic = true;
+        let mut indirect = d.source.clone();
+        indirect.chain.push((0x40, false));
+        for invalid in [
+            Descriptor { source: dynamic, ..d.clone() },
+            Descriptor { source: indirect, ..d.clone() },
+            Descriptor { source: ResourcePath::user(0, 0x110), ..d.clone() },
+            Descriptor { source: ResourcePath::user(2, 0x10), ..d.clone() },
+            Descriptor { writable: true, ..d.clone() },
+            Descriptor { detail: array(1).detail, ..d.clone() },
+            Descriptor { kind: DescKind::StorageBuffer, ..d.clone() },
+        ] {
+            assert!(check_null_classifier_aux(shader, &invalid, 0, 1, true).is_err());
+        }
+        for (dim, arrayed, ms, comp) in [
+            (ImageDim::Cube, false, false, Comp::Float),
+            (ImageDim::D2, true, false, Comp::Float),
+            (ImageDim::D2, false, true, Comp::Float),
+            (ImageDim::D2, false, false, Comp::Uint),
+        ] {
+            let invalid = Descriptor {
+                kind: DescKind::SampledImage { dim, arrayed, ms, comp },
+                ..d.clone()
+            };
+            assert!(check_null_classifier_aux(shader, &invalid, 0, 1, true).is_err());
         }
     }
 

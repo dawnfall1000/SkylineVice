@@ -1300,7 +1300,7 @@ pub fn sampled_tile_volume(title: usize, backing: usize, record: usize)
     -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
 {
     let caller = sv_core::sym!("PrimTexfamilySite041FD982") as u32;
-    sampled_tile_root(title, backing, record, caller, 0x0050_0046, vk::Format::R32_UINT, |info, creation| {
+    sampled_tile_root(title, backing, record, caller, 0x0050_0046, vk::Format::R32_UINT, 1, |info, creation| {
         creation.image_type == vk::ImageType::TYPE_3D && creation.view_type == vk::ImageViewType::TYPE_3D
             && info.extent.depth == 13 && info.usage.contains(vk::ImageUsageFlags::STORAGE)
     })
@@ -1317,14 +1317,28 @@ pub fn sampled_tile_history(title: usize, backing: usize, record: usize, previou
     } else {
         (sv_core::sym!("PrimKeyedtargetAddress062FF19D") as u32, 0x0051_0046, vk::Format::A2B10G10R10_UNORM_PACK32)
     };
-    sampled_tile_root(title, backing, record, caller, key, format, |info, creation| {
+    sampled_tile_root(title, backing, record, caller, key, format, 1, |info, creation| {
         creation.image_type == vk::ImageType::TYPE_2D && creation.view_type == vk::ImageViewType::TYPE_2D
             && info.extent.depth == 1
     })
 }
 
+/// CS123 B499 reads the primary eight-level cascade mask selected at 00931024.
+/// The caller checks wrapper+8 and backing+28. This leases the whole sampled
+/// view without establishing which levels have been written.
+pub fn sampled_cascade_mask(title: usize, backing: usize, record: usize)
+    -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
+{
+    // The G4 symbol names the E8 instruction. The bare root stores its return VA.
+    let caller = sv_core::sym!("G4_keyed_image_R16G16_mip8_site") as u32 + 5;
+    sampled_tile_root(title, backing, record, caller, 0x007b_0036, vk::Format::R16G16_UNORM, 8, |info, creation| {
+        creation.image_type == vk::ImageType::TYPE_2D && creation.view_type == vk::ImageViewType::TYPE_2D
+            && info.extent.depth == 1 && info.usage.contains(vk::ImageUsageFlags::STORAGE)
+    })
+}
+
 fn sampled_tile_root(
-    title: usize, backing: usize, record: usize, caller: u32, key: u32, format: vk::Format,
+    title: usize, backing: usize, record: usize, caller: u32, key: u32, format: vk::Format, mips: u32,
     matches_shape: impl FnOnce(&KeyedImageInfo, &KeyedViewCreation) -> bool,
 ) -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
 {
@@ -1340,7 +1354,7 @@ fn sampled_tile_root(
         || creation.sampled != (format, vk::ImageUsageFlags::SAMPLED)
         || info.format != format || info.sampled_aspect != vk::ImageAspectFlags::COLOR
         || !info.usage.contains(vk::ImageUsageFlags::SAMPLED)
-        || info.mips != 1 || info.layers != 1
+        || info.mips != mips || info.layers != 1
         || info.extent.width == 0 || info.extent.height == 0
     {
         return Ok(None);
@@ -2185,6 +2199,73 @@ mod tests {
                 sampled_aspect: vk::ImageAspectFlags::DEPTH,
             },
         }
+    }
+
+    #[test]
+    fn cascade_mask_retains_all_eight_levels_of_the_live_bare_root() -> Result<()> {
+        use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+        let (title, backing) = (0xff01_01bc_74b5, 0xff02_01bc_74b5);
+        let record = backing + 0x60;
+        let caller = sv_core::sym!("PrimTexfamilySite01BC74B5") as u32;
+        assert_eq!(unsafe { route(title, root_entry_site(), title + PE + caller as usize, 0) },
+            Caller::Title(caller));
+        let lease: Arc<dyn Send + Sync> = Arc::new(());
+        let weak = Arc::downgrade(&lease);
+        let mut g = depth_generation(0, &lease);
+        g.caller = caller;
+        g.wrapper = None;
+        g.attachment = None;
+        g.info = KeyedImageInfo {
+            caller, key: 0x007b_0036, format: vk::Format::R16G16_UNORM, mips: 8,
+            sampled_aspect: vk::ImageAspectFlags::COLOR,
+            usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE, ..g.info
+        };
+        g.creation = Some(KeyedViewCreation {
+            image_type: vk::ImageType::TYPE_2D, view_type: vk::ImageViewType::TYPE_2D,
+            sampled: (g.info.format, vk::ImageUsageFlags::SAMPLED), attachment: None,
+        });
+        let lookup = || sampled_cascade_mask(title, backing, record);
+        let wrong: &[fn(&mut Generation)] = &[
+            |g| g.wrapper = Some(0x1234),
+            |g| g.caller -= 5,
+            |g| g.info.caller -= 5,
+            |g| g.info.key += 1,
+            |g| g.info.mips = 1,
+            |g| g.info.mips = 9,
+            |g| g.info.layers = 2,
+            |g| g.info.extent.depth = 2,
+            |g| g.info.format = vk::Format::R16G16_UINT,
+            |g| g.info.sampled_aspect = vk::ImageAspectFlags::DEPTH,
+            |g| g.info.usage = vk::ImageUsageFlags::SAMPLED,
+            |g| g.info.usage = vk::ImageUsageFlags::STORAGE,
+            |g| g.creation.as_mut().unwrap().view_type = vk::ImageViewType::TYPE_2D_ARRAY,
+            |g| g.creation.as_mut().unwrap().image_type = vk::ImageType::TYPE_3D,
+        ];
+        for (i, change) in wrong.iter().enumerate() {
+            let mut other = Generation { lease: g.lease.clone(), ..g };
+            change(&mut other);
+            TEXTURES.lock().unwrap().insert((title, backing), other);
+            assert!(lookup()?.is_none(), "accepted case {i}");
+        }
+        let expected = (g.image, g.sampled.unwrap());
+        TEXTURES.lock().unwrap().insert((title, backing), g);
+        assert!(sampled_cascade_mask(title, backing, record + 8)?.is_none());
+        assert!(sampled_cascade_mask(title + 1, backing, record)?.is_none());
+        let Some(NativeBinding::Image { image, view, role: ImageRole::Sampled,
+            format: vk::Format::R16G16_UNORM, dimensions, range, lease: retained, .. }) = lookup()?
+        else { panic!("missing cascade mask") };
+        assert_eq!((image, view), expected);
+        assert_eq!(dimensions, (8, 1));
+        assert_eq!(range.aspect_mask, vk::ImageAspectFlags::COLOR);
+        assert_eq!((range.base_mip_level, range.level_count, range.base_array_layer, range.layer_count), (0, 8, 0, 1));
+        assert!(Arc::ptr_eq(&lease, &retained));
+        drop(lease);
+        assert!(weak.upgrade().is_some());
+        drop(retained);
+        assert!(lookup().unwrap_err().to_string().contains("expired"));
+        retire(title, backing, |_, _| Ok(()))?;
+        assert!(lookup()?.is_none());
+        Ok(())
     }
 
     #[test]

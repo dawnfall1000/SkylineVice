@@ -667,8 +667,9 @@ fn select_classifier(t: &dyn TitleRead, owner: u64) -> Result<ClassifierSelect> 
 
 /// 0643AC90:163-222: the aux view records bound for each aux semantic, or the
 /// named reason none is (gate false: stock binds nothing and keeps old slots).
-fn aux_records(t: &dyn TitleRead, s: &ClassifierSelect) -> Result<Vec<(u32, Result<u64, String>)>> {
+fn aux_records(t: &dyn TitleRead, s: &ClassifierSelect, empty_aux: &mut bool) -> Result<Vec<(u32, Result<u64, String>)>> {
     const HASHES: [u32; 5] = [0x58CD_9863, 0x0022_633C, 0xB6B5_539D, 0x8B20_5622, 0xF1B1_F44E];
+    *empty_aux = false;
     if !s.gate {
         return Ok(HASHES
             .into_iter()
@@ -701,6 +702,9 @@ fn aux_records(t: &dyn TitleRead, s: &ClassifierSelect) -> Result<Vec<(u32, Resu
         .into_iter()
         .map(|(h, at)| {
             let record = t.u64(Addr::Ptr(at))?;
+            if h == HASHES[2] {
+                *empty_aux = record == 0;
+            }
             Ok((
                 h,
                 if record == 0 {
@@ -1387,6 +1391,7 @@ fn classifier(
     parity: u32,
     owner: u64,
     frame_row: &mut Option<Result<sv_prim::bind_tables::ring::RingSlice, String>>,
+    empty_word: &mut Option<u16>,
 ) -> Result<u32> {
     let s = select_classifier(t, owner)?;
     let key = active_frame()?;
@@ -1442,7 +1447,8 @@ fn classifier(
         None,
     ));
     // 3.6: aux views after the gate and the 1.d selection.
-    for (hash, record) in aux_records(t, &s)? {
+    let mut empty_aux = false;
+    for (hash, record) in aux_records(t, &s, &mut empty_aux)? {
         images.push((hash, record.map(|r| (r, r)), true, None));
     }
     for (hash, record, storage, water) in images {
@@ -1587,6 +1593,11 @@ fn classifier(
         )
     });
     publish(key, frame, |slot| slot.initialized = Some(initialized))?;
+    // 0643AE27..48 publishes even a null +270 when the semantic is enabled.
+    // Keep the exact clear-time word with this job, never infer null from a failed lookup.
+    if empty_aux {
+        *empty_word = words.get(&0xB6B5_539D).and_then(|w| w.as_ref().ok()).copied().filter(|w| *w != 0);
+    }
     Ok(1)
 }
 
@@ -1729,10 +1740,11 @@ pub(super) fn record(
     let mut recorded = 0;
     let mut failures = Vec::new();
     let mut frame_row = None;
+    let mut empty_word = None;
     for step in steps(selection) {
         let result = match step {
             Step::MinMax => minmax(t, image, base, parity),
-            Step::Classifier => classifier(ctx, t, image, base, parity, owner, &mut frame_row),
+            Step::Classifier => classifier(ctx, t, image, base, parity, owner, &mut frame_row, &mut empty_word),
             Step::Processing => {
                 processing(ctx, t, image, base, parity, owner, false, &mut frame_row)
             }
@@ -1748,7 +1760,7 @@ pub(super) fn record(
     // state is captured here. The MainView job runs row 99 after the material dispatches.
     match super::classifier_lights::selected_owner(t) {
         Ok(Some(selected)) if selected == owner => {
-            match super::cascade_classify_live::capture(ctx, t, image, parity, base, owner) {
+            match super::cascade_classify_live::capture(ctx, t, image, parity, base, owner, empty_word) {
                 Ok(()) => {}
                 Err(e) => failures.push(format!("rows 88/89: {e:#}")),
             }
@@ -1836,7 +1848,9 @@ mod tests {
     fn aux_gate_false_refuses_every_aux_view_by_name() -> Result<()> {
         let t = aux_title(0, 0x9000);
         let s = select_classifier(&t, OWNER)?;
-        let records = aux_records(&t, &s)?;
+        let mut empty = true;
+        let records = aux_records(&t, &s, &mut empty)?;
+        assert!(!empty);
         let hashes: Vec<u32> = records.iter().map(|(h, _)| *h).collect();
         assert_eq!(
             hashes,
@@ -1864,7 +1878,7 @@ mod tests {
             t.put_u64(Addr::Ptr(AUX + off), record);
         }
         let narrow = |t: &FakeTitle| -> Result<Vec<(u32, Result<u64, String>)>> {
-            aux_records(t, &select_classifier(t, OWNER)?)
+            aux_records(t, &select_classifier(t, OWNER)?, &mut false)
         };
         for (flag, half) in [(0, 1), (1, 0)] {
             t.put_u8(Addr::Ptr(AUX + 0xF), flag);
@@ -1881,6 +1895,13 @@ mod tests {
         assert_eq!(r[2], (0xB6B5_539D, Ok(0xA270)));
         assert_eq!(r[3], (0x8B20_5622, Err("aux+0x290 record null".to_owned())));
         assert_eq!(r[4], (0xF1B1_F44E, Ok(0xA2C0)));
+        let mut empty = true;
+        let s = select_classifier(&t, OWNER)?;
+        aux_records(&t, &s, &mut empty)?;
+        assert!(!empty);
+        t.put_u64(Addr::Ptr(AUX + 0x270), 0);
+        aux_records(&t, &s, &mut empty)?;
+        assert!(empty);
         // +0x11 == 1 needs the aux state +0x184 == 1.
         let state = 0x30000;
         t.put_u8(Addr::Ptr(AUX + 0x11), 1);

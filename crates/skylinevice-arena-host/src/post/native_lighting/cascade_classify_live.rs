@@ -91,6 +91,8 @@ const H_AUX_CONSTANTS: u32 = 0x3BA9_CBF7;
 // 0252BFFB builds class-zero words from the array at 09E1B0D0.
 const FULL_MASK: u32 = 0xC98A_8B9B;
 const CLUSTER_DEPTH: u32 = 0x512C_3DD2;
+const OWNER_DEPTH: u32 = 0x1A24_A439;
+const OWNER_DEPTH_GATE: u32 = 0x0BED_0A60;
 
 fn inherited_sample(
     hash: u32,
@@ -99,12 +101,14 @@ fn inherited_sample(
     path: &ResourcePath,
     kind: &DescKind,
 ) -> Result<()> {
-    let (offset, expected) = match hash {
-        FULL_MASK => (0x90, Comp::Uint),
-        CLUSTER_DEPTH => (0xd0, Comp::Float),
-        _ => bail!("unknown inherited classifier image {hash:08X}"),
+    let (root, offset, expected) = match (ordinal, hash) {
+        (124, FULL_MASK) => (4, 0x90, Comp::Uint),
+        (124, CLUSTER_DEPTH) => (4, 0xd0, Comp::Float),
+        (123, OWNER_DEPTH) => (0, 0x3a0, Comp::Float),
+        (124, OWNER_DEPTH) => (2, 0x3a0, Comp::Float),
+        _ => bail!("unknown CS{ordinal} inherited classifier image {hash:08X}"),
     };
-    ensure!(ordinal == 124 && table == Table::B && *path == ResourcePath::user(4, offset)
+    ensure!(table == Table::B && *path == ResourcePath::user(root, offset)
         && matches!(kind, DescKind::SampledImage { dim: sv_shader::ImageDim::D2, arrayed: false,
             ms: false, comp } if *comp == expected),
         "CS{ordinal} {hash:08X} unexpected inherited sample {table:?} {path:?} {kind:?}");
@@ -126,12 +130,15 @@ const REMAP_KEY: u32 = 0;
 
 /// Owner semantic words (u16 at owner+offset) of contract N section 3 that 0643B3A0 /
 /// 0643BEE0 read; stock binds a slot only when its word is nonzero.
-const OWNER_WORDS: [(u32, u64); 18] = [
+const H_EMPTY_AUX: u32 = 0xB6B5_539D;
+const OWNER_WORDS: [(u32, u64); 20] = [
+    (H_EMPTY_AUX, 0x7E),
     (0x7BBD_A276, 0x6A),
     (0xD539_CE53, 0x6E),
     (0xDBF6_3774, 0x70),
     (0xC60D_A90E, 0x72),
     (H_DIRECTIONAL, 0x74),
+    (OWNER_DEPTH, 0x8A), // 02996703 lookup, 0299671A store
     (H_SECOND_TILE, 0x8C),
     (H_BF00008, 0x94),
     (H_MOTION0, 0x96),
@@ -146,6 +153,16 @@ const OWNER_WORDS: [(u32, u64); 18] = [
     (lights::BOUNDS_ID, lights::OWNER_BOUNDS_WORD),
     (lights::MASK_ID, lights::OWNER_MASK_WORD),
 ];
+
+/// 0092FD94 / 00930423 gate both publications. 0092FF32 / 009305BA
+/// read owner+8A, then 0092FF3F / 009305C7 select the same BF1A470
+/// primary as CS2712. Reuse its frame-checked lease only on that path.
+fn owner_depth(t: &dyn TitleRead, owner: u64, sources: &BTreeMap<u32, Src>) -> Result<Src> {
+    ensure!(t.u64(Addr::Global(OWNER_DEPTH_GATE))? != 0, "1A24A439 disabled by BED0A60");
+    let selected = t.u64(Addr::Global(title::CLASSIFIER_OWNER_CELL))?;
+    ensure!(selected != 0 && selected == owner, "1A24A439 owner {selected:#x} differs from {owner:#x}");
+    sources.get(&CLUSTER_DEPTH).cloned().context("missing CS2712 scene 19 primary")
+}
 
 /// ClassifierOwner fields bound by semantic (contract N section 3 owner words).
 const OWNED: [(u32, u32); 5] = [
@@ -214,6 +231,7 @@ pub(crate) struct PendingClassification {
     parity: u32,
     base: u32,
     owner: u64,
+    empty_word: Option<u16>,
     rows: Captured<Row88, (ShadowPayloads, Result<RingSlice>), ClassifierLights>,
 }
 
@@ -225,6 +243,7 @@ pub(super) fn capture(
     parity: u32,
     base: u32,
     owner: u64,
+    empty_word: Option<u16>,
 ) -> Result<()> {
     let key = super::cascade_live::active_frame()?;
     let captured = run_rows(
@@ -246,7 +265,7 @@ pub(super) fn capture(
     );
     let (binds, _) = crate::native_mainview::job::services(ctx).context("MV-08 classifier capture")?;
     binds.classification = Some(Box::new(PendingClassification {
-        image, key, parity, base, owner, rows: captured,
+        image, key, parity, base, owner, empty_word, rows: captured,
     }));
     Ok(())
 }
@@ -264,7 +283,7 @@ pub(crate) fn finish_classification(
     let title = title::LiveTitle { image };
     // Preserve independent ready work if preparation is incomplete. Once
     // recording begins, command and synchronization failures must propagate.
-    match row99(ctx, &title, image, pending.parity, pending.base, pending.owner, pending.rows, mask) {
+    match row99(ctx, &title, image, pending.parity, pending.base, pending.owner, pending.empty_word, pending.rows, mask) {
         Ok(record) => record().map(|_| ()),
         Err(e) => {
             super::log_once("mv08-classifier-omitted", || format!("MV-08 row 99 omitted: {e:#}"));
@@ -375,6 +394,7 @@ pub(super) fn picks(t: &dyn TitleRead, owner: u64) -> Result<[(u32, ViewPick); 6
 /// One resolved classifier input, or the named reason it is not.
 #[derive(Clone)]
 enum Src {
+    EmptyClassifierAux,
     /// Read-only sampled scene input (image tracker admission).
     Scene(ImageInput),
     /// Image with a producer receipt (A4A0), or a written storage view (7FE58838, F937ECB3)
@@ -567,8 +587,14 @@ impl<'a> Packer<'a> {
             ensure!(word >> 2 == slot, "{hash:08x} stock word {word:#x} is not linked slot {slot}");
         }
         self.joined.push(format!("{}={hash:08x}", d.source.key()));
-        if matches!(hash, FULL_MASK | CLUSTER_DEPTH) {
+        if matches!(hash, FULL_MASK | CLUSTER_DEPTH | OWNER_DEPTH) {
             inherited_sample(hash, self.ordinal, table, &d.source, &d.kind)?;
+        }
+        if hash == H_EMPTY_AUX {
+            ensure!(self.ordinal == 123 && table == Table::D && slot == 122
+                && d.source == ResourcePath::user(2, 0x110) && !d.writable
+                && matches!(d.kind, DescKind::SampledImage { dim: sv_shader::ImageDim::D2,
+                    arrayed: false, ms: false, comp: Comp::Float }), "unexpected D122 reflection");
         }
         if hash == H_AUX_CONSTANTS {
             ensure!(self.ordinal == 123 && table == Table::F && d.source.user_sgpr == 0
@@ -617,6 +643,10 @@ impl<'a> Packer<'a> {
                 };
                 let binding = (|| -> Result<NativeBinding> {
                     if self.ordinal == 123 {
+                        if wrapper != 0 && hash == 0x8144_66D0 {
+                            ensure!(comp == Comp::Float, "CS123 cascade mask expected float, got {comp:?}");
+                            return super::cascade_storage::primary_mask(self.image, backing, record);
+                        }
                         if wrapper != 0 {
                             if let Some(b) = sv_prim::startup_prim_keyedtarget::sampled_wrapper(
                                 self.image, backing, wrapper, record,
@@ -721,6 +751,13 @@ impl<'a> Packer<'a> {
 
     fn bind(&mut self, d: &sv_shader::Descriptor, hash: u32, source: &Src) -> Result<()> {
         match source {
+            Src::EmptyClassifierAux => {
+                self.bindings.push(Binding {
+                    binding: d.binding, source: d.source.clone(),
+                    resource: Resource::NullClassifierAux, lease: Arc::new(()),
+                });
+                self.uses.push(InputUse::EmptyClassifierAux { path: d.source.clone() });
+            }
             Src::Refused(why) => bail!("{hash:08x}: {why}"),
             Src::Ring(slice) => self.ring(d, hash, slice)?,
             Src::Lights {
@@ -1013,6 +1050,7 @@ fn row99(
     parity: u32,
     base: u32,
     owner_va: u64,
+    empty_word: Option<u16>,
     captured: Captured<Row88, (ShadowPayloads, Result<RingSlice>), ClassifierLights>,
     mask: Option<(usize, NativeBinding)>,
 ) -> Result<impl FnOnce() -> Result<u32> + use<>> {
@@ -1135,6 +1173,13 @@ fn row99(
         });
         sources.insert(hash, source.unwrap_or_else(|e| Src::Refused(format!("{hash:08X}: {e:#}"))));
     }
+    let aux = match empty_word {
+        Some(id) if words.get(&H_EMPTY_AUX) == Some(&Ok(id)) => Src::EmptyClassifierAux,
+        _ => Src::Refused("no matching explicit empty D122 from the classifier clear".into()),
+    };
+    sources.insert(H_EMPTY_AUX, aux);
+    let depth = owner_depth(t, owner_va, &sources).unwrap_or_else(|e| Src::Refused(format!("{e:#}")));
+    sources.insert(OWNER_DEPTH, depth);
     // Keep the selected owners alive through validation. The writable view
     // cannot be submitted until its write is tracked through CPU retirement.
     let device = crate::vk_device::lock_renderer_pool()?
@@ -1432,6 +1477,63 @@ mod tests {
     const OWNER: u64 = 0x10000;
 
     #[test]
+    fn owner_depth_requires_the_qword_gate_and_selected_owner() -> Result<()> {
+        let mut t = FakeTitle::default();
+        let image = ImageInput {
+            engine_backing: 0x20000,
+            publication: NonZeroU64::new(3).unwrap(),
+            image: vk::Image::from_raw(1),
+            view: vk::ImageView::from_raw(2),
+            format: vk::Format::R32G32_SFLOAT,
+            usage: vk::ImageUsageFlags::SAMPLED,
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+            total_mips: 1,
+            total_layers: 1,
+            backing_extent: [16, 16],
+            lease: Arc::new(1u8),
+        };
+        let sources = BTreeMap::from([(CLUSTER_DEPTH, Src::Scene(image.clone()))]);
+        t.put_u64(Addr::Global(title::CLASSIFIER_OWNER_CELL), OWNER);
+        assert!(owner_depth(&t, OWNER, &sources).is_err());
+        t.put_u64(Addr::Global(OWNER_DEPTH_GATE), 1 << 32);
+        assert!(owner_depth(&t, OWNER + 8, &sources).is_err());
+        assert!(owner_depth(&t, OWNER, &BTreeMap::new()).is_err());
+        let Src::Scene(alias) = owner_depth(&t, OWNER, &sources)? else { panic!("missing scene 19") };
+        assert!(Arc::ptr_eq(&alias.lease, &image.lease));
+        assert_eq!((alias.view, alias.publication), (image.view, image.publication));
+        t.put_u64(Addr::Global(title::CLASSIFIER_OWNER_CELL), 0);
+        assert!(owner_depth(&t, 0, &sources).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn owner_depth_uses_only_the_two_b529_links() {
+        use sv_shader::ImageDim;
+        let image = |dim, arrayed, ms, comp| DescKind::SampledImage { dim, arrayed, ms, comp };
+        let valid = image(ImageDim::D2, false, false, Comp::Float);
+        for (ordinal, root) in [(123, 0), (124, 2)] {
+            let path = ResourcePath::user(root, 0x3a0);
+            let check = |table, path: &ResourcePath, kind: &DescKind| {
+                inherited_sample(OWNER_DEPTH, ordinal, table, path, kind)
+            };
+            assert!(check(Table::B, &path, &valid).is_ok());
+            assert!(check(Table::A, &path, &valid).is_err());
+            assert!(check(Table::B, &ResourcePath::user(root ^ 2, 0x3a0), &valid).is_err());
+            assert!(check(Table::B, &ResourcePath::user(root, 0x3c0), &valid).is_err());
+            for wrong in [
+                image(ImageDim::D3, false, false, Comp::Float),
+                image(ImageDim::D2, true, false, Comp::Float),
+                image(ImageDim::D2, false, true, Comp::Float),
+                image(ImageDim::D2, false, false, Comp::Uint),
+            ] {
+                assert!(check(Table::B, &path, &wrong).is_err());
+            }
+            assert!(inherited_sample(OWNER_DEPTH, 125, Table::B, &path, &valid).is_err());
+        }
+    }
+
+    #[test]
     fn cs124_inherited_inputs_are_distinct() {
         for (hash, offset, comp) in [(FULL_MASK, 0x90, Comp::Uint), (CLUSTER_DEPTH, 0xd0, Comp::Float)] {
             let path = ResourcePath::user(4, offset);
@@ -1649,6 +1751,7 @@ mod tests {
         assert_eq!(owned(0x5D60_8F34), Some(0x48));
         assert_eq!(owned(H_CONSTANTS), None);
         let word = |h| OWNER_WORDS.iter().find(|(x, _)| *x == h).map(|(_, o)| *o);
+        assert_eq!(word(OWNER_DEPTH), Some(0x8A));
         assert_eq!(word(H_SECOND_TILE), Some(0x8C));
         assert_eq!(word(H_BF00008), Some(0x94));
         assert_eq!(word(H_MOTION0), Some(0x96));

@@ -1226,6 +1226,11 @@ pub enum InputUse {
         path: ResourcePath,
         upload: Arc<QuadUpload>,
     },
+    /// 0643AE48 and 08526A19 explicitly clear D122. CS123 samples a
+    /// null descriptor with no image, producer receipt or backing lease.
+    EmptyClassifierAux {
+        path: ResourcePath,
+    },
     /// A typed texel view of immutable host-written ring bytes (the CS123 light
     /// arrays 7DB0A16B / 8360B569, 0643B3A0 `UploadAndBindTransientBufferViewDcb`).
     /// Host visibility as [`InputUse::Ring`]; the view is owned by `texel`.
@@ -1286,6 +1291,9 @@ pub enum InputUse {
 pub(super) fn scene_input_admitted(program: ShadowProgram, usage: &InputUse) -> bool {
     use ClassifierKernel::{UnifiedClearRaster, UnifiedClearRay};
     match usage {
+        InputUse::EmptyClassifierAux { path } =>
+            program == ShadowProgram::Classifier(ClassifierKernel::ClassifyTiles)
+                && *path == ResourcePath::user(2, 0x110),
         InputUse::StreamedSample { .. } =>
             program == ShadowProgram::Classifier(ClassifierKernel::BalanceCost),
         InputUse::SceneImage { write, .. } => match program {
@@ -1316,6 +1324,7 @@ impl InputUse {
             | Self::StreamedSample { path, .. }
             | Self::Ring { path, .. }
             | Self::RingTexel { path, .. }
+            | Self::EmptyClassifierAux { path }
             | Self::Planes { path, .. } => path,
         }
     }
@@ -1325,6 +1334,24 @@ pub struct BindingPacket {
     pub bindings: Vec<Binding>,
     pub push: Vec<u32>,
     pub uses: Vec<InputUse>,
+}
+
+fn validate_scene_inputs(program: ShadowProgram, packet: &BindingPacket) -> Result<()> {
+    for usage in &packet.uses {
+        ensure!(
+            scene_input_admitted(program, usage),
+            "scene input {:?} not admitted for {program:?}",
+            usage.path()
+        );
+        if matches!(usage, InputUse::EmptyClassifierAux { .. }) {
+            ensure!(
+                packet.uses.iter().filter(|u| u.path() == usage.path()).count() == 1
+                    && packet.bindings.iter().filter(|b| &b.source == usage.path()).count() == 1,
+                "CS123 null D122 requires exactly one sampled binding at USER[2]+0x110"
+            );
+        }
+    }
+    Ok(())
 }
 
 pub struct DeviceInputs<'a> {
@@ -1530,20 +1557,10 @@ impl PreparedCompute {
                 || !packet.uses.iter().any(|u| matches!(u, InputUse::Tracked { .. })),
             "tracked same-backing admission is limited to processing dispatches"
         );
-        if let Some(refused) = packet
-            .uses
-            .iter()
-            .find(|u| !scene_input_admitted(program, u))
-        {
-            bail!(
-                "scene input {:?} not admitted for {program:?}: CS121/CS122 may keep read-write \
-                 scene views; CS123..CS130 and CS137..CS154 admit read-only scene inputs only",
-                refused.path()
-            );
-        }
         if let Some(s) = &source {
             s.bind(&lowered, &mut packet)?;
         }
+        validate_scene_inputs(program, &packet)?;
         // AA3c: the declared Sampled Type follows the resolved native views
         // (VUID-vkCmdDispatch-format-07753). A differing signature lowers its
         // variant lazily; the packet adopts its declarations, then the shared
@@ -1656,6 +1673,7 @@ impl PreparedCompute {
             "CS124 selected source differs from its immutable transformed identity"
         );
         // The balance stage keeps its producer requirement for every image.
+        validate_scene_inputs(ShadowProgram::Classifier(ClassifierKernel::BalanceCost), &packet)?;
         validate_feedback(ShadowProgram::Classifier(ClassifierKernel::BalanceCost), &packet)?;
         validate_packet(&packet, &StorageWrites::default())?;
         let list = selected
@@ -2088,6 +2106,15 @@ fn validate_packet(packet: &BindingPacket, writes: &StorageWrites) -> Result<()>
 }
 fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> Result<()> {
     match (usage, binding.resource) {
+        (InputUse::EmptyClassifierAux { path }, Resource::NullClassifierAux) => {
+            ensure!(
+                *path == ResourcePath::user(2, 0x110)
+                    && binding.source == *path
+                    && !writes.write_only.contains(path)
+                    && !writes.preserving.contains(path),
+                "CS123 null D122 requires read-only USER[2]+0x110"
+            );
+        }
         (
             InputUse::Buffer {
                 span,
@@ -2355,6 +2382,70 @@ fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> 
         _ => bail!("shadow binding/use kind or array contract is unsupported"),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod empty_classifier_aux_tests {
+    use super::*;
+
+    const CLASSIFY: ShadowProgram = ShadowProgram::Classifier(ClassifierKernel::ClassifyTiles);
+
+    fn packet(path: ResourcePath) -> BindingPacket {
+        BindingPacket {
+            bindings: vec![Binding {
+                source: path.clone(),
+                binding: 7,
+                resource: Resource::NullClassifierAux,
+                lease: Arc::new(()),
+            }],
+            uses: vec![InputUse::EmptyClassifierAux { path }],
+            push: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn null_sample_has_no_typed_view_or_signature_and_is_scoped_to_cs123() -> Result<()> {
+        let mut p = packet(ResourcePath::user(2, 0x110));
+        validate_scene_inputs(CLASSIFY, &p)?;
+        validate_packet(&p, &StorageWrites::default())?;
+        assert!(typed_view(&p.bindings[0].resource).is_none());
+        assert!(dispatch_signature(&p.bindings)?.0.is_empty());
+        assert!(component_refusals(&p.bindings).is_empty());
+        for program in [
+            ShadowProgram::Classifier(ClassifierKernel::BalanceCost),
+            ShadowProgram::Classifier(ClassifierKernel::UnifiedClearRaster),
+            ShadowProgram::Processing(131),
+        ] {
+            assert!(validate_scene_inputs(program, &p).is_err());
+        }
+        p.uses.push(InputUse::EmptyClassifierAux { path: ResourcePath::user(2, 0x110) });
+        assert!(validate_scene_inputs(CLASSIFY, &p).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn null_aux_rejects_other_slots_writes_and_other_null_resources() {
+        let writes = StorageWrites::default();
+        let mut dynamic = ResourcePath::user(2, 0x110);
+        dynamic.dynamic = true;
+        for path in [ResourcePath::user(0, 0x110), ResourcePath::user(2, 0x10), dynamic] {
+            let p = packet(path);
+            assert!(validate_scene_inputs(CLASSIFY, &p).is_err());
+            assert!(validate_packet(&p, &writes).is_err());
+        }
+        let path = ResourcePath::user(2, 0x110);
+        let mut p = packet(path.clone());
+        let mut output = StorageWrites::default();
+        output.write_only.push(path.clone());
+        assert!(validate_packet(&p, &output).is_err());
+        for other in [Resource::NullPlaneBuffer, Resource::NullPlaneTexel, Resource::NullSampledSlot] {
+            p.bindings[0].resource = other;
+            assert!(validate_packet(&p, &writes).is_err());
+        }
+        p.bindings[0].resource = Resource::NullClassifierAux;
+        p.uses[0] = InputUse::Planes { path, upload: QuadUpload::cleared() };
+        assert!(validate_packet(&p, &writes).is_err());
+    }
 }
 
 /// One-shot ownership of a native content generation. Failed recordings stay
@@ -3479,7 +3570,8 @@ fn preflight_dependencies(
                     "immutable mounted sample requires its real upload graphics family"
                 );
             }
-            InputUse::Ring { .. } | InputUse::RingTexel { .. } | InputUse::Planes { .. } => {}
+            InputUse::Ring { .. } | InputUse::RingTexel { .. } | InputUse::Planes { .. }
+            | InputUse::EmptyClassifierAux { .. } => {}
             InputUse::Image {
                 image,
                 dependency: Some(d),
@@ -3908,6 +4000,7 @@ fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
             InputUse::MountedSample { sample, .. } => sample.lease(),
             InputUse::StreamedSample { sample, .. } => sample.lease(),
             InputUse::Ring { slice, .. } => &slice.lease,
+            InputUse::EmptyClassifierAux { .. } => continue,
             InputUse::Planes { upload, .. } => {
                 (rec.retain)(upload.clone())?;
                 continue;
@@ -3966,7 +4059,8 @@ fn transition_inputs(
             // actual bytes; implicit host-write submission visibility applies.
             InputUse::MountedSample { .. } => {} // already uploaded; never UNDEFINED-discard it
             InputUse::StreamedSample { sample, .. } => sample.apply(rec, image_base)?,
-            InputUse::Ring { .. } | InputUse::RingTexel { .. } | InputUse::Planes { .. } => {}
+            InputUse::Ring { .. } | InputUse::RingTexel { .. } | InputUse::Planes { .. }
+            | InputUse::EmptyClassifierAux { .. } => {}
             InputUse::Buffer {
                 span,
                 buffer,

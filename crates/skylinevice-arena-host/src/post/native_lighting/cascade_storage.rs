@@ -118,6 +118,32 @@ pub(super) fn acquire(
     Ok(input)
 }
 
+/// CS123 814466D0 uses the root's inline primary at +60h, distinct
+/// from the four-level alias at +6210. Keep both the factory generation
+/// and its pass-70 placement until the consumer's frame retires.
+pub(super) fn primary_mask(image: usize, backing: usize, record: usize)
+    -> Result<crate::startup_reader_chokes::NativeBinding>
+{
+    use crate::sched::row252_placement::{Residence, resolve_transient};
+    use crate::startup_reader_chokes::NativeBinding;
+    let mut binding = sv_prim::startup_prim_keyedtarget::sampled_cascade_mask(image, backing, record)?
+        .context("missing eight-level cascade primary at 01BC74B0")?;
+    let placed = resolve_transient(image as *const u8, TransientKey::Guest { backing }, PASS)?;
+    let NativeBinding::Image { image, format, extent, usage, range, dimensions, lease, .. } = &mut binding
+        else { bail!("cascade primary is not an image") };
+    ensure!(placed.residence == Residence::Prebound
+        && placed.descriptor.generation == placed.generation
+        && matches!(placed.handle, PlacedHandle::Image {
+            image: handle, format: f, extent: size, depth, layers, mip_levels, usage: flags
+        } if handle == *image && f == *format && size.width == extent.width
+            && size.height == extent.height && depth == extent.depth
+            && (mip_levels, layers) == *dimensions && flags.contains(vk::ImageUsageFlags::SAMPLED)),
+        "cascade primary differs from row 252 placement {placed:?}");
+    sampled_range(extent.depth, dimensions.1, *usage, *format, *range)?;
+    *lease = Arc::new((lease.clone(), placed));
+    Ok(binding)
+}
+
 /// A sampled cascade view (B9E/BA0 of 0644AFF0). Same placement, pass window
 /// and lease as `acquire`, but keeps the wrapper's whole mip range: the
 /// sampled kernels may address any level of the chain the wrapper names.
