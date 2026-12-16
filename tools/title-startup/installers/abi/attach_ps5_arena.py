@@ -13,7 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
-from installers.symbols import ANYPS5_TLS_INDEX_RVA, SIDECAR, pe_sym, select_cli, sym, table, write_runtime
+from installers.symbols import ANYPS5_TLS_INDEX_RVA, PE_BIAS, SIDECAR, pe_sym, select_cli, sym, table, write_runtime
 if __name__ == "__main__":
     select_cli()
 
@@ -382,6 +382,27 @@ _AA_CUTS = (
     pe_sym("BuildAuxiliaryColorTargetView"),
     pe_sym("ConstructTextureViewOfExistingBacking"),
 )
+
+
+_ROW22_EXPORT = b"skylinevice_bind_row22_textures"
+
+
+def _install_row22_textures(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
+    """Replace the shared publisher once. Both stock calls discard its return value."""
+    entry = 0x02349720 + PE_BIAS
+    original = "554889e55350"
+    for rva, expected in ((entry, original), (0x02349709 + PE_BIAS, "e812000000"),
+                          (0x02349ED2 + PE_BIAS, "e849f8ffff")):
+        if read_instructions(rva, len(expected) // 2) != bytes.fromhex(expected):
+            raise ValueError(f"Unexpected row 22 instructions at PE RVA {rva:#x}")
+    thunk = scene_code_rva + len(scene_code)
+    code = bytearray.fromhex("488d3d")  # lea rdi, [image]
+    code.extend(struct.pack("<i", -(thunk + 7)))
+    code.extend(bytes.fromhex("4883ec08ff15"))  # SysV alignment, call [IAT]
+    code.extend(struct.pack("<i", export_iat_rva(_ROW22_EXPORT) - (thunk + len(code) + 4)))
+    code.extend(bytes.fromhex("4883c40883f80174020f0bc3"))  # restore rsp, require eax == 1, ret
+    app_retarget(entry, original, thunk, b"\xe9")
+    scene_code.extend(code)
 
 
 def _verify_shared_owners(read_instructions, anchors, cuts, installed, code_range):
@@ -797,6 +818,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + TEXTURE_SLOT_FINALIZE
         + (b"skylinevice_mainview_rt_access",)
         + (b"skylinevice_retire_regular_context",)
+        + (_ROW22_EXPORT,)
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -5147,6 +5169,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     jump(thunk, resume)
     scene_code.extend(code)
     app_retarget(site, original[:7].hex(), thunk, b"\xe9")
+
+    _install_row22_textures(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
     raw_size = align_up(len(payload), file_align)
     data.extend(bytes(raw - len(data)))

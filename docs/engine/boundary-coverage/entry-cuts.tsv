@@ -34,3 +34,4 @@ entry	scope	stock_prefix	reason	evidence
 00920B80	partial	554889e54157	Unclaimed scheduled dispatch resumes at 00920B88	tools/title-startup/installers/prim/attach_ps5_menu_emitters.py
 0197A7F0	partial	554157415653	Unclaimed configuration resumes at 0197A7F6	tools/title-startup/installers/sched/attach_ps5_row180_passtables.py
 062FDC60	whole	554889e54156	Shared weathering flags and source declarations, C12 and C0 publication and release. Classifier returns on success only.	tools/title-startup/installers/sched/attach_ps5_weathering_tile_access.py
+02349720	whole	554889e55350	Both row 22 publications snapshot texture and raw C0 records for graphics and the present companion. No replay.	tools/title-startup/installers/abi/attach_ps5_arena.py:_install_row22_textures

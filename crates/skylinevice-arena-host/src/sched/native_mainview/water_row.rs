@@ -6,6 +6,33 @@ use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
 use sv_prim::bind_tables::{BindTables, Bound, Route, SlotClass};
 
+/// 02349709 and 02349ED2 both publish row 22. Resolve every selected
+/// wrapper now, including the two raw records, before the next row update.
+///
+/// # Safety
+/// Called from the installed 02349720 entry on the owning title thread.
+/// The image, guest TLS and selected texture wrappers must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_bind_row22_textures(image: usize) -> u32 {
+    sv_core::startup_guard_log::effect_bridge_result("02349720 water textures", || {
+        let mem = ImageMemory::live()?;
+        ensure!(mem.global(0) == image.checked_add(crate::native_geometry::title_mem::PE_BIAS)
+            .context("row 22 image overflow")?, "row 22 title image changed");
+        // SAFETY: this is the current title thread and the attached image.
+        let (tls, _) = unsafe { crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(image) };
+        ensure!(tls != 0, "row 22 texture selection requires guest TLS");
+        let records = super::water_row_textures::snapshot(&mem, tls)?;
+        crate::native_render_phase::publish_graphics(image, "02349720", move |tables| {
+            records.apply(tables)?;
+            sv_core::startup_guard_log::observe_once("row 22 texture entry", 0x0234_9720, || {
+                "02349720 applied billboard and water bindings to the active worker".into()
+            });
+            Ok(())
+        })?;
+        Ok(1)
+    }).unwrap_or(0)
+}
+
 fn instances(
     mem: &mut dyn TitleMemory,
     env: JobEnv,

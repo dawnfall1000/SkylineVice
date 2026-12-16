@@ -363,6 +363,27 @@ class CallerBlockReview(unittest.TestCase):
                 return bytes(data)
             self.assertFalse(covered(changed), hex(point))
 
+    def test_row22_requires_both_callers_and_imported_publisher(self):
+        cuts = census.load_entry_cuts(ROOT / "docs/engine/boundary-coverage/entry-cuts.tsv")
+        def covered(rs):
+            return census.whole_entry_installed(0x02349720, cuts, self.rb, rs)
+        self.assertTrue(covered(self.rs))
+        self.assertFalse(covered(self.rb))
+        entry = 0x02349720 + SHIFT
+        start = entry + 5 + struct.unpack("<i", self.rs(entry + 1, 4))[0]
+        self.assertEqual(self.section(start), b".svtext")
+        iat = start + 17 + struct.unpack("<i", self.rs(start + 13, 4))[0]
+        self.assertEqual(self.imports[iat], b"skylinevice_bind_row22_textures")
+        name = int.from_bytes(self.rs(iat, 8), "little") + 2
+        for point in (0x02349709 + SHIFT, 0x02349ED2 + SHIFT, start + 3, start + 13,
+                      start + 26, start + 28, name):
+            def changed(at, size):
+                data = bytearray(self.rs(at, size))
+                if at <= point < at + len(data):
+                    data[point - at] ^= 1
+                return bytes(data)
+            self.assertFalse(covered(changed), hex(point))
+
     def test_device_context_pair_requires_native_stage_and_failure_branch(self):
         sites = native_rollover.device_context_sites
         pair = self.base_hash, self.stage_hash

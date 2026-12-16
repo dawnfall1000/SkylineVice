@@ -232,6 +232,23 @@ def resource_access_chain(entry_rva, rs):
             and rs(access + 17, 11) == bytes.fromhex("4883c40885c07501c30f0b"))
 
 
+def row22_textures_installed(site, jump, rb, rs):
+    """Check both callers and require a successful native publication before return."""
+    for caller, raw in ((0x02349709, "e812000000"), (0x02349ED2, "e849f8ffff")):
+        if not rb(caller + SHIFT, 5) == rs(caller + SHIFT, 5) == bytes.fromhex(raw):
+            return False
+    start = site + 5 + struct.unpack_from("<i", jump, 1)[0]
+    iat = 0x0FF03E78
+    name = b"skylinevice_bind_row22_textures\0"
+    hint = int.from_bytes(rs(iat, 8), "little")
+    if not 0 < hint < 0x80000000 or rs(hint + 2, len(name)) != name:
+        return False
+    expected = (bytes.fromhex("488d3d") + struct.pack("<i", -(start + 7))
+                + bytes.fromhex("4883ec08ff15") + struct.pack("<i", iat - start - 17)
+                + bytes.fromhex("4883c40883f80174020f0bc3"))
+    return start > 0 and rs(start, len(expected)) == expected
+
+
 def weathering_tile_access_installed(site, jump, rb, rs):
     """Both callers discard RAX. Only status 1 may return to the title."""
     weak = 0x0A3E9CC0 + SHIFT
@@ -256,6 +273,7 @@ def whole_entry_installed(entry, cuts, rb, rs):
     original, staged = rb(entry + SHIFT, n), rs(entry + SHIFT, n)
     return (original == cut.stock_prefix and len(staged) == n and staged != original
             and original[0] != 0xE9 and staged[0] == 0xE9
+            and (entry != 0x02349720 or row22_textures_installed(entry + SHIFT, staged, rb, rs))
             and (entry != 0x062FDC60 or weathering_tile_access_installed(entry + SHIFT, staged, rb, rs))
             and (entry != 0x0023F890 or resource_access_chain(entry + SHIFT, rs)))
 

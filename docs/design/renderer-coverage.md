@@ -2,6 +2,14 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## City179 row 22 textures
+
+Both 02349709 and 02349ED2 call the shared 02349720 publication. The first is the outer row callback after 02349940 and the second is inside 02349940. The entry replacement preserves both calls. It selects the fourteen C0 slots using the worker's previous bank, optional wrappers and the two distinct water flag tests. Two already selected records go directly to the tables. The others use texture +28h when present. Graphics and the available companion receive the same ordered updates. Absent wrappers leave their slots alone. A present null texture clears its slot.
+
+The direct native row and the installed entry share the selector. The latter snapshots the records before enqueueing into the running job or updating the active frame's existing tables. The binder requires an owner on the same thread. See [selection](../../crates/skylinevice-arena-host/src/sched/native_mainview/water_row_textures.rs) and [entry](../../crates/skylinevice-arena-host/src/sched/native_mainview/water_row.rs).
+
+On ec056a3b969431b54783150d712af79b913e47b38313d5cd3e9d58475a7aaaae the new entry jumps to RVA 100F2855. The 29-byte thunk calls IAT 0FF03E78 and returns only on status 1. Comparing the previous stage with this one verified all old import names and addresses, every prior .svtext byte and all other original section contents outside the entry and .svboot import layout. Of 5,116 edges, exactly the fourteen in 02349720 changed from uncovered to caller-entry-cut. This measures installed bindings. It does not certify draws or presentation.
+
 ## Device context review on the City176 stage
 
 The original ELF has one direct call or tail jump to 08517CA0. At 0854399C the staged call instead reaches 0417C103 and the import `skylinevice_initialize_device_stage`. The false return still reaches INT 41. City176 logged generation 1 on worker 7 after the native context installation in startup_output.rs. The stock context constructor 03B2A590 and console backing setup 03B2A820 survive inside the bypassed body. Only 0851BEBC and 0851BECC receive caller-block credit. The teardown at 084E5998 remains open.

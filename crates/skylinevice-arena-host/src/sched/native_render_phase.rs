@@ -537,6 +537,16 @@ fn apply_phase_texture(tables: &mut sv_prim::bind_tables::BindTables, id: u16, r
 }
 
 fn publish_phase_texture(image: usize, id: u16, record: usize) -> anyhow::Result<()> {
+    publish_graphics(image, "00937EBE", move |tables| apply_phase_texture(tables, id, record))
+}
+
+/// Snapshot all guest operands before enqueueing. Only the owning worker
+/// applies the publication, in sequence with the other graphics operations.
+pub(crate) fn publish_graphics(
+    image: usize,
+    site: &'static str,
+    apply: impl FnOnce(&mut sv_prim::bind_tables::BindTables) -> anyhow::Result<()> + 'static,
+) -> anyhow::Result<()> {
     use crate::native_mainview::services::{ArenaBindTables, job_env};
     use anyhow::{Context, ensure};
     use sv_frame::frame_graph::{DeferredJobOp, JobServices, defer_to_running_job, job_running_on_thread};
@@ -546,33 +556,33 @@ fn publish_phase_texture(image: usize, id: u16, record: usize) -> anyhow::Result
 
     let scope = current_native_recording();
     if let Some(active) = scope {
-        ensure!(active.image == image, "00937EBE graphics publication crossed title images");
+        ensure!(active.image == image, "{site} graphics publication crossed title images");
     }
     if job_running_on_thread() {
         let context_key = thread_context_id();
         if let Some(BindOwner::JobServices { context_key: owner }) = scope.map(|s| s.bind_owner) {
-            ensure!(owner == context_key, "00937EBE graphics owner differs from the running worker");
+            ensure!(owner == context_key, "{site} graphics owner differs from the running worker");
         }
         // A live JobCtx already borrows these tables. Publish in order with the
         // other title binds, before the next consumer drains the job queue.
         let op = DeferredJobOp::RequiredServices(Box::new(move |services: &mut JobServices<'_>| {
-            ensure!(thread_context_id() == context_key, "00937EBE graphics publication changed worker");
-            ensure!(job_env()?.image == image, "00937EBE graphics publication changed job image");
+            ensure!(thread_context_id() == context_key, "{site} graphics publication changed worker");
+            ensure!(job_env()?.image == image, "{site} graphics publication changed job image");
             let binds = services.binds.as_deref_mut()
                 .and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
-                .context("00937EBE missing graphics tables in native job")?;
-            apply_phase_texture(&mut binds.tables, id, record)
+                .with_context(|| format!("{site} missing graphics tables in native job"))?;
+            apply(&mut binds.tables)
         }));
-        return defer_to_running_job(op).map_err(|_| anyhow::anyhow!("00937EBE render job ended before texture bind"));
+        return defer_to_running_job(op).map_err(|_| anyhow::anyhow!("{site} render job ended before texture bind"));
     }
     // Outside a job, use only a previously registered graphics owner. A
     // compute-item generation or a synthetic title address cannot serve this bind.
-    let active = scope.context("00937EBE missing native graphics recording scope")?;
+    let active = scope.with_context(|| format!("{site} missing native graphics recording scope"))?;
     ensure!(active.bind_owner == BindOwner::ActiveFrame && active.owner == thread_context_id(),
-        "00937EBE missing active graphics owner on this worker");
-    let key = ContextKey::native(u64::from(active.owner)).context("00937EBE no registered graphics context key")?;
-    context::with_existing(key, |tables| apply_phase_texture(tables, id, record))
-        .context("00937EBE no registered graphics tables for active worker")?
+        "{site} missing active graphics owner on this worker");
+    let key = ContextKey::native(u64::from(active.owner)).with_context(|| format!("{site} no registered graphics context key"))?;
+    context::with_existing(key, apply)
+        .with_context(|| format!("{site} no registered graphics tables for active worker"))?
 }
 
 /// Inlined CPU array producers in 001A8C70. Return 0 for stock replay,

@@ -1,4 +1,4 @@
-//! 02349720..02349935, the second publication of row 22 at 02349700.
+//! 02349720..02349935, called at 02349709 and 02349ED2.
 use crate::native_geometry::title_mem::TitleMemory;
 use anyhow::{Context, Result, ensure};
 use sv_prim::bind_tables::{BindTables, Bound, Route, SlotClass};
@@ -25,12 +25,40 @@ fn texture(mem: &dyn TitleMemory, ptr: usize) -> Result<usize> {
     if ptr == 0 { Ok(0) } else { field(mem, ptr, 0x28) }
 }
 
-pub(super) fn bind(mem: &dyn TitleMemory, tls: usize, tables: &mut BindTables) -> Result<()> {
-    let mut publish = |semantic: u32, record: usize| -> Result<()> {
-        let id = mem.u16_at(mem.global(semantic))?;
-        tables.bind(Route::Graphics, SlotClass::C0, id, Bound::record(record))?;
+/// Ordered C0 writes selected on the calling worker. A missing wrapper skips
+/// a write, a zero record clears a slot, and aliased IDs keep their call order.
+#[derive(Clone, Debug)]
+pub(super) struct Publication(Vec<(u16, usize)>);
+
+fn bind_record(tables: &mut BindTables, id: u16, record: usize) -> Result<()> {
+    tables.bind(Route::Graphics, SlotClass::C0, id, Bound::record(record))?;
+    Ok(())
+}
+
+impl Publication {
+    pub(super) fn apply(&self, tables: &mut BindTables) -> Result<()> {
+        for &(id, record) in &self.0 {
+            bind_record(tables, id, record)?;
+        }
         Ok(())
-    };
+    }
+}
+
+pub(super) fn snapshot(mem: &dyn TitleMemory, tls: usize) -> Result<Publication> {
+    let mut writes = Vec::with_capacity(14);
+    select(mem, tls, |id, record| {
+        writes.push((id, record));
+        Ok(())
+    })?;
+    Ok(Publication(writes))
+}
+
+pub(super) fn bind(mem: &dyn TitleMemory, tls: usize, tables: &mut BindTables) -> Result<()> {
+    select(mem, tls, |id, record| bind_record(tables, id, record))
+}
+
+fn select(mem: &dyn TitleMemory, tls: usize, mut emit: impl FnMut(u16, usize) -> Result<()>) -> Result<()> {
+    let mut publish = |semantic: u32, record: usize| emit(mem.u16_at(mem.global(semantic))?, record);
     let default = mem.global_ptr(DEFAULT)?;
     for semantic in [0x0BF1_B022, 0x0BF1_B024, 0x0BF1_B026] {
         publish(semantic, texture(mem, default)?)?;
@@ -139,6 +167,50 @@ mod tests {
                 std::array::from_fn(|i| domain.get(SlotClass::C0, i + 1).unwrap().word());
             assert_eq!(expected, actual);
         }
+    }
+
+    #[test]
+    fn snapshot_preserves_absent_slots_and_present_nulls_after_worker_exit() -> Result<()> {
+        let (mut mem, mut immediate) = inputs()?;
+        let mut deferred = immediate.clone();
+        mem.put_u64(mem.g(0x0BF6_3DB0), 0x50000)?;
+        let publication = snapshot(&mem, TLS)?;
+        bind(&mem, TLS, &mut immediate)?;
+        drop(mem);
+        publication.apply(&mut deferred)?;
+        let expected = [1, 1, 1, 2, 99, 1, 3, 99, 0, 1, 1, 1, 5, 6];
+        both(&immediate, expected);
+        both(&deferred, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn snapshot_captures_duplicate_ids_and_zero_ids_in_order() -> Result<()> {
+        let (mut mem, mut immediate) = inputs()?;
+        let mut deferred = immediate.clone();
+        for semantic in SEMANTICS {
+            mem.write(mem.g(semantic), &4u16.to_le_bytes())?;
+        }
+        mem.write(mem.g(SEMANTICS[3]), &0u16.to_le_bytes())?;
+        mem.put_u64(mem.g(0x0BF6_96C8), 0x50000)?;
+        let publication = snapshot(&mem, TLS)?;
+        assert_eq!(&publication.0[..5], &[(4, 1), (4, 1), (4, 1), (0, 2), (4, 0)]);
+        bind(&mem, TLS, &mut immediate)?;
+        publication.apply(&mut deferred)?;
+        let mut expected = [99; 14];
+        expected[0] = 6;
+        both(&immediate, expected);
+        both(&deferred, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn immediate_bind_keeps_writes_before_a_late_selection_error() -> Result<()> {
+        let (mem, mut tables) = inputs()?;
+        assert!(bind(&mem, 0, &mut tables).is_err());
+        both(&tables, [1, 1, 1, 2, 99, 1, 99, 99, 99, 99, 99, 99, 99, 99]);
+        assert!(snapshot(&mem, 0).is_err());
+        Ok(())
     }
 
     #[test]
