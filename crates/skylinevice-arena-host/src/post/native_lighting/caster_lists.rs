@@ -715,22 +715,41 @@ impl NativeListSink for Sink<'_, '_> {
                     }
                 }
             }
-            0x0634ffd0 | 0x0634fd60 => {
+            0x0634ffd0 | 0x0634fd60 | 0x063540a0 => {
                 use caster_ordinary::Outcome;
-                match caster_ordinary::record(
-                    self.ctx,
-                    self.camera,
-                    self.raw,
-                    m,
-                    self.tls,
-                    obj,
-                    p,
-                    f == 0x0634ffd0,
-                    inv.stage,
-                    &mut self.capture,
-                    self.fixed,
-                    self.target,
-                ) {
+                let compound = f == 0x063540a0;
+                let carried = compound || f == 0x0634ffd0;
+                let result = (|| -> Result<Outcome> {
+                    if compound {
+                        if let Some(reason) = caster_proxy::compound_default(m, obj, p)? {
+                            return Err(MissingDraw(reason).into());
+                        }
+                        // 06342505 precedes the default 06344070 route. This is
+                        // the original CPU invalidation of the thread's cached
+                        // rows. The context dirty flags are null guarded.
+                        // SAFETY: Live range 54 worker, active title TLS and
+                        // staged image, no arguments or returned resources.
+                        let invalidate: extern "sysv64" fn() = unsafe {
+                            std::mem::transmute(m.global(0x02603d00))
+                        };
+                        invalidate();
+                    }
+                    caster_ordinary::record(
+                        self.ctx,
+                        self.camera,
+                        self.raw,
+                        m,
+                        self.tls,
+                        obj,
+                        p,
+                        carried,
+                        inv.stage,
+                        &mut self.capture,
+                        self.fixed,
+                        self.target,
+                    )
+                })();
+                match result {
                     Ok(Outcome::Empty) => None,
                     Ok(Outcome::Prepared) => return Ok(ProxyOutcome::Recorded),
                     Ok(Outcome::Recorded(n)) => {
@@ -745,7 +764,7 @@ impl NativeListSink for Sink<'_, '_> {
                         Some(format!("obj={obj:x} view={:x} {reason}", p.view_kind))
                     }
                     Err(e) if !e.is::<MissingDraw>() => return Err(e),
-                    Err(e) if f == 0x0634ffd0 => {
+                    Err(e) if carried && !compound => {
                         Some(format!("{} {e:#}", caster_proxy::carried(m, obj, p)?))
                     }
                     Err(e) => {

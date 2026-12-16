@@ -476,6 +476,56 @@ fn describe(
     ))
 }
 
+/// 063540A0, staged A38C768. Only the default 06344070 route can use
+/// the ordinary native caster draw with these callbacks.
+pub(super) fn compound_default(
+    m: &dyn TitleMemory,
+    obj: usize,
+    p: DrawParams,
+) -> Result<Option<String>> {
+    let pending = |why: String| {
+        Some(format!("compound 063540A0 obj={obj:x} job={} slice={} {why}", p.job, p.slice))
+    };
+    // 063424CE..063424F7: for jobs 23..26 mask 0x100001FE40000
+    // selects 06342505 for every +208 count. r12 stays zero, so the
+    // 06342640 loop cannot run. No need to traverse the member list.
+    if !(23..=26).contains(&p.job) {
+        return Ok(pending("outside cascade jobs 23..26".into()));
+    }
+    let vt = m.u64_at(obj)? as usize;
+    if vt != m.global(0x0A38_C768) {
+        return Ok(pending(format!("vtable={:x} expected A38C768", vt.wrapping_sub(m.global(0)))));
+    }
+    for (offset, method) in [
+        (0x80, 0x028A_C9A0),
+        (0x88, 0x0634_FAB0),
+        (0xe8, 0x0191_4620),
+        (0x148, 0x063D_FAD0),
+    ] {
+        let actual = m.u64_at(vt + offset)? as usize;
+        if actual != m.global(method) {
+            return Ok(pending(format!(
+                "vt+{offset:X}={:08X} expected {method:08X}", actual.wrapping_sub(m.global(0))
+            )));
+        }
+    }
+    // +126 bit 2 scopes the outer technique at 063540C0 and the +148 callback
+    // at 0634442C. 063DFAD0 returns immediately for a clear bit.
+    let technique = m.u8_at(obj + 0x126)?;
+    if technique & 4 != 0 {
+        return Ok(pending(format!("+126={technique:02x} needs technique 016707F0")));
+    }
+    let child = m.u64_at(obj + 0x318)?;
+    if child != 0 {
+        return Ok(pending(format!("0634250D +318={child:x} needs 06343260")));
+    }
+    let flags = m.u8_at(obj + 0x374)?;
+    if flags & 0x40 != 0 {
+        return Ok(pending(format!("06342527 +374={flags:02x} needs 063433C0")));
+    }
+    Ok(None)
+}
+
 pub(super) fn carried(m: &dyn TitleMemory, obj: usize, p: DrawParams) -> Result<String> {
     // Even an empty 06344070 body retains the +80h and +88h callbacks.
     let drawable = m.u64_at(obj + 8)? as usize;
@@ -507,6 +557,47 @@ pub(super) fn carried(m: &dyn TitleMemory, obj: usize, p: DrawParams) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compound_cascades_select_the_default_body_independently_of_count() -> Result<()> {
+        let mut m = crate::native_geometry::title_mem::FakeMemory::default();
+        let obj = 0x10000;
+        let vt = m.g(0x0A38_C768);
+        let mut p = DrawParams {
+            job: 23, slice: 0, lod: 0, flags: 1, lane: 0, input: 1, kind: 23,
+            view: 0, view_kind: 1, queue_view: 0, key_low: 0, key_high: 0,
+            preserved: [0, 1, 1], batch_bit10: 0, batch_bit11: 0, batch_any_c: 0,
+        };
+        assert!(compound_default(&m, obj, p)?.unwrap().contains("A38C768"));
+        m.put_u64(obj, vt as u64)?;
+        for (offset, target) in [
+            (0x80, 0x028AC9A0), (0x88, 0x0634FAB0),
+            (0xe8, 0x01914620), (0x148, 0x063DFAD0),
+        ] {
+            assert!(compound_default(&m, obj, p)?.unwrap().contains(&format!("vt+{offset:X}")));
+            m.put_u64(vt + offset, m.g(target) as u64)?;
+        }
+        m.put_u8(obj + 0x126, 0xfb)?;
+        m.put_u8(obj + 0x374, 0xbf)?;
+        for job in 22..=27 {
+            p.job = job;
+            p.slice = job as i32 - 23;
+            for count in [0, 1, u32::MAX] {
+                m.put_u32(obj + 0x208, count)?;
+                assert_eq!(compound_default(&m, obj, p)?.is_none(), (23..=26).contains(&job));
+            }
+        }
+        p.job = 26;
+        p.slice = 3;
+        m.put_u8(obj + 0x374, 0x40)?;
+        assert!(compound_default(&m, obj, p)?.unwrap().contains("063433C0"));
+        m.put_u64(obj + 0x318, 0x100000000)?;
+        assert!(compound_default(&m, obj, p)?.unwrap().contains("06343260"));
+        m.put_u8(obj + 0x126, 4)?;
+        assert!(compound_default(&m, obj, p)?.unwrap().contains("016707F0"));
+        Ok(())
+    }
+
     #[test]
     fn alternate_observes_only_eligible_children_and_keeps_multiplicity() -> Result<()> {
         let mut m = crate::native_geometry::title_mem::FakeMemory::default();

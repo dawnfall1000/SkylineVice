@@ -36,6 +36,38 @@ pub(in crate::native_geometry::depth_lists) fn selected(packet: &Packet) -> Resu
     Ok(true)
 }
 
+// City134 range54 slice 3, list 12. The carried tree route pairs VS6470
+// with PS6422 at technique 18, variation zero.
+pub(in crate::native_geometry::depth_lists) fn direct_tree(packet: &Packet) -> Result<bool> {
+    let plan = &packet.plan;
+    if plan.name != "trees_standard_wind" || packet.selector != 18 || packet.relative != 0 {
+        return Ok(false);
+    }
+    let entry = plan.readiness.effect(plan.name).context("direct tree effect")?;
+    let pass = entry.pass(18, 0).context("direct tree pass")?;
+    ensure!(
+        entry.ordinal == 806 && plan.effect_ordinal == entry.ordinal
+            && pass.ordinal == 22 && plan.pass_ordinal == pass.ordinal,
+        "direct tree effect or pass changed"
+    );
+    let PassStages::Graphics { vertex, fragment: Some(pixel), .. } = &pass.stages else {
+        bail!("direct tree stage set changed")
+    };
+    for (id, family, ordinal, key, fingerprint) in [
+        (*vertex, 0u8, 6470u32, 0x37c0_21d8_9bb7_05d1u64, 0x2251_4ee0_97c5_7391u64),
+        (*pixel, 1, 6422, 0x559b_3b20_dbf1_9802, 0xb043_8228_1719_a5fa),
+    ] {
+        let stage = plan.readiness.stage(id).context("missing direct tree stage")?;
+        let input = sv_shader::fxdb::pass_stage_input(&plan.readiness, &pass.stages, id)?;
+        ensure!(
+            (id.family, id.ordinal, stage.key, sv_shader::fnv1a64(input.code))
+                == (family, ordinal, key, fingerprint),
+            "direct tree stage {id:?} publication changed"
+        );
+    }
+    Ok(true)
+}
+
 pub(super) fn samplers(
     image: usize,
     user: &PassUserData,
@@ -54,15 +86,15 @@ pub(in crate::native_geometry::depth_lists) fn direct_samplers(
     sampler_writes(image, user, plan, programs, true)
 }
 
-// Direct pass 33 and the indirect queue both lower VS6680. The USER[0]
-// sampler bank at +410/+400/+420/+430 is relocated differently in each.
+// Direct trunk pass 33 and tree pass 22 share the USER[0] sampler bank
+// at +410/+400/+420/+430. The indirect queue relocates it differently.
 fn sampler_claims_match(
     direct: bool,
     key: sv_shader::StageKey,
     claims: &[(u32, u32, bool)],
 ) -> bool {
     if direct {
-        return key.family == 0 && key.ordinal == 6680
+        return key.family == 0 && matches!(key.ordinal, 6470 | 6680)
             && claims == [(30, 65, false), (31, 64, false), (32, 66, false), (34, 67, false)];
     }
     match key.ordinal {
@@ -75,7 +107,7 @@ fn sampler_claims_match(
 }
 
 #[test]
-fn direct_wind_pass_33_has_distinct_mesh_sampler_relocations() {
+fn direct_wind_passes_have_distinct_mesh_sampler_relocations_from_the_queue() {
     let key = sv_shader::StageKey { family: 0, ordinal: 6680 };
     let direct = [(30, 65, false), (31, 64, false), (32, 66, false), (34, 67, false)];
     let indirect = [(32, 65, false), (33, 64, false), (34, 66, false), (36, 67, false)];
@@ -83,11 +115,16 @@ fn direct_wind_pass_33_has_distinct_mesh_sampler_relocations() {
     assert!(sampler_claims_match(false, key, &indirect));
     assert!(!sampler_claims_match(true, key, &indirect));
     assert!(!sampler_claims_match(false, key, &direct));
+    let tree = sv_shader::StageKey { ordinal: 6470, ..key };
+    assert!(sampler_claims_match(true, tree, &direct));
+    assert!(!sampler_claims_match(true, tree, &indirect));
+    assert!(!sampler_claims_match(false, tree, &direct));
     assert!(!sampler_claims_match(true, sv_shader::StageKey { ordinal: 6682, ..key }, &direct));
     assert!(!sampler_claims_match(true, sv_shader::StageKey { family: 1, ..key }, &direct));
     let mut compare = direct;
     compare[0].2 = true;
     assert!(!sampler_claims_match(true, key, &compare));
+    assert!(!sampler_claims_match(true, tree, &compare));
 }
 
 fn sampler_writes(
@@ -163,7 +200,7 @@ fn resolve(
     let semantic = match (key.table, key.stage, key.dword) {
         (Table::A, 0, 96) => 0x0C2F_CF58,
         (Table::A, 1, 0) => 0x0D6F_F2D0,
-        (Table::B, 1, 14 | 18) => 0x0CC6_5B58,
+        (Table::B, 1, 14 | 16 | 18) => 0x0CC6_5B58,
         (Table::B, 0, 184) => 0x0C03_6B2C,
         _ => return Ok(None),
     };

@@ -92,11 +92,12 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     // The carried path issues direct draws. VS6680 PC128 tests USER[10]
     // bit 28. With the selector clear there are no queue bindings, so the
     // ripple and sampler relocations differ from the array variant.
-    let wind = carried && packet.plan.pass_ordinal == 33 && caster_wind::selected(packet)?;
+    let direct_tree = carried && caster_wind::direct_tree(packet)?;
+    let wind = direct_tree || (carried && packet.plan.pass_ordinal == 33 && caster_wind::selected(packet)?);
     let programs: Vec<_> = program.pass.stages.iter().map(|s| s.program()).collect();
     let mut errors = Vec::new();
     if wind {
-        ensure!(program.bank_offsets.is_none() && !alpha, "queued carried wind shader");
+        ensure!(program.bank_offsets.is_none() && alpha == direct_tree, "carried wind shader shape");
         match caster_wind::direct_samplers(packet.plan.image, &user, &mut plan, &programs) {
             Ok(w) => writes.extend(w),
             Err(e) => errors.push(format!("direct wind samplers {e:#}")),
