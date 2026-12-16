@@ -1032,3 +1032,9 @@ The normal boot with diagnostic caster exclusion and report-only heartbeat exite
 Register scene color and the scene 10 R32_UINT target with the shared first-init queue at fresh publication. The original owner supplies the clear and lease. Scene 10 mirrors the shared backing usage in SceneTarget::describe. Reusing an existing publication does not enqueue a new clear. Neither the draw nor the consumer can overwrite an earlier producer to repair an absent LOAD.
 
 At frame 1279 PS6175 passed attachment checks and stopped on image FF361400D0, mip 3 count 5, layer 0 count 1. The light precheck required general tracker coverage before View::transition could use the upload owner. The streamed path already validates the suffix and retains its exact snapshot through use_image. Route only those views and mounted dictionary views through their upload owners. Preserve all frame, layout, feedback and other producer checks. No indirect draw recorded before exit 321. Logs in `target/ps5-kyty-city153.log.err` and `target/city153-test.log`.
+
+## City154 streamed light textures
+
+City154 passed the preliminary light checks at frame 1256 and collected one input error in the transition loop. PS6175 sampled FF2FBEE4D0 R16G16B16A16_SFLOAT mip 0 layers 0–6. No indirect draw recorded before exit 321. See `target/ps5-kyty-city154.log.err` and `target/city154-test.log`.
+
+The half-resolution ambient array at 0D0B54F8 matches this shape. At 01BC50D3–01BC5129 the title halves the width, supplies seven layers, one mip, flags 88 and format byte 0A, then calls the generic texture constructor at 01BC5120. Its storage alias is built at the 01BC5203 return and 01651AEE reads the sampled record at +28. The generic empty path misses the initial clear already used by the sibling GPU targets. Verify this inference by registering the fresh allocation and checking the consumer. Initial state cannot prove that the ambient compute dispatch ran.

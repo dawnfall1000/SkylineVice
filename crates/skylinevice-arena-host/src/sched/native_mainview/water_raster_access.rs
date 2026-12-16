@@ -17,6 +17,12 @@ fn shaders() -> Stage {
     Stage::VERTEX_SHADER | Stage::FRAGMENT_SHADER
 }
 
+// View::transition retains the dictionary upload or calls use_image to
+// validate and retain a streamed mip suffix after the feedback check.
+fn needs_light_producer_check(owner: &str) -> bool {
+    !matches!(owner, MOUNTED_TXD_SAMPLE_OWNER | STREAMED_OWNER)
+}
+
 fn dependency(
     buffer: vk::Buffer,
     offset: u64,
@@ -347,8 +353,7 @@ fn prepare_inputs(
             view.dimensions == Some((dimensions[0], dimensions[1])),
             "PS6175 light texture {index} backing dimensions changed"
         );
-        if !matches!(binding, NativeBinding::Image { owner, .. } if *owner == MOUNTED_TXD_SAMPLE_OWNER)
-        {
+        if matches!(binding, NativeBinding::Image { owner, .. } if needs_light_producer_check(owner)) {
             view.require_producer(image)
                 .with_context(|| format!("PS6175 light texture {index}"))?;
         }
@@ -397,4 +402,19 @@ fn prepare_inputs(
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sv_prim::startup_prim_texfamily::PLACEHOLDER_OWNER;
+
+    #[test]
+    fn only_dictionary_and_streamed_light_views_defer_to_upload_owners() {
+        assert!(!needs_light_producer_check(MOUNTED_TXD_SAMPLE_OWNER));
+        assert!(!needs_light_producer_check(STREAMED_OWNER));
+        assert!(needs_light_producer_check(PLACEHOLDER_OWNER));
+        assert!(needs_light_producer_check("texfamily"));
+        assert!(needs_light_producer_check("unknown"));
+    }
 }
