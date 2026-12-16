@@ -1221,6 +1221,14 @@ impl BlurOps {
                 }
             }
         }
+        if call.site == 0x0385_3104 && super::rsf_evidence::enabled() {
+            sv_core::startup_guard_log::observe_once("BlurFilters recorded", u64::from(call.site), || {
+                format!(
+                    "BlurFilters 03853104 recorded configs={:?} draws={drawn} publications={published} segment={:?}",
+                    plan.draws().map(|d| d.config).collect::<Vec<_>>(), frame.frame.segment
+                )
+            });
+        }
         Ok(BlurOutcome::Drew { draws: drawn, published })
     }
 

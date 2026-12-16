@@ -373,6 +373,32 @@ impl<P: LightingPass> NativePass for Native<P> {
             // the classified flags and publishes the C09 indirect arguments.
             crate::startup_output::startup_row180_weathering3::weathering_driver::record_generator(image)
                 .context("0633CA6A weathering tile generation")?;
+            // Selection evidence only. No graphics attachment/state handoff yet.
+            use crate::startup_output::startup_row180_weathering3::weathering_driver as driver;
+            let flags = driver::tiled_flags(image);
+            let key = match flags.as_ref().map(|f| f & 1) {
+                Ok(0) => "weathering-bank-low",
+                Ok(_) => "weathering-bank-high",
+                Err(_) => "weathering-bank-unreadable",
+            };
+            super::log_once(key, || {
+                let selected = flags.and_then(|f| driver::select_tiles(image, f));
+                let tiles = match selected {
+                    Ok(t) => t,
+                    Err(e) => return format!("Weathering tiled draws skipped: {e:#}"),
+                };
+                let mut missing = Vec::new();
+                let mut ready = Vec::new();
+                for tile in tiles {
+                    match tile {
+                        Ok(t) => ready.push(format!("{}:{}@{:#x}=VS{}/PS{}", t.bin, t.slot, t.pass,
+                            t.vertex.ordinal, t.pixel.ordinal)),
+                        Err(e) => missing.push(format!("{e:#}")),
+                    }
+                }
+                format!("Weathering tiled draws skipped pending graphics state and attachments: {key} selected={} [{}] missing={missing:?}",
+                    ready.len(), ready.join(","))
+            });
             super::log_once("weathering-generator", || {
                 "Weathering CS3147 recorded and published indirect arguments".into()
             });

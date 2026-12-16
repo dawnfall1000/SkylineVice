@@ -274,6 +274,15 @@ impl Recipes {
         Ok(Arc::new(lowered))
     }
 
+    /// Mounted graphics pair for the selected TiledWeathering bank entry.
+    pub(crate) fn tiled_stages(&self, slot: u8) -> Result<(StageId, StageId)> {
+        ensure!(slot < 128, "Weathering tiled slot {slot} outside recipe bank");
+        let Link::Graphics(vs, ps) = self.get(Recipe::Tiled(slot))?.link else {
+            bail!("Weathering tiled slot {slot} requires a graphics pair");
+        };
+        Ok((vs, ps))
+    }
+
     fn get(&self, recipe: Recipe) -> Result<&RecipeStages> {
         self.ready
             .get(&recipe)
@@ -716,6 +725,26 @@ mod tests {
     use crate::startup_reader_draws::{SlotKey, Table};
     use crate::startup_sv_pixel_binding::binder::PassUserData;
     use sv_shader::{BindingDetail, Comp, Descriptor, ImageDim, PushField, PushLayout, ResourcePath, WaveModel};
+
+    #[test]
+    fn tiled_stages_use_the_selected_link_and_preserve_lowering_errors() {
+        let vs = StageId { family: 0, ordinal: 7 };
+        let ps = StageId { family: 1, ordinal: 23 };
+        let ready = |link| Ok(RecipeStages { link, stages: vec![] });
+        let recipes = Recipes {
+            ready: HashMap::from([
+                (Recipe::Tiled(0), ready(Link::Compute(StageId { family: 5, ordinal: 3145 }))),
+                (Recipe::Tiled(1), Err(anyhow::anyhow!("pixel lowering refused"))),
+                (Recipe::Tiled(127), ready(Link::Graphics(vs, ps))),
+                (Recipe::Tiled(128), ready(Link::Graphics(vs, ps))),
+            ]),
+        };
+        assert_eq!(recipes.tiled_stages(127).unwrap(), (vs, ps));
+        assert!(recipes.tiled_stages(128).is_err());
+        assert!(recipes.tiled_stages(0).is_err());
+        assert!(recipes.tiled_stages(2).is_err());
+        assert!(recipes.tiled_stages(1).unwrap_err().to_string().contains("pixel lowering refused"));
+    }
 
     #[test]
     fn weathering_refuses_missing_sampler_before_submit() {

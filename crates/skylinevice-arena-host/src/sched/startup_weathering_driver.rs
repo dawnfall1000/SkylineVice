@@ -278,6 +278,39 @@ pub(crate) unsafe fn generator_cut(image: usize, ctx: usize) -> Result<u32> {
     Ok(DONE)
 }
 
+/// 0633CC7B snapshots this byte before the first of the 64 state changes.
+/// 0633D9C3 uses only bit zero. Never use the bank offset for C09.
+pub(crate) fn tiled_flags(image: usize) -> Result<u8> {
+    ensure!(image != 0, "missing weathering image");
+    Ok(read::<1>(image + SHIFT + sv_core::sym!("WeatheringDriverTiledBankFlags") as usize)?[0])
+}
+
+#[derive(Debug)]
+pub(crate) struct TileSelection {
+    pub bin: u32,
+    pub slot: u8,
+    pub pass: usize,
+    pub vertex: crate::startup_effect_readiness::StageId,
+    pub pixel: crate::startup_effect_readiness::StageId,
+}
+
+/// Resolve the linked pass and mounted stages independently of draw state.
+/// Keep the per-bin errors in engine order so a missing sibling stays visible.
+pub(crate) fn select_tiles(image: usize, flags: u8) -> Result<Vec<Result<TileSelection>>> {
+    use crate::startup_output::startup_full_effect_mount::startup_weathering_pipeline;
+    let passes = crate::startup_weathering_tiled_draw::bank_passes(image);
+    let recipes = startup_weathering_pipeline::recipes(image);
+    let (passes, recipes) = match (passes, recipes) {
+        (Ok(p), Ok(r)) => (p, r),
+        (p, r) => anyhow::bail!("weathering bank={:?} mounted recipes={:?}", p.err(), r.err()),
+    };
+    Ok(weathering_pass::tiled_order(flags).map(|(bin, slot)| {
+        let (vertex, pixel) = recipes.tiled_stages(slot)
+            .with_context(|| format!("bin {bin} slot {slot}"))?;
+        Ok(TileSelection { bin, slot, pass: passes[usize::from(slot)], vertex, pixel })
+    }).collect())
+}
+
 /// Native MainView consumes the reset recorded by job 82 in this same frame.
 pub(crate) fn record_generator(image: usize) -> Result<()> {
     dispatch_generator(image, true)

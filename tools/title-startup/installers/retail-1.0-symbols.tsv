@@ -7668,6 +7668,7 @@ g_weatheringIndirectArgsObject	global	0x0b3f53b8	0		tools/title-startup/installe
 WeatheringDriverArgsAliasCell	global	0x0b3f53c0	0		crates/skylinevice-arena-host/src/sched/startup_weathering_driver.rs:52 (ARGS_ALIAS_CELL)
 Row180C07c08C09BindGlobal22	global	0x0b3f53d0	0		tools/title-startup/installers/sched/attach_ps5_row180_c07c08.py:98 (0x0B3F53D0 ELF VA)
 WeatheringDriverListAliasCell	global	0x0b3f53d8	0		crates/skylinevice-arena-host/src/sched/startup_weathering_driver.rs:54 (LIST_ALIAS_CELL)
+WeatheringDriverTiledBankFlags	global	0x0b3f55d1	0		crates/skylinevice-arena-host/src/sched/startup_weathering_driver.rs (0633CC7B)
 WeatheringDriverTilesXCell	global	0x0b3f53e4	0		crates/skylinevice-arena-host/src/sched/startup_weathering_driver.rs:56 (TILES_X_CELL)
 WeatheringDriverTilesYCell	global	0x0b3f53e8	0		crates/skylinevice-arena-host/src/sched/startup_weathering_driver.rs:57 (TILES_Y_CELL)
 Row180Weathering3BuildGlobal47	global	0x0b3f54b8	0		tools/title-startup/installers/sched/attach_ps5_row180_weathering3.py:197 (0x0B3F54B8 ELF VA)

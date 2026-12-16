@@ -510,11 +510,44 @@ pub(crate) enum ClassifiedBranch<'a> {
 // 0633CCBC..0633D7DD is unrolled in stock state order, not bin-id
 // order after 0..15. Each call computes the command offset from its bin;
 // do not substitute the call's ordinal for EDX+ECX.
-const TILED_ORDER: [usize; BINS as usize] = [
+const TILED_ORDER: [u32; BINS as usize] = [
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 24, 17, 25, 18, 26, 19, 27, 20, 28,
     21, 29, 22, 30, 23, 31, 32, 40, 48, 56, 33, 41, 49, 57, 34, 42, 50, 58, 35, 43, 51, 59, 36, 44,
     52, 60, 37, 45, 53, 61, 38, 46, 54, 62, 39, 47, 55, 63,
 ];
+
+/// 0633CC7B..0633D7DD supplies the bin order. At 0633D9A1..0633D9C3
+/// flag bit zero selects the recipe half without changing the indirect offset.
+pub(crate) fn tiled_order(flags: u8) -> impl Iterator<Item = (u32, u8)> {
+    let bank = (flags & 1) * BINS as u8;
+    TILED_ORDER.into_iter().map(move |bin| (bin, bank + bin as u8))
+}
+
+#[test]
+fn tiled_order_keeps_indirect_offsets_across_both_recipe_halves() -> Result<()> {
+    use crate::startup_weathering_tiled_draw::bin_for;
+
+    for half in [0u8, 1] {
+        let rows: Vec<_> = tiled_order(half).collect();
+        assert_eq!(rows.len(), 64);
+        for flags in (half..=u8::MAX).step_by(2) {
+            assert!(tiled_order(flags).eq(rows.iter().copied()));
+        }
+        let mut bins = Vec::new();
+        for &(bin, slot) in &rows {
+            assert_eq!(u32::from(slot), bin + 64 * u32::from(half));
+            assert_eq!(bin_for(slot, bin * 16)?, bin);
+            bins.push(bin);
+        }
+        assert_eq!(&bins[14..20], &[14, 15, 16, 24, 17, 25]);
+        assert_eq!(&bins[30..38], &[23, 31, 32, 40, 48, 56, 33, 41]);
+        assert_eq!(&bins[60..], &[39, 47, 55, 63]);
+        assert!(bin_for(rows[17].1, 17 * 16).is_err());
+        bins.sort_unstable();
+        assert!(bins.into_iter().eq(0..64));
+    }
+    Ok(())
+}
 
 fn image_identity(left: &NativeBinding, right: &NativeBinding) -> bool {
     match (left, right) {
@@ -580,9 +613,8 @@ pub(crate) unsafe fn record_classified(
                 image_identity(&reset.flags, flags_srv),
                 "Weathering generator flags changed"
             );
-            let bank = if *bank_half { BINS as u8 } else { 0 };
-            for (bin, draw) in draws.iter().enumerate() {
-                draw.admit(Recipe::Tiled(bank + bin as u8))?;
+            for (bin, slot) in tiled_order(u8::from(*bank_half)) {
+                draws[bin as usize].admit(Recipe::Tiled(slot))?;
             }
         }
     }
@@ -621,15 +653,15 @@ pub(crate) unsafe fn record_classified(
             let _render_extent = unsafe { record_draw(rec, title, ctx, draw.draw)? };
         }
         ClassifiedBranch::Tiled {
-            flags_srv, draws, ..
+            flags_srv, bank_half, draws,
         } => {
             let args = unsafe {
                 record_generator_dispatch(rec, title, &reset.grid, flags_srv, &reset.args, &reset.list)?
             };
-            for bin in TILED_ORDER {
-                let draw = &draws[bin];
+            for (bin, _) in tiled_order(u8::from(bank_half)) {
+                let draw = &draws[bin as usize];
                 (rec.retain)(draw.pipeline.clone())?;
-                let _render_extent = unsafe { args.record_draw(rec, ctx, draw.draw, bin as u32)? };
+                let _render_extent = unsafe { args.record_draw(rec, ctx, draw.draw, bin)? };
             }
         }
     }

@@ -55,20 +55,31 @@ pub(crate) static C09_ARGS_CELL: sv_core::startup_symbols::Address =
 const COMMAND_BYTES: u32 = 16;
 const BANK_SLOTS: usize = 128;
 
-/// `image` -> (linked pass identity -> bank slot 0..127).
-static BANK: Mutex<BTreeMap<usize, BTreeMap<usize, u8>>> = Mutex::new(BTreeMap::new());
+struct Bank {
+    by_pass: BTreeMap<usize, u8>,
+    by_slot: [usize; BANK_SLOTS],
+}
 
-/// Called by the weathering recipe gate with the 128 bank passes in slot order
-/// (`slot` and `slot + 64` are the two bank halves of bin `slot % 64`).
+static BANK: Mutex<BTreeMap<usize, Bank>> = Mutex::new(BTreeMap::new());
+
+/// Publish both directions together only after every slot has a distinct linked pass.
 pub(crate) fn register_bank(image: usize, passes: &[(usize, u8)]) -> Result<()> {
     ensure!(passes.len() == BANK_SLOTS, "tiled bank needs {BANK_SLOTS} passes, got {}", passes.len());
-    let mut map = BTreeMap::new();
+    let mut bank = Bank { by_pass: BTreeMap::new(), by_slot: [0; BANK_SLOTS] };
     for &(pass, slot) in passes {
         ensure!(pass != 0 && usize::from(slot) < BANK_SLOTS, "invalid tiled bank pass {pass:#x} slot {slot}");
-        ensure!(map.insert(pass, slot).is_none(), "tiled bank pass {pass:#x} appears twice");
+        ensure!(bank.by_slot[usize::from(slot)] == 0, "tiled bank slot {slot} appears twice");
+        ensure!(bank.by_pass.insert(pass, slot).is_none(), "tiled bank pass {pass:#x} appears twice");
+        bank.by_slot[usize::from(slot)] = pass;
     }
-    BANK.lock().ok().context("tiled bank registry poisoned")?.insert(image, map);
+    BANK.lock().ok().context("tiled bank registry poisoned")?.insert(image, bank);
     Ok(())
+}
+
+/// One slot-ordered snapshot for MV-06. No registry lock crosses into recording.
+pub(crate) fn bank_passes(image: usize) -> Result<[usize; BANK_SLOTS]> {
+    let registry = BANK.lock().ok().context("tiled bank registry poisoned")?;
+    Ok(registry.get(&image).with_context(|| format!("missing tiled bank for image {image:#x}"))?.by_slot)
 }
 
 pub(crate) fn retire_bank(image: usize) -> bool {
@@ -77,7 +88,7 @@ pub(crate) fn retire_bank(image: usize) -> bool {
 
 fn bank_slot(image: usize, pass: usize) -> Result<Option<u8>> {
     let bank = BANK.lock().ok().context("tiled bank registry poisoned")?;
-    Ok(bank.get(&image).and_then(|passes| passes.get(&pass)).copied())
+    Ok(bank.get(&image).and_then(|passes| passes.by_pass.get(&pass)).copied())
 }
 
 /// Pure slot/offset consistency: bin = `edx + ecx` (byte offset / 16), slot = bin or
@@ -87,7 +98,7 @@ pub(crate) fn bin_for(slot: u8, byte_offset: u32) -> Result<u32> {
     let bin = byte_offset / COMMAND_BYTES;
     ensure!(bin < BINS, "indirect offset {byte_offset:#x} is outside the {BINS} C09 commands");
     ensure!(
-        u32::from(slot) % BINS == bin,
+        u32::from(slot) == bin || u32::from(slot) == bin + BINS,
         "tiled bank slot {slot} does not belong to C09 command {bin}"
     );
     Ok(bin)
@@ -179,6 +190,8 @@ mod tests {
         for bin in 0..BINS {
             assert_eq!(bin_for(bin as u8, bin * 16).unwrap(), bin);
             assert_eq!(bin_for((bin + 64) as u8, bin * 16).unwrap(), bin);
+            assert!(bin_for((bin + 128) as u8, bin * 16).is_err());
+            assert!(bin_for((bin + 192) as u8, bin * 16).is_err());
         }
         assert!(bin_for(1, 0).is_err(), "slot of another bin");
         assert!(bin_for(65, 0).is_err());
@@ -189,15 +202,26 @@ mod tests {
     #[test]
     fn bank_registry_requires_all_128_distinct_passes() {
         let image = 0x7000_0000_usize;
-        let passes: Vec<(usize, u8)> = (0..128).map(|s| (0x1000 + 0x10 * s, s as u8)).collect();
+        let expected: [usize; BANK_SLOTS] = std::array::from_fn(|s| 0x1000 + 0x10 * s);
+        let passes: Vec<_> = (0..BANK_SLOTS).rev().map(|s| (expected[s], s as u8)).collect();
         register_bank(image, &passes).unwrap();
+        let snapshot = bank_passes(image).unwrap();
+        assert_eq!(snapshot, expected);
         assert_eq!(bank_slot(image, 0x1000 + 0x10 * 70).unwrap(), Some(70));
         assert_eq!(bank_slot(image, 0xdead).unwrap(), None);
         assert!(register_bank(image, &passes[..127]).is_err());
         let mut dup = passes.clone();
         dup[5].0 = dup[4].0;
         assert!(register_bank(image, &dup).is_err());
+        for invalid in [passes[4].1, 128, 255] {
+            let mut bad = passes.clone();
+            bad[5].1 = invalid;
+            assert!(register_bank(image, &bad).is_err());
+            assert_eq!(bank_passes(image).unwrap(), expected);
+        }
         assert!(retire_bank(image));
+        assert!(bank_passes(image).is_err());
+        assert_eq!(snapshot, expected);
         assert!(!retire_bank(image));
     }
 }
