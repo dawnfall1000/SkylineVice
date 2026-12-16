@@ -1,0 +1,9 @@
+[
+  {
+    "va": "0x0369F89D",
+    "role": "Prepare ray tracing scene access for MainView. Only this call to 0x064137D0 is redirected. The calls at 0x011F3BA1 and 0x03163ED5 keep their original target.",
+    "inputs": "RDI carries the mapped image base. The byte at 0x0BDB7AB2 must equal 1 to enable the marker. The handler uses the current recording, render context, registered buffer pair ranges in lane 0 and scratch buffer in lane 1.",
+    "outputs": "Leases the scene and buffer pair for the current recording. Orders the registered ranges in lane 0 and the entire scratch buffer in lane 1 with kind 0x83. Sets the flag at context +0x12124 and respects the control at +0x1218C. Status 1 resumes at 0x0369F8A2. Status 2 stops at the bridge trap.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_mainview_rt_access.py"
+  }
+]

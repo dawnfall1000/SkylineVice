@@ -215,6 +215,21 @@ class CallerBlockReview(unittest.TestCase):
                 return bytes(data)
             self.assertFalse(check(self.base_hash, self.stage_hash, self.rb, mutated, self.section), hex(point))
 
+    def test_mainview_rt_access_owner(self):
+        site = 0x0369F89D + SHIFT
+        self.assertEqual(self.rb(site, 5), bytes.fromhex("e82e3fd702"))
+        self.assertEqual(self.rs(site, 1), b"\xe8")
+        start = site + 5 + struct.unpack("<i", self.rs(site + 1, 4))[0]
+        self.assertEqual(self.section(start), b".svtext")
+        iat = start + 17 + struct.unpack("<i", self.rs(start + 13, 4))[0]
+        self.assertEqual(self.imports[iat], b"skylinevice_mainview_rt_access")
+        self.assertEqual(self.rs(start, 13), bytes.fromhex("488d3d") +
+                         struct.pack("<i", -start - 7) + bytes.fromhex("4883ec08ff15"))
+        self.assertEqual(self.rs(start + 17, 12), bytes.fromhex("4883c40883f80174020f0bc3"))
+        self.assertEqual(self.rs(0x0A3E9CC0 + SHIFT, 8), bytes(8))
+        for other in (0x011F3BA1, 0x03163ED5):
+            self.assertEqual(self.rs(other + SHIFT, 5), self.rb(other + SHIFT, 5))
+
     def test_weathering_access_owner(self):
         entry = 0x062FDC60
         site = entry + SHIFT

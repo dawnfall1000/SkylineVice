@@ -202,6 +202,7 @@ from installers.prim.attach_ps5_terrain_item import EXPORTS as TERRAIN_ITEM, ins
 from installers.prim.attach_ps5_terrain_cpu_binds import EXPORTS as TERRAIN_CPU_BINDS, install_terrain_cpu_binds
 from installers.sched.attach_ps5_weathering_tiled_draw import EXPORTS as WEATHERING_TILED_DRAW, install_weathering_tiled_draw
 from installers.sched.attach_ps5_weathering_tile_access import install_weathering_tile_access
+from installers.sched.attach_ps5_mainview_rt_access import install_mainview_rt_access
 from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, install_menu_emitters
 from installers.prim.attach_ps5_transient_constants import EXPORTS as TRANSIENT_CONSTANTS, install_transient_constants
 from installers.prim.attach_ps5_texture_slot_finalize import EXPORTS as TEXTURE_SLOT_FINALIZE, install_texture_slot_finalize
@@ -425,7 +426,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     va = align_up(max(addr + max(virt, size) for virt, addr, size, _ in section_info), section_align)
     raw = align_up(len(data), file_align)
     descriptors_size = len(old_descriptors) + 40
-    lookup = align_up(descriptors_size, 8)
+    descriptors_end = align_up(descriptors_size, 8)
     row179_sweep_groups = (
         "heat_haze", "main_postfx", "blurred_edges", "telescopic_sight", "display", "job_footage",
     )
@@ -753,12 +754,17 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (MODE7_PACK_EXPORT,)
         + THIRD_FINISH_EXPORTS  # U2 world-frame end owners at 06F70AF5 / 06F70B41; append only
         + TEXTURE_SLOT_FINALIZE
+        + (b"skylinevice_mainview_rt_access",)
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
     table_size = (len(names) + 1) * 8
-    iat = lookup + table_size
-    dll_name = iat + table_size
+    # Freeze the reviewed IAT at RVA 0x0FF01F58. The original lookup occupied
+    # 994 imports and one terminator. Grow both tables after that fixed offset
+    # so appending an export leaves existing RIP-relative calls unchanged.
+    iat = descriptors_end + 995 * 8
+    lookup = iat + table_size
+    dll_name = lookup + table_size
     dll = b"skylinevice_arena.dll\0"
     payload = bytearray(dll_name + len(dll))
     payload[:len(old_descriptors)] = old_descriptors
@@ -766,10 +772,20 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         "<IIIII", payload, len(old_descriptors), va + lookup, 0, 0, va + dll_name, va + iat
     )
     payload[dll_name:dll_name + len(dll)] = dll
+    # Reuse the old lookup space for whole hint/name records to keep .svtext
+    # in place. Once a record would cross the IAT, append all remaining names.
+    next_hint = descriptors_end
     for index, name in enumerate(names):
-        hint = align_up(len(payload), 2)
-        payload.extend(bytes(hint - len(payload) + 2))
-        payload.extend(name + b"\0")
+        record = b"\0\0" + name + b"\0"
+        if next_hint + len(record) <= iat:
+            hint = next_hint
+            payload[hint:hint + len(record)] = record
+            next_hint = align_up(hint + len(record), 2)
+        else:
+            next_hint = iat
+            hint = align_up(len(payload), 2)
+            payload.extend(bytes(hint - len(payload)))
+            payload.extend(record)
         struct.pack_into("<Q", payload, lookup + index * 8, va + hint)
         struct.pack_into("<Q", payload, iat + index * 8, va + hint)
     scene_code_rva = align_up(va + align_up(len(payload), file_align), section_align)
@@ -5051,6 +5067,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     app_retarget(SYSTEM_EVENT_PUMP, SYSTEM_EVENT_PROLOGUE, thunk, b"\xe9")
     # Append after relocated calls to preserve every existing thunk RVA.
     install_weathering_tile_access(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_mainview_rt_access(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
     raw_size = align_up(len(payload), file_align)
     data.extend(bytes(raw - len(data)))

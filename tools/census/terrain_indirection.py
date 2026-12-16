@@ -11,7 +11,7 @@ ANCHOR = bytes.fromhex("488b03483b45d0")
 # interval test unsound. Keep the entire audited CFG (including the P+C
 # detour, TLS shims and IAT) pinned until a new image has been reviewed.
 BASE = "f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4"
-STAGE = "1f4e66f488db752079961bd0dc5f3c4978ac6d30821aca468ee9c9d230abfdd1"
+STAGE = "b8d397b2dfea03bf53ffe7121da258da1db41e687a26c176eb8a683a492b9efe"
 SITES = frozenset({
     0x0354D375, 0x0354D43F, 0x0354D615, 0x0354D7CD, 0x0354D83D, 0x0354D997,
     0x0354DB7B, 0x0354DE05, 0x0354DFAD, 0x0354E03B, 0x0354E066, 0x0354E091,

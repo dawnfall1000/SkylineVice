@@ -423,6 +423,16 @@ fn stage_selected(image: usize, tls: usize, flags: u32) -> Result<()> {
 }
 
 pub(crate) fn consume(ctx: &mut JobCtx<'_>) -> Result<()> {
+    let command = *ctx.segment().context("RT scene segment")?;
+    consume_on(command, |lane, key, range| {
+        ctx.declare()?.declare_title(lane, key, range, 0x83)
+    })
+}
+
+fn consume_on(
+    command: ash::vk::CommandBuffer,
+    mut declare: impl FnMut(u32, u64, u64) -> Result<()>,
+) -> Result<()> {
     let env = services::job_env()?;
     let mem = Checked(env.image, env.tls);
     let marker = scene_marker(env.image);
@@ -432,7 +442,6 @@ pub(crate) fn consume(ctx: &mut JobCtx<'_>) -> Result<()> {
         let staged = crate::startup_output::take_job_rt_inputs();
         if marker.is_ok() && inputs.is_ok() && scene.is_err() {
             if let Ok(ref batch) = staged {
-                let command = *ctx.segment().context("RT model build segment")?;
                 services::with_job_recording(&mut |rec| {
                     ensure!(
                         rec.key.is_some() && rec.command == command,
@@ -470,7 +479,6 @@ pub(crate) fn consume(ctx: &mut JobCtx<'_>) -> Result<()> {
     let marker = marker?;
     let scene = scene?;
     let inputs = inputs?;
-    let command = *ctx.segment().context("RT scene consumer segment")?;
     services::with_job_recording(&mut |rec| {
         ensure!(
             rec.key.is_some() && rec.command == command,
@@ -483,8 +491,7 @@ pub(crate) fn consume(ctx: &mut JobCtx<'_>) -> Result<()> {
     // 06413832 orders both registered sides on graphics after the scene wait.
     for side in inputs.pairs.iter().flatten() {
         if side.resource.is_some() {
-            ctx.declare()?
-                .declare_title(0, side.input.key as u64, side.input.range, 0x83)?;
+            declare(0, side.input.key as u64, side.input.range)?;
         }
     }
     // 064139DE..064139F7 uses lane one for scratch and the same order-only kind as the pairs.
@@ -495,14 +502,110 @@ pub(crate) fn consume(ctx: &mut JobCtx<'_>) -> Result<()> {
             .wrapping_sub(1)
             < mem.u16_at(mem.global(0x0E7B_BC50))?
     {
-        ctx.declare()?
-            .declare_title(1, scratch as u64, 0xffff_ffff_ffff, 0x83)?;
+        declare(1, scratch as u64, 0xffff_ffff_ffff)?;
     }
     Ok(())
 }
 
+fn access_enabled(mem: &impl TitleMemory) -> Result<bool> {
+    Ok(mem.u8_at(mem.global(0x0BDB_7AB2))? == 1)
+}
+
+fn mark_access(mem: &mut impl TitleMemory, ctx: usize, lane: u8, key: usize, range: u64)
+    -> Result<Option<crate::native_geometry::resource_access_entry::Declaration>>
+{
+    // 064138F0, 06413961 and 064139F0 precede the bookkeeping gate in 0023F890.
+    mem.put_u8(ctx + 0x12124, 1)?;
+    crate::native_geometry::resource_access_entry::title_declaration(mem, ctx, lane, key, range, 0x83)
+}
+
+unsafe fn guest_access(image: usize) -> Result<()> {
+    use crate::native_geometry::transient_publish::RawMemory;
+    use sv_prim::startup_resource_access::{Declared, Sink, declare_engine};
+    if !access_enabled(&Checked(image, 0))? {
+        return Ok(());
+    }
+    // SAFETY: the patched CALL runs synchronously on the title thread.
+    let (tls, ctx) = unsafe {
+        crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(image)
+    };
+    ensure!(tls != 0, "MainView RT access missing guest TLS");
+    let env = services::JobEnv { image, tls };
+    if let Ok(active) = services::job_env() {
+        ensure!(active == env, "MainView RT recording belongs to another job");
+    }
+    services::with_job_env(env, || {
+        let mut current = None;
+        services::try_job_resource_access_recording(&mut |rec| {
+            current = rec.key.map(|key| (key, rec.command));
+            Ok(())
+        })?;
+        let (frame, command) = current.context("MainView RT access outside frame recording")?;
+        consume_on(command, |lane, key, range| {
+            ensure!(sv_frame::thread_render_state::is_state_block(ctx),
+                "MainView RT declaration missing writable render state");
+            let Some(d) = mark_access(&mut RawMemory(image), ctx, lane as u8, key as usize, range)? else {
+                return Ok(());
+            };
+            services::with_job_recording(&mut |rec| {
+                ensure!(rec.key == Some(frame) && rec.command == command, "MainView RT frame changed");
+                // SAFETY: consume_on selected a registered, live title record.
+                let result = unsafe {
+                    declare_engine(image, Sink::Record(rec), d.lane, d.a2, d.record, d.packed, d.kind)
+                }?;
+                ensure!(matches!(result, Declared::Recorded { .. }),
+                    "MainView RT access {key:#x} lane {lane} unresolved: {result:?}");
+                Ok(())
+            })
+        })
+    })
+}
+
+/// Stock MainView CALL 0369F89D only. Native range 41 already calls consume directly.
+///
+/// # Safety
+/// The installer supplies the live mapped image on the executing guest thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_mainview_rt_access(image: usize) -> u32 {
+    match std::panic::catch_unwind(|| unsafe { guest_access(image) }) {
+        Ok(Ok(())) => return 1,
+        Ok(Err(err)) => eprintln!("MainView RT access 0369F89D: {err:#}"),
+        Err(_) => eprintln!("MainView RT access 0369F89D panicked"),
+    }
+    2
+}
+
 #[cfg(test)]
 mod tests {
+    use crate::native_geometry::title_mem::{FakeMemory, TitleMemory};
+
+    #[test]
+    fn rt_frame_guest_access_requires_exact_scene_flag() {
+        let mut mem = FakeMemory::default();
+        for flag in [0, 1, 2, 255] {
+            mem.put_u8(mem.global(0x0BDB_7AB2), flag).unwrap();
+            assert_eq!(super::access_enabled(&mem).unwrap(), flag == 1);
+        }
+    }
+
+    #[test]
+    fn rt_frame_work_precedes_bookkeeping_for_both_lanes() {
+        let mut mem = FakeMemory::default();
+        let ctx = 0x200000;
+        for enabled in [0, 1, 2] {
+            for (lane, range) in [(0, 123), (1, 0xffff_ffff_ffff)] {
+                mem.put_u8(ctx + 0x12124, 0).unwrap();
+                mem.put_u8(ctx + 0x1218c, enabled).unwrap();
+                let d = super::mark_access(&mut mem, ctx, lane, 42, range).unwrap();
+                assert_eq!(mem.u8_at(ctx + 0x12124).unwrap(), 1);
+                assert_eq!(d.is_some(), enabled == 1);
+                if let Some(d) = d {
+                    assert_eq!((d.lane, d.a2, d.record, d.packed, d.kind), (lane, lane, 42, range, 0x83));
+                }
+            }
+        }
+    }
+
     use super::{PrimaryWork::*, Scene, emitting_primaries, validate_recorded};
 
     #[test]

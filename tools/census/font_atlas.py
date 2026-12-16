@@ -15,7 +15,7 @@ ANCHOR = bytes.fromhex("c4c1722ac4c4e3792185e0fdffff")
 THUNK = 0x08544240 + SHIFT
 PIXELS = 0x09E809D0 + SHIFT
 IAT = 0x0FF01FE0
-NAME = 0x0FF04128
+NAME = 0x0FF002E2
 IMPORT = b"\0\0skylinevice_upload_startup_font_atlas\0"
 
 # The original PE still contains code here. The installer prepares the

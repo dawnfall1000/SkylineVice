@@ -1106,3 +1106,9 @@ list 3 proxy 10341D78D0 pending. Its +1A8 draw had input 64, kind 0, view
 present and pipeline and storage absent. CS131 saw mask E at frame 1332 and withheld the min/max
 chain. CS123 rejected missing mips 1–7 for 814466D0. Exit 321 was a
 named refusal before the first capture.
+
+## City163 mainview rt access
+
+City162 used the City161 PE with the embedded override in the rebuilt host. The first four range 54 slices recorded 123, 39, 231 and 215 draws, with no pending lists or errors. The embedded view 201 observation alone does not establish its input index. CS131 and the shadow reveals proceeded. Tiled lighting reached 139 of 180 at epoch 1277. The CS131 receipt was absent at 1288 and all 180 draws were omitted at 1306. The first two captures show loading artwork and the third shows a black spinner. This is diagnostic startup with caster stages 1–6423 skipped.
+
+City163 retargets the stock MainView call only. The native range 41 route continues to use the same Rust scene consumer directly. The guest route checks BDB7AB2 before requiring TLS or a current recording, retains the marker and scene leases and declares the registered sides and scratch in order. The new stage retains 994 import addresses, the complete previous thunk prefix and the other two calls to 064137D0. Only the displacement at 0369F89D changed in title code. Staged SHA-256 b8d397b2dfea03bf53ffe7121da258da1db41e687a26c176eb8a683a492b9efe passed the loader gate, two installer tests, 16 focused host tests and 284 census tests. This establishes routing only.

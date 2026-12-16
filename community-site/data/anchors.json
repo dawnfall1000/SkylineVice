@@ -1,6 +1,6 @@
 {
   "baseline_sha256": "f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4",
-  "staged_sha256": "1f4e66f488db752079961bd0dc5f3c4978ac6d30821aca468ee9c9d230abfdd1",
+  "staged_sha256": "b8d397b2dfea03bf53ffe7121da258da1db41e687a26c176eb8a683a492b9efe",
   "hooks": [
     {
       "va": 112,
@@ -2896,6 +2896,11 @@
       "va": 57274362,
       "target": 269270661,
       "kind": "jump"
+    },
+    {
+      "va": 57276573,
+      "target": 269427124,
+      "kind": "call"
     },
     {
       "va": 57278734,

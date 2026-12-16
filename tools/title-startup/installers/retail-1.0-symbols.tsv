@@ -11799,3 +11799,4 @@ RendererDefaultStateInternLock	global	0x0e392a20	0		0851EDE6 lock address for FX
 TypedGridDefaultConsoleStorageBranch	site	0x002f0c1c	16	4889f0482b056ae10c0e483b057be10c	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py typed grid owned storage in RSI, record in RBX
 TypedGridDefaultRegistrationRejoin	site	0x002f0c4e	16	4889dfe8da19000064488b0425000000	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py shared registration retirement after grid storage release
 WeatheringTileAccessEntry	site	0x062fdc60	6	554889e54156	TrackWeatheringTileResourceAccess shared flags UAV and texture sample declarations, 0633BFDD and 0315EA39
+MainViewRtAccessCall	site	0x0369f89d	5	e82e3fd702	MainView 0369E590 call to 064137D0, separate scene gate and registered pair consumer
