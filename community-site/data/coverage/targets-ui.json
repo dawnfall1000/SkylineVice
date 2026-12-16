@@ -1,0 +1,37 @@
+[
+  {
+    "va": "0x000FC310",
+    "role": "Reserves writable space in the renderer’s transient vertex stream. The original allocator advances a cursor and obtains a new command segment when the current one runs out.",
+    "inputs": "The caller supplies the vertex allocation request and current stream state. The regular UI call at 0113D097 requests three 24-byte vertices containing position, packed color and texture coordinates.",
+    "outputs": "The original function returns a pointer for the caller to fill. In the regular UI callback, the native prepass at 0113CF44 handles the triangle as part of the draw and resumes at 0113D10C. It bypasses this reservation without replacing the allocator for other callers.",
+    "source": "tools/census/regular_prepass.py"
+  },
+  {
+    "va": "0x009210C0",
+    "role": "Packs changed Scaleform uniforms for the vertex and pixel shaders and updates the draw’s vertex declaration.",
+    "inputs": "The Scaleform interface at HAL +0x1248 supplies uniform flags and data, two shader reflection tables, pass slots and a declaration. A uniform present in both tables goes to the pixel shader.",
+    "outputs": "The original function publishes the vertex range followed by the pixel range, clears the changed flags and updates the cached declaration. At 08D063B2 the native indexed-fill path checks the mesh cache range, records the fill and resumes at 08D063D1. A live console context keeps the original publication. This site does not cover the separate call at 08D09BB6.",
+    "source": "docs/engine/boundary-coverage/contracts/t_6ed9425a.md"
+  },
+  {
+    "va": "0x011EC970",
+    "role": "Selects an immediate-mode technique and prepares the resource and constant bindings used by the next draw.",
+    "inputs": "The engine uses the requested mode, parameter block, optional image and active effect. At 0113CFD5 the regular UI callback selects mode 15 with a 96-byte local and the current color and depth bindings.",
+    "outputs": "The original function stages the constants and resolves the technique and pass. The native block at 0113CF44 selects the mounted CS_BLIT_COLOUR pass 0x26 and handles the draw before resuming at 0113D10C. Other modes and callers retain their own paths.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_regular_ui.rs"
+  },
+  {
+    "va": "0x011ED3A0",
+    "role": "Issues an immediate rectangle draw and releases the transient vertex allocation. The original function also checks whether the command stream needs a new segment.",
+    "inputs": "The render context supplies the active pass, draw state and first vertex. At 0113D107 the regular UI callback draws one instance of a three-vertex triangle with the selected viewport and scissor.",
+    "outputs": "The original path drops the vertex page reference, clears the stream fields and resets the primitive mode to 4. The native prepass at 0113CF44 records the offscreen draw or validates the rebind and records nothing when no attachment is active. Success resumes at 0113D10C. This replacement is local to the regular UI callback.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_regular_ui.rs"
+  },
+  {
+    "va": "0x011ED530",
+    "role": "Finishes an immediate draw by restoring the fixed state selected by its recipe and resetting the caller’s parameters for subsequent UI work.",
+    "inputs": "The original function reads the recipe’s restore mask, active override, optional texture semantic and parameter block. The regular UI call at 0113D113 follows pass 0x26, which has no fixed-state restore flags.",
+    "outputs": "The original function clears the override and restores the default image when the semantic is active. The native regular UI site verifies the recording and stack block, writes three float ones at +0x20, clears +0x2C through +0x3F and publishes the white image before traversal at 0113D118. Other callers can require different restore masks.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_regular_ui.rs"
+  }
+]

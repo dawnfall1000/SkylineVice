@@ -1,0 +1,51 @@
+[
+  {
+    "va": "0x062A0E40",
+    "role": "Seed a blur target with a downsampled copy of the current source color.",
+    "inputs": "The BlurFilters receiver, render context, source and destination tuples and configuration bank select DownsampleCopy 48. The sight pass at 0x038526CB copies from staging into its private pair. The shader samples the source without taps or a constant record.",
+    "outputs": "One three-vertex draw writes the destination tuple's current color without swapping its buffers. The caller at 0x038526CB checks ownership of 0x0B3D1240. A native root or failed check stops the legacy call. Stock ownership keeps the original copy.",
+    "source": "docs/engine/boundary-coverage/batch-live1/AB3-blur-contract.md"
+  },
+  {
+    "va": "0x062A0F50",
+    "role": "Copy a filtered color result back through the HDR blur pass, optionally applying a vignette.",
+    "inputs": "The caller supplies source and destination tuples, the BlurFilters configuration bank and a 40-byte settings record. The engine builds 160 bytes of shader constants from the source dimensions, camera and filter settings. The vignette option selects configuration 50 instead of 49.",
+    "outputs": "The draw writes the current destination color without swapping the tuple. At 0x038527A0 the sight caller checks the private root after the blur loop and stops before the legacy copy on native ownership or a failed check. The separate native mode-two recorder handles 49. Configuration 50 still needs its vignette ramp.",
+    "source": "docs/engine/boundary-coverage/batch-live1/AB3-blur-contract.md"
+  },
+  {
+    "va": "0x062A1300",
+    "role": "Record a general, directional, radial, circular or sharpening filter as a sequence of raster draws.",
+    "inputs": "The raw filter index, 272-byte settings block, color tuple, optional depth wrapper, level bank and configuration root determine the draws. The selected kernel can use horizontal and vertical taps or analyze and reconstruct a pyramid of smaller images.",
+    "outputs": "Each selected draw writes a color target or pyramid level. Explicit publication steps swap the caller's buffers. The sight loop at 0x0385272A and local blur at 0x03853104 have separate ownership guards. The decoration caller is replaced at its own entry. Other calls to this shared function remain uncovered.",
+    "source": "docs/engine/boundary-coverage/batch-live1/AB3-blur-contract.md"
+  },
+  {
+    "va": "0x062A4030",
+    "role": "Record the frame's depth-of-field effect when the receiver enables it.",
+    "inputs": "The frame renderer passes the depth-of-field receiver in RDI and a prepared parameter block in RSI. The receiver supplies the effect state and resource bindings used for prefiltering, tile classification, blur and compositing.",
+    "outputs": "The original path records compute work, including indirect dispatch, and a final composite draw. The caller at 0x03841072 stops before that path when native depth-of-field resources are active. Otherwise it calls the original recorder and resumes at 0x03841077.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row179_depth_of_field.py"
+  },
+  {
+    "va": "0x062A6940",
+    "role": "Pack and bind the transient inputs used by the depth-of-field stages.",
+    "inputs": "The receiver supplies the binding handles. The frame renderer passes the worker context in R15 and settings from the incoming RDX + 0x1C0 at 0x03839B74 or the stack block at RSP + 0x14C0 at 0x0383BC5E and 0x0383BD05.",
+    "outputs": "The original function publishes a shader constant record and uploads a transient buffer view for later stages. It does not draw the composite. The three frame-renderer callers stop on native depth-of-field ownership and otherwise preserve their original arguments and continuations.",
+    "source": "docs/engine/native-renderer-spec/S3/spec.md"
+  },
+  {
+    "va": "0x062A6E00",
+    "role": "Prepare the tile and blur stages of the depth-of-field effect.",
+    "inputs": "At 0x0383BD7F the frame renderer supplies the receiver in R14, worker context in R15 and an assembled tile record at RSP + 0xD90. The main depth-of-field recorder also calls this routine at 0x062A48DF.",
+    "outputs": "The original path declares resource access and binds the tile-stage inputs for compute work. The frame-renderer guard at 0x0383BD7F stops on native ownership. Otherwise the original routine runs and returns to 0x0383BD84. That guard covers only this caller.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row179_depth_of_field.py"
+  },
+  {
+    "va": "0x062BBE30",
+    "role": "Record the optional capture and footage branch, selecting draws and filters from the active layers.",
+    "inputs": "The call at 0x03857754 passes the footage owner at 0x0C064600, the back of the staging tuple, the capture wrapper from 0x0C0664F0 and settings at 0x0C05FDA0. Layer settings select the footage technique and any additional filters.",
+    "outputs": "The layer compositor writes to the capture wrapper. Other filter branches select their own targets. The caller checks the seven-image transient bank for passes 0xA9 and 0xAA. Stock ownership preserves the original call. Native ownership stops before the legacy consumer and does not establish a completed capture.",
+    "source": "docs/engine/boundary-coverage/batch-live1/AO3-po20-po27-calls.md"
+  }
+]

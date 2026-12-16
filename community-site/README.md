@@ -104,10 +104,18 @@ path of the implementation in `source`. Include skipped work, continuation,
 side effects and failure returns where applicable. A verified installation
 does not establish that a path ran or produced visible output.
 
-Run `node --test scripts/contracts.test.mjs` to test the loader and
-`npm run check -- --require-contracts` to check publication coverage. Missing
+Run `node --test scripts/*.test.mjs` to test the loaders and
+`npm run check` to check publication coverage. Missing
 hooks are listed by address. Inactive rows are retained for review and never
 attached to a stock location. Existing engine descriptions remain in Notes.
+
+For reviewed blocks, retained functions and original targets, add a row in
+`data/coverage/*.json` with `va`, `role`, `inputs`, `outputs` and a repository
+path in `source`. A caller block describes the operation inside the caller.
+Other orange rules describe the target. Each build requires complete fields
+for both the covered operation and the original target. Caller pages group
+the exact call addresses by operation and target. An unnamed caller keeps
+its unreviewed status until its own contract is established.
 
 The renderer inspector links to the intercepted address on each installed
 edge. A caller cut uses the caller entry, a callee cut uses the target entry

@@ -10,6 +10,7 @@ export interface Module { id: string; name: string; description: string }
 export interface Call { to: string; kind: 'call' | 'reaches'; note: string | null }
 export interface Anchor { type: string; steps: string[]; expect?: string }
 export interface Entry {
+  rendererCalls?: {owner:string; target:string; sites:string[]}[];
   id: string;
   name: string;
   aliases: string[];

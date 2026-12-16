@@ -151,6 +151,8 @@ for (const e of entries) {
     // and an address inside some slot should not be filed elsewhere without a reason.
     const va = parseInt(a.va);
     const inside = libraries.find((l) => l.slots?.[build] && va >= parseInt(l.slots[build][0]) && va < parseInt(l.slots[build][1]));
+    if (inside && ['renderer-rules.yaml','../renderer.json'].includes(e.file) && lib.source === 'none')
+      Object.assign(lib, {id:inside.id, source:'link-slot'});
     if (lib.source === 'link-slot' && inside?.id !== lib.id) err(at, `claims link-slot of '${lib.id}' but ${a.va} is ${inside ? `inside '${inside.id}'` : 'in no slot'} for ${build}`);
     if (lib.source !== 'link-slot' && inside && inside.id !== lib.id) slotMismatches.push({ id: e.id, msg: `${a.va} is inside the link slot of '${inside.id}' but the entry is filed under '${lib.id ?? 'no library'}'` });
   }
@@ -204,7 +206,8 @@ const out = {
     calls: (e.calls ?? []).map((c) => ({ to: c.to, kind: c.kind, note: c.note ?? null })),
     evidence: { level: e.evidence.level, limits: e.evidence.limits ?? null },
     topics: e.topics ?? [],
-    source: `data/entries/${e.file}`,
+    rendererCalls: e.rendererCalls,
+    source: e.file === '../renderer.json' ? 'data/renderer.json' : `data/entries/${e.file}`,
   })),
 };
 

@@ -1,0 +1,30 @@
+[
+  {
+    "va": "0x03B2A590",
+    "role": "The original device initializer allocates and constructs the bootstrap renderer context here.",
+    "inputs": "At 0x0851BEBC the initializer passes the address of a stack slot for the new context pointer. The constructor requests 0x49100 bytes aligned to 0x100 from the thread allocator.",
+    "outputs": "The constructor zeroes the allocation, initializes the base context, installs the derived vtable and writes the pointer to the caller's slot. Native startup redirects 0x0854399C around the entire device initializer, so this call stays in the unused original body.",
+    "source": "docs/engine/boundary-coverage/chunks/lifecycle-other.tsv"
+  },
+  {
+    "va": "0x03B2A820",
+    "role": "The original renderer configures a constructed context and allocates its command recording storage before publishing it to the worker.",
+    "inputs": "RDI holds the context. The bootstrap call at 0x0851BECC passes mode 1 in ESI. The sibling worker constructor at 0x03B2A6D8 passes mode 0.",
+    "outputs": "Initializes the descriptor state at context+0x12610 and prepares graphics and compute command buffers. The native device stage at 0x0854399C bypasses the bootstrap call. The sibling path has a separate worker reservation at 0x08BD1488. Both changes leave this shared routine intact.",
+    "source": "docs/engine/boundary-coverage/chunks/lifecycle-other.tsv"
+  },
+  {
+    "va": "0x03E935A0",
+    "role": "The original transient request remover checks whether a backing still owns physical storage after unlinking.",
+    "inputs": "The caller passes the backing from RBX in RDI. The routine checks the pointer at +0x18 and ownership bit 2 at +0x10. Bit 1 selects the bucket allocator.",
+    "outputs": "The bridge at 0x03E93563 first retires the native lease. On success it replays the original call at 0x03E93566 and returns at 0x03E9356B. Null or unowned storage needs no release. The separate check at 0x03E935C2 preserves valid bucket releases and stops a legacy segment or missing allocator.",
+    "source": "community-site/data/contracts/unlinked-storage.json"
+  },
+  {
+    "va": "0x08536B80",
+    "role": "The original mode-zero worker shutdown destroys the companion renderer context before the primary context.",
+    "inputs": "At 0x08BBCA1E the stock shutdown loop passes the non-null companion pointer from worker record +0x30. The native worker pool keeps both guest context slots empty.",
+    "outputs": "The stock destructor returns the companion and base context IDs, releases command storage, the semaphore and 408 camera records, then frees the context. The replacement at 0x08BBCA15 retires the joined worker's native companion and primary outside the pool lock. It resumes at 0x08BBCA6C to clear both slots. An active or mismatched worker stops teardown.",
+    "source": "community-site/data/contracts/worker-retire.json"
+  }
+]

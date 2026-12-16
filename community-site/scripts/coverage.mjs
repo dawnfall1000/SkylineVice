@@ -24,6 +24,7 @@ export function attachCoverage(root, renderer, entries, checkFiles) {
     }
   }
   const owners = {};
+  const calls = new Map();
   let rules = 0;
   for (const rows of Object.values(renderer.groups)) {
     for (const [site, caller, target, , status] of rows) {
@@ -40,13 +41,35 @@ export function attachCoverage(root, renderer, entries, checkFiles) {
         default: throw Error('Unknown coverage rule ' + status);
       }
       if (!owner || owners[site]) throw Error('Missing or ambiguous coverage owner at ' + site + ' (' + status + ')');
-      for (const field of ['role', 'inputs', 'outputs']) {
-        const value = owner.use?.[field];
-        if (typeof value !== 'string' || !value.trim() || /^(unknown|todo|tbd|n\/a)$/i.test(value.trim()))
-          throw Error(site + ' missing ' + field + ' for ' + owner.id);
+      const original = functions.get(target);
+      if (!original) throw Error(site + ' missing target ' + target);
+      for (const entry of new Set([owner, original])) {
+        for (const field of ['role', 'inputs', 'outputs']) {
+          const value = entry.use?.[field];
+          if (typeof value !== 'string' || !value.trim() || /^(unknown|todo|tbd|n\/a)$/i.test(value.trim()))
+            throw Error(site + ' missing ' + field + ' for ' + entry.id);
+        }
       }
+      if (!calls.has(caller)) calls.set(caller, new Map());
+      const group = calls.get(caller);
+      const key = owner.id + '/' + original.id;
+      if (!group.has(key)) group.set(key, {owner:owner.id, target:original.id, sites:[]});
+      group.get(key).sites.push('0x' + site);
       owners[site] = owner.id;
     }
+  }
+  // Give unnamed callers a pinned page without inventing their ABI or
+  // shadowing future imports. Document the individual operations inside.
+  for (const [va, group] of calls) {
+    let e = functions.get(va);
+    if (!e) {
+      e = {id:'fn.renderer-caller-' + va.toLowerCase(), kind:'function',
+        name:renderer.names[va], module:'renderer-unsplit', library:{id:null,source:'none'},
+        locate:{addresses:{[renderer.build]:{va:'0x' + va}}}, evidence:{level:'unreviewed'},
+        file:'../renderer.json'};
+      entries.push(e);
+    }
+    e.rendererCalls = [...group.values()];
   }
   console.log(Object.keys(owners).length + ' covered sites documented including ' + rules + ' rule sites');
   return owners;

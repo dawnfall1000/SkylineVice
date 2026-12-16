@@ -1,0 +1,30 @@
+[
+  {
+    "va": "0x03745CE0",
+    "role": "Compresses one texture mip into blocks. The engine selects a compute stage by format and fast-mode flag, then dispatches one group per 32 by 32 source texels.",
+    "inputs": "The job supplies the destination backing or external atlas, format and per-mip storage views. The caller supplies a sampled source view, destination mip and optional packed width and height. The selected mip must fit the source.",
+    "outputs": "The original job writes the selected mip view and copies the blocks into the compressed texture when it owns the backing. The native BC1 path covers terrain warmup at 03745536 and the per-frame call at 0354CEE6 when reached. The outer page handler at 0354BC2E can skip that call. A missing selected view returns null. The decoration call at 02BB7577 falls under the 02BB3BA0 CPU walk, which alone does not record compression.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_texture_compression_dispatch.rs"
+  },
+  {
+    "va": "0x063D2850",
+    "role": "Coordinates teardown of the display-backed and mode-two resource banks used by deferred tiled lighting.",
+    "inputs": "The original teardown calls 063D0820 and reads the lighting banks at 0B9AAB88 and 0B9AAB20. The caller at 064DE2CD also checks whether the current image owns native row 180 effect declarations.",
+    "outputs": "The caller retires the native subsurface and depth pyramid effect slots and clears their ownership flag. Successful retirement and the inactive path both pass the original call frame to 063D2850 for bank release. A registry error or owner mismatch stops the caller before teardown.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_effects.rs"
+  },
+  {
+    "va": "0x064137D0",
+    "role": "Waits for or forwards publication of the selected ray tracing scene and declares access to its resources. Instance selection and acceleration structure builds happen upstream.",
+    "inputs": "MainView checks the marker byte at 0BDB7AB2 for 1 before acquiring the active recording and render context. The published scene provides paired buffer ranges in lane 0 and a scratch buffer in lane 1.",
+    "outputs": "The native consumer retains scene and pair leases, orders the paired ranges and the full scratch buffer with access kind 0x83, and marks work at context +0x12124. Only MainView call 0369F89D redirects to the native consumer and resumes at 0369F8A2 on success. Calls 011F3BA1 and 03163ED5 still use the original routine.",
+    "source": "docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md"
+  },
+  {
+    "va": "0x0642A860",
+    "role": "Records post-processing compute stage B after stage A on either branch of the temporal reconstruction chain. The original routine checks reconstruction capabilities and can issue an indirect dispatch.",
+    "inputs": "Both callers supply the byte at RSP + 0xC0, resource arguments in RSI and RDX, the value from R12D and the record at RSP + 0x2B8. The indirect path uses argument resources at 0BE45570 and 0BE45690.",
+    "outputs": "The Heat Haze guards at 0383BE4D and 0383BE9B stop before dispatch when native ownership is active. Otherwise the engine records stage B with its original arguments and continues at 0383BE52 or 0383BEA0 respectively. These guards do not implement a native dispatch.",
+    "source": "tools/title-startup/installers/post/attach_ps5_row179_blurred_heat.py"
+  }
+]

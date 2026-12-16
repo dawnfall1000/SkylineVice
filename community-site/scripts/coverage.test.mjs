@@ -26,6 +26,10 @@ test('documentation follows the exact entry, site, retained target or caller blo
   save(use.inputs);
   assert.deepEqual(Object.values(check()), ['caller','target','site','block','retained','retained','retained']);
   assert.equal(entries[3].use.implementation, undefined);
+  assert.deepEqual(entries[3].rendererCalls[1].sites, ['0x00000005','0x00000006','0x00000007']);
+  entries[1].use.role = null;
+  assert.throws(check, /missing role for target/);
+  entries[1].use.role = use.role;
   save(' ');
   assert.throws(check, /missing inputs/);
   save(use.inputs);

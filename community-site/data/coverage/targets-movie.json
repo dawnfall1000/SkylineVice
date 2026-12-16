@@ -1,0 +1,37 @@
+[
+  {
+    "va": "0x01A1DD50",
+    "role": "Removes the active Scaleform mask when a complex mesh finishes emitting. The historical FilterPop name refers to mask state here. A paused emitter keeps its mask for the next run.",
+    "inputs": "The Scaleform HAL supplies the active display, current render target, mask depth and retained mask rows. The completed emitter calls 0x01A1FF60 only when its phase is nonzero.",
+    "outputs": "On a supported target, decrements mask depth, releases any offscreen target held by that row and restores the enclosing stencil or depth test. The guard at 0x01A1FF60 calls the original routine with a live context and stops this path without one. Other callers are outside that guard.",
+    "source": "docs/engine/boundary-coverage/contracts/scaleform-filter.md"
+  },
+  {
+    "va": "0x02588A20",
+    "role": "Begins Scaleform mask submission before the complex mesh draws its mask geometry. Despite the historical FilterPush name, the routine selects a masking method from the current target’s depth and stencil capabilities.",
+    "inputs": "The HAL and a retained mask containing rectangles and an offscreen flag. The emitter calls 0x01A1FF3C for kind 12 at phase zero when the mesh has a mask at +0x58.",
+    "outputs": "On success, records a mask row, raises active mask depth and selects the write state for subsequent geometry. The guard at 0x01A1FF3C requires a live context to call the original routine. The alternate primitive jumps at 0x02588A10 and 0x08EF596D bypass this guard.",
+    "source": "docs/engine/boundary-coverage/contracts/scaleform-filter.md"
+  },
+  {
+    "va": "0x051E2440",
+    "role": "Prepares the render target for a wrapped UI movie. The original helper selects the target bindings and optionally clears them. The wrapper retains the target check and the movie draw.",
+    "inputs": "Target in RDI, packed red and green in RCX, blue and alpha in XMM0, clear flag in DL and the thread’s current binding state.",
+    "outputs": "Returns the target in RAX and 0x100 plus the saved-binding bit in RDX. At 0x051E23E9 a live context calls the original helper. Otherwise the native path saves a dirty binding, checks any nonzero target against the active color-only UI pass and applies the permitted clear. A target mismatch stops the draw.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x051E26F0",
+    "role": "Finishes the wrapped UI movie draw. The original helper restores saved renderer state and records resource access before returning to the wrapper’s caller.",
+    "inputs": "The target returned by the begin helper in RDI, packed binding flags in RSI and the current thread’s saved movie binding.",
+    "outputs": "The tail jump at 0x051E2422 reaches the original helper with a live context. Otherwise the native path matches the target and push bit, clears the dirty flag, pops only a binding saved by begin and clears the movie state. Without a saved begin it accepts only a null target with flags 0x100.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  },
+  {
+    "va": "0x02F5F0C0",
+    "role": "Composites a selected offscreen color into an output view. The original routine resolves both views, selects a technique and emits an immediate draw. The regular frame uses it to blend UI over the existing world image.",
+    "inputs": "The sampled color token, optional destination and current renderer state. At 0x0113D213 the regular callback passes a null destination to select the current primary and uses the regular camera.",
+    "outputs": "The native replacement at 0x0113D213 records a three-vertex blend into the primary, preserving its existing color. It returns false for an explicit destination or failed composition. The separate call at 0x0113D9D4 and other compositor variants are outside this replacement.",
+    "source": "crates/skylinevice-arena-host/src/abi/startup_arena_regular_composition.rs"
+  }
+]

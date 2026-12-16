@@ -1,0 +1,23 @@
+[
+  {
+    "va": "0x06445EB0",
+    "role": "Clears the terrain page feedback image for the next round of virtual texture requests. Terrain job 33 reaches this operation both at the end of warmup and after processing feedback.",
+    "inputs": "The feedback selector and the 240 by 135 R32_UINT storage image at 0x0C36BA48. The native clear also needs an active frame recording.",
+    "outputs": "The warmup tail jump at 0x0354A323 and the feedback block containing 0x0354B0D2 share a native clear. It records CS_ClearPageFeedback with 31 by 17 by 1 workgroups. Without a recording, it logs the skipped clear. The warmup path returns directly to the terrain job's caller, while the feedback block resumes at 0x0354B0D7.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_terrain_vt.rs"
+  },
+  {
+    "va": "0x0647AF00",
+    "role": "A shared rendering routine called from the main view and temporal reconstruction. The original code declares resource access and contains two compute dispatch sites and two automatic draw sites. The exact pass and destination remain unresolved.",
+    "inputs": "At 0x0384622B, temporal reconstruction passes the hair extent bank object in RDI. The caller checks the object against the current native bank generation. The main-view call at 0x036BDCE0 has no equivalent verified contract.",
+    "outputs": "The temporal caller runs the original routine for an unowned bank and preserves its result in AL. A matching native generation stops at the unsupported reader before any draw or dispatch in this routine. The main-view call remains uncovered.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_hair_extent_bank.py"
+  },
+  {
+    "va": "0x064A9C80",
+    "role": "Draws a textured rectangle for freeze-frame capture or playback. The original routine selects the first argument as the color target and samples the second argument with the blit_draw technique.",
+    "inputs": "At 0x0384BF4F the destination is the freeze-frame owner's texture at offset 0x128 and the source is the working scene image at 0x0CD4E250. Their extents supply the rectangle and projection constants. The reverse call at 0x0384C101 swaps the two images.",
+    "outputs": "The capture caller at 0x0384BF4F stops before recording when the native freeze-frame owner is active. Otherwise it calls the original routine to draw into the private texture and resumes at 0x0384BF54. The reverse draw into the scene image remains uncovered.",
+    "source": "docs/engine/boundary-coverage/batch-live1/AO3-po20-po27-calls.md"
+  }
+]

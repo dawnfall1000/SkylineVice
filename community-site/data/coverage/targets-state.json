@@ -1,0 +1,30 @@
+[
+  {
+    "va": "0x00929C60",
+    "role": "Publish an already selected sampled record to the graphics binding table and any active companion compute table.",
+    "inputs": "The low 16 bits of RDI hold the semantic ID. Zero skips the bind. The upper 14 bits select the slot and the low two select the dirty bit. RSI already holds the record, so this routine does no texture +0x28 lookup.",
+    "outputs": "When a slot changes, the engine stores the record at context +0x40 + 8 times the slot, marks the table dirty and clears the previous reference and pending length. The row 22 replacement at 0x02349720 handles calls 0x023497C3 and 0x02349805 for the selected water record and previous bank. Other callers remain outside that replacement.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_mainview/water_row_textures.rs"
+  },
+  {
+    "va": "0x011DE090",
+    "role": "Resolve an effect technique and variation to the pass and pipeline recipe for a renderer context.",
+    "inputs": "The effect supplies technique, pass and recipe tables. The resolver extracts the nine-bit base row starting at bit 15 of the technique entry and adds the requested variation. The caller supplies the destination context.",
+    "outputs": "The engine stores the pass at +0x121D8 and the 24-byte recipe's address at +0x125D8, updates affected state IDs and dirty bits, and returns recipe byte 10. Only the frame bind at 0x036B7DE5 checks native unlit ownership. That path stops on the unsupported native bind and forwards other effects to this resolver with the original return address.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_row180_unlit_warmup.py"
+  },
+  {
+    "va": "0x01203FF0",
+    "role": "Reset CPU frame constants and mark the affected camera and frame data for refresh.",
+    "inputs": "The engine reads the worker's thread-local lane and selector, the existing frame dirty masks and the camera constant rows. The selected path determines which rows receive the reset.",
+    "outputs": "The routine clears indexed camera-basis data and updates the dirty masks beginning at 0x0C036A00. The first scheduler callback replaces the block containing 0x06F651DA with native primary and camera setup, then resumes at 0x06F651DF. That coverage does not extend to the regular frame tail or MainView callers.",
+    "source": "tools/census/first_frame_primary.py"
+  },
+  {
+    "va": "0x053084E0",
+    "role": "Select color and depth targets for a regular renderer callback and optionally prepare them for drawing.",
+    "inputs": "RDI supplies the context, ESI indicates whether color is present, RDX points to the color slot, RCX supplies depth and R8B requests preparation. A missing or null color selects zero color targets.",
+    "outputs": "The engine binds the selected targets, updates context dirty state and calls PrepareSelectedRenderTargets when requested. The alternate UI output at 0x018E45CC records color or zero and depth on the native thread. Its packed prepare flag leaves the separate dirty bit unchanged. A live context still calls the original binder. This replacement covers only that UI call site.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs"
+  }
+]

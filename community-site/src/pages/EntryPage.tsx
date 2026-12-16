@@ -30,6 +30,9 @@ export function EntryPage() {
   if (!e) return <main className="page"><h1 className="plain">No entry with id {id}</h1><Link to="/">Back to browse</Link></main>;
 
   const addr = e.addresses[build];
+  const operations = build === 'ps5-1.00' ? e.rendererCalls : undefined;
+  const scoped = !!operations?.length && (!e.use.inputs || !e.use.outputs);
+  const scopeText = 'The documented behavior covers the renderer calls below. The full caller contract is still open.';
   const lib = groupKey(e, 'lib');
   const callers = callersOf.get(e.id) ?? [];
   const kids = childrenOf.get(e.id) ?? [];
@@ -42,7 +45,7 @@ export function EntryPage() {
           <Link to={`/group/lib/${lib}`}>{groupName('lib', lib)}</Link> / <Link to={`/group/mod/${e.module}`}>{groupName('mod', e.module)}</Link> / {e.id}
         </div>
         <h1>{e.name}</h1>
-        {!e.use.implementation && <p className="role">{e.use.role ?? <span className="muted">No description yet.</span>}</p>}
+        {!e.use.implementation && <p className="role">{e.use.role ?? (scoped ? scopeText : <span className="muted">No description yet.</span>)}</p>}
         <div className="meta">
           <span><b>Kind</b> {e.kind}</span>
           {hasVerifiedHook(e) && <span className="strong">Hook verified{build !== 'ps5-1.00' && ' on ps5-1.00'}</span>}
@@ -108,6 +111,7 @@ export function EntryPage() {
 
               <section className="half">
                 <h2>Use</h2>
+                {scoped ? <p>Expand a call to see its inputs, outputs and location.</p> : <>
                 <p className="sub">{e.use.role ?? 'What the site does and how to work with it.'}</p>
                 <h3>{e.use.implementation ? 'Installed hook' : 'Contract'}</h3>
                 <dl>
@@ -118,6 +122,24 @@ export function EntryPage() {
                   <dt>Gates</dt>
                   <dd>{e.use.gates.length ? <ul className="plainlist">{e.use.gates.map((g, i) => <li key={i}>{g}</li>)}</ul> : 'None recorded'}</dd>
                 </dl>
+                </>}
+                {operations && <><h3>Covered renderer calls</h3>
+                  {operations.map(({owner, target, sites}) => {
+                    const op = entryById.get(owner)!;
+                    const callee = entryById.get(target)!;
+                    return <details key={owner + '/' + target} open={operations.length === 1}>
+                      <summary>{callee.name} · {sites.length} {sites.length === 1 ? 'site' : 'sites'}</summary>
+                      <p className="mono" style={{overflowWrap:'anywhere'}}>{sites.join(', ')}</p>
+                      <p>Original target <Link to={'/entry/' + target}>{callee.name}</Link></p>
+                      {owner !== target && <p>Covered by <Link to={'/entry/' + owner}>{op.name}</Link></p>}
+                      <p>{op.use.role}</p>
+                      <dl>
+                        <dt>Inputs</dt><dd>{op.use.inputs}</dd>
+                        <dt>Outputs</dt><dd>{op.use.outputs}</dd>
+                      </dl>
+                    </details>;
+                  })}
+                </>}
                 <h3>Grouping</h3>
                 <dl>
                   <dt>Library</dt><dd><Link to={`/group/lib/${lib}`}>{groupName('lib', lib)}</Link> ({SOURCE_TEXT[e.library.source]})</dd>
