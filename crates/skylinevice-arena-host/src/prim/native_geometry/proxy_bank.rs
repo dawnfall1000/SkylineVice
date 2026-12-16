@@ -198,13 +198,19 @@ fn split_block(plan: &mut BindPlan, index: usize, original: u32, key: draws::Slo
     Ok(fresh)
 }
 
-pub(in crate::native_geometry) fn split_lod_record(plan: &mut BindPlan, mesh: &Lowered, pixel: &Lowered) -> Result<u32> {
+fn lod_record_field(mesh: u32, pixel: u32) -> u32 {
     // The linked selection semantic moves in the 1846/1982 global block.
-    let field = match (mesh.key.ordinal, pixel.key.ordinal) {
+    match (mesh, pixel) {
+        // Dirt PS2313/2240 PC4/PC10 use the private USER11 scalar from A150.
+        (1955, 2313) | (2076, 2240) => 0x3a0,
         (1850, 1984) | (1852, 1986) | (6401 | 6471, 6423) | (6441, 6390) | (6442, 6391) | (484, 490) => 0x3a0,
         (1846, 1982) => 0x540,
         _ => 0x560,
-    };
+    }
+}
+
+pub(in crate::native_geometry) fn split_lod_record(plan: &mut BindPlan, mesh: &Lowered, pixel: &Lowered) -> Result<u32> {
+    let field = lod_record_field(mesh.key.ordinal, pixel.key.ordinal);
     let a = block_descriptor(&mesh.descriptors, field)?;
     let b = block_descriptor(&pixel.descriptors, field)?;
     let source = binder::classify(b).map_err(anyhow::Error::msg)?;
@@ -588,6 +594,15 @@ mod tests {
     use super::*;
     use ash::vk::Handle;
     use sv_shader::ResourcePath;
+
+    #[test]
+    fn dirt_lod_field_requires_the_linked_stage_pair() {
+        assert_eq!(lod_record_field(1955, 2313), 0x3a0);
+        assert_eq!(lod_record_field(2076, 2240), 0x3a0);
+        assert_eq!(lod_record_field(1955, 2240), 0x560);
+        assert_eq!(lod_record_field(2076, 2313), 0x560);
+        assert_eq!(lod_record_field(1846, 1982), 0x540);
+    }
 
     fn fixture(d: &Descriptor) -> BindPlan {
         let source = binder::classify(d).unwrap();

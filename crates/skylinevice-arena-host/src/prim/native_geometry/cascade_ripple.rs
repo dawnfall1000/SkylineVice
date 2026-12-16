@@ -51,6 +51,16 @@ const GRASS: Layout = Layout {
     count: 39,
 };
 
+// VS2076 PC0A3C and PC0F70 read USER[2]+110h and +370h. PC10D4
+// selects a 90h row and PC10F4 reads its image index at +8Ch.
+const PROP_DIRT_WIND: Layout = Layout {
+    constants: 9,
+    records: 17,
+    plane: 16,
+    array: 18,
+    count: 25,
+};
+
 const WIND_LIST: Layout = Layout {
     constants: 16,
     records: 28,
@@ -123,6 +133,7 @@ fn wind_layout(packet: &Packet) -> Layout {
             TREE_DIRECT
         }
         ("grass_batch_wind", 9) => GRASS,
+        ("prop_batch_dirt_um_wind", 39) => PROP_DIRT_WIND,
         ("trunk_wind", 33) => WIND_LIST,
         _ => WIND,
     }
@@ -281,6 +292,7 @@ mod tests {
             (COMPONENT, [12, 21], 20, 22, 31),
             (WIND, [18, 30], 29, 13, 39),
             (GRASS, [14, 25], 24, 26, 39),
+            (PROP_DIRT_WIND, [9, 17], 16, 18, 25),
             (WIND_LIST, [16, 28], 27, 12, 38),
             (WIND_DIRECT, [14, 26], 25, 9, 35),
             (TREE_DIRECT, [10, 11], 8, 12, 19),

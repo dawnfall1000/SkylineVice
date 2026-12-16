@@ -355,9 +355,18 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         && packet.plan.name == "grass_batch_wind"
         && packet.plan.pass_ordinal == 9
         && lowered.key.ordinal == 484;
-    let wind = (tree && !tree_list && !tree_direct) || caster_wind::selected(packet)?;
-    let direct_list = grass || wind || tree_direct;
+    // City174 slice 2, list 10. Both passes put selection in USER10 and
+    // the private pixel record offset in USER11. Only VS2076 samples wind
+    // and ripple resources. VS1955 has ten storage bindings and no textures.
+    let dirt = match (packet.plan.name, packet.plan.pass_ordinal, lowered.key.ordinal) {
+        ("prop_batch_dirt_cutout", 39, 1955) => Some(2313),
+        ("prop_batch_dirt_um_wind", 39, 2076) => Some(2240),
+        _ => None,
+    };
+    let wind = (tree && !tree_list && !tree_direct) || dirt == Some(2240) || caster_wind::selected(packet)?;
+    let direct_list = grass || wind || tree_direct || dirt.is_some();
     let wide = direct_list || tree_list;
+    let ripple = wide && dirt != Some(2313);
     let nested = program.bank_offsets.is_some();
     let offsets = if let Some(offsets) = program.bank_offsets {
         offsets
@@ -391,7 +400,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         ("trees_standard", 22, 6441) => Some(6390),
         ("trees_standard", 26, 6442) => Some(6391),
         _ if tree => Some(6423),
-        _ => None,
+        _ => dirt,
     };
     let alpha = if let Some(expected) = alpha_stage {
         let pixel = fragment.context("missing alpha test")?;
@@ -470,7 +479,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     let mut pair = None;
     for b in &plan.bindings {
         if b.immutable.is_some()
-            || (wide && cascade_inputs::cascade_ripple::wind_private(packet, b.binding))
+            || (ripple && cascade_inputs::cascade_ripple::wind_private(packet, b.binding))
         {
             continue;
         }
@@ -694,7 +703,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
             Err(e) => errors.push(format!("binding {} {:?}: {e:#}", b.binding, b.slot)),
         }
     }
-    if wide {
+    if ripple {
         if let Err(e) =
             cascade_inputs::cascade_ripple::wind(m, packet, &mut plan, &mut writes, &limits)
         {

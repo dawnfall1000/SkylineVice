@@ -484,6 +484,8 @@ mod tests {
             ("standard_fur_ground", 33, 177, 3),
             ("standard", 35, 2971, 4),
             ("prop_batch", 39, 1986, 3),
+            ("prop_batch_dirt_cutout", 39, 2313, 4),
+            ("prop_batch_dirt_um_wind", 39, 2240, 3),
             ("trees_standard", 26, 6391, 3),
             ("trees_standard", 22, 6390, 3),
             ("prop_batch", 35, 1984, 3),

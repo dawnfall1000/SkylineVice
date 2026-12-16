@@ -98,11 +98,34 @@ fn sampler_claims_match(
             && claims == [(30, 65, false), (31, 64, false), (32, 66, false), (34, 67, false)];
     }
     match key.ordinal {
+        // Range 54, slice 2, pass 39. VS2076 reads USER0+400h and +420h.
+        2076 => key.family == 0 && claims == [(22, 64, false), (23, 66, false)],
+        1955 => key.family == 0 && claims.is_empty(),
         6441 => claims == [(17, 64, false)],
         6442 => claims == [(18, 64, false)],
         484 => claims == [(34, 66, false), (35, 64, false), (37, 65, false), (38, 67, false)],
         6680 => claims == [(32, 65, false), (33, 64, false), (34, 66, false), (36, 67, false)],
         _ => claims == [(34, 65, false), (35, 64, false), (36, 66, false), (38, 67, false)],
+    }
+}
+
+#[test]
+fn indirect_caster_mesh_samplers_match_the_mounted_pair_only() {
+    let mesh = sv_shader::StageKey { family: 0, ordinal: 2076 };
+    let empty = sv_shader::StageKey { ordinal: 1955, ..mesh };
+    let pair = [(22, 64, false), (23, 66, false)];
+    assert!(sampler_claims_match(false, mesh, &pair));
+    assert!(sampler_claims_match(false, empty, &[]));
+    assert!(!sampler_claims_match(false, mesh, &[]));
+    assert!(!sampler_claims_match(false, empty, &pair));
+    assert!(!sampler_claims_match(false, mesh, &pair[..1]));
+    assert!(!sampler_claims_match(false, mesh, &[pair[0], pair[1], (24, 67, false)]));
+    for wrong in [(24, 66, false), (23, 65, false), (23, 66, true)] {
+        assert!(!sampler_claims_match(false, mesh, &[pair[0], wrong]));
+    }
+    for (key, claims) in [(mesh, pair.as_slice()), (empty, &[][..])] {
+        assert!(!sampler_claims_match(true, key, claims));
+        assert!(!sampler_claims_match(false, sv_shader::StageKey { family: 1, ..key }, claims));
     }
 }
 
