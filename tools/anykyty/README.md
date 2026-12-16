@@ -183,3 +183,32 @@ first lighting pair. The three-vertex mode and selector feed the argument reset.
 Guest recipe counts and view presence can both be zero on the native path because
 the CPU and Vulkan registries own those objects. Compare against the live
 SKYLINEVICE_DIAG_RSF_INPUTS audit before calling them missing.
+
+## Paired classifier capture
+
+Use the reviewed local relink and its actual PE base. The generator checks
+the file hash and adds the relink's 0x10000 text shift. Start CDB with the
+game from the run directory using the usual play environment and a private
+pad file. Late attachment interrupted a title wait in City126.
+
+```powershell
+$root = (Get-Location).Path
+$cdb = Join-Path (Get-AppxPackage Microsoft.WinDbg).InstallLocation 'amd64/cdb.exe'
+py -3.12 -B tools/anykyty/classifier_capture.py G:/gta6-run/app.exe 0x3f0000 target/classifier.cdb
+if ($LASTEXITCODE) { throw 'Unreviewed app' }
+$env:APS5_PAD_INPUT_FILE = (New-TemporaryFile).FullName
+$env:KYTY_FRAME_PROFILE = 'off'
+Push-Location G:/gta6-run
+try {
+    'qd' | & $cdb -pd -G -y C:\Windows\System32 -cf "$root/target/classifier.cdb" -logo "$root/target/classifier.log" G:\gta6-run\app.exe
+} finally { Pop-Location }
+py -3.12 -B tools/anykyty/classifier_report.py target/classifier.log
+```
+
+CDB detaches after four hits per stage. The game continues running. Keep
+the log local. Compare hit counts, distinct contexts, nonzero records and
+resolved indices in the summary. Labels use native slot numbers for lookup
+in the engineering notes. The reader probes the running hash tables before
+reading any record, since ID assignments can differ even on the same build.
+These samples describe the inputs before dispatch. They cannot establish
+GPU completion, frame rate or the state in unobserved contexts.
