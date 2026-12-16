@@ -201,6 +201,7 @@ from installers.prim.attach_ps5_meshlet_capture import EXPORTS as MESHLET_CAPTUR
 from installers.prim.attach_ps5_terrain_item import EXPORTS as TERRAIN_ITEM, install_terrain_item
 from installers.prim.attach_ps5_terrain_cpu_binds import EXPORTS as TERRAIN_CPU_BINDS, install_terrain_cpu_binds
 from installers.sched.attach_ps5_weathering_tiled_draw import EXPORTS as WEATHERING_TILED_DRAW, install_weathering_tiled_draw
+from installers.sched.attach_ps5_weathering_tile_access import install_weathering_tile_access
 from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, install_menu_emitters
 from installers.prim.attach_ps5_transient_constants import EXPORTS as TRANSIENT_CONSTANTS, install_transient_constants
 from installers.prim.attach_ps5_texture_slot_finalize import EXPORTS as TEXTURE_SLOT_FINALIZE, install_texture_slot_finalize
@@ -5048,6 +5049,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     jump(thunk, SYSTEM_EVENT_PUMP + len(prologue))
     scene_code.extend(code)
     app_retarget(SYSTEM_EVENT_PUMP, SYSTEM_EVENT_PROLOGUE, thunk, b"\xe9")
+    # Append after relocated calls to preserve every existing thunk RVA.
+    install_weathering_tile_access(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
     raw_size = align_up(len(payload), file_align)
     data.extend(bytes(raw - len(data)))

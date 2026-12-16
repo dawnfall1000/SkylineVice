@@ -215,6 +215,25 @@ class CallerBlockReview(unittest.TestCase):
                 return bytes(data)
             self.assertFalse(check(self.base_hash, self.stage_hash, self.rb, mutated, self.section), hex(point))
 
+    def test_weathering_access_owner(self):
+        entry = 0x062FDC60
+        site = entry + SHIFT
+        cuts = census.load_entry_cuts(ROOT / "docs/engine/boundary-coverage/entry-cuts.tsv")
+        def covered(read):
+            return census.whole_entry_installed(entry, cuts, self.rb, read)
+        self.assertTrue(covered(self.rs))
+        start = site + 5 + struct.unpack("<i", self.rs(site + 1, 4))[0]
+        self.assertEqual(self.section(start), b".svtext")
+        iat = start + 26 + struct.unpack("<i", self.rs(start + 22, 4))[0]
+        self.assertEqual(self.imports[iat], b"skylinevice_weathering_classifier")
+        for point in (site, 0x0A3E9CC0 + SHIFT, *range(start, start + 38)):
+            def changed(at, size):
+                data = bytearray(self.rs(at, size))
+                if at <= point < at + len(data):
+                    data[point - at] ^= 1
+                return bytes(data)
+            self.assertFalse(covered(changed), hex(point))
+
     def test_import_identity(self):
         for call, name in (
             (0x04246CEF, "create_startup_scene_color"), (0x04247DE7, "create_startup_scene_target"),

@@ -11798,3 +11798,4 @@ InternTextStateDescription	function	0x0394cfe0	16	554889e54157415641554154534883
 RendererDefaultStateInternLock	global	0x0e392a20	0		0851EDE6 lock address for FXDB sampler intern at 0851EE38 and unlock 0851EE48
 TypedGridDefaultConsoleStorageBranch	site	0x002f0c1c	16	4889f0482b056ae10c0e483b057be10c	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py typed grid owned storage in RSI, record in RBX
 TypedGridDefaultRegistrationRejoin	site	0x002f0c4e	16	4889dfe8da19000064488b0425000000	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py shared registration retirement after grid storage release
+WeatheringTileAccessEntry	site	0x062fdc60	6	554889e54156	TrackWeatheringTileResourceAccess shared flags UAV and texture sample declarations, 0633BFDD and 0315EA39

@@ -1,0 +1,10 @@
+va	name	kind	comment
+0315EA39	TrackWeatheringTileAccessBeforeResetContinuation	code	Calls 062FDC60. RAX is overwritten at 0315EA4D after the disabled weak branch.
+0633BFDD	TrackWeatheringTileAccessBeforeClassifier	code	Shared 062FDC60 call before 0633BFE2 selects CS3146. RAX overwritten by the effect load.
+062FDCC5	DeclareWeatheringTileFlagsWrite	code	Lane 1 kind 85h with packed six-byte range from flags view 0B3F53A8. Checks backing and one-based registry ID.
+062FDD0B	PublishWeatheringTileFlagsSlot	code	On changed ID-selected view store at context +39C0 then OR 10h shifted by the low two semantic bits.
+062FDDA5	DeclareWeatheringSourceSample	code	Lane 0 kind 83h. Texture 0B3F5410 supplies +28 view. Typed backing uses view range, otherwise all 48 range bits set.
+062FDDEE	PublishWeatheringSourceSlot	code	Changed C0 view only. Semantic 0B3F4F7E selects slot and dirty lane.
+062FDE0B	ReleaseWeatheringPreviousSampleReference	code	Call 0092E0D0 with replacement zero before clearing pending length at +6200. Same-view path skips both.
+0369F89D	PrepareMainViewRtSceneAccess	code	Calls 064137D0 for the selected scene. Native MV-07 consumes the registered scene and pair leases. Observation path remains open.
+036B3FDD	LoadTileMaskShadowSampleWrapper	code	Load BE85BE8 wrapper for range 78 resource tracking before CS2707. A previous frame receipt does not prove a current write.

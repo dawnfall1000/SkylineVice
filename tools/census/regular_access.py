@@ -10,7 +10,7 @@ else:
 
 # Pin the reviewed incoming control flow and the continuations after each call.
 BASE = "f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4"
-STAGE = "276761eb6ac83eec645df480f2be9cc7dc5a83185c7ec341d1cecffe30e787c9"
+STAGE = "1f4e66f488db752079961bd0dc5f3c4978ac6d30821aca468ee9c9d230abfdd1"
 ACCESS = 0x0023F890 + SHIFT
 # ELF window, original store / range merge / call, staged thunk RVA.
 GUARDS = (

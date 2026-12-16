@@ -1,0 +1,9 @@
+[
+  {
+    "va": "0x062FDC60",
+    "role": "Declare the weathering tile flags for writing and the source texture for sampling before classification. Both callers use the same entry.",
+    "inputs": "The current render thread supplies its state block. The title supplies the flags view at 0x0B3F53A8, the source texture at 0x0B3F5410, the slot IDs at 0x0B3F53B0 and 0x0B3F4F7E, and the registry capacity at 0x0E7BBC50.",
+    "outputs": "Publishes changed views in the storage and sampled tables, marks dirty lanes and clears the pending length after releasing a changed sampled slot. A zero slot ID preserves the old binding. Missing required views, unresolved declarations and legacy references stop the caller. Success returns directly without dispatching the classifier.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_weathering_tile_access.rs"
+  }
+]

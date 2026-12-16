@@ -1081,3 +1081,26 @@ and 11 frame constant calls. State & targets reached 299/371 and Render jobs
 121/370. The two outstanding Resource access calls remain visible at 745/747.
 Both site builds and 282 census tests passed. No runtime change was made
 for these reviews.
+
+## City161 weathering access
+
+The shared 062FDC60 entry declares flags and sample access through S1. It
+preserves the two ID checks, per-lane dirty bits and changed-slot release.
+The weak callback is zero in both images. Both callers discard RAX.
+The existing classifier export distinguishes the shared entry by its mapped
+site address. A nonzero legacy slot reference cannot be released through
+the absent console queue at +12180. The owner stops before clearing it.
+
+City161 used the City158 diagnostic options. The original PE hash is
+f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4.
+The staged PE hash is 1f4e66f488db752079961bd0dc5f3c4978ac6d30821aca468ee9c9d230abfdd1.
+The only changes from City160 are the six-byte entry, the appended 38-byte
+thunk and .svtext virtual size. Import, attach and loader checks passed.
+
+In target/ps5-kyty-city161.log.err the native MV-06 route recorded CS3145
+and CS3146 and published the CS3147 indirect arguments. The guest entry
+itself was not observed. MV-07 omitted slice 0 proxy 114FD12850 item 14,
+ped_standard_lod_muv_alpha pass 57 with program present and pipeline and
+storage absent. CS131 saw mask E at frame 1332 and withheld the min/max
+chain. CS123 rejected missing mips 1–7 for 814466D0. Exit 321 was a
+named refusal before the first capture.

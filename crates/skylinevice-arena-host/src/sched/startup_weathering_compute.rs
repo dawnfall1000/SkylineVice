@@ -17,7 +17,7 @@
 //!
 //! Both windows are pure skips (`tools/census/r54_p9_cut_liveness.py`). Their ctx bindings (slot
 //! words `0B3F4F6C..`, `0092E0D0` view binds, `0023F890` state calls) run **before** the window and
-//! stay stock, so the engine's own ctx slot tables (`ctx+0x40`, `ctx+0x39C0`, `ctx+0x5540`) hold the
+//! stay stock except the shared 062FDC60 tile access producer, so the engine's own ctx slot tables (`ctx+0x40`, `ctx+0x39C0`, `ctx+0x5540`) hold the
 //! views the dispatch would read. The higher MV06 handoff instead supplies the producer's views
 //! directly, before those context tables have been populated.
 //!
@@ -790,6 +790,47 @@ pub unsafe extern "sysv64" fn skylinevice_weathering_accumulate(image: usize, si
     cut(image, site, ctx, ComputeStage::Accumulate, "accumulate dispatch")
 }
 
+#[path = "startup_weathering_tile_access.rs"]
+mod tile_access;
+
+/// 062FDC60 is also used by 0315EA39. Both callers discard RAX.
+/// The block is installed in guest TLS -28 for the owning job scope.
+fn track_tiles(image: usize) -> Result<u32> {
+    use crate::native_geometry::{resource_access_entry::Declaration, transient_publish::RawMemory};
+    use sv_prim::startup_resource_access::{Declared, Sink, declare_engine};
+    let ctx = sv_frame::thread_render_state::current().unwrap_or_default();
+    let declare = |d: Declaration| -> Result<()> {
+        if !sv_frame::resource_access::declare_enabled() {
+            return Ok(());
+        }
+        let recorded = chokes::try_with_recording(image, &mut |rec| {
+            // SAFETY: publish read the registry id from this live backing and
+            // the calling job still owns its views and render state.
+            let result = unsafe {
+                declare_engine(image, Sink::Record(rec), d.lane, d.a2, d.record, d.packed, d.kind)
+            }?;
+            ensure!(matches!(result, Declared::Recorded { .. }),
+                "weathering access {d:?} unresolved: {result:?}");
+            Ok(())
+        })?;
+        ensure!(recorded, "weathering access {d:?} without an active recording");
+        Ok(())
+    };
+    tile_access::publish(&mut RawMemory(image), ctx, declare, |block, slot| {
+        // The native C0 table never issues legacy references. A real legacy
+        // release may append through +12180, absent from a native block.
+        // SAFETY: the slot belongs to this thread's current block.
+        let status = unsafe {
+            crate::startup_slot_ref_release::skylinevice_finalize_texture_slot(block, slot, 0, block, slot)
+        };
+        ensure!(status == crate::startup_slot_ref_release::CONTINUE, "weathering C0 slot {slot} requires legacy retirement");
+        Ok(())
+    })?;
+    static FIRST: std::sync::Once = std::sync::Once::new();
+    FIRST.call_once(|| eprintln!("SkylineVice weathering 062FDC60 tile access published ctx={ctx:#x}"));
+    Ok(DONE)
+}
+
 /// Classifier cut ABI `(image, site, ctx)`: 0 stock, 1 native -> join `0633C15F`, 2 focused stop.
 /// `ctx` is guest `R14` (`0633C142` stores through it).
 ///
@@ -797,6 +838,9 @@ pub unsafe extern "sysv64" fn skylinevice_weathering_accumulate(image: usize, si
 /// `site` is the guest address of the cut instruction.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_weathering_classifier(image: usize, site: usize, ctx: usize) -> u32 {
+    if site.wrapping_sub(image + SHIFT) == sv_core::sym!("WeatheringTileAccessEntry") as usize {
+        return bridge("tile resource access 062FDC60", || track_tiles(image));
+    }
     cut(image, site, ctx, ComputeStage::Classify, "classifier dispatch")
 }
 

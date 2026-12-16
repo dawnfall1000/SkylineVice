@@ -223,6 +223,22 @@ def resource_access_chain(entry_rva, rs):
             and rs(access + 17, 11) == bytes.fromhex("4883c40885c07501c30f0b"))
 
 
+def weathering_tile_access_installed(site, jump, rb, rs):
+    """Both callers discard RAX. Only status 1 may return to the title."""
+    weak = 0x0A3E9CC0 + SHIFT
+    if rb(weak, 8) != bytes(8) or rs(weak, 8) != bytes(8):
+        return False
+    start = site + 5 + struct.unpack_from("<i", jump, 1)[0]
+    # Reviewed classifier IAT on this build. The paired test resolves the name.
+    iat = 0x0FF03658
+    rel = lambda n: struct.pack("<I", n & 0xFFFFFFFF)
+    expected = (bytes.fromhex("488d3d") + rel(-start - 7)
+                + bytes.fromhex("488d35") + rel(site - start - 14)
+                + bytes.fromhex("31d24883ec08ff15") + rel(iat - start - 26)
+                + bytes.fromhex("4883c40883f80174020f0bc3"))
+    return start > 0 and rs(start, len(expected)) == expected
+
+
 def whole_entry_installed(entry, cuts, rb, rs):
     cut = cuts.get(entry)
     if cut is None or cut.scope != "whole":
@@ -231,6 +247,7 @@ def whole_entry_installed(entry, cuts, rb, rs):
     original, staged = rb(entry + SHIFT, n), rs(entry + SHIFT, n)
     return (original == cut.stock_prefix and len(staged) == n and staged != original
             and original[0] != 0xE9 and staged[0] == 0xE9
+            and (entry != 0x062FDC60 or weathering_tile_access_installed(entry + SHIFT, staged, rb, rs))
             and (entry != 0x0023F890 or resource_access_chain(entry + SHIFT, rs)))
 
 
