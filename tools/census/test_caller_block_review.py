@@ -6,10 +6,10 @@ import unittest
 
 if __package__:
     from . import boundary_coverage as census
-    from . import scene_targets, font_atlas, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
+    from . import scene_targets, font_atlas, keyed_buffer, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
 else:
     import boundary_coverage as census
-    import scene_targets, font_atlas, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
+    import scene_targets, font_atlas, keyed_buffer, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / "target/ps5-boot-current/retail.exe"
@@ -165,6 +165,41 @@ class CallerBlockReview(unittest.TestCase):
                 if owner is first_frame_primary:
                     self.assertIn(0x06F64D78, installed)
                     self.assertEqual(self.rs(0x06F74D78, 5), bytes.fromhex("e803ffffff"))
+
+    def test_keyed_buffer_review_requires_intact_routes_and_caller(self):
+        def reviewed(read, stage_hash=self.stage_hash):
+            return keyed_buffer.reviewed_sites(self.base_hash, stage_hash, self.rb, read, self.section)
+
+        def changed(point):
+            def read(at, size):
+                data = bytearray(self.rs(at, size))
+                if at <= point < at + len(data):
+                    data[point - at] ^= 1
+                return bytes(data)
+            return read
+
+        sites = reviewed(self.rs)
+        self.assertIsInstance(sites, frozenset)
+        self.assertEqual(len(sites), 84)
+        self.assertIn(0x02994039, sites)
+        self.assertIn(0x0386C8DF, sites)
+        self.assertNotIn(0x0386EB9B, sites)
+        self.assertFalse(reviewed(self.rs, "other"))
+        thunks = {
+            0x10009A6A: b"skylinevice_prim_texfamily_free",
+            0x100B53FB: b"skylinevice_prim_keyedtarget_entry",
+            0x1000402C: b"skylinevice_prim_texfamily",
+        }
+        for call, name in thunks.items():
+            op = self.rs(call, 6)
+            self.assertEqual(op[:2], b"\xff\x15")
+            target = call + 6 + struct.unpack("<i", op[2:])[0]
+            self.assertEqual(self.imports[target], name)
+        for point in (0x0386BC10 + SHIFT, 0x0386BC5A + SHIFT, 0x0386BDA3 + SHIFT,
+                      0x01BCB3A0 + SHIFT, *thunks):
+            with self.subTest(point=hex(point)):
+                self.assertFalse(reviewed(changed(point)))
+        self.assertNotIn(0x02994039, reviewed(changed(0x02994018 + SHIFT)))
 
     def test_camera_and_atlas_redirects(self):
         for owner, entry, end, sites, calls, resume, changes in (

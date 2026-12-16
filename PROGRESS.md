@@ -11,7 +11,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Canonical IDA** [Embedded override](tools/ida/batches/embedded162/README.md) verified eight sites on reopen. Eight query copies and one pseudo-C body refreshed. Zword revision 131.
 - **Latest native boot** City162 completed all four range 54 slices and reached 139/180 tiled draws. Missing current shadow depth at epoch 1288 preceded 0/180 at 1306. Capture 3 shows a black spinner.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,360/5,116 (65.68%) PE isolation on City163, 1,756 uncovered. Resource access 747/747. [Community map](community-site/README.md#maintainer-refresh) has 1,622 documented installed hooks.
+- **Coverage** 3,444/5,116 (67.32%) PE isolation on City164, 1,672 uncovered. Resource access 747/747 and lifetime 1,521/1,612. [Community map](community-site/README.md#maintainer-refresh) has 1,622 documented installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Check the scene flag and shadow-disabled lighting inputs. Verify the guest MainView RT arm when selected. Review keyed prior release and typed grid fallback.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City164 [Keyed transient buffer proof](docs/engine/boundary-coverage/live-anykyty/buffer-replay.md)
+The original and staged caller graphs establish nonzero keys at 84 sites. The scan requires the installed prior storage, registry and keyed entry bridges. The 18 dynamic sites stay open. All 286 census tests passed. The executable is unchanged.
 
 ### 2026-12-16 — City163 [MainView RT access](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city163-mainview-rt-access)
 City162 passed the City161 cascade stop and recorded all four slices. Tiled lighting later lost the current shadow depth.

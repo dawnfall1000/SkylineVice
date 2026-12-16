@@ -1,5 +1,35 @@
 # Keyed transient buffer replay on PS5 1.00
 
+## City164 static proof
+
+**84 of the 102 previously open direct calls are covered.** This supersedes
+the City19 assessment below. The [keyed buffer census](../../../../tools/census/keyed_buffer.py)
+checks each call to `0386BC10` in the reachable direct control-flow graphs
+of both the original converted image and the staged image. At each of the
+84 sites, a unique straight-line predecessor chain carries a nonzero
+literal in EDI from the key assignment to the call. These sites bypass
+both the zero-key route through `025D58D0` and the exempt caller arms.
+The six earlier redirects remain a separate group among the 108 calls.
+
+The keyed entry now detours to PE RVA `100B5319`. For a new backing the
+registry entry `01BCB3A0` detours to PE RVA `10003F54`. For a prior
+backing with mask 4 set, `0386BC5A` now detours to PE RVA `1000998F`.
+The thunk calls `skylinevice_prim_texfamily_free` at PE RVA `10009A6A`
+with selector 12. It can skip release and rejoin at `0386BDA3`, replay
+the displaced instructions and resume at `0386BC61`, or stop at `UD2`.
+`KeyedBufferPrior` forces `native=false`, so a recognized guest bucket
+can replay its allocator release. Pool storage or a missing allocator
+causes refusal.
+
+**18 dynamic-key sites remain open.** A zero key can still reach the
+allocator virtual call at `025D5B71`. This proof covers static routing
+only. It does not establish runtime selection, successful publication
+or a Vulkan lease for any backing.
+
+---
+
+## City19 historical assessment
+
 City19 installs the entry hook for `CreateKeyedTransientBuffer` at
 `0386BC10`. **Keep the 102 remaining edges open.** The thunk still runs
 the original body before publication. In particular, a prior record can

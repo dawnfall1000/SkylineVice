@@ -2,6 +2,21 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## City161 through City164
+
+The weathering entry and the MainView RT call bring Resource access to
+747/747. The latter preserves the other two users of 064137D0. Both
+bridges have paired import and continuation checks. The recorded native
+MainView path alone cannot establish that the guest fallback ran.
+
+[Keyed buffer review](../engine/boundary-coverage/live-anykyty/buffer-replay.md)
+adds 84 calls to Resource lifetime. The paired test walks each caller
+in the original and staged PE and checks every predecessor from the last
+literal key assignment through the call. The check rejects intervening
+RDI writes, alternative entries and unresolved jumps. The production scan
+pins both images and checks the exact bridges and key windows. This leaves
+91 lifetime sites open and 1,672 across all categories.
+
 ## City160 frame constant writers
 
 Three more stock CPU writers account for eight Render jobs calls, now

@@ -567,11 +567,11 @@ def main():
     if __package__:
         from . import (camera_transform, first_frame_primary, frame_compute_copies, frame_publication, hair_pairs,
                        regular_access, regular_prepass, startup_curve, terrain_feedback, terrain_indirection,
-                       temporary_camera, font_atlas, scene_targets)
+                       temporary_camera, font_atlas, scene_targets, keyed_buffer)
     else:
         import camera_transform, first_frame_primary, frame_compute_copies, frame_publication, hair_pairs
         import regular_access, regular_prepass, startup_curve, terrain_feedback, terrain_indirection
-        import temporary_camera, font_atlas, scene_targets
+        import temporary_camera, font_atlas, scene_targets, keyed_buffer
     pair = base_hash, stage_hash, rb, rs, section_at
     k_installed = whole_entry_installed(camera_transform.K_ENTRY, cuts, rb, rs)
     for entry in camera_transform.reviewed_entries(*pair, k_installed):
@@ -588,6 +588,10 @@ def main():
         0x0318C870: frame_publication.reviewed_sites(*pair) | frame_compute_copies.reviewed_sites(*pair),
         0x06F684C0: hair_pairs.reviewed_sites(*pair, cuts),
     }
+    keyed_sites = keyed_buffer.reviewed_sites(*pair)
+    for caller, site, _, _ in keyed_buffer.WINDOWS:
+        if site in keyed_sites:
+            block_sites[caller] = block_sites.get(caller, frozenset()) | {site}
     classified = []
     by_status = defaultdict(int)
     uncovered_callees = defaultdict(int)
