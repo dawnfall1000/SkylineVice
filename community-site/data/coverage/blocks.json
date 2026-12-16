@@ -1,0 +1,51 @@
+[
+  {
+    "va": "0x0113C130",
+    "role": "The regular render callback declares resource access on its regular and alternate paths, rebinds attachments and prepares the mode-15 rectangle before the UI pass.",
+    "inputs": "The command context and resource range, selected color and depth targets, viewport, scissor, inherited draw state and the mounted blit technique.",
+    "outputs": "A live context forwards the merged range to the native access owner at 0x0023F890. A null context skips that bookkeeping. The UI owner records the blit when enabled. The primary path with no color bound and depth disabled writes nothing. Both paths resume UI setup at 0x0113D10C.",
+    "source": "crates/skylinevice-arena-host/src/ui/startup_regular_ui.rs"
+  },
+  {
+    "va": "0x01959330",
+    "role": "Temporarily activates an indexed camera on the render worker, then restores the camera saved on entry.",
+    "inputs": "Two thread-local selector bytes, whether a camera is already active, the title camera table, the saved camera pointer and the activation mode.",
+    "outputs": "The native UI path binds the temporary camera in slot 1 and returns the previous camera for restoration. The restore step matches the saved pointer to its prepared slot. World frames still use the title's camera activation routine because the native UI composite does not consume those bindings there.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x0318C870",
+    "role": "Initial frame setup publishes frame constants, binds rotating buffer roots and drains queued copies for the current render buffer.",
+    "inputs": "Worker thread state, frame constant bindings, the render-thread buffer index, destination root, CPU source base and queued pairs of start index and record count. Each record spans 48 bytes.",
+    "outputs": "The native frame owner binds the constants and roots. For each queued range, the copy owner stages the CPU bytes and records a Vulkan buffer copy at the matching offset. An unresolved destination stops the copy. The title clears the queue count after the loop returns at 0x0318D894. Recording alone does not establish GPU completion.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_frame_compute_copies.rs"
+  },
+  {
+    "va": "0x032FED40",
+    "role": "The font constructor hands the embedded glyph atlas to the native text renderer at 0x032FEF30. The title still parses the font metrics.",
+    "inputs": "The CPU font allocation, parsed image descriptor and source record, plus the embedded DDS payload used to check the 32,768 atlas bytes.",
+    "outputs": "The native text owner publishes a 256 by 128 R8_UNORM sampled view after the upload fence signals. A descriptor or payload mismatch prevents publication. This step prepares the atlas without drawing glyphs.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  },
+  {
+    "va": "0x0354A0F0",
+    "role": "Terrain job 33 hands feedback processing and virtual texture indirection updates to native code. The title keeps the CPU decisions between these blocks.",
+    "inputs": "The feedback ring and slot stamps, frame epoch, thread serial, feedback image, pending clear flag and the current remap and update batches.",
+    "outputs": "For an empty request set, the feedback owner advances the ring and read cursor, zeros the CPU grid when locked and clears the feedback image. The indirection owner records the pending clear, remaps and updates. Without a recording the clear stays pending. Rendering and compressing selected pages remain unsupported.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_terrain_vt.rs"
+  },
+  {
+    "va": "0x03E934C0",
+    "role": "Removes transient texture backing requests and retires the native lease before replaying the title's backing release at 0x03E935A0.",
+    "inputs": "The unlinked request, its native lease, the ownership flags at offset 0x10 and the storage pointer at offset 0x18.",
+    "outputs": "The queue relinquishes its lease while outstanding GPU users retain theirs. The title keeps its early return for absent or unowned storage. Owned storage requires a valid guest allocator bucket for the release at 0x03E935F1. Unsafe releases are refused.",
+    "source": "crates/sv-prim/src/startup_lifetime.rs"
+  },
+  {
+    "va": "0x0408F720",
+    "role": "Builds 26 easing curve textures at startup. The title samples each curve through its own callback before handing the row to the native texture bank.",
+    "inputs": "The title bank owner, row index, image descriptor, 128 sample bytes, zero clear value and previous image slot. Only initial publication into an empty slot is supported.",
+    "outputs": "After the upload fence signals, the native bank retains a one-dimensional R8_UNORM texture and sets the ready bit for that row. The title advances the loop with its CPU function tables intact. Native pointers stay out of the title image slots.",
+    "source": "crates/skylinevice-arena-host/src/effects/startup_curve_textures.rs"
+  }
+]

@@ -1,0 +1,44 @@
+[
+  {
+    "va": "0x04236B30",
+    "role": "Creates the scene color and quarter-size integer targets. Two blocks inside this caller combine backing creation, view creation and replacement of the prior reference.",
+    "inputs": "The engine supplies the image descriptions, live dimensions, usage flags and clear color. The color path passes the previous publication. The quarter-size path checks the existing target through the same native owner.",
+    "outputs": "The native calls at 04236CEF and 04237DE7 produce primary and companion views. Success resumes at 04236DAF and 04237EA9 respectively. A resumed color allocation failure stores null and stops. A resumed quarter-size failure rejoins with a null primary, while status -1 stops. The census covers four original creation and release calls in these two blocks.",
+    "source": "tools/census/scene_targets.py"
+  },
+  {
+    "va": "0x06F64750",
+    "role": "Prepares the first scheduler callback’s primary target, activates its camera and sets the frame mode after camera restoration.",
+    "inputs": "The bridges use the mapped image, worker TLS, selected camera and active first-frame recording. The mode change requires the recorded primary, worker defaults and restored camera.",
+    "outputs": "The call at 06F64D78 enters the camera bridge. After worker defaults are applied, the engine keeps its second camera call at 06F651DF. The mode bridge sets mode C0 and continues at 06F6520C on success. A rejected setup stops the callback. The six reviewed call sites do not establish presentation.",
+    "source": "tools/census/first_frame_primary.py"
+  },
+  {
+    "va": "0x06F684C0",
+    "role": "Runs two bind-and-dispatch pairs inside the hair compute callback. Each pair gets its own compute scope while inheriting the caller’s frame and binding owner.",
+    "inputs": "Each bridge receives the image base and first call address. The relocated instructions pass the original item and its byte at offset 30h to the native bind and dispatch entries at 085425C0 and 08542770.",
+    "outputs": "The blocks at 06F6D5CC and 06F6EBC7 bind targets before dispatch, close a nonzero scope token and resume at 06F6D5ED and 06F6EBEB. Status 2 from either item entry stops execution. The census checks both relocated pairs and both native entries. It does not verify GPU completion.",
+    "source": "tools/census/hair_pairs.py"
+  },
+  {
+    "va": "0x08517CA0",
+    "role": "The original device initializer contains the worker-context constructor and backing setup. Normal startup redirects its sole direct caller at 0854399C to native device initialization.",
+    "inputs": "The bridge at 0417C103 passes the copied device configuration and the title’s renderer owner. The reviewed route starts with the GPU label base at 0E3BF118 zero-filled.",
+    "outputs": "The caller checks the native success flag at 085439A1 and takes its original failure interrupt on false. The calls at 0851BEBC and 0851BECC and the label store at 0851A121 remain in the bypassed body. This proof excludes discovery runs that supply GPU labels and enable packet replay.",
+    "source": "tools/census/native_rollover.py"
+  },
+  {
+    "va": "0x08BBC850",
+    "role": "Retires a detached mode-zero worker after the thread join. The bridge at 08BBCA15 replaces the optional companion and mandatory primary destructor calls together.",
+    "inputs": "The bridge receives the ordinal saved at RBP minus 58h and the joined worker record in R14. The native pool removes only a matching detached worker.",
+    "outputs": "The owner drops the companion before the primary outside the lock. The bridge restores the loop bases, advances R14 by 28h and rejoins at 08BBCA6C for the original slot clear and count check. Neither destructor is replayed. The staged code establishes the route only.",
+    "source": "tools/census/release_blocks.py"
+  },
+  {
+    "va": "0x064DAA70",
+    "role": "Releases the post-haze state and history buffer roots during renderer shutdown. The reviewed blocks start at 064DFEC6 and 064DFF35 after the corresponding alias releases.",
+    "inputs": "Each block selects one buffer pair. Native retirement requires its storage alias to be closed. Guest replay loads the original root pointer and calls the shared buffer-root release path at 00C95770.",
+    "outputs": "Native retirement skips the original destructor. Guest-owned roots retain the release calls at 064DFECD and 064DFF3C through replay. Both successful paths resume at the corresponding slot clears at 064DFED2 and 064DFF41. A refusal stops the release. Coverage is limited to these two shutdown blocks.",
+    "source": "tools/census/release_blocks.py"
+  }
+]

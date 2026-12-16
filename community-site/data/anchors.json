@@ -443,6 +443,11 @@
       "kind": "jump"
     },
     {
+      "va": 2520896,
+      "target": 267524452,
+      "kind": "jump"
+    },
+    {
       "va": 2533632,
       "target": 269104294,
       "kind": "jump"
@@ -771,6 +776,11 @@
       "va": 9563255,
       "target": 269121770,
       "kind": "jump"
+    },
+    {
+      "va": 9564984,
+      "target": 269119761,
+      "kind": "call"
     },
     {
       "va": 9571200,
@@ -9026,6 +9036,14 @@
       "steps": [
         "Read 16 bytes at VA 0x0091D374 in the original PS5 ELF using its executable load segment.",
         "Compare with the retail-1.0-symbols.tsv window at that VA. Both have SHA-256 2ce4a05339459a943502f80e61309a600fbe888261b8091912ee9002d3cecce8."
+      ]
+    },
+    {
+      "va": 9564984,
+      "type": "stock-window",
+      "steps": [
+        "Read 16 bytes at VA 0x0091F338 in the original PS5 ELF using its executable load segment.",
+        "Compare with the retail-1.0-symbols.tsv window at that VA. Both have SHA-256 3cdca83f1865746319e6d39766782f47c087d89c8ff95dc6fd13ca5007842617."
       ]
     },
     {

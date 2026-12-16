@@ -1,0 +1,167 @@
+- id: site.bind-default-page-constants-for-terrain
+  name: BindDefaultPageConstantsForTerrain
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0091F1A0"
+    id: fn.bind-terrain-virtual-texture-page-blocks
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0091F338"
+  use:
+    role: Binds the default terrain page constants when the page lookup fails.
+    inputs: The fallback at 0091F31F selects the pointer at 0C36F588. The inline path at 0091EAA4 uses the item’s own constants at offset D08h.
+    outputs: Passes the default pointer to 00933580 with both size and stride set to 174h.
+  evidence:
+    level: static
+
+- id: site.publish-structured-cpu-record-to-worker-slot
+  name: PublishStructuredCpuRecordToWorkerSlot
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00936560"
+    id: fn.write-structured-buffer-slot-record
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00936597"
+  use:
+    role: Publishes a structured buffer record in the worker context. Terrain page constants use this path at 0091F338.
+    inputs: The context pointer and the semantic shifted right by two bits identify the slot. Each record occupies 32 bytes starting at context offset 1E840h.
+    outputs: Writes the record address to the pointer table at context offset 40h plus eight bytes per slot. The pointer identifies the record, which can retain its address when the source array changes.
+  evidence:
+    level: static
+
+- id: site.capture-post-composite-strength-predicate
+  name: CapturePostCompositeStrengthPredicate
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038387AD"
+  use:
+    role: Checks whether the composite strength is positive.
+    inputs: After the view offset 26Ch, scheduler and 0C62C3EC checks pass, the engine compares the float at 0C62C43C with zero.
+    outputs: The low byte at RSP+100h is one for an ordered positive value and zero otherwise. The alternate path at 0383C10C stores zero.
+  evidence:
+    level: static
+
+- id: site.save-post-composite-optional-pair-flag
+  name: SavePostCompositeOptionalPairFlag
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0383C5FF"
+  use:
+    role: Records whether the composite pass should use the optional pair.
+    inputs: The bank and the byte at owner offset 753h control this flag. The second backing at RSP+E0h can be null on the selected path.
+    outputs: Sets the low byte at RSP+160h. The alternate path at 0383C65A clears it. This flag supplies bit 3 of the pass selector.
+  evidence:
+    level: static
+
+- id: site.mask-post-composite-strength-flag
+  name: MaskPostCompositeStrengthFlag
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038463F8"
+  use:
+    role: Applies the saved enable mask to the composite strength check.
+    inputs: The low byte at RSP+100h holds the strength result. RSP+BFh holds the byte saved from 0C62C417.
+    outputs: Stores the bitwise AND in the low byte at RSP+100h for bit 0 of the composite pass selector.
+  evidence:
+    level: static
+
+- id: site.compare-post-composite-view-strength
+  name: ComparePostCompositeViewStrength
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038498CE"
+  use:
+    role: Determines the view mode used to select the composite pass.
+    inputs: The engine tests whether the float at view offset 264h is positive using an ordered comparison and reads the mode byte at offset 1B8Ch.
+    outputs: Combines the comparison result and mode byte with a bitwise OR, then doubles the result before the optional pair bit is added.
+  evidence:
+    level: static
+
+- id: site.merge-post-composite-pass-flags
+  name: MergePostCompositePassFlags
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03849903"
+  use:
+    role: Builds the index into the composite pass table.
+    inputs: The selector combines the masked strength in bit 0, the doubled view mode and the optional pair flag from RSP+160h in bit 3.
+    outputs: EBX indexes the signed 32-bit entries at 09E1ED40. The lookup at 038499B0 places the relative pass in R15.
+  evidence:
+    level: static
+
+- id: site.select-post-composite-config-row
+  name: SelectPostCompositeConfigRow
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384ACDE"
+  use:
+    role: Selects the configuration for the relative post-processing pass.
+    inputs: R15 identifies the relative pass and indexes the 16-byte rows starting at 0B3D1540.
+    outputs: At 0384AD03 the engine takes the first eight bytes of the selected row as the configuration for 012DE850. This selection alone does not establish that a draw ran.
+  evidence:
+    level: static

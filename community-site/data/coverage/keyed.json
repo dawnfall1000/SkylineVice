@@ -1,0 +1,58 @@
+[
+  {
+    "va": "0x02993F90",
+    "role": "Builds three unsigned buffer and view pairs for meshlet tessellation and culling. Calls 02994039, 029940CD and 02994150 share the transient buffer factory at 0386BC10.",
+    "inputs": "Each call supplies key 00B10028 for planner passes 40 through 177, a four-byte stride, usage 0x88 and the previous root. The three counts are 96, 24,576 and 2,752,512 elements.",
+    "outputs": "The engine keeps the roots at 0BDB04B0, 0BDB04C8 and 0BDB04E0, with each binding eight bytes after its root. The factory registers the lifetimes and attempts native publication. These three calls do not cover the separate indirect buffer or prove that a culling dispatch ran.",
+    "source": "docs/engine/boundary-coverage/world62.md"
+  },
+  {
+    "va": "0x02996140",
+    "role": "Initializes the terrain geometry effect and requests its 4 MiB transient buffer at 02996272.",
+    "inputs": "The previous root comes from 0BDCAA10. The request specifies 1,048,576 four-byte elements, format 0x2A, usage 0x88 and key 00280028, which limits the planner lifetime to pass 40.",
+    "outputs": "The engine stores the returned root at 0BDCAA10 and requests its raw view at 029962A4 for 0BDCAA18. The keyed factory handles the backing registration. The separate typed buffer at 0BDCAA20 and any terrain draw require their own evidence.",
+    "source": "tools/census/keyed_buffer.py"
+  },
+  {
+    "va": "0x0386B700",
+    "role": "Builds two image pairs and two buffer views for a rendering stage. The covered call at 0386B897 creates the fixed-capacity transient buffer.",
+    "inputs": "The engine passes the prior backing, 8,192 records of 20 bytes each, format override 0x2D and key 001D001C for passes 28 through 29.",
+    "outputs": "The factory returns the backing for the raw view requested at 0386B8B5. The caller publishes that view at 0CD805F0. The lifetime proof covers the keyed request only. The ordinary grid created at 0386B840 and the image pairs have separate owners.",
+    "source": "tools/census/keyed_buffer.py"
+  },
+  {
+    "va": "0x0386BAF0",
+    "role": "Rebuilds a pair of display grids at one record per 8 by 8 tile. Call 0386BBC0 requests the transient grid for planner pass 46.",
+    "inputs": "The caller rounds each display dimension up to a multiple of eight and multiplies the tile counts. It supplies key 002E002E, a 16-byte stride and format override 0x2D. An existing view at 0CDA3F28 supplies its backing from +0x08, otherwise the request has no prior backing.",
+    "outputs": "The keyed factory registers the buffer lifetime and returns the root to the view builder at 0386BBE1. The caller stores the view at 0CDA3F28. The companion four-byte grid at 0CDA3F08 follows the ordinary grid factory and has a separate view at 0CDA3F10.",
+    "source": "tools/census/keyed_buffer.py"
+  },
+  {
+    "va": "0x0386C1F0",
+    "role": "Builds water grid resources. The transient buffer request at 0386C8DF supplies the water patch texel view for pass 103.",
+    "inputs": "The request carries key 00670067, the element count, a four-byte stride, format 0x2A, usage 0x88 and the prior root from 0B3D36C0.",
+    "outputs": "The caller pairs the returned root with a raw view at 0386C911 using the prior view at 0B3D36C8. The patch consumer checks the interval, size, format and alias generation against the native lease. Unlink removes the registry reference while outstanding leases can keep the allocation alive. The call alone gives no completion signal.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/buffer-replay.md"
+  },
+  {
+    "va": "0x0386E620",
+    "role": "Builds the primary and optional secondary transient buffers for each water wave grid block selected by 0386E5A0.",
+    "inputs": "Four sites in 0386E5A0 supply key 0042003F or 00430042. The first request at 0386E670 takes an eight-byte stride and the prior root at block +0x08. A nonzero second count enables 0386E6C9, which reuses the saved key with a 20-byte stride and the prior root at +0x18.",
+    "outputs": "The engine publishes root and raw view pairs at +0x08/+0x10 and +0x18/+0x20. A zero second count clears the second pair. The keyed factory tracks the two lifetimes. The 24-word and 16-word reset buffers later in the block use separate typed allocations.",
+    "source": "docs/engine/boundary-coverage/world62.md"
+  },
+  {
+    "va": "0x040B98F0",
+    "role": "Builds extent-dependent hair resources. Calls 040B9A21 and 040B9BD7 request transient buffers for the packed screen grid and the 16 by 16 tile grid.",
+    "inputs": "Both use four-byte elements and the display dimensions. The first count is eight plus the product of ((2W + 6) & ~7) and ceil(H/8). The second is ceil(W/16) times ceil(H/16). The callers supply 0x003D or 0x0020 as the low half of the pass key. The upper half comes from R8D for the first request and saved R9D for the second.",
+    "outputs": "The hair bank owns the returned roots and raw views at +0x10/+0x18 and +0x48/+0x50. The extent wrappers preserve the key arguments on replay. The zero-flag return bypasses these requests. A valid key establishes the planner route without proving that the buffers contain initialized hair data.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/buffer-replay.md"
+  },
+  {
+    "va": "0x041FD000",
+    "role": "Builds display-sized resources for tiled lighting. Ten calls request transient buffers for lighting records, six parallel four-byte banks and eye-cap flags.",
+    "inputs": "At 041FE703 the caller selects 004F0046 or 004F004F for 12-byte records. It saves that key at RBX+0x10 for the eight-byte records at 041FE8A3. The intervening 041FE764 request uses 004F004F and stride 12. Six calls from 041FF9BD through 041FFB6A use 004F0046. The eye-cap request at 04200189 uses 0077002A and stride four.",
+    "outputs": "The first three roots occupy 0B9AAD80, 0B9AAD90 and 0B9AADA0. Six roots at 0B9AADF8 through 0B9AAE20 pair with views at 0B9AAE28 through 0B9AAE50. Eye-cap flags use root 0BF6DFA0 and writer 0BF6DF98. The factory registers each interval. The caller checks establish nonzero keys, while placement and actual shader writes require separate verification.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/buffer-replay.md"
+  }
+]

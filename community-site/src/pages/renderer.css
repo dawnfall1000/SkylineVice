@@ -37,6 +37,10 @@
 .rm-nav button:first-child { margin-left: auto; }
 .rm article { overflow-wrap: anywhere; font-size: 13px; background: #0e141b; padding: 12px; border-radius: 5px; }
 .rm article div { margin: 6px 0; }
+.rm article .rm-use { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; line-height: 1.5; }
+.rm-use dl, .rm-use dd { margin: 0; }
+.rm-use dt { margin-top: 10px; font-weight: 650; color: #b6d8ff; }
+.rm-use p { margin: 6px 0; }
 .rm a, .rm summary { color: #80c4ff; }
 .rm summary { margin-top: 14px; cursor: pointer; font-size: 13px; }
 .rm-mosaic { position: sticky; top: 70px; height: max(630px, calc(100dvh - 80px)); align-self: start; }

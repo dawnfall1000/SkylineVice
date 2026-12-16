@@ -1,0 +1,44 @@
+[
+  {
+    "va": "0x038B01D0",
+    "role": "The stock scene draw code publishes a scalar for the next frame-constant flush.",
+    "inputs": "EDI carries the 32-bit value. The thread-local mode at FS-0x3F8 and lane at FS-0x144 select the destination rows.",
+    "outputs": "Writes the scalar into RetailFrameBitZeroConstantSource and sets bit 0 in the phase masks. Mode 1 selects one row. The broadcast path updates all five. Each live primary or companion context also gets bit 40 at +0x20. A missing context skips only that notification.",
+    "source": "docs/engine/world-draw-path/E7.md"
+  },
+  {
+    "va": "0x0395AD50",
+    "role": "The stock post-processing initializer calls this CPU helper at 0x03955C0E to update two adjacent frame constants.",
+    "inputs": "The first two arguments supply one 32-bit word each. The thread-local mode and lane select an indexed write or a broadcast.",
+    "outputs": "Stores both words in RetailFrameBitZeroConstantSource and marks phase bit 0 dirty. The primary and companion renderer contexts receive bit 40 at +0x20 only when present. The later frame-constant flush owns the upload.",
+    "source": "docs/engine/boundary-coverage/chunks/phase-job-2.tsv"
+  },
+  {
+    "va": "0x05E78140",
+    "role": "The stock CPU helper computes a distance adjusted for the output aspect ratio.",
+    "inputs": "XMM0 and XMM1 supply the two coordinates. When the renderer context at FS-0x28 is absent, the branch to 0x05E7825F selects both dimensions from RendererConfiguredOutputExtent.",
+    "outputs": "Returns a float in XMM0. The calculation offsets both coordinates, scales the second by width divided by height, then takes the square root of the sum of squares. It leaves renderer state unchanged.",
+    "source": "docs/engine/boundary-coverage/chunks/phase-job-2.tsv"
+  },
+  {
+    "va": "0x06527AB0",
+    "role": "The stock CPU helper checks whether a requested extent fits the current output.",
+    "inputs": "Two unsigned integers give the requested width and height. The helper uses nonzero context dimensions when available. With no context at FS-0x28, it uses both configured dimensions.",
+    "outputs": "Returns false immediately if the width exceeds the limit. Otherwise it returns whether the height fits, including equality. The check neither resizes the output nor changes the viewport.",
+    "source": "docs/engine/boundary-coverage/chunks/phase-job-2.tsv"
+  },
+  {
+    "va": "0x065597C0",
+    "role": "SetFrameProjectionVectorC0 publishes a projection vector into the stock CPU frame tables.",
+    "inputs": "RDI points to a 16-byte vector supplied by the caller. Thread-local state selects the row or broadcasts to all five rows. The hair transfer callback supplies a reciprocal, 8.0, 0.0 and 0.0 for its first group.",
+    "outputs": "Copies the vector to +0xC0 in each selected 0x154-byte row at 0x0C032590 and marks phase bit 2 dirty. Only live renderer contexts receive bit 40 at +0x20. The camera data read by VS151 comes from a separate source.",
+    "source": "_decomp-text/ps5-retail/comments.tsv"
+  },
+  {
+    "va": "0x08ED15A0",
+    "role": "SetRetailUiBlendMode updates the Scaleform HAL blend cache used by the native UI renderer. An unchanged mode and flag pair return immediately.",
+    "inputs": "The HAL object, an unsigned blend mode and two flag bytes. Modes outside 0 through 19 map to zero. The optional renderer context is at HAL+0x9BA0.",
+    "outputs": "Caches the mode at +0x20C, flags at +0x210 and +0x211, and state bits at +0x214. A null context skips the color-state ID and dirty-flag stores. Native UI draws still derive blend state from the HAL inputs.",
+    "source": "docs/engine/boundary-coverage/chunks/state-targets.tsv"
+  }
+]

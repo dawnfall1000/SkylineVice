@@ -1,0 +1,51 @@
+[
+  {
+    "va": "0x04248F00",
+    "role": "Builds the C06 indirect lighting bank for each lane selected by 02998C39. The 46 keyed buffer calls supply working storage for the probe and volume passes.",
+    "inputs": "The caller supplies element counts, strides, formats and pass intervals at 0424AA99 through 0424C2F1. The first two calls use key 00490047 with one-byte and four-byte elements respectively.",
+    "outputs": "The keyed buffer registry handles the backing requests. The engine publishes the first root at 0B3F2AC8 and its raw view at 0B3F2AD0. Teardown runs through 0630E970. The separately created probe dispatch arguments at 0B3F2368 still require a GPU writer.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/specs/F03-mainview-probes-rtscene.md"
+  },
+  {
+    "va": "0x05B98F70",
+    "role": "Requests two transient work buffers during row 181 pedestrian renderer setup, alongside the ped_skinning_cs effect and its skinning and bounds techniques.",
+    "inputs": "05B9913C requests 0x640000 four-byte elements with key 00340003. 05B991EB requests 0xC80000 four-byte elements with key 00360003. Both use format 0x2A, flags 0x88 and override 0x27.",
+    "outputs": "Both requests enter the shared keyed buffer owner at 0386BC10. The distinct pass intervals cover 25 MiB and 50 MiB of requested storage. The callback still owns effect setup and the later skinning dispatches need their own bindings.",
+    "source": "docs/engine/renderer-boundary/boundary_edges.tsv"
+  },
+  {
+    "va": "0x062C7830",
+    "role": "Sets up a water view and requests its transient buffer at 062C7AAC. The view object supplies the pass interval for this allocation.",
+    "inputs": "0650DA4B and 0650DA71 supply objects 0BF68FF0 and 0BF69340. Both initializers write 00430042 at object +0xF0. The load at 062C79ED carries that key in R12 to the request for 0x2C-byte elements.",
+    "outputs": "The keyed buffer owner recognizes return 062C7AB1. The engine then creates the raw view at 062C7ADA. The key proof covers these two initialized objects only. It does not establish that a water draw consumed the view.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/buffer-replay.md"
+  },
+  {
+    "va": "0x062FEDB0",
+    "role": "Builds indirect diffuse lighting resources at initialization and when display settings change. Fourteen calls request keyed buffers for the scaled lighting grid and tile lists.",
+    "inputs": "The enable byte at 0B3EFE0C gates setup. The settings block supplies quality, scaling mode and base dimensions. The selected 09DCA910 quality row supplies the tile size and entries per tile. The resulting grid determines the buffer counts.",
+    "outputs": "The engine publishes grid dimensions at 0B3EFE90 and the keyed roots with their raw views. For example, 06301225 requests key 004A0046 for the list at 0B3F0410 with view 0B3F0418. The dispatch arguments at 0B3F0400 have a separate typed grid owner. Teardown runs through 06301DE0.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/specs/F01-mainview-indirect-diffuse.md"
+  },
+  {
+    "va": "0x063263F0",
+    "role": "Allocates the SR pass working buffers for the denoising stages. The engine chooses the pass interval for each iteration before calling the shared transient buffer owner.",
+    "inputs": "Five calls index stack columns +0x200, +0x100, +0x1C0 and +0x120. Six more use +0x140 via the spill at +0x20. Both loops use byte offsets 0, 8 and 16. A positive count at RBX+0x54 enables the separate 004B004B request at 063292F4.",
+    "outputs": "All eleven indexed calls carry nonzero keys to 0386BC10. The optional twelfth call supplies the backing for raw view creation at 0632931E. The engine pairs these resources with release at 063296C0. Allocation coverage alone does not establish denoising dispatch or completion.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/buffer-replay.md"
+  },
+  {
+    "va": "0x063EF5E0",
+    "role": "Sizes and allocates five keyed work buffers during quality-dependent ray tracing BVH initialization.",
+    "inputs": "063EF7C3 and 063EF930 request 12-byte records with key 00450029. 063EF82A and 063EF98B use key 006F0029 for four-byte and two-byte elements. 063F01D7 requests 0x8000 records of 0x20 bytes with key 00480029 and prior root 0BDB05D8.",
+    "outputs": "The shared keyed owner handles backing creation and prior storage selection. The final request supplies a 1 MiB buffer whose raw view is published at 0BDB05E0 by 063F01FB. The allocation sites establish neither a completed acceleration structure build nor a ray query.",
+    "source": "docs/engine/renderer-boundary/boundary_edges.tsv"
+  },
+  {
+    "va": "0x0643E0C0",
+    "role": "Creates the terrain block-compressed page roots. The call at 0643E250 requests the transient buffer used alongside the page texture backing.",
+    "inputs": "The terrain setup supplies the element count. The call fixes pass key 00230022, a one-byte stride, format 0x3E, flags 0x88 and override 0xFF.",
+    "outputs": "The nonzero key selects the shared buffer registry at 0386BC10. Texture creation at 0643E14D and the later terrain index publication at 0643E2E2 have separate owners. This allocation does not establish that a shader can read all five terrain page indices.",
+    "source": "docs/engine/renderer-boundary/boundary_edges.tsv"
+  }
+]

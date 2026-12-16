@@ -1,0 +1,37 @@
+[
+  {
+    "va": "0x00219B00",
+    "role": "Declare the optional frame resources that the hair key-bank job will read.",
+    "inputs": "The caller supplies optional resources. The current mode selects which dependent records also need a read declaration.",
+    "outputs": "Five branches preserve the engine's 0x81 read declarations through 0x0023F890, including the shared tail at 0x00219D3C. With no console context, the hooks skip only the pending-byte stores. The native access tracker handles ordering. This step does not copy resource data.",
+    "source": "tools/title-startup/installers/sched/attach_ps5_hair_region_cuts.py"
+  },
+  {
+    "va": "0x0131FD30",
+    "role": "Prepare rotating frame resources after the default bindings are installed.",
+    "inputs": "The engine selects the active buffer children, maps them for CPU writes and uses the worker's renderer context when available.",
+    "outputs": "The engine keeps its five map calls and writes the selected buffers and frame globals. Its own null checks bypass two context dirty-bit updates. Five internal hooks skip pending-byte stores on a null context while preserving the resource declarations through 0x0023F890. Coverage applies to those operations, not every downstream reader.",
+    "source": "docs/engine/boundary-coverage/world62.md"
+  },
+  {
+    "va": "0x013444E0",
+    "role": "Build rotating frame records and upload the temporary index list prepared by 0x01343610.",
+    "inputs": "The frame packet supplies the index count and 32-bit words. The destination wrapper supplies the backing buffer. A compact CPU source header describes the transfer from the temporary array.",
+    "outputs": "The engine declares the destination for writing, calls the native copy owner at 0x0026A900 to transfer four bytes per index at offset zero, then declares read access and publishes the count. Seven internal hooks bypass only the pending-byte stores when the console context is absent. Count publication alone does not establish GPU completion.",
+    "source": "docs/engine/boundary-coverage/world62.md"
+  },
+  {
+    "va": "0x02499A20",
+    "role": "Update volume atlas tiles one mip level at a time for the shared frame and water jobs.",
+    "inputs": "The original loop prepares the mip index, divisor, sampled texture, output view and compute item. The item's technique and stage select the mounted 2D or 3D atlas program.",
+    "outputs": "With no console context at 0x0249A05D, the native recorder declares the output, binds the sampled input and a 64-byte level record, then records the compute dispatch. It rejoins the CPU loop at 0x0249A434. A live context keeps the original path. Missing views can still prevent a dispatch.",
+    "source": "crates/skylinevice-arena-host/src/vkcore/startup_compute_item_entries.rs"
+  },
+  {
+    "va": "0x0406A280",
+    "role": "Rebuild and upload the subsurface shading table when the engine marks it dirty.",
+    "inputs": "A dirty byte of one at 0x0BF1FEE0 selects the update. The engine reads the count at 0x0BF20D00 and source values at 0x0BF1FF18 to fill a zeroed stack table of 128 records, each 48 bytes.",
+    "outputs": "At 0x0406A3F5 the native owner stages all 6,144 bytes into the published table and retains the resources through retirement. Success resumes the engine's dirty reset at 0x0406A505. A failed upload leaves the table dirty. Without a native publication, the original load runs and the later access checks remain in place.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_subsurface_buffers.rs"
+  }
+]

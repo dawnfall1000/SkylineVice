@@ -22,8 +22,13 @@ const category: Record<string, number> = {
 const names: Record<string, string> = snapshot.names;
 const entries = new Map(data.entries.filter(e => e.kind === 'function')
   .map(e => [e.addresses[snapshot.build]?.va.toUpperCase().replace(/^0X/, ''), e.id]));
-const installed = new Map(data.entries.filter(e => e.use.implementation)
-  .map(e => [e.addresses[snapshot.build]?.va.toUpperCase().replace(/^0X/, ''), e]));
+const byId = new Map(data.entries.map(e => [e.id, e]));
+const rules: Record<string, string> = {
+  'caller-block-cut': 'A patch in the caller handles this block. Other branches can still run original code.',
+  'callee-covered-inside': 'The target keeps its entry and redirects specific operations inside the function.',
+  'callee-stock-ok': 'The original target can run without a console renderer context.',
+  'callee-stock-guard': 'The target checks renderer state before using console-specific paths.',
+};
 const groups = Object.entries(snapshot.groups).map(([id, rows]) => ({
   id, sites: rows.map(([va, caller, target, kind, status]) => ({
     va, caller, target, kind, status, group: id, color: category[status] ?? 2,
@@ -122,11 +127,7 @@ export default function RendererPage() {
   const results = sites.filter(s => matches(s, query, filter));
   const index = Math.max(0, selection ? results.indexOf(selection) : 0);
   const current = results[index];
-  const cut = current?.status === 'caller-entry-cut' ? current.caller
-    : current?.status === 'caller-block-cut' && current.caller === '0354A0F0' ? '0354D2FD'
-    : current?.status === 'callee-entry-cut' ? current.target
-    : current?.status === 'site-arm' ? current.va : undefined;
-  const hook = cut && installed.get(cut);
+  const owner = current && byId.get(data.coverageOwners[current.va]);
   return <main className="rm">
     <aside>
       <h1>Renderer coverage</h1>
@@ -157,10 +158,19 @@ export default function RendererPage() {
         <code>↓ {current.kind} @ 0x{current.va}</code>
         <FunctionName va={current.target}/>
         <code>{current.status}</code>
-        {current.status === 'caller-block-cut' && cut === '0354D2FD' &&
-          <p>The hook at 0x0354D2FD routes terrain indirection clears, remaps and updates through Vulkan. Success resumes at 0x0354E68B.</p>}
-        {hook && <div><Link to={'/entry/' + hook.id}>Hook behavior and inputs at 0x{cut} ↗</Link>
-          <p>{hook.use.role}</p></div>}
+        {owner && <div className="rm-use">
+          <Link to={'/entry/' + owner.id}>{owner.name} ↗</Link>
+          <p>{owner.use.role}</p>
+          <dl>
+            <dt>Inputs</dt><dd>{owner.use.inputs}</dd>
+            <dt>Outputs</dt><dd>{owner.use.outputs}</dd>
+            {rules[current.status] && <><dt>Why covered</dt><dd>{rules[current.status]}</dd></>}
+            {(owner.use.coverageSource || owner.use.implementation) &&
+              <><dt>Source</dt><dd><code>{owner.use.coverageSource ?? owner.use.implementation}</code></dd></>}
+          </dl>
+          {current.status === 'caller-block-cut' && current.caller === '0354A0F0' &&
+            <p>The terrain hook at 0x0354D2FD resumes at 0x0354E68B on success.</p>}
+        </div>}
       </article>}
       <details><summary>Reading the map</summary>
         <p>Select a heading to zoom. Select a legend row to highlight its sites. Click or tap a tile to pin its caller and target. Use the arrows to step through matches.</p>

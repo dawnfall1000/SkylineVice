@@ -1,0 +1,51 @@
+[
+  {
+    "va": "0x02603D00",
+    "role": "Invalidates the current worker’s cached frame rows before the caster renderer processes a compound drawable. The native caster path calls the original CPU routine at the step corresponding to 0x06342505.",
+    "inputs": "The active title thread supplies the frame selector and cached rows through thread-local storage (TLS). The caller passes no arguments.",
+    "outputs": "Invalidates fields +0x74 and +0x78 and updates the CPU dirty masks. Each context gets its dirty bits only if its pointer exists. Rendering continues separately in the caster recorder.",
+    "source": "crates/skylinevice-arena-host/src/post/native_lighting/caster_lists.rs"
+  },
+  {
+    "va": "0x0260C740",
+    "role": "Sets the particle cascade flag in the engine’s frame constants. The original CPU setter handles both indexed updates and broadcasts.",
+    "inputs": "At 0x06451CAF the caller supplies the result of an ordered comparison between the values at 0x09C7C28C and 0x0C16087C. The thread and frame selectors locate a row with stride 0x44. Other callers may supply a different condition.",
+    "outputs": "Stores 0.0 or 1.0 in the table at 0x0C032430 and updates the frame dirty masks. The primary and companion contexts receive dirty bits independently when present.",
+    "source": "docs/engine/boundary-coverage/world72zbr-names.tsv"
+  },
+  {
+    "va": "0x0260EEA0",
+    "role": "Updates CPU camera constants and marks affected frame phases dirty late in the MainView routine at 0x0820E130. The call at 0x0820E717 depends on running the corresponding pass.",
+    "inputs": "The current frame’s camera basis, the thread’s selected phase and optional primary and companion contexts at TLS offsets -0x28 and -0x3F0.",
+    "outputs": "Updates the shared frame constants, phase masks and per-thread dirty bytes. Eight guarded writes set bit 40 at context +0x20 when the corresponding context exists. These CPU updates alone do not establish GPU consumption.",
+    "source": "docs/engine/boundary-coverage/chunks/phase-job-2.tsv"
+  },
+  {
+    "va": "0x02611150",
+    "role": "Selects the output dimensions for the engine’s camera projection parameters. MainView calls this CPU routine at 0x0820E27A after updating cascade constants.",
+    "inputs": "Reads width and height at primary context +0x12574 and +0x12578. A missing context or zero dimension selects the configured output value for that dimension.",
+    "outputs": "Updates the selected camera parameter row and frame dirty state. The two writes to context +0x20 each require a live context. The CPU row remains available even when both contexts are absent.",
+    "source": "docs/engine/boundary-coverage/covered.tsv"
+  },
+  {
+    "va": "0x02611960",
+    "role": "Prepares camera basis and shadow cascade constants for multiple MainView passes. The original CPU routine is shared by the call sites at 0x06456CF6 and 0x0820E275.",
+    "inputs": "The calling pass supplies the camera and cascade data. Thread-local selectors identify the frame rows and optional primary and companion contexts.",
+    "outputs": "Copies constant data and updates the frame phase masks and per-thread dirty bytes. All 66 context dirty writes check for a live context. This covers the CPU updates when a pass runs, with shadow drawing handled downstream.",
+    "source": "docs/engine/boundary-coverage/chunks/phase-job-2.tsv"
+  },
+  {
+    "va": "0x036DD1C0",
+    "role": "Converts a normalized viewport rectangle to pixel coordinates while the engine builds render phases or a UI video layer.",
+    "inputs": "A viewport object, four normalized rectangle components and the output dimensions. If TLS[-0x28] is null, the engine uses the configured output extent.",
+    "outputs": "Scales and rounds the components, then passes the pixel rectangle to 0x036DD280 at 0x036DD248. The setter owns the object writes on both extent paths.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/caster-scope-names.tsv"
+  },
+  {
+    "va": "0x036DD280",
+    "role": "Stores the viewport rectangle and derives the vectors used by the CPU camera. Native viewport readers use this object even when the thread has no graphics context.",
+    "inputs": "A destination viewport object and 24 bytes containing the rectangle and depth range. The current context and active viewport are optional thread-local values.",
+    "outputs": "Copies the rectangle and depth to object +0x718 through +0x72F and writes derived vectors at +0x200, +0x210 and +0x230. Only a live context whose active viewport matches receives the mirrored values and dirty bit 27.",
+    "source": "docs/engine/boundary-coverage/chunks/phase-job-2.tsv"
+  }
+]

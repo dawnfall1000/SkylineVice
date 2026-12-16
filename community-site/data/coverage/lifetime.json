@@ -1,0 +1,44 @@
+[
+  {
+    "va": "0x002F20C0",
+    "role": "Destroys a buffer that owns a vertex layout. The engine frees the layout and the buffer object. Native hooks handle the storage decision and retire the registration and attached views.",
+    "inputs": "The buffer holds an optional layout pointer at +0x40, ownership mask 4 at +0x10 and storage at +0x18. The thread allocator owns the layout and object.",
+    "outputs": "After freeing the layout, 002F2164 skips legacy release for native storage and rejoins at 002F2196. A valid guest bucket runs its original free. Segment pool storage or a missing bucket allocator stops the release. On continuation, 002F2630 retires the registration and attached views before the engine frees the object.",
+    "source": "docs/engine/boundary-coverage/chunks/lifecycle-other.tsv"
+  },
+  {
+    "va": "0x00C87990",
+    "role": "Drops a texture backing reference. Only the final reference can trigger transient unlink or destruction.",
+    "inputs": "The engine atomically decrements the 16-bit count at backing +0x46. It checks the flags at +0x10, storage at +0x18 and tagged links at +0x30 to choose the final release path.",
+    "outputs": "A nonfinal release returns the remaining count. The transient path unlinks the request and returns zero. On ordinary destruction, 00C87A17 skips native storage, replays a valid guest bucket free or stops for segment storage or a missing allocator. The retirement hook at 002F2630 removes native registrations immediately. GPU leases keep resources alive until their last use completes. The earlier borrowed-view check and tagged unlink can still fail.",
+    "source": "docs/engine/boundary-coverage/chunks/lifecycle-texbacking.md"
+  },
+  {
+    "va": "0x00C95770",
+    "role": "Releases a buffer root through its destructor or the deferred transient queue. The engine keeps control of allocator lookup and object cleanup.",
+    "inputs": "The root supplies its destructor, transient tag, storage flags at +0x10 and storage pointer at +0x18. Mask 4 and a nonzero pointer select the storage release.",
+    "outputs": "At 00C957FA native storage skips to 00C9582C. A valid guest bucket frees its storage. Segment storage or an absent bucket allocator stops the release. The common path retires registration at 002F2630 before the engine frees the object. Typed grids retire at 002F0BE0 and the tag-2 queue retires unlinked requests at 08516C96. Other subclass destructors have separate handling.",
+    "source": "docs/engine/boundary-coverage/chunks/lifecycle-bufferroot.md"
+  },
+  {
+    "va": "0x01BCBCD0",
+    "role": "Creates or reuses a texture backing. The native image constructor runs at 01BCBCD8 after the first eight bytes of the engine prologue.",
+    "inputs": "The caller supplies the image description, format, usage flags, optional initial data or storage configuration, an optional existing backing and the request for an embedded sampled view.",
+    "outputs": "Supported requests return an engine backing with its registry identity and native Vulkan image, plus the sampled view when requested. Allocation failure can return null. Declined requests run the original constructor. On reuse, 01BCBD6D skips release for native storage, preserves valid guest bucket frees and stops for segment storage or a missing allocator.",
+    "source": "crates/sv-prim/src/startup_prim_texfamily.rs"
+  },
+  {
+    "va": "0x040D4180",
+    "role": "Builds the CPU record for a transient texture and queues its placement and view requests.",
+    "inputs": "The engine reads the texture description, flags, planner values, tag and optional prior backing. Flag mask 8 reserves an extra 32 bytes for the auxiliary view.",
+    "outputs": "The engine fills the backing, registers it through 01BCB3A0 and queues the slot and auxiliary view for row 252. Physical placement happens later. On reuse, 040D425A skips old native storage, lets a valid guest bucket free run and stops if release would need the segment owner or a missing allocator.",
+    "source": "docs/engine/boundary-coverage/chunks/lifecycle-other.tsv"
+  },
+  {
+    "va": "0x01A1AFD0",
+    "role": "Creates the texture planes that Scaleform batches bind. The engine retains format selection, plane records, callbacks and registration.",
+    "inputs": "The texture object supplies its format, per-plane descriptions, render-target requirements and any CPU image to upload. The reviewed synchronization path requires normal native device initialization.",
+    "outputs": "Each plane gets a texture backing or a color backing with an auxiliary view. The native synchronization hook at 01A1B2B7 resumes at 01A1B2BC on success. Image updates use the raw or decoded upload path. Failure releases the planes at 01A1B3A8. Callers receive the original success flag in AL. Static coverage does not verify upload completion or displayed pixels.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/specs/F16-ui-scaleform.md"
+  }
+]

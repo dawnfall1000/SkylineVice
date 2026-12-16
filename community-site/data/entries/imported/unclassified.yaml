@@ -6605,6 +6605,19 @@
         va: "0x09E1CA00"
   evidence:
     level: unreviewed
+- id: data.post-composite-relative-pass-by-flags
+  name: PostCompositeRelativePassByFlags
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x09E1ED40"
+  evidence:
+    level: unreviewed
 - id: data.geometry-free-list-capacity-keys
   name: GeometryFreeListCapacityKeys
   kind: data

@@ -24,13 +24,13 @@ export interface Entry {
   importTrace?: { siteCalls: number; producerCalls: number; sites: number };
   anchors: Anchor[];
   addresses: Record<string, { va: string; related: { label: string; va: string }[] }>;
-  use: { implementation: string | null; contractFile: string | null; role: string | null; inputs: string | null; outputs: string | null; gates: string[]; notes: string | null };
+  use: { coverageSource: string | null; implementation: string | null; contractFile: string | null; role: string | null; inputs: string | null; outputs: string | null; gates: string[]; notes: string | null };
   calls: Call[];
   evidence: { level: EvidenceLevel; limits: string | null };
   topics: string[];
   source: string;
 }
-export interface SiteData { builds: Build[]; libraries: Library[]; modules: Module[]; entries: Entry[]; slotMismatches: { id: string; msg: string }[] }
+export interface SiteData { coverageOwners: Record<string,string>; builds: Build[]; libraries: Library[]; modules: Module[]; entries: Entry[]; slotMismatches: { id: string; msg: string }[] }
 
 export const data = raw as unknown as SiteData;
 

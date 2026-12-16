@@ -1,0 +1,167 @@
+- id: fn.renderer-00267740
+  name: sub_267740
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00267740"
+  evidence:
+    level: static
+
+- id: fn.renderer-002cdfe0
+  name: sub_2CDFE0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x002CDFE0"
+  evidence:
+    level: static
+
+- id: fn.renderer-0164b890
+  name: sub_164B890
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0164B890"
+  evidence:
+    level: static
+
+- id: fn.renderer-02603d00
+  name: sub_2603D00
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02603D00"
+  evidence:
+    level: static
+
+- id: fn.renderer-0260eea0
+  name: sub_260EEA0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0260EEA0"
+  evidence:
+    level: static
+
+- id: fn.renderer-02611150
+  name: sub_2611150
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02611150"
+  evidence:
+    level: static
+
+- id: fn.renderer-02611960
+  name: sub_2611960
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02611960"
+  evidence:
+    level: static
+
+- id: fn.renderer-0323f010
+  name: sub_323F010
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0323F010"
+  evidence:
+    level: static
+
+- id: fn.renderer-0395ad50
+  name: sub_395AD50
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0395AD50"
+  evidence:
+    level: static
+
+- id: fn.renderer-059ab4b0
+  name: sub_59AB4B0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x059AB4B0"
+  evidence:
+    level: static
+
+- id: fn.renderer-05e78140
+  name: sub_5E78140
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x05E78140"
+  evidence:
+    level: static
+
+- id: fn.renderer-06527ab0
+  name: sub_6527AB0
+  kind: function
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06527AB0"
+  evidence:
+    level: static

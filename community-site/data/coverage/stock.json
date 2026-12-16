@@ -1,0 +1,51 @@
+[
+  {
+    "va": "0x000012D0",
+    "role": "Provide the engine's shared empty callback for virtual slots and jobs such as job 20.",
+    "inputs": "The caller supplies a return address. The single RET instruction reads no arguments, thread state or renderer context.",
+    "outputs": "Control returns immediately with no engine state changes. The instruction that clears EAX begins at 0x000012D1, so callers of this entry cannot assume a zero result.",
+    "source": "docs/engine/boundary-coverage/covered.tsv"
+  },
+  {
+    "va": "0x002CDFE0",
+    "role": "Dispatch a tagged engine delegate and apply blend-state changes on the CPU for the special null-receiver case.",
+    "inputs": "The delegate supplies a method at +0x08, receiver adjustment at +0x10, saved argument at +0x18 and kind at +0x20. The kind-1 blend path converts the float from field 0x89597F62 into a state-table index.",
+    "outputs": "The direct and weak-return paths share the update at 0x002CE17F. If the blend ID changes, the engine writes it at +0x12228 in the scoped thread block and sets 0x20 at +0x123B2. Indirect callback targets and the draw that consumes the dirty state require separate verification.",
+    "source": "docs/engine/boundary-coverage/chunks/phase-job-1.md"
+  },
+  {
+    "va": "0x0323F010",
+    "role": "Find or construct a pooled game object under the engine's lock.",
+    "inputs": "The engine passes two lookup arguments to 0x01393720 when the enable byte at 0x0AE762A8 is 1. A lookup miss uses the pool at 0x0C3FC7A8. The thread-local reads at FS - 0x40 select the allocator scope.",
+    "outputs": "Returns the existing or newly initialized object, or null when disabled or the pool is full. Construction installs the virtual table at 0x09FAA5C0 and advances the generator at 0x0ABCEBC8. The original CPU code owns these writes and reads no renderer context.",
+    "source": "docs/engine/boundary-coverage/chunks/binds-2.tsv"
+  },
+  {
+    "va": "0x059AB4B0",
+    "role": "Construct CPU storage and synchronization objects during mirror and silhouette initialization.",
+    "inputs": "The startup call at 0x0699CAA3 uses the engine's allocator scopes and requests an event flag and semaphores from the kernel. The thread-local accesses belong to allocation.",
+    "outputs": "The engine publishes allocated objects in globals including 0x0E551220, sets the initialization byte at 0x0B068B08 and creates the synchronization handles. These startup effects stay with the original code and establish no GPU submission or completion.",
+    "source": "docs/engine/boundary-coverage/chunks/binds-2.tsv"
+  },
+  {
+    "va": "0x00136AE0",
+    "role": "Switch the active camera on a renderer worker and preserve the previous camera for restoration.",
+    "inputs": "The incoming camera supplies the pointer and the byte at +0x6CC. Worker-local lane and selector bytes choose the projection rows. The context pointer at TLS - 0x28 gates the command path.",
+    "outputs": "Returns the previous camera, updates TLS - 0x20 and TLS - 0xA40, and refreshes CPU projection rows and dirty masks. Both rollover calls require a live context, and viewport comparison checks it again. The native camera cache and constant binding remain separate dependencies.",
+    "source": "docs/engine/boundary-coverage/chunks/state-targets.tsv"
+  },
+  {
+    "va": "0x0164B890",
+    "role": "Reset ambient camera constants for the selected worker lane or broadcast the reset across five rows.",
+    "inputs": "The worker's thread-local lane and mode select a 2,044-byte row in the ambient constant pool. An already-zero first word ends the operation early.",
+    "outputs": "The engine clears the selected rows' first 32-bit words and marks the frame masks with 0x08. It sets bit 40 at +0x20 only on non-null primary or companion contexts. The guarded stock path also depends on four optional callback pointers remaining null in this build.",
+    "source": "docs/engine/boundary-coverage/chunks/phase-job-1.tsv"
+  },
+  {
+    "va": "0x0164BE20",
+    "role": "Compute scaled camera projection constants and publish the CPU rows used by the frame.",
+    "inputs": "The scalar in XMM0 scales the projection inputs. Global vectors and thread-local lane selectors determine which rows the engine updates or broadcasts.",
+    "outputs": "The engine writes projection vectors and sets 0x04 in the frame dirty masks. Each context dirty write checks for a live pointer before setting bit 40 at +0x20. The optional jump at 0x0164C076 stays disabled while 0x0A3E9CD0 is zero. GPU binding is a separate step.",
+    "source": "docs/engine/boundary-coverage/chunks/phase-job-1.tsv"
+  }
+]

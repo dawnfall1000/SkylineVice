@@ -1,0 +1,16 @@
+[
+  {
+    "va": "0x00267740",
+    "role": "Flush four queues of CPU updates to character skinning workspace buffers.",
+    "inputs": "Each queue supplies a lock, count, record list and destination buffer. Each record points to its destination byte offset and carries its payload at +0x10. The queue determines the record stride and copy size.",
+    "outputs": "Without a console context, the native path checks destination bounds and stages each queue's copies before releasing record references and clearing its count. Busy queues stay pending. A live console context runs the original function.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_skin_flush.rs"
+  },
+  {
+    "va": "0x0091F338",
+    "role": "Publishes the default terrain page constants when the page lookup returns no item.",
+    "inputs": "The worker context, terrain semantic and default pointer at 0C36F588 identify the CPU block. Size and stride are both 0x174 bytes.",
+    "outputs": "The worker stores the binding for this image, context and slot. The shadow reader accepts the default only when its slot points at the matching 00936597 record. A nonzero default pointer alone cannot supply a missing binding.",
+    "source": "crates/skylinevice-arena-host/src/prim/startup_terrain_pass.rs"
+  }
+]

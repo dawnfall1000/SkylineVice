@@ -108,12 +108,13 @@ export function EntryPage() {
 
               <section className="half">
                 <h2>Use</h2>
-                <p className="sub">{e.use.implementation ? e.use.role : 'What the site does and how to work with it.'}</p>
+                <p className="sub">{e.use.role ?? 'What the site does and how to work with it.'}</p>
                 <h3>{e.use.implementation ? 'Installed hook' : 'Contract'}</h3>
                 <dl>
                   <dt>Inputs</dt><dd>{e.use.inputs ?? <Unknown />}</dd>
                   <dt>Outputs</dt><dd>{e.use.outputs ?? <Unknown />}</dd>
                   {e.use.implementation && <><dt>Implementation</dt><dd className="mono" style={{overflowWrap:'anywhere'}}>{e.use.implementation}</dd></>}
+                  {e.use.coverageSource && <><dt>Coverage evidence</dt><dd className="mono" style={{overflowWrap:'anywhere'}}>{e.use.coverageSource}</dd></>}
                   <dt>Gates</dt>
                   <dd>{e.use.gates.length ? <ul className="plainlist">{e.use.gates.map((g, i) => <li key={i}>{g}</li>)}</ul> : 'None recorded'}</dd>
                 </dl>

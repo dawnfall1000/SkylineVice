@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { attachCoverage } from './coverage.mjs';
 import { loadContracts } from './contracts.mjs';
 import { attachLocations } from './pinned-map.mjs';
 
@@ -96,9 +97,10 @@ if (hooks.size) throw Error(`${hooks.size} installed hooks missing from the Engi
 console.log(`${verified - missingContracts.length}/${verified} installed hooks documented, ${contracts.size} inactive contracts`);
 if (missingContracts.length) {
   console.warn('Missing hook contracts ' + missingContracts.join(' '));
-  if (process.argv.includes('--require-contracts')) throw Error('Incomplete installed hook documentation');
+  throw Error('Incomplete installed hook documentation');
 }
 console.log(`${verified} entries with verified installed hooks`);
+const coverageOwners = attachCoverage(root, renderer, entries, existsSync(join(root, "..", "Cargo.toml")));
 attachLocations(root, entries, builds.find(b => b.id === renderer.build), process.argv.includes('--refresh-anchors'));
 const trace = JSON.parse(readFileSync(join(root, 'data/import-coverage.json'), 'utf8'));
 if (trace.sha256 !== builds.find(b => b.id === renderer.build)?.sha256) throw Error('Import trace ELF mismatch');
@@ -182,7 +184,7 @@ if (errors.length) {
 }
 
 const out = {
-  builds,
+  coverageOwners, builds,
   libraries,
   modules,
   slotMismatches,
@@ -198,7 +200,7 @@ const out = {
     anchors: e.locate.anchors ?? [],
     importTrace: e.importTrace,
     addresses: Object.fromEntries(Object.entries(e.locate.addresses).map(([b, a]) => [b, { va: a.va, related: a.related ?? [] }])),
-    use: { implementation: e.use?.implementation ?? null, contractFile: e.use?.contractFile ?? null, role: e.use?.role ?? null, inputs: e.use?.inputs ?? null, outputs: e.use?.outputs ?? null, gates: e.use?.gates ?? [], notes: e.use?.notes ?? null },
+    use: { coverageSource: e.use?.coverageSource ?? null, implementation: e.use?.implementation ?? null, contractFile: e.use?.contractFile ?? null, role: e.use?.role ?? null, inputs: e.use?.inputs ?? null, outputs: e.use?.outputs ?? null, gates: e.use?.gates ?? [], notes: e.use?.notes ?? null },
     calls: (e.calls ?? []).map((c) => ({ to: c.to, kind: c.kind, note: c.note ?? null })),
     evidence: { level: e.evidence.level, limits: e.evidence.limits ?? null },
     topics: e.topics ?? [],
