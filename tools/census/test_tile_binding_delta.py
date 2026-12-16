@@ -51,12 +51,25 @@ class TileBindingTests(unittest.TestCase):
         report = self.read(row([A, B], ["A490"], ["F9"]) + unrelated + end(3)
                            + row([B], ["B1"]) + end(1))
         self.assertEqual(delta.totals(report), {
-            "binding_lines": 1, "draw_occurrences": 2, "unique_draws": 2,
+            "binding_lines": 1, "complete_pixel_tables": 0, "draw_occurrences": 2, "unique_draws": 2,
             "missing_unique": 1, "missing_occurrences": 2,
             "empty_scene_reported_draws": 0, "empty_scene_occurrences": 0,
             "empty_scene_by_slot": {},
         })
         self.assertEqual(report.resolved[(B, 1), ("F", 9)], 1)
+
+    def test_complete_table_is_evidence_for_draw_only(self):
+        before = self.read(row([A, B], ["B495"]) + end(2))
+        ready = (f"MV-14 row 234 omitted 2 draws [{A} {B}] because inputs: "
+                 "tiled pixel tables Ok(Incoming { native: {2: buffer}, empty_scene: {3} }), scene Err(no mask)\n")
+        after = self.read(ready + end(2))
+        result = delta.compare(before, after)
+        self.assertTrue(result["same_draw_occurrences"])
+        self.assertEqual(result["after"]["complete_pixel_tables"], 2)
+        self.assertEqual(result["fully_proved_gains"], [])
+        self.assertEqual(result["unproved_disappearances"], ["B495"])
+        with self.assertRaises(ValueError):
+            self.read(ready.replace("empty_scene", "truncated") + end(2))
 
     def test_empty_scene_maps_draw_local_indices_and_counts_each_demand(self):
         grouped = row([A, B], ["B1"], ["B7", "F2", "B7"], " empty_scene={41, 56}")

@@ -21,6 +21,9 @@
 //! one minidump with every thread stack, so one boot identifies the wait.
 //!
 //! Off unless `SKYLINEVICE_HEARTBEAT_WITNESS` is set (seconds, default 12).
+//! Set `SKYLINEVICE_HEARTBEAT_DUMP=0` to skip in-process minidumps when
+//! suspended workers may hold heap locks. Stall reports and the optional pause
+//! bracket keep their existing timing.
 //! `SKYLINEVICE_HEARTBEAT_DUMP_DIR` selects the dump directory (default: the
 //! working directory). `SKYLINEVICE_HEARTBEAT_PAUSE=1` additionally holds the
 //! engine's own pause bracket (`lock inc/dec [0E0E75CC]`, as its effect and
@@ -76,9 +79,10 @@ static LAST_THREAD: AtomicU32 = AtomicU32::new(0);
 struct Config {
     threshold: Duration,
     pause: bool,
+    dump: bool,
 }
 
-fn parse_config(witness: Option<&str>, pause: Option<&str>) -> Option<Config> {
+fn parse_config(witness: Option<&str>, pause: Option<&str>, dump: Option<&str>) -> Option<Config> {
     let witness = witness?.trim();
     let threshold = match witness {
         "" | "1" | "on" => DEFAULT_THRESHOLD,
@@ -86,7 +90,8 @@ fn parse_config(witness: Option<&str>, pause: Option<&str>) -> Option<Config> {
         seconds => Duration::from_secs(seconds.parse::<u64>().ok().filter(|s| (1..30).contains(s))?),
     };
     let pause = matches!(pause.map(str::trim), Some("1" | "on"));
-    Some(Config { threshold, pause })
+    let dump = dump.map(str::trim) != Some("0");
+    Some(Config { threshold, pause, dump })
 }
 
 /// Record a native frame-end publication. Starts the witness on first use when
@@ -101,6 +106,7 @@ pub(crate) fn note_frame_end(image: *mut u8, epoch: u64) {
         let config = parse_config(
             std::env::var("SKYLINEVICE_HEARTBEAT_WITNESS").ok().as_deref(),
             std::env::var("SKYLINEVICE_HEARTBEAT_PAUSE").ok().as_deref(),
+            std::env::var("SKYLINEVICE_HEARTBEAT_DUMP").ok().as_deref(),
         );
         if let Some(config) = config {
             WORLD.get_or_init(WorldProgress::default);
@@ -195,7 +201,7 @@ fn watch(image: usize, config: Config) {
                 }
                 eprintln!("SkylineVice heartbeat witness: commands {}", sv_frame::startup_frame_commands::heartbeat_snapshot());
                 eprintln!("SkylineVice heartbeat witness: ledger {}", sv_frame::startup_frame_completion::heartbeat_snapshot());
-                if first && !tracker.dumped {
+                if config.dump && first && !tracker.dumped {
                     tracker.dumped = true;
                     match write_dump() {
                         Ok(path) => eprintln!("SkylineVice heartbeat witness: wrote all-thread minidump {path}"),
@@ -310,19 +316,30 @@ mod tests {
 
     #[test]
     fn config_is_off_unless_requested() {
-        assert_eq!(parse_config(None, Some("1")), None);
-        assert_eq!(parse_config(Some("0"), None), None);
+        assert_eq!(parse_config(None, Some("1"), None), None);
+        assert_eq!(parse_config(Some("0"), None, None), None);
         assert_eq!(
-            parse_config(Some("1"), None),
-            Some(Config { threshold: DEFAULT_THRESHOLD, pause: false })
+            parse_config(Some("1"), None, None),
+            Some(Config { threshold: DEFAULT_THRESHOLD, pause: false, dump: true })
         );
         assert_eq!(
-            parse_config(Some("8"), Some("1")),
-            Some(Config { threshold: Duration::from_secs(8), pause: true })
+            parse_config(Some("8"), Some("1"), None),
+            Some(Config { threshold: Duration::from_secs(8), pause: true, dump: true })
         );
         // Thresholds at or past the title's 30 s window would report too late.
-        assert_eq!(parse_config(Some("30"), None), None);
-        assert_eq!(parse_config(Some("x"), None), None);
+        assert_eq!(parse_config(Some("30"), None, None), None);
+        assert_eq!(parse_config(Some("x"), None, None), None);
+    }
+
+    #[test]
+    fn dump_zero_only_disables_minidumps() {
+        let config = |dump| parse_config(Some("8"), Some("1"), dump).unwrap();
+        let default = config(None);
+        assert_eq!(config(Some("1")), default);
+        assert_eq!(config(Some("")), default);
+        assert_eq!(config(Some("0")), Config { dump: false, ..default });
+        assert_eq!(config(Some(" 0 ")), config(Some("0")));
+        assert_eq!(parse_config(None, None, Some("1")), None);
     }
 
     #[test]

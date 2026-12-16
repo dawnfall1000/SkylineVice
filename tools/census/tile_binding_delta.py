@@ -34,6 +34,7 @@ class Report:
     resolved: Counter
     empty_scene: Counter = field(default_factory=Counter)
     empty_scene_reported_draws: int = 0
+    complete_tables: set = field(default_factory=set)
 
 
 def bindings(payload):
@@ -114,16 +115,25 @@ def first_report(path):
             if not marker:
                 if "incoming bindings" in entry[3]:
                     raise ValueError(f"{where}: malformed binding diagnostic")
-                continue
-            try:
-                missing, resolved, empty = bindings(payload)
-            except ValueError as exc:
-                raise ValueError(f"{where}: {exc}") from exc
-            report.lines += 1
+                # A complete table can still be omitted for an independent input.
+                # Ok reports use Vulkan indices only, so never infer slot gains.
+                if "tiled pixel tables Ok(Incoming { native: {" not in entry[3]:
+                    continue
+                if "}, empty_scene: {" not in entry[3] or "} }), scene " not in entry[3]:
+                    raise ValueError(f"{where}: incomplete incoming success")
+            else:
+                try:
+                    missing, resolved, empty = bindings(payload)
+                except ValueError as exc:
+                    raise ValueError(f"{where}: {exc}") from exc
+                report.lines += 1
             for draw in ids:
                 occurrences[draw] += 1
                 key = (draw, occurrences[draw])
                 report.draws.add(key)
+                if not marker:
+                    report.complete_tables.add(key)
+                    continue
                 report.missing.update((key, slot) for slot in missing)
                 report.resolved.update((key, slot) for slot in resolved)
                 if empty is not None:
@@ -135,6 +145,7 @@ def first_report(path):
 def totals(report):
     return {
         "binding_lines": report.lines,
+        "complete_pixel_tables": len(report.complete_tables),
         "draw_occurrences": len(report.draws),
         "unique_draws": len({draw for draw, _ in report.draws}),
         "missing_unique": len({slot for _, slot in report.missing}),
