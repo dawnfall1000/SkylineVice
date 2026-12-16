@@ -1178,3 +1178,15 @@ With SKYLINEVICE_DIAG_RSF_INPUTS=1, City173 recorded color from MV-15 im record,
 ## City174 fade write back copy
 
 At 062A2EE0 the write-back arm copies the tuple color to D before analysis. Config 5 selects PassthroughCopy PS32, which reads CA9160AC without either constant record. Analysis still begins from the original wrapper and writes T. Synthesis finishes on D. Only then does the caller swap the tuple. The two-level regression checks the complete route and rejects a different tonemap selection. Live recording and the downstream fade remain to be checked.
+
+## City173 late fade read
+
+With native post and the diagnostic 1-6423 caster skip, the 1800 s run ended early on a named failure after roughly 25 minutes. The ledger showed 3438 issued and completed before the failure. No visible world. The first two omissions were the missing 2560×1440 to 3840×2160 temporal resolve at 03856085 and the five-config row 171 pass at 03853104. The latter used 5, 15, 15, 19, 19. Config 5 now uses the source-only copy.
+
+A separate row 170 path selected the 062B3627 copy. The failed sampled read 0xff2e7bead0 matches the primary scene 17 target created at PE RVA 04248B38, format 18h. ELF 038490F8 loads [0CD4E250] and 03849114 saves it to [rsp+A0]. The staging tuple retains it in G. The successful pre-PO13 scene color was a different image. Keep the missing producer open. Neither a layout change nor an invented clear proves initialized content. Local logs are target/ps5-kyty-city173.log.err and target/city173-verify.log.
+
+## City174 weathering and slice 2
+
+Stage city174d passed with 996 imports. The staged PE hash remained 63266225c98ac2550907093e897a50105c55b0508a42e8878634eaef19b89bb7. The census preceded the normal boot with native post and the diagnostic 1-6423 caster skip. The weathering generator recorded. The [bank selector](../../../../tools/ida/batches/tile175/README.md) selected 64 upper-bank pairs. Graphics attachment and state ownership remain open. No weathering indirect draw is claimed.
+
+At epoch 1204, range 54 slice 2 list 10 recorded 468 draws and skipped proxy 10a0041bdb0. A150 at USER[2]+3A0 was shared by mesh and fragment. The missing slice left mask 0xB. CS131 refused, then CS123 rejected mips 1–7 of 814466D0 at USER[0]+3C0. Exit 321. See target/ps5-kyty-city174.log.err. Both dirt passes select meshes through USER10 and use the private pixel scalar offset at USER11. PS2313 and PS2240 load that record at PC04/10 and use sampler +430h. The mounted pairs are VS1955/PS2313 and VS2076/PS2240. Only the latter needs the ripple row at PC10D4/10F4, with constants, records, plane, array and count at bindings 9, 17, 16, 18 and 25.

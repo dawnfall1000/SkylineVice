@@ -1,5 +1,15 @@
 # PS5 retail temporal reconstruction and ReScaleFrame
 
+## City173 source rectangles
+
+At epoch 1248 the color, depth and water motion observations matched the
+PO-13 images on the same command buffer. The motion match was absent at
+1366. At 2396 color and depth used a 2560×1312 scissor at y=64. The
+water motion write used 2560×1440 at y=0. Retain the model write separately
+when later draws target the same images. These observations establish
+recording only. They leave the motion convention, full-frame validity,
+history, resolve dispatch and GPU completion open.
+
 ## Scene mask storage and dispatch
 
 CS289 in the main mounted FXDB has code hash 980fbba1abacdbcb. At offsets

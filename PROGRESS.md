@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Fade pyramid](tools/ida/batches/blur173/README.md) verified five sites and refreshed eight query copies. One of two pseudo-C refreshes yielded only a header.
-- **Latest native boot** City172 reached lighting epoch 3617 before the 1800 s timeout. The ten particle views recorded. Two captures showed loading artwork and eight showed the black spinner. View 15 omitted PO-27 row 194 for a missing temporal resolve.
+- **Canonical IDA** [Weathering selector](tools/ida/batches/tile175/README.md) verified two instructions and one flag alias, with two pseudo-C bodies and eight query copies refreshed. [Fade pyramid](tools/ida/batches/blur173/README.md) verified five sites with one header-only pseudo-C fallback.
+- **Latest native boot** City174 reached MV-06 and selected all 64 upper-bank weathering pairs. At epoch 1204 a range 54 slice 2 dirt caster conflict left the atlas mask at 0xB. CS123 refused unwritten cascade mips 1–7. City173 reached epoch 3451 and stopped on scene 17 at 062B3627.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,713/5,116 (72.58%) native PE isolation on City172, 1,403 uncovered. Access 747/747, lifetime 1,612/1,612, command plumbing 687/967 and state/targets 301/371.
+- **Coverage** 3,713/5,116 (72.58%) on City174. Access 747/747, lifetime 1,612/1,612, state/targets 301/371, render jobs 121/370, draws 17/351, bindings 19/199 and techniques 2/155. The public map has 14,987 entries and 363 reviewed.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Verify producer writes, history and output for the PO-13 temporal resolve and PO-27 row 194. Keep the positive-strength private blur copy and visible fade open. The tail of City172 continued recording lighting.
+- **Next** Verify the two pass 39 dirt casters and complete atlas receipt. Trace the missing scene 17 writer before PO-25, the PO-13 resolve, and the weathering graphics state and attachments.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,14 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City174 [Weathering and slice 2](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city174-weathering-and-slice-2)
+All 64 selected recipe pairs resolved. A separate caster binding conflict prevented the complete shadow atlas.
+The live map gained 66 documented anchors. The coverage numerator stayed at 3,713.
+
+### 2026-12-16 — City173 [Late fade read](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city173-late-fade-read)
+Eight captures through slow loading. The spinner persisted and the title exited 321 at epoch 3451.
+Scene 17 lacked a sampled-read receipt during the first private blur seed.
 
 ### 2026-12-16 — City174 [Fade write-back copy](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city174-fade-write-back-copy)
 City173 selected configurations 5, 15, 15, 19, 19. The new path admits the initial source-only copy and keeps publication after the last synthesis pass. 142 tests passed.
