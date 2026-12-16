@@ -1231,6 +1231,19 @@ pub enum InputUse {
     EmptyClassifierAux {
         path: ResourcePath,
     },
+    /// City127 observed cleared sampled slots in both classifier contexts.
+    EmptyClassifierSample {
+        path: ResourcePath,
+    },
+    /// The shader still issues its storage write, but the null descriptor
+    /// discards it. No backing, transition or content publication exists.
+    EmptyClassifierStorage {
+        path: ResourcePath,
+    },
+    /// CS124 reads the absent A623 and A624 slots as null storage buffers.
+    EmptyClassifierBuffer {
+        path: ResourcePath,
+    },
     /// A typed texel view of immutable host-written ring bytes (the CS123 light
     /// arrays 7DB0A16B / 8360B569, 0643B3A0 `UploadAndBindTransientBufferViewDcb`).
     /// Host visibility as [`InputUse::Ring`]; the view is owned by `texel`.
@@ -1283,6 +1296,23 @@ pub enum InputUse {
     },
 }
 
+// Only direct, non-array paths match. USER2 and USER4 belong to the two
+// different classifier stages, even when both sampled slots are empty.
+fn empty_classifier_kernel(path: &ResourcePath, storage: bool) -> Option<ClassifierKernel> {
+    if path.dynamic || !path.chain.is_empty() {
+        return None;
+    }
+    match (path.user_sgpr, path.byte, storage) {
+        (2, 0x70, false) | (2, 0xf0, true) => Some(ClassifierKernel::ClassifyTiles),
+        (4, 0xb0 | 0x130, false) | (4, 0x220, true) => Some(ClassifierKernel::BalanceCost),
+        _ => None,
+    }
+}
+
+fn empty_classifier_buffer(path: &ResourcePath) -> bool {
+    *path == ResourcePath::user(4, 0x20) || *path == ResourcePath::user(4, 0x30)
+}
+
 /// Scene-input admission policy (brief X decision 1): CS121/CS122 keep their
 /// read-write scene views; the classifier CS123..CS130 and the reveal
 /// CS137..CS154 admit sampled / read-only scene inputs under the same tracker
@@ -1294,6 +1324,13 @@ pub(super) fn scene_input_admitted(program: ShadowProgram, usage: &InputUse) -> 
         InputUse::EmptyClassifierAux { path } =>
             program == ShadowProgram::Classifier(ClassifierKernel::ClassifyTiles)
                 && *path == ResourcePath::user(2, 0x110),
+        InputUse::EmptyClassifierSample { path } =>
+            empty_classifier_kernel(path, false).map(ShadowProgram::Classifier) == Some(program),
+        InputUse::EmptyClassifierStorage { path } =>
+            empty_classifier_kernel(path, true).map(ShadowProgram::Classifier) == Some(program),
+        InputUse::EmptyClassifierBuffer { path } =>
+            program == ShadowProgram::Classifier(ClassifierKernel::BalanceCost)
+                && empty_classifier_buffer(path),
         InputUse::StreamedSample { .. } =>
             program == ShadowProgram::Classifier(ClassifierKernel::BalanceCost),
         InputUse::SceneImage { write, .. } => match program {
@@ -1325,6 +1362,9 @@ impl InputUse {
             | Self::Ring { path, .. }
             | Self::RingTexel { path, .. }
             | Self::EmptyClassifierAux { path }
+            | Self::EmptyClassifierSample { path }
+            | Self::EmptyClassifierStorage { path }
+            | Self::EmptyClassifierBuffer { path }
             | Self::Planes { path, .. } => path,
         }
     }
@@ -1343,11 +1383,13 @@ fn validate_scene_inputs(program: ShadowProgram, packet: &BindingPacket) -> Resu
             "scene input {:?} not admitted for {program:?}",
             usage.path()
         );
-        if matches!(usage, InputUse::EmptyClassifierAux { .. }) {
+        if matches!(usage, InputUse::EmptyClassifierAux { .. }
+            | InputUse::EmptyClassifierSample { .. } | InputUse::EmptyClassifierStorage { .. }
+            | InputUse::EmptyClassifierBuffer { .. }) {
             ensure!(
                 packet.uses.iter().filter(|u| u.path() == usage.path()).count() == 1
                     && packet.bindings.iter().filter(|b| &b.source == usage.path()).count() == 1,
-                "CS123 null D122 requires exactly one sampled binding at USER[2]+0x110"
+                "{program:?} null descriptor requires exactly one binding at {:?}", usage.path()
             );
         }
     }
@@ -1672,7 +1714,7 @@ impl PreparedCompute {
                 && selected.numeric_identity[0].source == selected.selection.stages[0],
             "CS124 selected source differs from its immutable transformed identity"
         );
-        // The balance stage keeps its producer requirement for every image.
+        // The balance stage keeps its producer requirement for every backed image.
         validate_scene_inputs(ShadowProgram::Classifier(ClassifierKernel::BalanceCost), &packet)?;
         validate_feedback(ShadowProgram::Classifier(ClassifierKernel::BalanceCost), &packet)?;
         validate_packet(&packet, &StorageWrites::default())?;
@@ -2106,6 +2148,28 @@ fn validate_packet(packet: &BindingPacket, writes: &StorageWrites) -> Result<()>
 }
 fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> Result<()> {
     match (usage, binding.resource) {
+        (InputUse::EmptyClassifierBuffer { path }, Resource::NullClassifierBuffer) => {
+            ensure!(
+                binding.source == *path && empty_classifier_buffer(path)
+                    && !writes.write_only.contains(path) && !writes.preserving.contains(path),
+                "CS124 null buffer requires read-only USER[4]+0x20 or +0x30"
+            );
+        }
+        (InputUse::EmptyClassifierSample { path }, Resource::NullClassifierSample) => {
+            ensure!(
+                binding.source == *path && empty_classifier_kernel(path, false).is_some()
+                    && !writes.write_only.contains(path) && !writes.preserving.contains(path),
+                "null classifier sample requires a verified read-only path"
+            );
+        }
+        (InputUse::EmptyClassifierStorage { path }, Resource::NullClassifierStorage) => {
+            // Write-only and channel-preserving stores both discard into a
+            // null view. CS124 does not supply a StorageWrites analysis.
+            ensure!(
+                binding.source == *path && empty_classifier_kernel(path, true).is_some(),
+                "null classifier storage requires a verified discard path"
+            );
+        }
         (InputUse::EmptyClassifierAux { path }, Resource::NullClassifierAux) => {
             ensure!(
                 *path == ResourcePath::user(2, 0x110)
@@ -2445,6 +2509,126 @@ mod empty_classifier_aux_tests {
         p.bindings[0].resource = Resource::NullClassifierAux;
         p.uses[0] = InputUse::Planes { path, upload: QuadUpload::cleared() };
         assert!(validate_packet(&p, &writes).is_err());
+    }
+}
+
+#[cfg(test)]
+mod empty_classifier_view_tests {
+    use super::*;
+    use ClassifierKernel::{BalanceCost, ClassifyTiles};
+
+    fn packet(path: ResourcePath, storage: bool) -> BindingPacket {
+        let binding = Binding {
+            source: path.clone(),
+            binding: 3,
+            resource: if storage { Resource::NullClassifierStorage } else { Resource::NullClassifierSample },
+            lease: Arc::new(()),
+        };
+        let usage = if storage {
+            InputUse::EmptyClassifierStorage { path }
+        } else {
+            InputUse::EmptyClassifierSample { path }
+        };
+        BindingPacket { bindings: vec![binding], uses: vec![usage], push: vec![] }
+    }
+
+    #[test]
+    fn null_buffers_only_admit_the_two_direct_balance_reads() -> Result<()> {
+        let balance = ShadowProgram::Classifier(BalanceCost);
+        let writes = StorageWrites::default();
+        let buffer = |path: ResourcePath| BindingPacket {
+            bindings: vec![Binding {
+                source: path.clone(),
+                binding: 3,
+                resource: Resource::NullClassifierBuffer,
+                lease: Arc::new(()),
+            }],
+            uses: vec![InputUse::EmptyClassifierBuffer { path }],
+            push: vec![],
+        };
+        for byte in [0x20, 0x30] {
+            let path = ResourcePath::user(4, byte);
+            let mut p = buffer(path.clone());
+            validate_scene_inputs(balance, &p)?;
+            validate_packet(&p, &writes)?;
+            assert!(dispatch_signature(&p.bindings)?.0.is_empty());
+            assert!(validate_scene_inputs(ShadowProgram::Classifier(ClassifyTiles), &p).is_err());
+            let output = StorageWrites { write_only: vec![path.clone()], ..Default::default() };
+            assert!(validate_packet(&p, &output).is_err());
+            p.uses.extend(buffer(path.clone()).uses);
+            assert!(validate_scene_inputs(balance, &p).is_err());
+            p.uses.pop();
+            for other in [Resource::NullPlaneBuffer, Resource::NullClassifierStorage, Resource::NullClassifierSample] {
+                p.bindings[0].resource = other;
+                assert!(validate_packet(&p, &writes).is_err());
+            }
+            let mut dynamic = path.clone();
+            dynamic.dynamic = true;
+            let mut indirect = path;
+            indirect.chain.push((0, false));
+            for invalid in [dynamic, indirect, ResourcePath::user(2, byte), ResourcePath::user(4, byte + 8)] {
+                let wrong = buffer(invalid);
+                assert!(validate_scene_inputs(balance, &wrong).is_err());
+                assert!(validate_packet(&wrong, &writes).is_err());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn null_views_are_stage_specific_and_do_not_create_typed_views() -> Result<()> {
+        for (kernel, user, byte, storage) in [
+            (ClassifyTiles, 2, 0x70, false),
+            (ClassifyTiles, 2, 0xf0, true),
+            (BalanceCost, 4, 0xb0, false),
+            (BalanceCost, 4, 0x130, false),
+            (BalanceCost, 4, 0x220, true),
+        ] {
+            let program = ShadowProgram::Classifier(kernel);
+            let path = ResourcePath::user(user, byte);
+            let mut p = packet(path.clone(), storage);
+            validate_scene_inputs(program, &p)?;
+            validate_packet(&p, &StorageWrites::default())?;
+            assert!(dispatch_signature(&p.bindings)?.0.is_empty());
+            assert!(component_refusals(&p.bindings).is_empty());
+            let other = if kernel == ClassifyTiles { BalanceCost } else { ClassifyTiles };
+            assert!(validate_scene_inputs(ShadowProgram::Classifier(other), &p).is_err());
+            for writes in [
+                StorageWrites { write_only: vec![path.clone()], ..Default::default() },
+                StorageWrites { preserving: vec![path.clone()], ..Default::default() },
+            ] {
+                assert_eq!(validate_packet(&p, &writes).is_ok(), storage);
+            }
+            p.bindings.extend(packet(path.clone(), storage).bindings);
+            assert!(validate_scene_inputs(program, &p).is_err());
+            p.bindings.pop();
+            p.uses.extend(packet(path, storage).uses);
+            assert!(validate_scene_inputs(program, &p).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn null_samples_and_discard_outputs_cannot_substitute_for_other_slots() {
+        let writes = StorageWrites::default();
+        let program = ShadowProgram::Classifier(ClassifyTiles);
+        for (byte, storage) in [(0x70, false), (0xf0, true)] {
+            let path = ResourcePath::user(2, byte);
+            let mut p = packet(path.clone(), storage);
+            p.bindings = packet(path.clone(), !storage).bindings;
+            assert!(validate_packet(&p, &writes).is_err());
+            p.bindings[0].resource = Resource::NullClassifierAux;
+            assert!(validate_packet(&p, &writes).is_err());
+            let mut dynamic = path.clone();
+            dynamic.dynamic = true;
+            let mut indirect = path.clone();
+            indirect.chain.push((0, false));
+            for bad in [dynamic, indirect, ResourcePath::user(2, 0x110), ResourcePath::user(0, byte)] {
+                let p = packet(bad, storage);
+                assert!(validate_scene_inputs(program, &p).is_err());
+                assert!(validate_packet(&p, &writes).is_err());
+            }
+        }
     }
 }
 
@@ -3571,7 +3755,8 @@ fn preflight_dependencies(
                 );
             }
             InputUse::Ring { .. } | InputUse::RingTexel { .. } | InputUse::Planes { .. }
-            | InputUse::EmptyClassifierAux { .. } => {}
+            | InputUse::EmptyClassifierAux { .. } | InputUse::EmptyClassifierSample { .. }
+            | InputUse::EmptyClassifierStorage { .. } | InputUse::EmptyClassifierBuffer { .. } => {}
             InputUse::Image {
                 image,
                 dependency: Some(d),
@@ -4000,7 +4185,8 @@ fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
             InputUse::MountedSample { sample, .. } => sample.lease(),
             InputUse::StreamedSample { sample, .. } => sample.lease(),
             InputUse::Ring { slice, .. } => &slice.lease,
-            InputUse::EmptyClassifierAux { .. } => continue,
+            InputUse::EmptyClassifierAux { .. } | InputUse::EmptyClassifierSample { .. }
+            | InputUse::EmptyClassifierStorage { .. } | InputUse::EmptyClassifierBuffer { .. } => continue,
             InputUse::Planes { upload, .. } => {
                 (rec.retain)(upload.clone())?;
                 continue;
@@ -4060,7 +4246,8 @@ fn transition_inputs(
             InputUse::MountedSample { .. } => {} // already uploaded; never UNDEFINED-discard it
             InputUse::StreamedSample { sample, .. } => sample.apply(rec, image_base)?,
             InputUse::Ring { .. } | InputUse::RingTexel { .. } | InputUse::Planes { .. }
-            | InputUse::EmptyClassifierAux { .. } => {}
+            | InputUse::EmptyClassifierAux { .. } | InputUse::EmptyClassifierSample { .. }
+            | InputUse::EmptyClassifierStorage { .. } | InputUse::EmptyClassifierBuffer { .. } => {}
             InputUse::Buffer {
                 span,
                 buffer,

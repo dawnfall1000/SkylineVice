@@ -948,6 +948,11 @@ pub(crate) enum Resource {
     /// 0643AE32..0643AE48 publishes the absent auxiliary at +0x270.
     /// 08526A19 clears the corresponding descriptor for CS123.
     NullClassifierAux,
+    /// Explicit null image records at 0643BDD9 and 0643C53D (City127).
+    NullClassifierSample,
+    NullClassifierStorage,
+    /// Explicit zero A623/A624 records in the CS124 classifier context.
+    NullClassifierBuffer,
     /// Zero planes at 0643BA40 / 0643D44B clear the read slot via 0009114B.
     NullPlaneBuffer,
     /// Uniform texel interpretation of the same absent plane publication.
@@ -1057,6 +1062,71 @@ fn check_null_classifier_aux(
     Ok(())
 }
 
+fn check_null_classifier_image(
+    shader: (u8, u32),
+    d: &Descriptor,
+    resource: Resource,
+    element: u32,
+    count: u32,
+    enabled: bool,
+) -> Result<()> {
+    ensure!(enabled, "null classifier image requires enabled nullDescriptor");
+    ensure!(
+        element == 0 && count == 1 && d.detail == BindingDetail::Single,
+        "null classifier image requires a single descriptor"
+    );
+    let at = |user, byte| d.source == ResourcePath::user(user, byte);
+    let selected = match (shader, resource) {
+        ((5, 123), Resource::NullClassifierSample) => at(2, 0x70),
+        ((5, 124), Resource::NullClassifierSample) => at(4, 0xb0) || at(4, 0x130),
+        ((5, 123), Resource::NullClassifierStorage) => at(2, 0xf0),
+        ((5, 124), Resource::NullClassifierStorage) => at(4, 0x220),
+        _ => false,
+    };
+    ensure!(selected, "unverified null classifier image at {shader:?} {}", d.source.key());
+    ensure!(
+        matches!((resource, d.writable, &d.kind),
+            (Resource::NullClassifierSample, false, DescKind::SampledImage {
+                dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float,
+            }) | (Resource::NullClassifierStorage, true, DescKind::StorageImage {
+                dim: ImageDim::D2, arrayed: false, comp: Comp::Float,
+            })
+        ),
+        "null classifier image access or type differs from reflection"
+    );
+    Ok(())
+}
+
+fn null_image_info(resource: Resource) -> vk::DescriptorImageInfo {
+    let layout = if matches!(resource, Resource::NullClassifierStorage) {
+        vk::ImageLayout::GENERAL
+    } else {
+        vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+    };
+    vk::DescriptorImageInfo::default().image_view(vk::ImageView::null()).image_layout(layout)
+}
+
+fn check_null_classifier_buffer(
+    shader: (u8, u32),
+    d: &Descriptor,
+    element: u32,
+    count: u32,
+    enabled: bool,
+) -> Result<()> {
+    ensure!(enabled, "null classifier buffer requires enabled nullDescriptor");
+    ensure!(
+        shader == (5, 124)
+            && (d.source == ResourcePath::user(4, 0x20) || d.source == ResourcePath::user(4, 0x30)),
+        "null classifier buffer requires CS124 USER4+0x20 or USER4+0x30"
+    );
+    ensure!(
+        element == 0 && count == 1 && d.detail == BindingDetail::Single
+            && !d.writable && d.kind == DescKind::StorageBuffer,
+        "null classifier buffer requires one read-only storage buffer"
+    );
+    Ok(())
+}
+
 fn check_null_plane(
     d: &Descriptor,
     resource: Resource,
@@ -1084,7 +1154,7 @@ fn check_null_plane(
     Ok(())
 }
 
-fn null_plane_buffer_info() -> vk::DescriptorBufferInfo {
+fn null_buffer_info() -> vk::DescriptorBufferInfo {
     vk::DescriptorBufferInfo::default()
         .buffer(vk::Buffer::null())
         .offset(0)
@@ -1225,14 +1295,13 @@ fn write(
         .descriptor_type(ty(&d.kind));
     unsafe {
         match resource {
-            Resource::NullSampledSlot | Resource::NullClassifierAux => {
-                let info = vk::DescriptorImageInfo::default()
-                    .image_view(vk::ImageView::null())
-                    .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+            Resource::NullSampledSlot | Resource::NullClassifierAux
+            | Resource::NullClassifierSample | Resource::NullClassifierStorage => {
+                let info = null_image_info(resource);
                 device.update_descriptor_sets(&[write.image_info(&[info])], &[])
             }
-            Resource::NullPlaneBuffer => {
-                device.update_descriptor_sets(&[write.buffer_info(&[null_plane_buffer_info()])], &[])
+            Resource::NullPlaneBuffer | Resource::NullClassifierBuffer => {
+                device.update_descriptor_sets(&[write.buffer_info(&[null_buffer_info()])], &[])
             }
             Resource::NullPlaneTexel => {
                 device.update_descriptor_sets(&[write.texel_buffer_view(&[vk::BufferView::null()])], &[])
@@ -1409,6 +1478,10 @@ impl TiledPipeline {
                         check_null_sampled_slot(d, element, self.null_descriptor, first_view)
                     } else if matches!(resource, Resource::NullClassifierAux) {
                         check_null_classifier_aux(stage.shader, d, element, count, self.null_descriptor)
+                    } else if matches!(resource, Resource::NullClassifierSample | Resource::NullClassifierStorage) {
+                        check_null_classifier_image(stage.shader, d, resource, element, count, self.null_descriptor)
+                    } else if matches!(resource, Resource::NullClassifierBuffer) {
+                        check_null_classifier_buffer(stage.shader, d, element, count, self.null_descriptor)
                     } else if matches!(resource, Resource::NullPlaneBuffer | Resource::NullPlaneTexel) {
                         check_null_plane(d, resource, element, count, self.null_descriptor)
                     } else {
@@ -1987,6 +2060,108 @@ mod tests {
     }
 
     #[test]
+    fn null_classifier_buffer_only_accepts_both_static_cs124_read_slots() {
+        use super::check_null_classifier_buffer as check;
+        let shader = (5, 124);
+        for byte in [0x20, 0x30] {
+            let d = Descriptor { source: ResourcePath::user(4, byte), ..scalar(1) };
+            assert!(check(shader, &d, 0, 1, true).is_ok());
+            assert!(check(shader, &d, 0, 1, false).is_err());
+            assert!(check(shader, &d, 1, 1, true).is_err());
+            assert!(check(shader, &d, 0, 2, true).is_err());
+            assert!(check((1, 124), &d, 0, 1, true).is_err());
+            assert!(check((5, 123), &d, 0, 1, true).is_err());
+            assert!(check_null_plane(&d, Resource::NullClassifierBuffer, 0, 1, true).is_err());
+            let mut dynamic = d.source.clone();
+            dynamic.dynamic = true;
+            let mut indirect = d.source.clone();
+            indirect.chain.push((0x40, false));
+            for invalid in [
+                Descriptor { source: dynamic, ..d.clone() },
+                Descriptor { source: indirect, ..d.clone() },
+                Descriptor { source: ResourcePath::user(2, byte), ..d.clone() },
+                Descriptor { source: ResourcePath::user(4, 0x40), ..d.clone() },
+                Descriptor { writable: true, ..d.clone() },
+                Descriptor { detail: count(2, 1).detail, ..d.clone() },
+                Descriptor { kind: DescKind::UniformBuffer, ..d.clone() },
+                Descriptor { kind: DescKind::TexelBuffer { storage: false, comp: Comp::Float }, ..d.clone() },
+            ] {
+                assert!(check(shader, &invalid, 0, 1, true).is_err());
+            }
+        }
+        let info = null_buffer_info();
+        assert_eq!((info.buffer, info.offset, info.range), (vk::Buffer::null(), 0, vk::WHOLE_SIZE));
+    }
+
+    #[test]
+    fn null_classifier_images_require_the_observed_shader_path_and_access() {
+        use super::check_null_classifier_image as check;
+        use Resource::{NullClassifierSample as Sample, NullClassifierStorage as Storage};
+        for (ordinal, user, byte, resource) in [
+            (123, 2, 0x70, Sample),
+            (124, 4, 0xb0, Sample),
+            (124, 4, 0x130, Sample),
+            (123, 2, 0xf0, Storage),
+            (124, 4, 0x220, Storage),
+        ] {
+            let shader = (5, ordinal);
+            let writable = matches!(resource, Storage);
+            let kind = if writable {
+                DescKind::StorageImage { dim: ImageDim::D2, arrayed: false, comp: Comp::Float }
+            } else {
+                array(1).kind
+            };
+            let d = Descriptor { source: ResourcePath::user(user, byte), kind, writable, ..scalar(1) };
+            assert!(check(shader, &d, resource, 0, 1, true).is_ok());
+            assert!(check(shader, &d, resource, 0, 1, false).is_err());
+            assert!(check(shader, &d, resource, 1, 1, true).is_err());
+            assert!(check(shader, &d, resource, 0, 2, true).is_err());
+            assert!(check((1, ordinal), &d, resource, 0, 1, true).is_err());
+            assert!(check((5, if ordinal == 123 { 124 } else { 123 }), &d, resource, 0, 1, true).is_err());
+            assert!(check(shader, &d, if writable { Sample } else { Storage }, 0, 1, true).is_err());
+            assert!(check_null_classifier_aux(shader, &d, 0, 1, true).is_err());
+            let mut dynamic = d.source.clone();
+            dynamic.dynamic = true;
+            let mut indirect = d.source.clone();
+            indirect.chain.push((0x40, false));
+            for invalid in [
+                Descriptor { source: dynamic, ..d.clone() },
+                Descriptor { source: indirect, ..d.clone() },
+                Descriptor { source: ResourcePath::user(0, byte), ..d.clone() },
+                Descriptor { source: ResourcePath::user(user, 0x110), ..d.clone() },
+                Descriptor { writable: !writable, ..d.clone() },
+                Descriptor { detail: array(1).detail, ..d.clone() },
+                Descriptor { kind: DescKind::StorageBuffer, ..d.clone() },
+                Descriptor { kind: DescKind::SampledImage {
+                    dim: ImageDim::D2, arrayed: false, ms: true, comp: Comp::Float,
+                }, ..d.clone() },
+            ] {
+                assert!(check(shader, &invalid, resource, 0, 1, true).is_err());
+            }
+            for (dim, arrayed, comp) in [
+                (ImageDim::Cube, false, Comp::Float),
+                (ImageDim::D2, true, Comp::Float),
+                (ImageDim::D2, false, Comp::Uint),
+            ] {
+                let kind = if writable {
+                    DescKind::StorageImage { dim, arrayed, comp }
+                } else {
+                    DescKind::SampledImage { dim, arrayed, ms: false, comp }
+                };
+                let invalid = Descriptor { kind, ..d.clone() };
+                assert!(check(shader, &invalid, resource, 0, 1, true).is_err());
+            }
+            let info = null_image_info(resource);
+            assert_eq!(info.image_view, vk::ImageView::null());
+            assert_eq!(info.image_layout, if writable {
+                vk::ImageLayout::GENERAL
+            } else {
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+            });
+        }
+    }
+
+    #[test]
     fn null_classifier_aux_requires_cs123_single_static_float_read() {
         let d = Descriptor {
             source: ResourcePath::user(2, 0x110),
@@ -2080,7 +2255,7 @@ mod tests {
         }
         let texel = Descriptor { kind: DescKind::TexelBuffer { storage: false, comp: Comp::Float }, ..d };
         assert!(check_null_plane(&texel, Resource::NullPlaneBuffer, 0, 1, true).is_err());
-        let info = null_plane_buffer_info();
+        let info = null_buffer_info();
         assert_eq!((info.buffer, info.offset, info.range), (vk::Buffer::null(), 0, vk::WHOLE_SIZE));
     }
 

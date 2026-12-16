@@ -394,6 +394,7 @@ pub(super) fn picks(t: &dyn TitleRead, owner: u64) -> Result<[(u32, ViewPick); 6
 /// One resolved classifier input, or the named reason it is not.
 #[derive(Clone)]
 enum Src {
+    EmptySlot(Table, u16),
     EmptyClassifierAux,
     /// Read-only sampled scene input (image tracker admission).
     Scene(ImageInput),
@@ -501,26 +502,48 @@ fn resolve_pick(t: &dyn TitleRead, image: usize, pick: ViewPick, publication: No
     resolved.unwrap_or_else(|e| Src::Refused(format!("{pick:x?}: {e:#}")))
 }
 
-/// F937ECB3 (CS123 `USER[2]+0xF0`, write-only `image_store`): the D-table slot of its engine
-/// id through the native bind tables (brief P); no binder -> named refusal, no scratch image.
+const HISTORY_A: u32 = 0x8C26_28F3;
+const HISTORY_B: u32 = 0x6F7D_C6B0;
+const HISTORY_TEXTURE: u32 = 0x1138_CD9D;
+
+fn empty_path(stage: u32, hash: u32, table: Table, path: &ResourcePath) -> bool {
+    let expected = match (stage, hash, table) {
+        (123, H_A4C0, Table::B) => (2, 0x70),
+        (123, H_STORE_F937, Table::D) => (2, 0xf0),
+        (124, H_A4C0, Table::B) => (4, 0xb0),
+        (124, HISTORY_A, Table::A) => (4, 0x20),
+        (124, HISTORY_B, Table::A) => (4, 0x30),
+        (124, HISTORY_TEXTURE, Table::B) => (4, 0x130),
+        (124, H_A4D0_COMPANION, Table::D) => (4, 0x220),
+        _ => return false,
+    };
+    *path == ResourcePath::user(expected.0, expected.1)
+}
+
+// A resolver can also return Null for a real wrapper. Only an empty table
+// cell with no pending bytes matches the paired AnyKyTy dispatch captures.
+fn classifier_slot(ctx: &mut JobCtx<'_>, image: usize, table: Table, id: u16)
+    -> Result<sv_prim::bind_tables::Resolution>
+{
+    use sv_prim::bind_tables::{Bound, Resolution};
+    ensure!(id != 0, "missing classifier semantic id");
+    let key = crate::startup_reader_draws::SlotKey { stage: 0, table, slot: id >> 2, dword: 0 };
+    let (binds, _) = crate::native_mainview::job::services(ctx).context("MV-08 bind tables")?;
+    let entry = binds.tables.gfx.entry(key).context("classifier slot outside bind table")?;
+    let state = sv_prim::bind_tables::resolve(
+        &crate::native_geometry::world_raster::NativeSlots { image }, key, Some(&entry),
+    );
+    if matches!(state, Resolution::Null) {
+        ensure!(matches!(entry.bound, Bound::Null) && entry.pending == 0,
+            "{key:?} has a record or pending update");
+    }
+    Ok(state)
+}
+
+/// F937ECB3 is a write-only image_store. Preserve any actual native target.
 fn f937_store(ctx: &mut JobCtx<'_>, image: usize, publication: NonZeroU64) -> Src {
     let id = slots::engine_semantic_id(image, slots::semantic_class(Table::D), H_STORE_F937);
-    let key = crate::startup_reader_draws::SlotKey {
-        stage: 0,
-        table: Table::D,
-        slot: id >> 2,
-        dword: 0,
-    };
-    let state = (|| -> Result<sv_prim::bind_tables::Resolution> {
-        ensure!(id != 0, "F937ECB3 has no engine semantic id");
-        let (binds, _) = crate::native_mainview::job::services(ctx).context("MV-08 bind tables")?;
-        let entry = binds.tables.gfx.entry(key);
-        Ok(sv_prim::bind_tables::resolve(
-            &crate::native_geometry::world_raster::NativeSlots { image },
-            key,
-            entry.as_ref(),
-        ))
-    })();
+    let state = classifier_slot(ctx, image, Table::D, id);
     super::log_once("cascade-cs123-f937ecb3", || {
         format!("MV-08 CS123 F937ECB3 id={id:#x} D[{}] binder {state:?}", id >> 2)
     });
@@ -537,6 +560,7 @@ fn f937_store(ctx: &mut JobCtx<'_>, image: usize, publication: NonZeroU64) -> Sr
                 Err(e) => Src::Refused(format!("F937ECB3 binder: {e:#}")),
             }
         }
+        Ok(sv_prim::bind_tables::Resolution::Null) => Src::EmptySlot(Table::D, id),
         Ok(other) => Src::Refused(format!("F937ECB3 has no binder this frame ({other:?})")),
         Err(e) => Src::Refused(format!("F937ECB3 has no binder: {e:#}")),
     }
@@ -587,6 +611,11 @@ impl<'a> Packer<'a> {
             ensure!(word >> 2 == slot, "{hash:08x} stock word {word:#x} is not linked slot {slot}");
         }
         self.joined.push(format!("{}={hash:08x}", d.source.key()));
+        if let Some(Src::EmptySlot(class, id)) = self.sources.get(&hash) {
+            ensure!(*class == table && *id != 0 && *id >> 2 == slot
+                && empty_path(self.ordinal, hash, table, &d.source), "unverified empty slot {hash:08x}");
+            return self.bind(d, hash, &Src::EmptySlot(table, *id));
+        }
         if matches!(hash, FULL_MASK | CLUSTER_DEPTH | OWNER_DEPTH) {
             inherited_sample(hash, self.ordinal, table, &d.source, &d.kind)?;
         }
@@ -751,6 +780,19 @@ impl<'a> Packer<'a> {
 
     fn bind(&mut self, d: &sv_shader::Descriptor, hash: u32, source: &Src) -> Result<()> {
         match source {
+            Src::EmptySlot(table, _) => {
+                let path = d.source.clone();
+                let (resource, usage) = match table {
+                    Table::A => (Resource::NullClassifierBuffer, InputUse::EmptyClassifierBuffer { path }),
+                    Table::B => (Resource::NullClassifierSample, InputUse::EmptyClassifierSample { path }),
+                    Table::D => (Resource::NullClassifierStorage, InputUse::EmptyClassifierStorage { path }),
+                    _ => bail!("unexpected empty classifier table {table:?}"),
+                };
+                self.bindings.push(Binding {
+                    binding: d.binding, source: d.source.clone(), resource, lease: Arc::new(()),
+                });
+                self.uses.push(usage);
+            }
             Src::EmptyClassifierAux => {
                 self.bindings.push(Binding {
                     binding: d.binding, source: d.source.clone(),
@@ -910,7 +952,9 @@ impl<'a> Packer<'a> {
     ) -> Result<BindingPacket> {
         let mut words = vec![0; push.dwords as usize];
         self.errors
-            .extend(super::cascade_live::fill_strides(&mut words, push, &self.bound, strides));
+            .extend(super::cascade_live::fill_strides_with_empty(&mut words, push, &self.bound, strides,
+                |local| self.bindings.iter().any(|b| b.binding == local
+                    && matches!(b.resource, Resource::NullClassifierBuffer))));
         let ordinal = self.ordinal;
         let joined = std::mem::take(&mut self.joined);
         super::log_once(&format!("cascade-classifier-cs{ordinal}-joins"), || {
@@ -1146,6 +1190,28 @@ fn row99(
         sources.insert(hash, resolve_pick(t, image, pick, publication));
     }
     sources.insert(H_STORE_F937, f937_store(ctx, image, publication));
+    for (hash, table, global) in [
+        (H_A4C0, Table::B, None),
+        (H_A4D0_COMPANION, Table::D, None),
+        (HISTORY_TEXTURE, Table::B, Some(0x0B9A_AA5E)),
+        (HISTORY_A, Table::A, Some(0x0B9A_AA62)),
+        (HISTORY_B, Table::A, Some(0x0B9A_AA5C)),
+    ] {
+        if let Some(word) = global {
+            let mut bytes = [0; 2];
+            words.insert(hash, t.bytes(Addr::Global(word), &mut bytes)
+                .map(|_| u16::from_le_bytes(bytes)).map_err(|e| format!("{word:08X}: {e:#}")));
+        } else if t.u64(Addr::Global(a4c0_cell()))? != 0
+            || t.u8(Addr::Ptr(owner_va + OWNER_A4C0_ENABLE))? & 1 == 0 {
+            continue;
+        }
+        let id = slots::engine_semantic_id(image, slots::semantic_class(table), hash);
+        if words.get(&hash) == Some(&Ok(id))
+            && matches!(classifier_slot(ctx, image, table, id), Ok(sv_prim::bind_tables::Resolution::Null))
+        {
+            sources.insert(hash, Src::EmptySlot(table, id));
+        }
+    }
     // 036A7729 selects the full mask for CS2706. The reduced mask is
     // rebound later at 036B6339 for the graphics pass. 062F7FD1 selects
     // scene 19 during CS2712. Keep the actual sampled leases from each.
@@ -1473,6 +1539,16 @@ fn row99(
 mod tests {
     use super::super::title::fake::FakeTitle;
     use super::*;
+
+    #[test]
+    fn empty_slots_require_paired_stage_class_and_offset() {
+        let p = ResourcePath::user(4, 0x20);
+        assert!(empty_path(124, HISTORY_A, Table::A, &p));
+        assert!(!empty_path(124, HISTORY_B, Table::A, &p));
+        assert!(!empty_path(123, HISTORY_A, Table::A, &p));
+        assert!(!empty_path(124, HISTORY_A, Table::B, &p));
+        assert!(!empty_path(124, H_A4C0, Table::B, &ResourcePath::user(2, 0x70)));
+    }
 
     const OWNER: u64 = 0x10000;
 

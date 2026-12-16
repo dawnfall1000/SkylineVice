@@ -914,6 +914,16 @@ pub(super) fn fill_strides(
     bound: &std::collections::BTreeMap<u32, u32>,
     strides: &std::collections::BTreeMap<u32, Result<u32, String>>,
 ) -> Vec<String> {
+    fill_strides_with_empty(push, layout, bound, strides, |_| false)
+}
+
+pub(super) fn fill_strides_with_empty(
+    push: &mut [u32],
+    layout: &sv_shader::PushLayout,
+    bound: &std::collections::BTreeMap<u32, u32>,
+    strides: &std::collections::BTreeMap<u32, Result<u32, String>>,
+    empty: impl Fn(u32) -> bool,
+) -> Vec<String> {
     let mut errors = Vec::new();
     for f in &layout.fields {
         if f.name == "user" {
@@ -932,6 +942,11 @@ pub(super) fn fill_strides(
             let hash = bound
                 .get(&local)
                 .with_context(|| format!("local descriptor {local} has no joined semantic"))?;
+            // The console packs a zero descriptor for an empty class-zero
+            // buffer. Preserve its stride only for a validated null SSBO.
+            if empty(local) {
+                return Ok(0);
+            }
             let stride = strides
                 .get(hash)
                 .with_context(|| format!("{hash:08x} has no buffer stride source"))?
