@@ -1,0 +1,6 @@
+va	name	kind	comment
+038490F8	LoadPostWorkingSceneColor	code	Load scene 17 at 0CD4E250 for the save at 03849114. Staging G later retains this token. The load alone does not initialize its pixels.
+038499B0	SelectSceneCompositePassIndex	code	Index the signed dword table at 09E1ED40 by the EBX flags. R15 supplies the relative pass and the 16-byte configuration index at 0384ACDE on the composite path.
+0384A98E	RecoverSceneCompositeDestination	code	Load the working scene 17 token from rsp+A0 into R14 for the optional rectangle at 0384AB9C and the fullscreen destination at 0384AD23.
+0384AD23	RecordSceneCompositeToWorkingColor	code	Pass R1392 at rsp+380 and R96 at rsp+320 to 012DE850. RDX is scene 17, R8D the relative pass, R9 the configuration. The stack arguments point to V+3F4 and V+3FC. Static writer candidate only.
+012DE8C5	BindPostFullscreenColorDestination	code	On non-null destination select the single color target through 011EBD40. Depth is deselected at 012DE8D6 before the 0197AF70 draw path. Caller 0384AD23 supplies scene 17.

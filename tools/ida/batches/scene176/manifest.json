@@ -1,0 +1,112 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "2e4c3362a11f7cbf047727a02477329464f82c9e",
+  "sources": {
+    "68c5c4d0c9f9": [
+      "docs/engine/boundary-coverage/live-anykyty/scene176-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "012DE8C5",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 19802309,
+      "stock": "e876d4f0ff4c89efba0100000031f631",
+      "requests": [
+        {
+          "name": "BindPostFullscreenColorDestination",
+          "comment": "On non-null destination select the single color target through 011EBD40. Depth is deselected at 012DE8D6 before the 0197AF70 draw path. Caller 0384AD23 supplies scene 17.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "68c5c4d0c9f9:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "038490F8",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59035896,
+      "stock": "488b0551515009488b1d4aa66b084c8b",
+      "requests": [
+        {
+          "name": "LoadPostWorkingSceneColor",
+          "comment": "Load scene 17 at 0CD4E250 for the save at 03849114. Staging G later retains this token. The load alone does not initialize its pixels.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "68c5c4d0c9f9:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "038499B0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59038128,
+      "stock": "4c633c817465e845667bfc64488b0425",
+      "requests": [
+        {
+          "name": "SelectSceneCompositePassIndex",
+          "comment": "Index the signed dword table at 09E1ED40 by the EBX flags. R15 supplies the relative pass and the 16-byte configuration index at 0384ACDE on the composite path.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "68c5c4d0c9f9:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0384A98E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59042190,
+      "stock": "4c8bb424a00000004885db0f84850000",
+      "requests": [
+        {
+          "name": "RecoverSceneCompositeDestination",
+          "comment": "Load the working scene 17 token from rsp+A0 into R14 for the optional rectangle at 0384AB9C and the fullscreen destination at 0384AD23.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "68c5c4d0c9f9:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0384AD23",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59043107,
+      "stock": "e8283ba9fd4883c4108b0d8e126c088a",
+      "requests": [
+        {
+          "name": "RecordSceneCompositeToWorkingColor",
+          "comment": "Pass R1392 at rsp+380 and R96 at rsp+320 to 012DE850. RDX is scene 17, R8D the relative pass, R9 the configuration. The stack arguments point to V+3F4 and V+3FC. Static writer candidate only.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "68c5c4d0c9f9:5"
+          ]
+        }
+      ]
+    }
+  ]
+}

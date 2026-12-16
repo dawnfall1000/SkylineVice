@@ -33022,6 +33022,7 @@ va	name	kind
 012DE6D0	RecordPostfxFullscreenPass	function
 012DE850	RecordPostfxFullscreenPassToTarget	function
 012DE861	reference___stack_chk_guard_12de861	code
+012DE8C5	BindPostFullscreenColorDestination	code
 012DE8E0	reference___stack_chk_guard_12de8e0	code
 012DE9A4	call___stack_chk_fail_12de9a4	code
 012DE9B0	ApplyPostfxPassFixedState	function
@@ -93551,7 +93552,10 @@ va	name	kind
 03848CEE	ApplyBaseLogLuminanceConfiguration	code
 03848DE9	DrawBaseLogLuminanceTriangle	code
 03848F56	PO18BuildLocalExposureBlurParams	code
+038490F8	LoadPostWorkingSceneColor	code
 03849114	SaveWorkingColourForStaging	code
+038499B0	SelectSceneCompositePassIndex	code
+0384A98E	RecoverSceneCompositeDestination	code
 0384AB89	call_sceAgcCbReleaseMem_384ab89	code
 0384AE80	PostDepthSelectSceneSourceBacking	code
 0384AFE4	CopyFullSceneDepthScalarToDisplaySuffix	code

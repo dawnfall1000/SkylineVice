@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+012DE8C5	BindPostFullscreenColorDestination	012DE8C5	ELF_BYTES_MATCH	PASS
+038490F8	LoadPostWorkingSceneColor	038490F8	ELF_BYTES_MATCH	PASS
+038499B0	SelectSceneCompositePassIndex	038499B0	ELF_BYTES_MATCH	PASS
+0384A98E	RecoverSceneCompositeDestination	0384A98E	ELF_BYTES_MATCH	PASS
+0384AD23		0384AD23	ELF_BYTES_MATCH	PASS

@@ -60966,6 +60966,7 @@ va	kind	text
 012DD86E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 012DD920	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 012DE861	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+012DE8C5	line_rpt	scene176 [68c5c4d0c9f9:6] | On non-null destination select the single color target through 011EBD40. Depth is deselected at 012DE8D6 before the 0197AF70 draw path. Caller 0384AD23 supplies scene 17.
 012DE8E0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 012DE9A4	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 012DEC31	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -144747,8 +144748,12 @@ va	kind	text
 03848CEE	line_rpt	gridinputs [76c61dceebba:10] | 0197A7F0 selects the retained LocalExposure configuration for technique 9C7F5BB2.
 03848DE9	line_rpt	gridinputs [76c61dceebba:11] | 0006E830 automatic triangle with VS523 and PS608. Pixel shader reads current DAAF2AC8 scalar at byte zero. A feeds blur at 03849056 and 03849077.
 03848F56	line_rpt	live1names [4da57ce53cdf:31] | [AD2-blur] AD2 [R 03848F56..0384904F]: inline default 272 B blur block D0 (kernel 1) and tuple (A=[0B3CF8E8], D=[0B3CF8F0]) for the two RecordBlurFiltersPass calls 03849056/03849077 (cfg 0B3CF988, bank and accumulation null).
+038490F8	line_rpt	scene176 [68c5c4d0c9f9:2] | Load scene 17 at 0CD4E250 for the save at 03849114. Staging G later retains this token. The load alone does not initialize its pixels.
 03849114	line_rpt	blur167 [c9b593b330f4:2] | Save CD4E250 token at rsp+A0. Dominates 0384C3AB and replaces the earlier working colour save.
+038499B0	line_rpt	scene176 [68c5c4d0c9f9:3] | Index the signed dword table at 09E1ED40 by the EBX flags. R15 supplies the relative pass and the 16-byte configuration index at 0384ACDE on the composite path.
+0384A98E	line_rpt	scene176 [68c5c4d0c9f9:4] | Load the working scene 17 token from rsp+A0 into R14 for the optional rectangle at 0384AB9C and the fullscreen destination at 0384AD23.
 0384AB89	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
+0384AD23	line_rpt	scene176 [68c5c4d0c9f9:5] Role/alias: RecordSceneCompositeToWorkingColor. | Pass R1392 at rsp+380 and R96 at rsp+320 to 012DE850. RDX is scene 17, R8D the relative pass, R9 the configuration. The stack arguments point to V+3F4 and V+3FC. Static writer candidate only.
 0384AE80	line_rpt	reconcile_20261211 [b8c79bde283d] | B-DEPTH-INIT: selected source is backing of view[BF1A428], adopted native scene attachment5 D32S8 DEPTH plane. Content readiness must come from actual same-generation scene producer, not allocation. Preserve any meaningful existing name; add role alias/comment.
 0384AFE4	line_rpt	reconcile_20261211 [e4ecd6c1f5e7] | Equal render/display extents arm reached0384AE66: dst[[BF0F130]+8],src[[BF1A428]+8]. Records+38=0 select mip0/layer0; +18=-1 is buffer byte count. Original0026A900 selects scalar depth-bit copy, not DS. See depth_copy_evidence CONTRACT.
 0384B0A2	line_rpt	reconcile_20261211 [b8c79bde283d] | Taken only after render D6FABB0/B4 differs from display D6FF360/364; actual postfx relative18 referenceCS935. No loading-state assumption. Equal copy0384AFE4 is separate prerequisite t_40b5380a. Preserve existing meaningful name.
