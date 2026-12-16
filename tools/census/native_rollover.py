@@ -16,6 +16,21 @@ def native_device(rb, rs):
             and rs(0x0417C103 + SHIFT, 17) == bytes.fromhex("488d3d66f8630a488b75d8ff25645ed70b"))
 
 
+def device_context_sites(base_hash, stage_hash, rb, rs, section_at):
+    """Native device setup owns the worker context on the normal startup route."""
+    if (base_hash, stage_hash) != (BASE, STAGE) or not native_device(rb, rs):
+        return frozenset()
+    # The sole direct call into 08517CA0 is redirected. The original constructor
+    # and backing configuration survive in the unused body, not as native callees.
+    start = 0x0851BEBC + SHIFT
+    pair = bytes.fromhex("e8cfe660fb488b1bbe010000004889dfe84fe960fb")
+    if rb(start, len(pair)) != pair or rs(start, len(pair)) != pair:
+        return frozenset()
+    if rs(0x085439A1 + SHIFT, 6) != bytes.fromhex("84c07502cd41"):
+        return frozenset()
+    return frozenset((0x0851BEBC, 0x0851BECC))
+
+
 def reviewed(base_hash, stage_hash, rb, rs, section_at):
     if (base_hash, stage_hash) != (BASE, STAGE):
         return False

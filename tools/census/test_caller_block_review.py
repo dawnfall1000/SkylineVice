@@ -363,6 +363,23 @@ class CallerBlockReview(unittest.TestCase):
                 return bytes(data)
             self.assertFalse(covered(changed), hex(point))
 
+    def test_device_context_pair_requires_native_stage_and_failure_branch(self):
+        sites = native_rollover.device_context_sites
+        pair = self.base_hash, self.stage_hash
+        self.assertEqual(sites(*pair, self.rb, self.rs, self.section), {0x0851BEBC, 0x0851BECC})
+        self.assertFalse(sites("other", self.stage_hash, self.rb, self.rs, self.section))
+        self.assertFalse(sites(self.base_hash, "other", self.rb, self.rs, self.section))
+        end = 0x0417C103 + SHIFT + 17
+        iat = end + struct.unpack("<i", self.rs(end - 4, 4))[0]
+        self.assertEqual(self.imports[iat], b"skylinevice_initialize_device_stage")
+        for point in (0x0854399C, 0x0417C103, 0x085439A5, 0x0851BEBC, 0x0851BECC):
+            def changed(at, size):
+                data = bytearray(self.rs(at, size))
+                if at <= point + SHIFT < at + len(data):
+                    data[point + SHIFT - at] ^= 1
+                return bytes(data)
+            self.assertFalse(sites(*pair, self.rb, changed, self.section), hex(point))
+
     def test_native_rollover_requires_command_span_and_replaced_label_writer(self):
         reviewed = native_rollover.reviewed
         self.assertTrue(reviewed(self.base_hash, self.stage_hash, self.rb, self.rs, self.section))

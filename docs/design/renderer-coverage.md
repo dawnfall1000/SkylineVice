@@ -2,6 +2,12 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## Device context review on the City176 stage
+
+The original ELF has one direct call or tail jump to 08517CA0. At 0854399C the staged call instead reaches 0417C103 and the import `skylinevice_initialize_device_stage`. The false return still reaches INT 41. City176 logged generation 1 on worker 7 after the native context installation in startup_output.rs. The stock context constructor 03B2A590 and console backing setup 03B2A820 survive inside the bypassed body. Only 0851BEBC and 0851BECC receive caller-block credit. The teardown at 084E5998 remains open.
+
+The paired test pins both PE hashes, the original call pair, the redirect, thunk, import identity and failure branch. Changing any reviewed instruction removes both credits. This moves the inventory to 3,715 of 5,116. The two calls establish no new draw or presentation evidence.
+
 ## City166 unlinked storage
 
 The City165 color constructor protects the owned prior release at 01BC7EFE.
