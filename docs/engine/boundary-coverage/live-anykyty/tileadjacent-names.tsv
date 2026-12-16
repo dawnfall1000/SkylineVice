@@ -1,0 +1,12 @@
+va	name	kind	comment
+0092D1BF	CheckTiledHistoryPublicationBit	code	B3EFE0C low bit clear skips the packed and secondary history publications. Same test at 00937355. The 812844E6 publication precedes this test.
+062FE85B	StoreSecondaryTileHistoryId	code	Store class zero lookup FC3BDE55 from 062FE84F to B3F049C. Fragment USER2+360 selects this read.
+0B3F049C	g_SecondaryTileHistoryId	data	FC3BDE55 sampled ID read at 0092D301 and 00937497. Independent of B3F04D0 even though both use the same opposite index.
+0092D301	SelectSecondaryTileHistory	code	When enabled and both bytes are one, take B3EFF80 indexed by one minus B3EFE5C. A null record selects E769EF0 primary, unlike the B3EFF30 bank.
+063003E4	CreateSecondaryTileHistoryView	code	01BCA490 takes the child of the R32_UINT wrapper from 06300328. Store its explicit sampled view at 063003E9.
+0B3EFF80	g_SecondaryTileHistoryViews	data	Sampled records paired with B3EFF60 wrappers. 036B5BCB checks the opposite bank for MainView.
+06325886	StoreAuxiliaryTileHistoryId	code	Store class zero lookup 28F6C2DF from 0632587A into B3F46E4. Fragment USER2+440 selects the sample.
+0B3F46E4	g_AuxiliaryTileHistoryId	data	28F6C2DF sampled slot word at 0092AED8 and 0092D695. Only published with B3F3DD4 equal to one.
+0092D656	CheckAuxiliaryTileHistoryGate	code	B3F3DD4 must equal one. Nonzero B3F3E90 uses the signed B3F3E60 index into B3F45A0. Otherwise select E769EF0 primary. See also 0092AE99.
+06328498	CreateAuxiliaryTileHistoryView	code	01BCA490 on the B3F4540 wrapper child. Format 2A at 063282D9. 063287A9 creates the adjacent sampled record using the format at 063285F5.
+0B3F45A0	g_AuxiliaryTileHistoryViews	data	Explicit sampled view array for 28F6C2DF. The corresponding wrappers begin at B3F4540. MainView reads the selected entry at 036B5CC1.
