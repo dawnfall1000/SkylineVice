@@ -10467,19 +10467,6 @@
         va: "0x0091E376"
   evidence:
     level: unreviewed
-- id: fn.bind-terrain-item-inputs
-  name: BindTerrainItemInputs
-  kind: function
-  library:
-    id: null
-    source: none
-  module: grcore.context
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x0091E8E0"
-  evidence:
-    level: unreviewed
 - id: site.load-terrain-item-constant-semantic
   name: LoadTerrainItemConstantSemantic
   kind: site
@@ -10528,38 +10515,6 @@
         va: "0x0091E9BF"
   evidence:
     level: unreviewed
-- id: site.bind-profiled-terrain-item-rows
-  name: BindProfiledTerrainItemRows
-  kind: site
-  library:
-    id: null
-    source: none
-  module: grcore.context
-  parent:
-    va: "0x0091E8E0"
-    id: fn.bind-terrain-item-inputs
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x0091E9D2"
-  evidence:
-    level: unreviewed
-- id: site.bind-terrain-item-page-constants
-  name: BindTerrainItemPageConstants
-  kind: site
-  library:
-    id: null
-    source: none
-  module: grcore.context
-  parent:
-    va: "0x0091E8E0"
-    id: fn.bind-terrain-item-inputs
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x0091EAA4"
-  evidence:
-    level: unreviewed
 - id: site.select-terrain-item-companion-path
   name: SelectTerrainItemCompanionPath
   kind: site
@@ -10576,22 +10531,6 @@
         va: "0x0091EB6A"
   evidence:
     level: unreviewed
-- id: site.bind-terrain-item-u32-block
-  name: BindTerrainItemU32Block
-  kind: site
-  library:
-    id: null
-    source: none
-  module: grcore.context
-  parent:
-    va: "0x0091E8E0"
-    id: fn.bind-terrain-item-inputs
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x0091EBA2"
-  evidence:
-    level: unreviewed
 - id: site.finish-terrain-item-bindings
   name: FinishTerrainItemBindings
   kind: site
@@ -10606,22 +10545,6 @@
     addresses:
       ps5-1.00:
         va: "0x0091EC68"
-  evidence:
-    level: unreviewed
-- id: site.bind-terrain-item-rows
-  name: BindTerrainItemRows
-  kind: site
-  library:
-    id: null
-    source: none
-  module: grcore.context
-  parent:
-    va: "0x0091E8E0"
-    id: fn.bind-terrain-item-inputs
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x0091EC77"
   evidence:
     level: unreviewed
 - id: site.encode-terrain-tile-row-count
@@ -10654,19 +10577,6 @@
     addresses:
       ps5-1.00:
         va: "0x0091ED92"
-  evidence:
-    level: unreviewed
-- id: fn.bind-terrain-virtual-texture-page-blocks
-  name: BindTerrainVirtualTexturePageBlocks
-  kind: function
-  library:
-    id: null
-    source: none
-  module: grcore.context
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x0091F1A0"
   evidence:
     level: unreviewed
 - id: fn.billboard-depth-render-phase-job72
@@ -10714,22 +10624,6 @@
         va: "0x00920043"
   evidence:
     level: unreviewed
-- id: site.bind-default-terrain-page-inputs
-  name: BindDefaultTerrainPageInputs
-  kind: site
-  library:
-    id: null
-    source: none
-  module: grcore.context
-  parent:
-    va: "0x0091F4A0"
-    id: fn.billboard-depth-render-phase-job72
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x009203EF"
-  evidence:
-    level: unreviewed
 - id: fn.record-scheduled-item-compute-dispatch
   name: RecordScheduledItemComputeDispatch
   kind: function
@@ -10741,19 +10635,6 @@
     addresses:
       ps5-1.00:
         va: "0x00920B80"
-  evidence:
-    level: unreviewed
-- id: fn.resolve-terrain-page-item-for-binding
-  name: ResolveTerrainPageItemForBinding
-  kind: function
-  library:
-    id: null
-    source: none
-  module: grcore.context
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x00920CA0"
   evidence:
     level: unreviewed
 - id: fn.water-scalar-range-writer

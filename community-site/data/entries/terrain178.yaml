@@ -1,0 +1,179 @@
+- id: fn.resolve-terrain-page-item-for-binding
+  name: ResolveTerrainPageItemForBinding
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00920CA0"
+  use:
+    role: Checks whether a terrain page is ready to bind.
+    inputs: The lookup key identifies a candidate with a tile count, state flags and three CPU arrays.
+    outputs: Returns the selected item only when its state and source pointers pass the checks. Both callers select default inputs on a miss.
+  evidence:
+    level: static
+
+- id: fn.bind-terrain-item-inputs
+  name: BindTerrainItemInputs
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0091E8E0"
+  use:
+    role: Publishes the selected terrain item on the rendering worker.
+    inputs: The item supplies constants at +D08, tile rows at +D10 and an index array at +D18.
+    outputs: Publishes the three structured bindings in order and preserves the optional companion update. City175 recorded 42 tile rows before CS673.
+  evidence:
+    level: static
+
+- id: site.bind-terrain-item-page-constants
+  name: BindTerrainItemPageConstants
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0091E8E0"
+    id: fn.bind-terrain-item-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0091EAA4"
+  use:
+    role: Publishes terrain section 1 for the selected item.
+    inputs: The item supplies a pointer at +D08. Semantic 5CA7CB60 selects slot A1028 on this build.
+    outputs: One 372-byte row is available to CS2319 and VS5146. The native reader checks the worker, slot word and current item pointer before copying.
+  evidence:
+    level: static
+
+- id: site.bind-terrain-item-u32-block
+  name: BindTerrainItemU32Block
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0091E8E0"
+    id: fn.bind-terrain-item-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0091EBA2"
+  use:
+    role: Publishes the terrain index array after the companion update.
+    inputs: The selected item supplies the array at +D18 and the section 2 handle at 0C36C29E selects the slot.
+    outputs: A1329 references 64 four-byte entries for the terrain material.
+  evidence:
+    level: static
+
+- id: fn.bind-terrain-virtual-texture-page-blocks
+  name: BindTerrainVirtualTexturePageBlocks
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0091F1A0"
+  use:
+    role: Binds terrain rows and page constants for an item or the default page.
+    inputs: An item supplies its arrays at +D10 and +D08. A null item selects the global pointers at 0C36F590 and 0C36F588.
+    outputs: The worker receives 128-byte tile rows and one 372-byte constants record. The default branch binds one tile row.
+  evidence:
+    level: static
+
+- id: site.bind-default-terrain-page-inputs
+  name: BindDefaultTerrainPageInputs
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0091F4A0"
+    id: fn.billboard-depth-render-phase-job72
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x009203EF"
+  use:
+    role: Selects default terrain inputs after the lookup at 0091FFDC misses.
+    inputs: The branch clears the item argument and calls 0091F1A0.
+    outputs: The default page replaces the selected terrain bindings before execution rejoins at 0091FFF2.
+  evidence:
+    level: static
+
+- id: site.bind-missing-terrain-item-defaults
+  name: BindMissingTerrainItemDefaults
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x028AC9A0"
+    id: fn.proxy-publish-pre-draw-state
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x028ACE3E"
+  use:
+    role: Supplies default page inputs when the proxy has no resolved terrain item.
+    inputs: The proxy passes a null item to 0091F1A0 instead of calling 0091E8E0.
+    outputs: The worker receives default rows and constants before thread-local state processing resumes at 028ACE43.
+  evidence:
+    level: static
+
+- id: site.bind-profiled-terrain-item-rows
+  name: BindProfiledTerrainItemRows
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0091E8E0"
+    id: fn.bind-terrain-item-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0091E9D2"
+  use:
+    role: Publishes terrain tile rows on the profiled branch.
+    inputs: The worker reads the array at item +D10 and the low 25 bits of the count at +CDC.
+    outputs: A1328 references 128-byte rows. Both branches continue to the section 1 constants.
+  evidence:
+    level: static
+
+- id: site.bind-terrain-item-rows
+  name: BindTerrainItemRows
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0091E8E0"
+    id: fn.bind-terrain-item-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0091EC77"
+  use:
+    role: Publishes terrain tile rows on the ordinary branch.
+    inputs: The worker reads the array at item +D10 and the low 25 bits of the count at +CDC.
+    outputs: A1328 references 128-byte rows. Both branches continue to the section 1 constants.
+  evidence:
+    level: static
