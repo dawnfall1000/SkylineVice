@@ -877,7 +877,8 @@ pub(crate) fn tiled_lighting_push(
 }
 
 /// WMG_RasterizeHW pass 12 indexes the live image bank in both stages.
-/// WMG_RasterizeOrthographic pass 27 indexes it only in PS6836.
+/// The secondary pass 13 and orthographic pass 27 index it only in PS6827
+/// and PS6836 respectively.
 /// Each consumer declares one array and count. Keep local count references for
 /// reflection and use only relocated binding numbers in the Vulkan layout.
 pub(crate) fn water_bank_plan(
@@ -893,10 +894,9 @@ pub(crate) fn water_bank_plan(
         && !plan.has_inline_buffers(),
         "WMG needs a fresh VS/PS plan without inline buffers");
     let pair = (programs[0].lowered.key.ordinal, programs[1].lowered.key.ordinal);
-    ensure!(matches!(pair, (6764, 6826) | (6779, 6836)), "unverified WMG pair {pair:?}");
-    // VS6779 +40h adds s14 (USER6) to the instance ID. 062CFD83
-    // publishes this value, and BindPlan::push requires it from the caller.
-    let values: &[(Flags,u16)] = if pair.0 == 6779 { &[(Flags::VERTEX, 6)] } else { &[] };
+    ensure!(matches!(pair, (6764, 6826) | (6765, 6827) | (6779, 6836)), "unverified WMG pair {pair:?}");
+    // 062CFD83 publishes the first row at USER6 for both direct draws.
+    let values: &[(Flags,u16)] = if matches!(pair.0, 6765 | 6779) { &[(Flags::VERTEX, 6)] } else { &[] };
     ensure!(plan.value_dwords == values, "WMG {pair:?} unexpected scalar inputs {:?}", plan.value_dwords);
     let mut out = plan.clone();
     let mut remaining = strides.clone();
@@ -906,7 +906,8 @@ pub(crate) fn water_bank_plan(
         let flags = stage.flags;
         let l = program.lowered;
         let slots: &[u32] = match (flags, l.stage, l.key.family, l.key.ordinal) {
-            (Flags::VERTEX, Stage::Vertex, 0, 6779) => &[0],
+            (Flags::VERTEX, Stage::Vertex, 0, 6765 | 6779) => &[0],
+            (Flags::FRAGMENT, Stage::Pixel, 1, 6827) => &[2, 4],
             (Flags::FRAGMENT, Stage::Pixel, 1, 6836) => &[0, 2, 5],
             (Flags::VERTEX, Stage::Vertex, 0, 6764) => &[0, 1, 4, 6, 40],
             (Flags::FRAGMENT, Stage::Pixel, 1, 6826) => &[4, 6],
@@ -938,18 +939,26 @@ pub(crate) fn water_bank_plan(
                         "duplicate WMG image bank at {}", l.key);
                 }
                 (DescKind::StorageBuffer, BindingDetail::RuntimeSampledImageCount { array_binding }) => {
+                    if l.key.ordinal == 6827 {
+                        ensure!((local, array_binding) == (11, 3), "PS6827 bank count {local} targets {array_binding}");
+                    }
                     ensure!(count_for.replace(array_binding).is_none(), "duplicate WMG count at {}", l.key);
                 }
                 _ => bail!("WMG unserved binding {}:{local} ({what})", l.key),
             }
             expected.push((flags, format!("binding {local}: {what}")));
         }
-        ensure!(array.is_some() == (l.key.ordinal != 6779) && array == count_for, "WMG missing or mismatched count at {}", l.key);
+        ensure!(array.is_some() == !matches!(l.key.ordinal, 6765 | 6779) && array == count_for,
+            "WMG missing or mismatched count at {}", l.key);
         ensure!(stage.strides.len() == slots.len(), "WMG stride count changed at {}", l.key);
         for slot in slots {
             let name = format!("buffer_stride_{slot}");
             let field = l.push.field(&name).context("WMG missing reflected stride")?;
             let word = field.at;
+            if pair == (6765, 6827) {
+                let expected_word = if flags == Flags::FRAGMENT && *slot == 2 { 6 } else { 7 };
+                ensure!(word == expected_word, "WMG pass 13 misplaced {}:{name} at {word}", l.key);
+            }
             ensure!(field.dwords == 1 && word < stage.push_dwords && stage.strides.contains(&(name.clone(), word))
                 && remaining.remove(&(flags.as_raw(), word)).is_some_and(|value| value != 0),
                 "WMG missing or invalid typed stride {}:{name} at {word}", l.key);
@@ -2790,9 +2799,9 @@ mod tests {
             StageProgram { flags: Flags::VERTEX, lowered: &quad, vertex_tables: vec![], user_end: 7 },
             StageProgram { flags: Flags::FRAGMENT, lowered: &height, vertex_tables: vec![], user_end: 6 },
         ];
-        let grid = PassUserData { tables: [Some(2), Some(4), None, None],
+        let direct = PassUserData { tables: [Some(2), Some(4), None, None],
             global: Some(0), value_range: Some((6, 1)), ..Default::default() };
-        let generic = plan(&grid, &[], &programs)?;
+        let generic = plan(&direct, &[], &programs)?;
         let strides = BTreeMap::from([((1, 7), 84), ((16, 6), 84), ((16, 7), 496), ((16, 8), 32)]);
         let grid = water_bank_plan(&generic, &programs, 9, &strides)?;
         assert_eq!(grid.water_array_count(), 1);
@@ -2803,6 +2812,45 @@ mod tests {
         } else { stride(flags, word) })?;
         assert_eq!(&push[0].2[24..28], &27u32.to_le_bytes());
         assert_eq!(&push[0].2[28..32], &84u32.to_le_bytes());
+
+        // 062DA4E7 uses VS6765 with PS6827 and a nonzero first row.
+        let mut scene = stage(Stage::Pixel, 1, 6827, &[2, 4]);
+        scene.descriptors[0].binding = 11;
+        scene.descriptors[0].detail = BindingDetail::RuntimeSampledImageCount { array_binding: 3 };
+        scene.descriptors[1].binding = 3;
+        scene.descriptors[2].binding = 5;
+        let secondary = |vertex: &Lowered, pixel: &Lowered, values: &BTreeMap<(u32, u32), u32>| {
+            let programs = [
+                StageProgram { flags: Flags::VERTEX, lowered: vertex, vertex_tables: vec![], user_end: 7 },
+                StageProgram { flags: Flags::FRAGMENT, lowered: pixel, vertex_tables: vec![], user_end: 6 },
+            ];
+            let generic = plan(&direct, &[], &programs)?;
+            water_bank_plan(&generic, &programs, 9, values)
+        };
+        let mut values = BTreeMap::from([((1, 7), 84), ((16, 6), 496), ((16, 7), 32)]);
+        assert!(secondary(&quad, &scene, &values).is_err());
+        quad.key.ordinal = 6765;
+        assert!(secondary(&quad, &height, &strides).is_err());
+        let draw = secondary(&quad, &scene, &values)?;
+        assert_eq!(draw.water_array_count(), 1);
+        let push = draw.push(|flags, word| if (flags, word) == (Flags::VERTEX, 6) {
+            Some(127)
+        } else { values.get(&(flags.as_raw(), u32::from(word))).copied() })?;
+        assert_eq!(&push[0].2[24..28], &127u32.to_le_bytes());
+        assert_eq!(&push[0].2[28..32], &84u32.to_le_bytes());
+        assert_eq!(&push[1].2[24..28], &496u32.to_le_bytes());
+        assert_eq!(&push[1].2[28..32], &32u32.to_le_bytes());
+        values.insert((16, 6), 0);
+        assert!(secondary(&quad, &scene, &values).is_err());
+        values.insert((16, 6), 496);
+        scene.push.fields.swap(0, 1);
+        scene.push.fields[0].at = 6;
+        scene.push.fields[1].at = 7;
+        assert!(secondary(&quad, &scene, &values).is_err());
+        scene.push.fields[0].at = 7;
+        scene.push.fields[1].at = 6;
+        scene.descriptors[0].binding = 10;
+        assert!(secondary(&quad, &scene, &values).is_err());
         Ok(())
     }
 
