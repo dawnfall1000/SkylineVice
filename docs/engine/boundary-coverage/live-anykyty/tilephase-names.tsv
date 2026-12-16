@@ -1,0 +1,13 @@
+va	name	kind	comment
+0648E8A4	LoadMainViewPhaseForWaterSamples	code	Callback loads BF04DF8 into RDI and calls 00931B10. The alternate callback at 0648E8D4 uses the same phase pointer.
+00932114	CompareMainViewWaterPhase	code	00931B26 preserved the phase in RBX. Dword at +8 equal to 43 yields EDI one, otherwise zero for the 0093211C call.
+0093280D	SelectWaterSamplePhaseMask	code	Combine BF5F4DE and BF5F4DC with the low byte of EDI xor one. For the MainView boolean only bit zero can survive. B203 also tests the wrapping count sum.
+0386D803	CreateWaterCountDepthTarget	code	Factory 0386A690 with key 00810040, format 37 and usage 48h. BF63DC0 receives the D16 wrapper at 0386D80F. B203 uses its sampled primary when active.
+0386D905	CreateWaterSecondaryColorTarget	code	Factory 0386A690 with key 00670040, format 3D and usage 28h. BF63DD0 receives the R8_UNORM wrapper at 0386D911 for the active B469 sample.
+00928B6A	CheckTiledIntegerScenePair	code	Require C16711A equal to one and bit zero of BE7780C. Otherwise leave both existing samples untouched. The two words are checked independently.
+00928B84	ReadTiledWideSceneId	code	3DC9802E at USER2+9E0 uses B9AAA76. B9AACF0 child +8 supplies its primary sampled record at +28. Format R32_UINT.
+00928BDA	ReadTiledNarrowSceneId	code	DF57C74C at USER2+D60 uses B9AAA78. B9AACA0 child +8 supplies its primary sampled record at +28. Format R8_UINT.
+0B9AAA76	g_TiledWideSceneId	data	Entry 27 of the table populated at 0252BFE3. Hash 3DC9802E at 09E1B13C selects the wide sampled view.
+0B9AAA78	g_TiledNarrowSceneId	data	Entry 28 of the table populated at 0252BFE3. Hash DF57C74C at 09E1B140 selects the narrow sampled view.
+041FF0B9	CreateTiledNarrowSceneTarget	code	0386A690 uses key 0050004F and format 3E. The R8_UINT wrapper is stored to B9AACA0 at 041FF146.
+041FF191	CreateTiledWideSceneTarget	code	0386A690 uses key 0050004F and format 2A. The R32_UINT wrapper is stored to B9AACF0 at 041FF206.
