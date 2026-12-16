@@ -2,6 +2,12 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## City133 viewport guards
+
+The [phase job review](../engine/boundary-coverage/chunks/phase-job-2.tsv) identified two CPU viewport functions. The [manifest](../engine/boundary-coverage/covered.tsv) now pins the null paths, including the converter TLS helpers, in both PE images. Three calls to 036DD1C0 use configured output dimensions when TLS[-0x28] is null. Five calls to 036DD280 update the viewport object before the null check at 036DD32B returns through 036DD38D. The wrapper also depends on the setter, so changing the setter withdraws both entries. The [regression test](../../tools/census/test_caller_block_review.py) mutates the jumps, setter call, return and TLS rejoins.
+
+The stock-guard count increased from 13 to 21. Total isolation reached 3,304/5,116 (64.58%). The CPU evidence establishes no Vulkan viewport consumption. Job 36 runs behind the existing dispatcher and adds no PE isolation credit.
+
 ## City125 review of existing caller blocks
 
 The City124 converted and staged images remained unchanged. The census now verifies 17 additional direct calls against the same 5,116-site inventory. The count of caller block cuts rose from 35 to 52, bringing isolation to 3,289/5,116 (64.29%). These are newly verified routes through existing owners. No new GPU completion follows from the count.

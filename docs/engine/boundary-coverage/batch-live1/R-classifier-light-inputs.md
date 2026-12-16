@@ -826,3 +826,14 @@ derivatives. The local adapter advertises both KHR and NV compute shader
 derivatives with computeDerivativeGroupLinear true. The old logical
 device enabled neither. The whole batch stayed unrecorded and CS123
 stopped at the same mip. See the [verified names](../../../../tools/ida/batches/densitybank/README.md).
+
+City133 negotiated linear derivative groups on the logical device. Tiled
+compute checks the enabled feature before admitting capability 5350.
+Job 36 recorded three range 26 dispatches at epoch 1156, slot 1,
+generation 385. All six classifier stages prepared. MainView advanced
+past C6F8AAEE to 814466D0 at USER[0]+3C0, mip 1 layer 0. Its semantic
+ID 07CC selects B499. Follow the active cascade wrapper at +61C8 and
+the E3D1C30 default in classifier_shared.rs. The failing log does not
+distinguish those routes. The named stop precedes proof of submission,
+GPU completion or correct base contents. Caster stages 1-6423 stayed
+disabled for this diagnostic boot.
