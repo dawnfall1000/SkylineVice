@@ -511,3 +511,11 @@ The [C07 map](../live-anykyty/tilehistory-names.tsv) records the paired setup an
 For a keyed primary the caller checks wrapper +8 and backing +28. The registry checks the bare root, primary record at backing +60, creation format, extent and generation lease. This proves which view is selected. Writer completion must still be established by the actual producer and tracked image accesses. The [adjacent publications](../live-anykyty/tileadjacent-names.tsv) preserve inherited state when a bind is skipped. The tiled pipeline cache and warmup distinguish B423, B425, B426 and B780 component choices for each recipe.
 
 The first mounted test rejected the float reflection at binding 57 of tiled_lighting_standard variant 0 tile 0. Its source block starts at dword 2 with field 412. Moving the hint to USER2+CE0 targets the actual fragment resource.
+
+### City119 verification
+
+Six mounted combinations each linked 199 of 240 recipes. The 41 lowering refusals remain. B423 and B425 occur in all 199, B426 in 98 and B427 in 191. The component-hint unit test covers all 16 bit combinations. The staged build resolved all 994 imports against 1,071 exports.
+
+The 110-second run used the same diagnostic caster skip as City118. The first MV-14 row 234 at epoch 1281 omitted all 180 draws. Comparing the 145 matching draw reports using tools/census/tile_binding_delta.py proves 507 new resolutions with no regression or unproved disappearance. B423 and B425 account for 145 each, B426 for 78 and B427 for 139. This reduces 1,163 missing bindings across 21 slots to 656 across 17 slots. B202, B495 and B496 account for 435 of those remaining. Active water at 009327F0 also affects B469, and B492 reports an unplaced water backing.
+
+CS124 entered element validation and reported incompatible cube views at native indices 8, 9, 11 and 13 alongside independent missing slots. Four classifier steps prepared. MV-08 recorded 22 times through epoch 1302. CS2707 still lacks the shadow reveal and PO-16 row 97 still lacks a guest view record for the working tuple at +F0. The submitted frame at epoch 1292 shows loading artwork. These observations establish binding selection only. They leave draw submission, producer completion and world presentation open.
