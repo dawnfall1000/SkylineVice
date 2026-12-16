@@ -1232,3 +1232,11 @@ At epoch 1344 the wet batch recorded 22 dispatches. PO19 at 0384AD23 selected fl
 The terminal job was 011EEE70 slice 2, list 7, 003133A2 selector 20 pass 24 CS2319. Slot 5/A1028 was empty on worker 0x10df244a100 despite a global default at 0x10aec313130. The pointer alone cannot prove a worker publication. The first screenshot showed loading art.
 
 The map audit found 1,651 orange edges without complete owner documentation. The build now checks the role, inputs and outputs on all 3,729 covered edges and their 112 distinct original targets. The 414 caller pages group addresses by operation. For 369 callers the documented scope is the individual calls, without inferring the whole function signature. Eight site tests passed.
+
+## City182 terrain page and composite mount
+
+The original and staged functions agree at the three proxy callback sites 0634FD8B, 0634FFE0 and 063540D3. For the 028AC9A0 method, bit 48 of proxy+123h enables the lookup. The native worker preserves 00920CA0 and the hit and miss sources at 0091EADD and 0091F31F. City182 selected and consumed key DB73C1F9, item 1034D73B40 on worker 10D4E40B100 in A1028. The hit bypasses reliance on a prior worker slot. No miss was observed.
+
+The 997-import stage retained City180's PE hash. The Rust host changed. 357 focused tests passed with one ignored and all 32 boundary checks passed. The staged census verified all 34 original call windows and the complete 012DE4A0 guard body. Normal startup retained the caster-stage diagnostic exclusion. The main effect mount selected relative pass 0, VS1814 and PS1889 with no link misses. It did not issue the draw. Job 15 stopped on the 03853104 sampled scene 17 and attachment scene 18 reads. The full 2560 by 1440 viewport and RGBA mask still require initialized contents because blending is enabled. Both captures were dark.
+
+The community Flow Map is a separate stock capture. The trace has 111,754 ordered calls on three threads, nine imports and 122 distinct paths. All 136 distinct return addresses decoded against the original executable. The last event is sequence 111756. The display excludes arguments and raw thread IDs.

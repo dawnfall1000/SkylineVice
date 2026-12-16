@@ -9,11 +9,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [Composite selection](tools/ida/batches/composite180/README.md) verified nine names and comments, eight query copies and two pseudo-C bodies with one header-only fallback. Zword revision 132.
-- **Latest native boot** City180 reached epoch 1344 and selected composite pass 0. No postfx readiness publication. Cascade slice 2 stopped on an empty A1028 slot. The capture shows loading art.
+- **Latest native boot** City182 selected VS1814 and PS1889 for the scene composite and consumed terrain page A1028 on the same worker. Job 15 stopped at 03853104 with two uninitialized image reads. No world presentation.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,729/5,116 (72.89%) on City180, 1,387 open. Access 747/747, lifetime 1,612/1,612, state/targets 301/371, render jobs 121/370, draws 17/351, bindings 33/199 and techniques 2/155. All 2,137 orange and 1,592 blue sites have documented operations. The map has 15,214 entries, 403 reviewed and 1,634 installed hook contracts.
+- **Coverage** 3,763/5,116 (73.55%) on City182, 1,353 open. Access 747/747, lifetime 1,612/1,612, state/targets 301/371, render jobs 121/370, draws 17/351, bindings 67/199 and techniques 2/155. The 34 new binding credits prove null-context guards. The Flow Map contains 111,754 graphics and video calls from City125-stock.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Trace the missing terrain page publication on the cascade worker and the postfx effect in row 180. Recover the PO19 records and images before claiming the scene 17 write.
+- **Next** Recover the 96 and 1392 byte composite records and sampled images for scene 17. Trace the prior scene 18 writer before the blended blur. The terrain miss branch remains unverified live.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City182 [Terrain page and composite mount](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city182-terrain-page-and-composite-mount)
+The stock +80h callback selected the terrain page at 028ACE28. The native caster now carries it into the draw. PO19 resolves its shader pair through row 179.
 
 ### 2026-12-16 — City180 [Scene composite and coverage documentation](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city180-scene-composite)
 The first composite selection reached relative pass 0. The effect registry lacked postfx. A separate cascade job failed on A1028.
