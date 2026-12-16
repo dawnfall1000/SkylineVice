@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00324390	DrawAlternateSceneModelCandidates	00324390	ELF_BYTES_MATCH	PASS
+025FE830	PublishHairKeyBankBindingIfDirty	025FE830	ELF_BYTES_MATCH	PASS
+038B01D0	SetFrameBitZeroSourceWord40	038B01D0	ELF_BYTES_MATCH	PASS
+063424C0	DrawCompoundProxyParts	063424C0	ELF_BYTES_MATCH	PASS
+063433C0	DrawCompoundProxyEmbeddedBlock	063433C0	ELF_BYTES_MATCH	PASS
+06555F40	SetCameraBasisEmbeddedBlockFlag	06555F40	ELF_BYTES_MATCH	PASS

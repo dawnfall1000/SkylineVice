@@ -94353,6 +94353,7 @@ va	name	kind
 038AF7B5	reference___stack_chk_guard_38af7b5	code
 038AF945	call___stack_chk_fail_38af945	code
 038AF96A	reference___stack_chk_guard_38af96a	code
+038B01D0	SetFrameBitZeroSourceWord40	function
 038B07E8	reference___stack_chk_guard_38b07e8	code
 038B0E40	reference___stack_chk_guard_38b0e40	code
 038B0FBF	call___stack_chk_fail_38b0fbf	code
@@ -172982,6 +172983,7 @@ va	name	kind
 0654F67C	PublishFrameTexture1ACD5876Fallback	code
 06552CB0	BindRetailExplicitCascadeComparisonTexture	function
 06552D0C	PublishRetailExplicitCascadeComparisonRecord	code
+06555F40	SetCameraBasisEmbeddedBlockFlag	function
 06557440	PublishFrameCameraProjectionRow285Patch	function
 065597C0	SetFrameProjectionVectorC0	function
 0655985D	WriteSelectedFrameProjectionVectorC0	code

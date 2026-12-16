@@ -1,0 +1,132 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "a545676597fae8fd2685bc08d098c1b72b980da1",
+  "sources": {
+    "75baae4f410b": [
+      "docs/engine/boundary-coverage/live-anykyty/embedded137-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "00324390",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3310480,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "DrawAlternateSceneModelCandidates",
+          "comment": "00324464 and 0032601C use block +24 and owner+D8 to index 110h-byte drawables. +25 selects a material semantic scan for A18FB8B8. 00324A38 consumes the raw pair. 00324C01 and 00324C15 index current and previous poses by the same 48-byte offset.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "75baae4f410b:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "025FE830",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 39856176,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "PublishHairKeyBankBindingIfDirty",
+          "comment": "Embedded caller 06343859 supplies current and selected previous tables. 025FE8A8..B6 publishes current base, count and previous base to TLS -A38, -A28 and -A30 for 00324390. Dirty arm remains separate.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "75baae4f410b:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "038B01D0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59458000,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "SetFrameBitZeroSourceWord40",
+          "comment": "038B031D writes EDI to C0321B0 + 80h*row +40h. Mode zero broadcasts at 038B051D. Marks dirty mask bit zero and only touches non-null TLS contexts. Called after 065429D0 at 00326F11.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "75baae4f410b:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063424C0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104096960,
+      "stock": "554889e54157415641554154535083bf",
+      "requests": [
+        {
+          "name": "DrawCompoundProxyParts",
+          "comment": "Range 54 jobs 23..26 invalidate at 06342505. +374 bit 6 selects +1A8 instead of 06344070. Only the embedded arm tests bit 5 for +1D0 with the camera basis flag set and cleared at 0634255F/578.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "75baae4f410b:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063433C0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104100800,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "DrawCompoundProxyEmbeddedBlock",
+          "comment": "063433F7 resolves +100 through E758078 occupancy and E758058. Record +84 gates the +58 handle into E799668. Owner +18 is the drawable. 06343835 chooses previous pose or current fallback. +374 bit 4 gates 00324390 with block bytes +24/+25.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "75baae4f410b:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06555F40",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 106274624,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "SetCameraBasisEmbeddedBlockFlag",
+          "comment": "0634255F and 06342578 bracket the second embedded draw with 1 then 0. 0655609A stores zero-extended DIL at C032430 + 44h*row +30h. Mode zero broadcasts to five rows at 0655629B. Dirty mask bit 1. Context ORs require non-null pointers.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "75baae4f410b:6"
+          ]
+        }
+      ]
+    }
+  ]
+}
