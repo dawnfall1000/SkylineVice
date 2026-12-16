@@ -79,11 +79,12 @@ impl Batch {
         records: &HashMap<usize, usize>,
         current: usize,
         previous: usize,
+        decoded: bool,
     ) -> Self {
         let mut batch = Self::collect(packets.iter().map(|p| p.item.model), |model| {
             let record = *records.get(&model).context("missing embedded pose")?;
             let (now, prior) = embedded_records(record, current, previous)?;
-            depth_transform::carried_transform::pair(mem, camera, proxy, now, prior)
+            depth_transform::carried_transform::embedded_pair(mem, camera, proxy, now, prior, decoded)
         });
         batch.per_model = true;
         batch

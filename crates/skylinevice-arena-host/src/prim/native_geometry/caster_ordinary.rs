@@ -352,7 +352,23 @@ mod caster_embedded_pair;
 
 // 0634253E..06342558 passes +1A8, not the ordinary +140 owner.
 // The optional +1D0 block uses the same selection under 06555F40.
+// 06343871 and 0634392B: the virtual pair decodes packed scale *before*
+// the per-model pose. Bit 7 bypasses both methods with inline rows.
+fn embedded_decoded(m: &dyn TitleMemory, obj: usize, flags: u16) -> Result<bool> {
+    if flags & 0x80 != 0 {
+        return Ok(false);
+    }
+    let table = m.u64_at(obj)? as usize;
+    ensure!(table != 0, "missing embedded transform methods");
+    for (slot, expected) in [(0xb8, 0x028a_9980), (0xc0, 0x0634_ff60)] {
+        let method = m.u64_at(table.checked_add(slot).context("embedded method address overflow")?)? as usize;
+        ensure!(method == m.global(expected), "unknown embedded transform +{slot:x} method={method:x}");
+    }
+    Ok(true)
+}
+
 struct Embedded {
+    decoded: bool,
     offset: usize,
     drawable: usize,
     lane: u32,
@@ -413,7 +429,8 @@ fn embedded_draw(
     let table_path = world_proxy::embedded_uses_table(m, obj, block, pass)?;
     let method = (m.u64_at(m.u64_at(drawable)? as usize + 0x20)? as usize).wrapping_sub(m.global(0));
     let special = m.u8_at(drawable + 0x9e)? & 1 != 0 && m.global_ptr(0xe383ee8)? != 0;
-    ensure!(flags & 0x80 != 0 && !alternate && hash == u16::MAX && (force || p.lane == u16::MAX)
+    let decoded = embedded_decoded(m, obj, flags)?;
+    ensure!((decoded || !alternate) && hash == u16::MAX && (force || p.lane == u16::MAX)
         && bits & ((1 << 36) | 0x200) == 0 && bits & 0x44000 != 0x44000
         && matches!((p.input, p.kind), (1, 0 | 3)) && pass == 0
         && (!table_path || (method == 0x3235f0 && !special && m.u64_at(tls - 0xab0)? == 0)),
@@ -423,7 +440,7 @@ fn embedded_draw(
     // 00325709 model loop consumes the block's 48-byte pose records.
     let (base, count, previous) = if table_path { embedded_tables(m, block)? } else { (0, 0, 0) };
     Ok(Some(Embedded {
-        offset, drawable, lane, view, table: depth_transform::carried_transform::Table { base, count }, previous,
+        decoded, offset, drawable, lane, view, table: depth_transform::carried_transform::Table { base, count }, previous,
     }))
 }
 
@@ -737,7 +754,7 @@ fn record_inner(
     if !packets.is_empty() {
         let batch = match (&materials.carried, &embedded) {
             (Some(records), Some(e)) => depth_transforms::Batch::capture_embedded(
-                m, camera, obj, &packets, records, e.table.base, e.previous,
+                m, camera, obj, &packets, records, e.table.base, e.previous, e.decoded,
             ),
             (Some(records), None) => {
                 depth_transforms::Batch::capture_carried(m, camera, obj, &packets, records)
@@ -807,8 +824,8 @@ fn record_inner(
     }
     if let Some(e) = embedded {
         observe_once("embedded compound caster", e.offset as u64, || format!(
-            "063433C0 +{:x} obj={obj:x} drawable={drawable:x} view={:x} lane={} poses={} draws={draws} recorded",
-            e.offset, e.view, e.lane, e.table.count
+            "063433C0 +{:x} obj={obj:x} drawable={drawable:x} view={:x} lane={} poses={} decoded={} draws={draws} recorded",
+            e.offset, e.view, e.lane, e.table.count, e.decoded
         ));
     } else if let Some(table) = table {
         eprintln!(
@@ -925,6 +942,19 @@ mod tests {
             preserved: [0, 1, 1], batch_bit10: 0, batch_bit11: 0, batch_any_c: 0,
         };
         Ok((m, p))
+    }
+
+    #[test]
+    fn embedded_scale_decode_follows_both_virtual_slots() -> Result<()> {
+        let mut m = FakeMemory::default();
+        assert!(!embedded_decoded(&m, OBJ, 0x94d2)?);
+        m.put_u64(OBJ, 0x20000)?;
+        m.put_u64(0x200b8, m.g(0x028a_9980) as u64)?;
+        m.put_u64(0x200c0, m.g(0x0634_ff60) as u64)?;
+        assert!(embedded_decoded(&m, OBJ, 0x9452)?);
+        m.put_u64(0x200c0, m.g(0x028a_9980) as u64)?;
+        assert!(embedded_decoded(&m, OBJ, 0x9452).is_err());
+        Ok(())
     }
 
     #[test]

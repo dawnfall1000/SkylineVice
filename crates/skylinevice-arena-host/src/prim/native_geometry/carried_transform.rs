@@ -37,6 +37,29 @@ pub(crate) fn pair(
     })
 }
 
+/// 06343871/0634392B: A38C768+B8/C0 dispatch to 028A9980/0634FF60,
+/// decoding the proxy before composition. The pose still encodes its own
+/// scale, which transform_pair decodes when making each row camera-relative.
+pub(crate) fn embedded_pair(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    proxy: usize,
+    current: usize,
+    previous: usize,
+    decoded: bool,
+) -> Result<[u8; 128]> {
+    if !decoded {
+        return pair(mem, camera, proxy, current, previous);
+    }
+    transform_pair(mem, camera, [0x40, 0x80], |offset| {
+        let at = proxy
+            .checked_add(offset)
+            .ok_or_else(|| anyhow::anyhow!("embedded proxy matrix address overflow"))?;
+        let record = if offset == 0x40 { current } else { previous };
+        compose_record(mem, super::read_matrix(mem, at)?, record)
+    })
+}
+
 pub(crate) fn composed(
     mem: &dyn TitleMemory,
     proxy: usize,
@@ -49,7 +72,7 @@ pub(crate) fn composed(
     compose_record(mem, raw_matrix(mem, at)?, record)
 }
 
-/// Compose raw (still encoded) rows with the 3x4 record at `record`.
+/// Compose the selected proxy rows with the 3x4 record at `record`.
 /// A zero record keeps the rows. 00316CEB..00316E7F (00316860 TLS-A38h /
 /// TLS-A30h instance rows) runs the same SIMD sequence as 0031F060.
 pub(crate) fn compose_record(mem: &dyn TitleMemory, rows: Matrix, record: usize) -> Result<Matrix> {
@@ -186,6 +209,50 @@ mod tests {
             assert_eq!(planes[3], [x, 0., 0., 1.]);
             let rows = pair(&mem, 0x20000, 0x10000, pose, pose)?;
             assert_eq!(f32::from_le_bytes(rows[48..52].try_into()?), x);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn embedded_decodes_each_proxy_before_its_rotated_pose() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let proxy = 0x10000;
+        let camera = 0x20000;
+        let current = 0x30000;
+        let previous = 0x30030;
+        let mut now = PROXY;
+        now[3] = [0.; 4];
+        let mut then = now;
+        then[1][3] = 3.;
+        then[2][3] = 4.;
+        for (addr, rows) in [(proxy + 0x40, now), (proxy + 0x80, then)] {
+            for (i, value) in rows.into_iter().flatten().enumerate() {
+                mem.put_f32(addr + 4 * i, value)?;
+            }
+        }
+        // Opposite quarter turns about Y with different uniform pose scales.
+        for (addr, s) in [(current, 2.), (previous, -3.)] {
+            let pose = [[0., 0., -s, 1.], [0., f32::abs(s), 0., 0.], [s, 0., 0., 2.]];
+            for (i, value) in pose.into_iter().flatten().enumerate() {
+                mem.put_f32(addr + 4 * i, value)?;
+            }
+        }
+        let raw = embedded_pair(&mem, camera, proxy, current, previous, false)?;
+        assert_eq!(raw, pair(&mem, camera, proxy, current, previous)?);
+        let decoded = embedded_pair(&mem, camera, proxy, current, previous, true)?;
+        assert_ne!(decoded, raw);
+        let expected = [
+            [0., 0., 6., 0.],
+            [0., 4., 0., 0.],
+            [-4., 0., 0., 0.],
+            [2., 0., 6., 1.],
+            [0., 0., -15., 0.],
+            [0., 12., 0., 0.],
+            [12., 0., 0., 0.],
+            [4., 0., 10., 1.],
+        ];
+        for (word, value) in decoded.chunks_exact(4).zip(expected.into_iter().flatten()) {
+            assert_eq!(f32::from_le_bytes(word.try_into()?), value);
         }
         Ok(())
     }
