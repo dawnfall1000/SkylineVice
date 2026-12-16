@@ -28,7 +28,7 @@ pub(super) fn cs123_sample(
     slot: u16,
 ) -> Result<(usize, usize, usize)> {
     let word = match hash {
-        REVEAL => 0x0C03_69EA,  // 00930EE6
+        REVEAL => 0x0C03_69E8,  // 0299A98D, 00931162 (B261)
         CASCADE => 0x0C03_69EC, // 0299A9B3, 00931024 (B499)
         DIRECT => 0x0BE8_5DCA,  // 02F30010 (B484)
         _ => bail!("unknown CS123 sample {hash:08X} B{slot}"),
@@ -208,7 +208,9 @@ mod tests {
     #[test]
     fn reveal_defaults_missing_wrapper_but_null_child_clears() -> Result<()> {
         let mut m = FakeMemory::default();
-        m.write(m.g(0x0C03_69EA), &((498u16 << 2) | 3).to_le_bytes())?;
+        m.write(m.g(0x0C03_69E8), &((261u16 << 2) | 3).to_le_bytes())?;
+        m.write(m.g(0x0C03_69EA), &0x7c8u16.to_le_bytes())?;
+        assert!(cs123_sample(&m, REVEAL, 498).is_err());
         m.put_u32(m.g(0x0BED_0A50), u32::MAX)?;
         let bank = m.g(0x0BE8_5980) - 2 * 0x3360;
         m.put_u64(m.g(CASCADE_DEFAULT), 0x50000)?;
@@ -216,19 +218,19 @@ mod tests {
         m.write(bank + 0x61b0, &0x103u16.to_le_bytes())?;
         m.put_u64(bank + 0x61c8, u64::MAX)?;
         m.put_u64(bank + 0x61b8, 0)?;
-        assert_eq!(cs123_sample(&m, REVEAL, 498)?, (0, 0x50000, 0x60000));
+        assert_eq!(cs123_sample(&m, REVEAL, 261)?, (0, 0x50000, 0x60000));
         m.put_u64(bank + 0x61b8, 0x20000)?;
         m.put_u64(0x20008, 0)?;
-        assert!(cs123_sample(&m, REVEAL, 498).unwrap_err().to_string().contains("cleared"));
+        assert!(cs123_sample(&m, REVEAL, 261).unwrap_err().to_string().contains("cleared"));
         m.put_u64(0x20008, 0x30000)?;
         m.put_u64(0x30028, 0)?;
-        assert!(cs123_sample(&m, REVEAL, 498).is_err());
+        assert!(cs123_sample(&m, REVEAL, 261).is_err());
         m.put_u64(0x30028, 0x40000)?;
-        assert_eq!(cs123_sample(&m, REVEAL, 498)?, (0x20000, 0x30000, 0x40000));
+        assert_eq!(cs123_sample(&m, REVEAL, 261)?, (0x20000, 0x30000, 0x40000));
         assert!(cs123_sample(&m, REVEAL, 499).is_err());
         for flags in 0..3 {
             m.put_u8(bank + 0x61b0, flags)?;
-            assert_eq!(cs123_sample(&m, REVEAL, 498)?, (0, 0x50000, 0x60000));
+            assert_eq!(cs123_sample(&m, REVEAL, 261)?, (0, 0x50000, 0x60000));
         }
         Ok(())
     }

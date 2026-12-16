@@ -374,6 +374,8 @@ pub enum Role {
 mod reveal_directional;
 #[path = "reveal_eye.rs"]
 mod reveal_eye;
+#[path = "reveal_skin.rs"]
+mod reveal_skin;
 
 /// BC56297B `common+0x218` (scene13) is intercepted by `reveal_adapter`, never joined here.
 pub const ROLES: [(u32, Role); 46] = [
@@ -417,7 +419,7 @@ pub const ROLES: [(u32, Role); 46] = [
     (0xE108_D4E3, Role::CascadeColor { cell: 0x0BE8_5BD0, word: 0x0BE8_5DE0 }),
     (0x7FF6_261C, Role::CascadeColor { cell: 0x0BE8_5BD8, word: 0x0BE8_5DE2 }),
     (0x36D8_D85F, Role::CascadeDepth { word: 0x0BE8_5DE4 }),
-    (0x7826_2FB4, Role::SceneBank { word: 0x0C03_69EA }),
+    (0x7826_2FB4, Role::SceneBank { word: 0x0C03_69E8 }),
     (0x8144_66D0, Role::SceneBank { word: 0x0C03_69EC }),
     (0x11C7_55B3, Role::Water { semantic: 0x11C7_55B3 }),
     (0x1C19_0CD1, Role::Water { semantic: 0x1C19_0CD1 }),
@@ -1316,15 +1318,7 @@ pub(super) fn sources(
             Role::SkinTable { .. } => word(hash)
                 .and_then(|id| {
                     let (root, record) = crate::native_mainview::reveal_skin_record(&m, tls, id >> 2)?;
-                    let view = crate::startup_prim_rawview::acquire(image, record)?
-                        .with_context(|| format!("no active skin view {record:x} for {root:x}"))?;
-                    ensure!(view.root == root && view.shader_offset == 0 && view.shape.offset == 0
-                        && view.range == 2047 * 32 && view.shape.records == 2047,
-                        "skin view root={:x}/{root:x} offset={} range={} shape={:?}",
-                        view.root, view.shader_offset, view.range, view.shape);
-                    Ok(Source::Buffer(crate::startup_reader_draws::BufferSlice {
-                        buffer: view.buffer, offset: view.offset, range: view.range, lease: view,
-                    }))
+                    reveal_skin::acquire(&m, image, root, record).map(Source::Buffer)
                 })
                 .unwrap_or_else(|e| Source::Refused(format!("B2D1C3BC: {e:#}"))),
             Role::Directional { .. } => word(hash).and_then(|id| {
@@ -2132,7 +2126,7 @@ mod tests {
         assert_eq!(role(0x598E_AD6B), Some(Role::Geometry { word: 0x0BF8_F622 }));
         for (hash, cell) in [
             (0xB2D1_C3BC, 0x0C37_C5EA), (0x124C_2194, 0x0C37_AB04),
-            (0xADED_FF3F, 0x0BF6_9600), (0x7826_2FB4, 0x0C03_69EA),
+            (0xADED_FF3F, 0x0BF6_9600), (0x7826_2FB4, 0x0C03_69E8),
             (0x8144_66D0, 0x0C03_69EC),
         ] {
             assert_eq!(role(hash).and_then(word_cell), Some(cell));
