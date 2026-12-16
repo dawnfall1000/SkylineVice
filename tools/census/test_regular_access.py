@@ -13,11 +13,43 @@ else:
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "title-startup"))
 try:
     from installers.abi import attach_ps5_regular_pixel_arm as installer
+    from installers.sched import attach_ps5_regular_mode1 as primary
 finally:
     del sys.path[0]
 
 
 class RegularAccessTests(unittest.TestCase):
+    def test_colorless_rebind_checks_both_exits_and_ui_resume(self):
+        site, stock = primary.CUTS[1]
+        at = primary._pe(site)
+        resume = primary._pe(primary.sym("BeginRegularUiPrepassState"))
+        start = 0x10044919
+        t = primary._Thunk(start, at, stock, {"state": 0x0FF02178})
+        t.emit("4c89ee4c89f2b903000000")
+        t.image()
+        t.call("state")
+        t.emit("84c0")
+        t.rel("0f84", "reject")
+        t.restore()
+        t.emit("448aad6fffffff")
+        t.resume(primary.sym("BeginRegularUiPrepassState"))
+        stage = {start: bytes(t.finish()), resume: bytes.fromhex("e9791ddc0e909090"),
+                 at: b"\xe9" + struct.pack("<i", start - at - 5) + b"\x90" * 7}
+        sections = {at: b".elf0", resume: b".elf0", start: b".svtext",
+                    start + 605: b".svtext", 0x0FF02178: b".svboot"}
+
+        def verify(pin=terrain.STAGE):
+            return access.colorless_rebind(terrain.BASE, pin, lambda a, n: bytes.fromhex(stock)[:n],
+                                           lambda a, n: stage[a][:n], sections.get)
+
+        self.assertEqual(verify(), {0x0113D4BE})
+        self.assertFalse(verify("changed"))
+        for address, data in stage.items():
+            for i, b in enumerate(data):
+                stage[address] = data[:i] + bytes([b ^ 1]) + data[i+1:]
+                self.assertFalse(verify(), (address, i))
+            stage[address] = data
+
     def setUp(self):
         self.stock, self.stage, self.thunks = {}, {}, {}
         for (_, cut, resume, callee), start in zip(

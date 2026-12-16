@@ -249,6 +249,38 @@ impl FeedbackBindings {
     }
 }
 
+/// The raw view owns the allocation. The descriptor also needs the
+/// typed Vulkan view until the last recorded CS130 dispatch retires.
+struct ScalarView {
+    device: ash::Device,
+    view: vk::BufferView,
+    _raw: crate::startup_reader_chokes::Lease,
+}
+
+impl Drop for ScalarView {
+    fn drop(&mut self) {
+        unsafe { self.device.destroy_buffer_view(self.view, None) };
+    }
+}
+
+pub(super) fn scalar_view(
+    device: &ash::Device,
+    mut slice: crate::startup_reader_draws::BufferSlice,
+) -> Result<(crate::startup_reader_draws::BufferSlice, vk::BufferView)> {
+    ensure!(slice.range == 4 && slice.buffer != vk::Buffer::null(), "invalid CS130 scalar");
+    // SAFETY: both dedicated grid roots and pooled HostRecord slices have
+    // texel usage. The latter align the slice to minTexelBufferOffsetAlignment.
+    let view = unsafe {
+        sv_vkcore::vk_device::create_texel_buffer_view(
+            device, slice.buffer,
+            Some(vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER),
+            vk::Format::R32_SFLOAT, slice.offset, slice.range, vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER,
+        )
+    }?;
+    slice.lease = Arc::new(ScalarView { device: device.clone(), view, _raw: slice.lease });
+    Ok((slice, view))
+}
+
 /// Optional stores leave the prior value untouched. The byte at aux+18C
 /// is always written, including when the handle gate suppresses the mode.
 #[derive(Clone, Copy, Debug, PartialEq)]

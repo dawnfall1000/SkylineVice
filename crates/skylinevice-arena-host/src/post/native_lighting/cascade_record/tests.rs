@@ -2,6 +2,7 @@ use super::*;
 
 fn feedback_packet() -> BindingPacket {
     let path = ResourcePath::user(2, 0x10);
+    let view = vk::BufferView::from_raw(88);
     let buffer = crate::startup_reader_draws::BufferSlice {
         buffer: vk::Buffer::from_raw(77),
         offset: 256,
@@ -12,15 +13,19 @@ fn feedback_packet() -> BindingPacket {
         bindings: vec![Binding {
             source: path.clone(),
             binding: 0,
-            resource: Resource::Buffer(
-                vk::DescriptorBufferInfo::default()
-                    .buffer(buffer.buffer)
-                    .offset(buffer.offset)
-                    .range(buffer.range),
-            ),
+            resource: Resource::Texel {
+                view,
+                format: vk::Format::R32_SFLOAT,
+                comp: Comp::Float,
+                components: 1,
+                storage: true,
+            },
             lease: buffer.lease.clone(),
         }],
-        uses: vec![InputUse::Feedback { path, buffer, target: FeedbackTarget { shell: 1, lane: 0, root: 2, generation: 1 } }],
+        uses: vec![InputUse::Feedback {
+            path, buffer, view,
+            target: FeedbackTarget { shell: 1, lane: 0, root: 2, generation: 1 },
+        }],
         push: vec![],
     }
 }
@@ -54,27 +59,41 @@ fn feedback_requires_the_selected_four_byte_descriptor_and_lease() {
     let mut packet = feedback_packet();
     let writes = StorageWrites::default();
     let binding = &packet.bindings[0];
-    let InputUse::Feedback { path, buffer, .. } = &mut packet.uses[0] else { unreachable!() };
+    let InputUse::Feedback { path, buffer, view, .. } = &mut packet.uses[0] else { unreachable!() };
+    assert!(validate_feedback_slice(path, buffer, vk::BufferView::null()).is_err());
     *path = ResourcePath::user(2, 0x20);
-    assert!(validate_feedback_slice(path, buffer).is_err());
+    assert!(validate_feedback_slice(path, buffer, *view).is_err());
     *path = binding.source.clone();
     buffer.range = 8;
-    assert!(validate_feedback_slice(path, buffer).is_err());
+    assert!(validate_feedback_slice(path, buffer, *view).is_err());
     buffer.range = 4;
     buffer.buffer = vk::Buffer::null();
-    assert!(validate_feedback_slice(path, buffer).is_err());
+    assert!(validate_feedback_slice(path, buffer, *view).is_err());
     buffer.buffer = vk::Buffer::from_raw(77);
     buffer.offset = u64::MAX - 2;
-    assert!(validate_feedback_slice(path, buffer).is_err());
+    assert!(validate_feedback_slice(path, buffer, *view).is_err());
     buffer.offset = 256;
     validate_feedback(program, &packet).unwrap();
-    for (handle, offset, range) in [(78, 256, 4), (77, 260, 4), (77, 256, 8)] {
-        packet.bindings[0].resource = Resource::Buffer(
-            vk::DescriptorBufferInfo::default()
-                .buffer(vk::Buffer::from_raw(handle)).offset(offset).range(range),
-        );
+    let float = vk::Format::R32_SFLOAT;
+    for (handle, format, comp, components, storage) in [
+        (0, float, Comp::Float, 1, true),
+        (89, float, Comp::Float, 1, true),
+        (88, vk::Format::R32_UINT, Comp::Float, 1, true),
+        (88, float, Comp::Uint, 1, true),
+        (88, float, Comp::Float, 2, true),
+        (88, float, Comp::Float, 1, false),
+    ] {
+        packet.bindings[0].resource = Resource::Texel {
+            view: vk::BufferView::from_raw(handle), format, comp, components, storage,
+        };
         assert!(validate_packet(&packet, &writes).is_err());
     }
+    packet.bindings[0].resource = Resource::Buffer(
+        vk::DescriptorBufferInfo::default()
+            .buffer(vk::Buffer::from_raw(77)).offset(256).range(4),
+    );
+    assert!(validate_packet(&packet, &writes).is_err());
+    // Same view handle and format with an unrelated owner lease.
     packet.bindings = feedback_packet().bindings;
     assert!(validate_packet(&packet, &writes).is_err());
 }

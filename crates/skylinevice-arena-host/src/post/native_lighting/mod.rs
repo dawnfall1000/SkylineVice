@@ -34,6 +34,7 @@ pub(crate) mod classifier_lights;
 // Row 88 decision logic. Live publication requires a completed CS130 lane.
 mod classifier_feedback;
 mod classifier_shared;
+mod classifier_light_row;
 mod classifier_receipts;
 mod cascade_processing;
 mod cascade_live;

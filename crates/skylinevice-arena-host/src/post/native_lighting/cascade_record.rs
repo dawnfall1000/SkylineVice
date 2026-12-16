@@ -1265,6 +1265,7 @@ pub enum InputUse {
     Feedback {
         target: FeedbackTarget,
         path: ResourcePath,
+        view: vk::BufferView,
         buffer: crate::startup_reader_draws::BufferSlice,
     },
 }
@@ -1285,9 +1286,9 @@ pub(super) fn scene_input_admitted(program: ShadowProgram, usage: &InputUse) -> 
         InputUse::SceneBuffer { .. } => {
             matches!(program, ShadowProgram::Classifier(_) | ShadowProgram::Reveal(_))
         }
-        InputUse::Feedback { path, buffer, .. } => {
+        InputUse::Feedback { path, buffer, view, .. } => {
             program == ShadowProgram::Classifier(ClassifierKernel::SetDirectionalVisible)
-                && validate_feedback_slice(path, buffer).is_ok()
+                && validate_feedback_slice(path, buffer, *view).is_ok()
         }
         _ => true,
     }
@@ -2011,13 +2012,15 @@ fn component_refusals(bindings: &[Binding]) -> Vec<String> {
 fn validate_feedback_slice(
     path: &ResourcePath,
     buffer: &crate::startup_reader_draws::BufferSlice,
+    view: vk::BufferView,
 ) -> Result<()> {
     ensure!(
         *path == ResourcePath::user(2, 0x10)
+            && view != vk::BufferView::null()
             && buffer.buffer != vk::Buffer::null()
             && buffer.range == 4
             && buffer.offset.checked_add(buffer.range).is_some(),
-        "CS130 feedback requires USER[2]+0x10 and one four-byte buffer range"
+        "CS130 feedback requires USER[2]+0x10 and a four-byte texel view"
     );
     Ok(())
 }
@@ -2209,14 +2212,20 @@ fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> 
                 "scene image {hash:08x} view lacks effective usage"
             );
         }
-        (InputUse::Feedback { path, buffer, .. }, Resource::Buffer(info)) => {
-            validate_feedback_slice(path, buffer)?;
+        (
+            InputUse::Feedback { path, buffer, view, .. },
+            Resource::Texel {
+                view: bound,
+                format: vk::Format::R32_SFLOAT,
+                comp: Comp::Float,
+                components: 1,
+                storage: true,
+            },
+        ) => {
+            validate_feedback_slice(path, buffer, *view)?;
             ensure!(
-                buffer.buffer == info.buffer
-                    && buffer.offset == info.offset
-                    && buffer.range == info.range
-                    && Arc::ptr_eq(&buffer.lease, &binding.lease),
-                "CS130 feedback binding/range/lease mismatch"
+                *view == bound && Arc::ptr_eq(&buffer.lease, &binding.lease),
+                "CS130 feedback storage texel view/lease mismatch"
             );
         }
         (InputUse::SceneBuffer { buffer, hash, .. }, Resource::Buffer(info)) => {
@@ -3517,7 +3526,7 @@ fn preflight_dependencies(
                 require_tracked_image_range(image.range, &runs)
                     .with_context(|| format!("{path:?} scene semantic {hash:08x}"))?;
             }
-            InputUse::Feedback { path, buffer, .. } => validate_feedback_slice(path, buffer)?,
+            InputUse::Feedback { path, buffer, view, .. } => validate_feedback_slice(path, buffer, *view)?,
             InputUse::SceneBuffer { buffer, hash, .. } => ensure!(
                 buffer.buffer != vk::Buffer::null() && buffer.range != 0,
                 "scene buffer {hash:08x} has no native allocation"

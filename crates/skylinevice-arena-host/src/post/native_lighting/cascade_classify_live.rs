@@ -86,6 +86,7 @@ pub(super) const H_A4C0: u32 = 0xCCDE_6F6C;
 pub(super) const H_A4D0_COMPANION: u32 = 0x7FE5_8838;
 pub(super) const H_BF0E628: u32 = 0xE34D_D70E;
 pub(super) const H_STORE_F937: u32 = 0xF937_ECB3;
+const H_LIGHT_ROW: u32 = 0x8B4F_7D5F;
 const H_AUX_CONSTANTS: u32 = 0x3BA9_CBF7;
 
 fn aux_binding(t: &dyn TitleRead, max_range: u64) -> Result<(u16, Vec<u8>)> {
@@ -324,7 +325,7 @@ enum Src {
         dependency: Option<Arc<WrittenDependency>>,
     },
     Buffer(crate::startup_reader_draws::BufferSlice),
-    Feedback(crate::startup_reader_draws::BufferSlice, super::cascade_record::FeedbackTarget),
+    Feedback(crate::startup_reader_draws::BufferSlice, vk::BufferView, super::cascade_record::FeedbackTarget),
     Mounted {
         sample: MountedSample,
         binding: NativeBinding,
@@ -512,10 +513,14 @@ impl<'a> Packer<'a> {
                 && d.source.chain.as_slice() == [(0x6c8, false)] && d.source.byte == 0 && !d.source.dynamic,
                 "unexpected CS123 aux row path {:?}", d.source);
         }
+        if hash == H_LIGHT_ROW {
+            ensure!(self.ordinal == 124 && table == Table::A && d.source == ResourcePath::user(2, 0xd0),
+                "unexpected CS124 light row path {:?}", d.source);
+        }
         if hash == H_DIRECTIONAL {
             ensure!(self.ordinal == 130 && table == Table::C && d.source == ResourcePath::user(2, 0x10)
-                && d.writable && d.kind == DescKind::StorageBuffer,
-                "CS130 feedback expected writable C storage at USER[2]+10h, got {:?} writable={}", d.kind, d.writable);
+                && d.writable && matches!(d.kind, DescKind::TexelBuffer { storage: true, comp: Comp::Float }),
+                "CS130 feedback expected writable float texel view at USER[2]+10h, got {:?} writable={}", d.kind, d.writable);
         }
         if let Some(dim) = super::classifier_shared::classify(self.ordinal, table, hash, &d.source)? {
             ensure!(!d.writable, "{hash:08x} shared read reflected writable");
@@ -714,10 +719,24 @@ impl<'a> Packer<'a> {
                 });
                 self.uses.push(usage);
             }
-            Src::Buffer(buffer) | Src::Feedback(buffer, _) => {
-                let feedback = matches!(source, Src::Feedback(..));
+            Src::Feedback(buffer, view, target) => {
+                ensure!(hash == H_DIRECTIONAL, "unexpected classifier feedback hash {hash:08x}");
+                self.bindings.push(Binding {
+                    resource: Resource::Texel {
+                        view: *view, format: vk::Format::R32_SFLOAT, comp: Comp::Float,
+                        components: 1, storage: true,
+                    },
+                    lease: buffer.lease.clone(),
+                    binding: d.binding,
+                    source: d.source.clone(),
+                });
+                self.uses.push(InputUse::Feedback {
+                    path: d.source.clone(), buffer: buffer.clone(), view: *view, target: *target,
+                });
+            }
+            Src::Buffer(buffer) => {
                 ensure!(
-                    d.kind == DescKind::StorageBuffer && d.writable == feedback && feedback == (hash == H_DIRECTIONAL),
+                    d.kind == DescKind::StorageBuffer && !d.writable,
                     "{hash:08x} scene buffer bound as {:?} writable={}",
                     d.kind,
                     d.writable
@@ -733,11 +752,7 @@ impl<'a> Packer<'a> {
                     binding: d.binding,
                     source: d.source.clone(),
                 });
-                self.uses.push(if let Src::Feedback(_, target) = source {
-                    InputUse::Feedback { path: d.source.clone(), buffer: buffer.clone(), target: *target }
-                } else {
-                    InputUse::SceneBuffer { path: d.source.clone(), buffer: buffer.clone(), hash }
-                });
+                self.uses.push(InputUse::SceneBuffer { path: d.source.clone(), buffer: buffer.clone(), hash });
             }
             Src::Mounted { sample, binding } => {
                 ensure!(!d.writable, "{hash:08x} mounted texture reflected writable");
@@ -973,12 +988,32 @@ fn row99(
     sources.insert(H_STORE_F937, f937_store(ctx, image, publication));
     // Keep the selected owners alive through validation. The writable view
     // cannot be submitted until its write is tracked through CPU retirement.
+    let device = crate::vk_device::lock_renderer_pool()?
+        .as_ref()
+        .context("classifier renderer")?
+        .device
+        .clone();
+    let row = crate::native_mainview::job::services(ctx)
+        .context("MV-08 light row tables")
+        .and_then(|(binds, _)| super::classifier_light_row::resolve(t, image, &binds.tables));
+    let light_stride = match row {
+        Ok((word, slice, stride)) => {
+            words.insert(H_LIGHT_ROW, Ok(word));
+            sources.insert(H_LIGHT_ROW, Src::Buffer(slice));
+            Ok(stride)
+        }
+        Err(e) => {
+            sources.insert(H_LIGHT_ROW, Src::Refused(format!("{e:#}")));
+            Err(format!("{e:#}"))
+        }
+    };
     let directional = matches!(&captured.row88, Ok(Row88::Ray(_)));
     if let Ok(Row88::Ray(resources)) = &captured.row88 {
         let source = match resources {
-            Ok(bindings) => match bindings.writer(t, owner_va) {
-                Ok(slice) => {
-                    Src::Feedback(slice, super::cascade_record::FeedbackTarget {
+            Ok(bindings) => match bindings.writer(t, owner_va)
+                .and_then(|slice| super::classifier_feedback::scalar_view(&device, slice)) {
+                Ok((slice, view)) => {
+                    Src::Feedback(slice, view, super::cascade_record::FeedbackTarget {
                         shell: bindings.plan.shell, lane: bindings.plan.write_lane,
                         root: bindings.write_root, generation: bindings.write.generation,
                     })
@@ -993,11 +1028,6 @@ fn row99(
     if let Some((_, Ok(slice))) = &payloads {
         sources.insert(H_CASCADE_BLOCK, Src::Ring(slice.clone()));
     }
-    let device = crate::vk_device::lock_renderer_pool()?
-        .as_ref()
-        .context("classifier renderer")?
-        .device
-        .clone();
     let mut quads = None;
     if let (Some((p, _)), Some(l)) = (&payloads, &light) {
         let (_, ring) = crate::native_mainview::job::services(ctx).context("MV-08 classifier ring")?;
@@ -1069,7 +1099,7 @@ fn row99(
     strides.insert(lights::MASK_ID, Ok(2));
     strides.insert(H_LIGHT_RECORDS, Ok(512));
     strides.insert(REMAP_KEY, Ok(12));
-    strides.insert(H_DIRECTIONAL, Ok(4));
+    strides.insert(H_LIGHT_ROW, light_stride);
     let db = crate::startup_post_services::effect_readiness(CLASSIFY_EFFECT)?;
     let mounted = NonZeroU64::new(Arc::as_ptr(&db) as u64).context("mounted publication")?;
     let selection_kind = ClassificationSelection {

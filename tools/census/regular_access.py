@@ -1,4 +1,5 @@
 """Verify the regular and alternate 0113C130 resource access guards."""
+import hashlib
 import struct
 
 if __package__:
@@ -17,6 +18,31 @@ GUARDS = (
     (0x0113DA30, bytes.fromhex("c68724210100014809c1e8511e10ff"), 0x10094A81),
 )
 SITES = frozenset(site + 10 for site, _, _ in GUARDS)
+
+
+def colorless_rebind(base_hash, stage_hash, rb, rs, section_at):
+    """0113D4B7 replaces the phase-three selection through 0113D4BE."""
+    at = 0x0113D4B7 + SHIFT
+    thunk = 0x10044919
+    iat = 0x0FF02178
+    resume = 0x0113CF44 + SHIFT
+    if base_hash != BASE or stage_hash != STAGE:
+        return frozenset()
+    if (section_at(at) != b".elf0" or section_at(resume) != b".elf0"
+            or section_at(thunk) != b".svtext" or section_at(thunk + 605) != b".svtext"
+            or section_at(iat) != b".svboot"):
+        return frozenset()
+    if (rb(at, 12) != bytes.fromhex("b90100000031f6e87de80a00")
+            or rs(at, 12) != b"\xe9" + struct.pack("<i", thunk - at - 5) + b"\x90" * 7
+            or rs(resume, 8) != bytes.fromhex("e9791ddc0e909090")):
+        return frozenset()
+    # The complete thunk includes the register saves, image/r13/r14/3,
+    # skylinevice_regular_attachment_state, both restore sequences, failure
+    # UD2 and the reload of r13b before jumping to the UI prepass.
+    code = rs(thunk, 606)
+    if hashlib.sha256(code).hexdigest() != "dbebc79a52a0da9e9074cd767fb66931e3e8520cb1ec0fec7db6cb0fb5451ba7":
+        return frozenset()
+    return frozenset({0x0113D4BE})
 
 
 def _guard(start, resume):

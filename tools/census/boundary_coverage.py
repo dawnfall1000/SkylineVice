@@ -546,7 +546,8 @@ def main():
     for entry in camera_transform.reviewed_entries(*pair, k_installed):
         coverage[entry] = "callee-covered-inside"
     block_sites = {
-        0x0113C130: regular_access.reviewed_sites(*pair, whole_entry_installed(0x0023F890, cuts, rb, rs)),
+        0x0113C130: (regular_access.reviewed_sites(*pair, whole_entry_installed(0x0023F890, cuts, rb, rs))
+                     | regular_access.colorless_rebind(*pair)),
         0x0408F720: startup_curve.reviewed_sites(*pair),
         0x0354A0F0: terrain_indirection.reviewed_sites(*pair),
         0x0318C870: frame_publication.reviewed_sites(*pair),

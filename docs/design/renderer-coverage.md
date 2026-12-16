@@ -74,6 +74,14 @@ Failure traps. Success resumes the original 26-row loop at 0408F847.
 These checks establish isolation of the three calls. Frame-specific use
 and GPU completion require separate evidence.
 
+City109 also checks 0113D4BE. The selected-primary branch replaces the
+12-byte block starting at 0113D4B7. Its thunk calls
+`skylinevice_regular_attachment_state` with the image, R13, R14 and phase
+3. This checks the colorless rebind against the selected depth and saved
+viewport. Success reloads R13B and resumes UI setup at 0113CF44. Failure
+restores the saved state and traps. The verifier pins all 606 thunk bytes
+and the staged rejoin. It credits only this edge through the block.
+
 ## Terrain indirection block
 
 City95 adds `caller-block-cut` for exactly 18 direct edges in

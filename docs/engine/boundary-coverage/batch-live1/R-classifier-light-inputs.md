@@ -317,8 +317,9 @@ delay the row when another lane is busy. Stock 0643AA30 performs the
 rotation, lock, owner+12Ch store and handle queries. A pending GPU
 result cannot select the stock failed-lock branch.
 
-For CS130 the packet requires one writable storage buffer at USER2+10h,
-class C, semantic 11654DA0. The leased raw view covers four bytes.
+City108 expected a writable storage buffer at USER2+10h, class C,
+semantic 11654DA0. Mounted reflection instead showed a writable float
+storage texel buffer. The leased raw view covers four bytes.
 Recording orders prior uses before compute and issues a compute-write
 to host-read barrier after dispatch. The receipt names the image, shell,
 lane, engine root, backing generation and recording key. Completion is
@@ -329,3 +330,20 @@ CS123 inherits the 3BA9CBF7 class-3 pointer at USER0[6C8h]+0. The
 classifier reads the current word at resource root+33Ch and snapshots
 the 240 bytes at +370h into the frame ring after row 89. This is the
 resource root at 0C167830, distinct from the state root at 0CC360C0.
+
+City108 verified the stock lock at cursor 2 and the initial float 1.0 at
+owner+12Ch. CS123 accepted the constants. The C126 descriptor mismatch
+prevented CS130 preparation. No GPU-written sample was consumed.
+
+### City109 storage texel and light grid
+
+The CS130 descriptor now uses a one-component R32_SFLOAT storage texel
+view. Its lease owns the Vulkan view and the underlying raw view. The
+packet checks the handle, format, component count, storage role and
+lease. A plain buffer descriptor cannot pass.
+
+For CS124 USER2+D0h the [indexed grid load](../live-anykyty/lightgrid-names.tsv)
+at 00929407 selects one of two 384 by 16 byte structured buffers created
+by 02522950. The current graphics publication for 8B4F7D5F must match
+one root's +28h record. Matching the native buffer, range, base and stride
+prevents a stale row 22 selection from silently overriding a later bind.
