@@ -20,6 +20,14 @@ fn skin_slot(k: SlotKey, semantic: impl FnOnce() -> u16) -> bool {
         && matches!(semantic(), id if id != 0 && id >> 2 == k.slot)
 }
 
+fn subsurface_slot(k: SlotKey, ids: impl FnOnce() -> Result<(u16, u16)>) -> Result<bool> {
+    if k.table != Table::A || k.stage != 0 || k.dword != 90 {
+        return Ok(false);
+    }
+    let (semantic, published) = ids()?;
+    Ok([semantic, published].into_iter().all(|id| id != 0 && id >> 2 == k.slot))
+}
+
 fn class(table: Table) -> Result<SlotClass> {
     Ok(match table {
         Table::A | Table::B => SlotClass::C0,
@@ -277,6 +285,13 @@ pub(super) fn acquire(
                     check(b, &binding)?;
                     return Ok(Some(binding));
                 }
+                if k.table == Table::B && k.stage == 0 && matches!(value, Bound::Null)
+                    && matches!(k.dword, 144 | 208 | 220 | 336)
+                    && let Some(binding) = super::tile_volume_bank::acquire(&m, image, k)?
+                {
+                    check(b, &binding)?;
+                    return Ok(Some(binding));
+                }
                 let component = match u32::from(k.dword) * 8 {
                     0x9e0 | 0xc40 | 0xd60 | 0xf40 => sv_shader::Comp::Uint,
                     0xce0 if super::tile_previous::history_uint(&m)? => sv_shader::Comp::Uint,
@@ -384,6 +399,18 @@ pub(super) fn acquire(
                         check(b, &binding)?;
                         return Ok(Some(binding));
                     }
+                    // 029976CF registers CE94CDE4 at BF1FEA8. 00932736..54
+                    // samples the full 128x48 row-180 table via BF1FEA0+28.
+                    if subsurface_slot(k, || Ok((
+                        crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0xce94_cde4),
+                        m.u16_at(m.global(0x0bf1_fea8))?,
+                    )))? && binder::read_only_storage_buffer(plan, &programs, k)
+                    {
+                        let slice = crate::startup_row180_subsurface_buffers::sampled_table(image)?;
+                        let binding = structured("MV-14 subsurface table", slice, 48);
+                        check(b, &binding)?;
+                        return Ok(Some(binding));
+                    }
                     // The first rotating root is published through C036A94
                     // (6E8725E4). Sample the current TLS lane at consumption.
                     let id = m.u16_at(m.global(0x0C03_6A94))?;
@@ -459,6 +486,24 @@ pub(super) fn acquire(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn subsurface_requires_both_ids_on_stage_zero_a90() -> Result<()> {
+        let k = SlotKey { stage: 0, table: Table::A, slot: 446, dword: 90 };
+        let id = k.slot << 2;
+        assert!(subsurface_slot(k, || Ok((id, id | 3)))?);
+        for ids in [(id, 0), (0, id), (id + 4, id), (id, id - 4)] {
+            assert!(!subsurface_slot(k, || Ok(ids))?);
+        }
+        for other in [
+            SlotKey { stage: 1, ..k },
+            SlotKey { table: Table::F, ..k },
+            SlotKey { dword: 62, ..k },
+        ] {
+            assert!(!subsurface_slot(other, || panic!("unrelated semantic lookup"))?);
+        }
+        Ok(())
+    }
 
     #[test]
     fn skin_table_matches_only_the_selected_stage_table_and_semantic() {

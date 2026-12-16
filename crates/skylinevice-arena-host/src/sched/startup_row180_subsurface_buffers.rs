@@ -26,6 +26,7 @@ use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::sync::{Arc, Mutex, MutexGuard};
 use sv_prim::startup_prim_rawview::RootBacking;
+use sv_prim::startup_reader_draws::BufferSlice;
 
 const PE_SHIFT: usize = 0x10000;
 static LITERAL: sv_core::startup_symbols::Address =
@@ -84,6 +85,8 @@ enum Resource {
 
 struct Publication {
     image: usize,
+    // Set on this allocation only after the full 0406A3F5 copy records.
+    table_uploaded: bool,
     // Handled native allocation failure: intentionally retains ownership of
     // the stock null store until cleanup. It is not a successful resource.
     resource: Option<Resource>,
@@ -99,6 +102,7 @@ fn owners() -> Result<MutexGuard<'static, [Option<Publication>; PAIR_COUNT]>> {
         .context("subsurface buffer owner lock poisoned")
 }
 
+#[cfg(test)]
 fn acquire(image: usize, index: usize) -> Result<Resource> {
     let owners = owners()?;
     let owner = owners[index]
@@ -111,21 +115,35 @@ fn acquire(image: usize, index: usize) -> Result<Resource> {
         .context("subsurface buffer allocation failed")
 }
 
-/// The returned range is undefined until the full record upload. Record that
-/// upload outside rendering, with the actual prior access → transfer-write →
-/// shader-read dependencies. The recording holds the allocation until last use.
+/// 00932736..54 reads BF1FEA0+28. The native root owns that entire range
+/// even though the factory deliberately leaves the guest pointer null.
+pub(crate) fn sampled_table(image: usize) -> Result<BufferSlice> {
+    let owners = owners()?;
+    let owner = owners[0].as_ref().context("missing subsurface table")?;
+    let root = upload_target(image, Some(owner))?.context("missing subsurface root")?;
+    table_slice(root, owner.table_uploaded)
+}
+
+fn table_slice(root: RootBacking, uploaded: bool) -> Result<BufferSlice> {
+    ensure!(uploaded, "subsurface table awaiting 0406A3F5 upload");
+    ensure!(
+        root.buffer != vk::Buffer::null() && root.base == 0 && root.size == TABLE_SIZE,
+        "invalid subsurface table range"
+    );
+    Ok(BufferSlice { buffer: root.buffer, offset: 0, range: TABLE_SIZE, lease: root.lease })
+}
+
+/// Retain the uploaded allocation until this recording retires.
 pub(crate) fn table_binding(
     image: usize,
     frames: &mut FrameCommands,
     frame: FrameGeneration,
 ) -> Result<vk::DescriptorBufferInfo> {
-    let Resource::Buffer(root) = acquire(image, 0)? else {
-        anyhow::bail!("subsurface table is not a root");
-    };
+    let table = sampled_table(image)?;
     let info = vk::DescriptorBufferInfo::default()
-        .buffer(root.backing.handle())
-        .range(TABLE_SIZE);
-    frames.retain(frame, root)?;
+        .buffer(table.buffer)
+        .range(table.range);
+    frames.retain(frame, table.lease)?;
     Ok(info)
 }
 
@@ -394,7 +412,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_subsurface_buffer(
             }
             Err(error) => return Err(error),
         };
-        owners[index] = Some(Publication { image, resource });
+        owners[index] = Some(Publication { image, resource, table_uploaded: false });
         eprintln!("SkylineVice row 180 subsurface producer {site:#x} status {status}");
         Ok(status)
     })
@@ -416,6 +434,15 @@ fn upload_target(image: usize, publication: Option<&Publication>) -> Result<Opti
         generation: 0,
         lease: root.clone(),
     }))
+}
+
+fn mark_uploaded(ready: &mut bool, current: &RootBacking, copied: &RootBacking) -> Result<()> {
+    ensure!(
+        current.buffer == copied.buffer && Arc::ptr_eq(&current.lease, &copied.lease),
+        "subsurface table replaced during upload"
+    );
+    *ready = true;
+    Ok(())
 }
 
 /// # Safety
@@ -443,16 +470,30 @@ pub unsafe extern "sysv64" fn skylinevice_upload_row180_subsurface_table(
     records: *const u8,
 ) -> u32 {
     effect_bridge_result("row 180 subsurface table upload 0406A3F5", || {
-        let target = upload_target(image, owners()?[0].as_ref())?;
+        let target = {
+            let mut owners = owners()?;
+            let target = upload_target(image, owners[0].as_ref())?;
+            if let Some(owner) = owners[0].as_mut() {
+                owner.table_uploaded = false;
+            }
+            target
+        };
         let record = |root: &RootBacking, bytes: &[u8]| {
-            crate::startup_reader_chokes::try_with_recording(image, &mut |rec| {
+            let recorded = crate::startup_reader_chokes::try_with_recording(image, &mut |rec| {
                 // Shared copy retains staging and destination until retirement,
                 // orders prior accesses before COPY and publishes the range
                 // through the Toolkit transfer-write dependency.
                 sv_prim::startup_reader_draws::copy_transfer::record_cpu_buffer_copy(
                     image, root, 0, bytes, rec,
                 ).context("subsurface table copy at 0406A4AE")
-            })
+            })?;
+            if recorded {
+                let mut owners = owners()?;
+                let owner = owners[0].as_mut().context("subsurface table retired during upload")?;
+                let current = upload_target(image, Some(owner))?.context("missing subsurface root")?;
+                mark_uploaded(&mut owner.table_uploaded, &current, root)?;
+            }
+            Ok(recorded)
         };
         unsafe { upload_table(target, records, record) }
     })
@@ -521,7 +562,7 @@ mod tests {
     fn subsurface_upload_unpublished_replays_and_failed_publication_refuses() {
         let target = upload_target(1, None).unwrap();
         assert_eq!(unsafe { upload_table(target, std::ptr::null(), |_, _| unreachable!()) }.unwrap(), 0);
-        let failed = Publication { image: 1, resource: None };
+        let failed = Publication { image: 1, resource: None, table_uploaded: false };
         assert!(upload_target(1, Some(&failed)).is_err());
         assert!(upload_target(2, Some(&failed)).is_err());
         assert_eq!(consumer_cut(sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor7")), None);
@@ -530,6 +571,27 @@ mod tests {
                      sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor9")] {
             assert_eq!(consumer_cut(site), Some(0));
         }
+    }
+
+    #[test]
+    fn sampled_table_requires_recorded_copy_on_same_allocation() -> Result<()> {
+        use ash::vk::Handle;
+        let lease: Arc<dyn Send + Sync> = Arc::new(1u8);
+        let root = |lease: Arc<dyn Send + Sync>| RootBacking {
+            buffer: vk::Buffer::from_raw(71), size: TABLE_SIZE, base: 0, generation: 0, lease,
+        };
+        let mut ready = false;
+        assert!(table_slice(root(lease.clone()), ready).is_err());
+        let copied = root(lease.clone());
+        mark_uploaded(&mut ready, &root(lease.clone()), &copied)?;
+        let slice = table_slice(root(lease.clone()), ready)?;
+        assert!(Arc::ptr_eq(&lease, &slice.lease));
+        assert_eq!((slice.buffer, slice.offset, slice.range), (copied.buffer, 0, 128 * 48));
+        let mut fresh = false;
+        let replacement = root(Arc::new(2u8));
+        assert!(mark_uploaded(&mut fresh, &replacement, &copied).is_err());
+        assert!(table_slice(replacement, fresh).is_err());
+        Ok(())
     }
 
     #[test]
