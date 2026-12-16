@@ -519,3 +519,27 @@ Six mounted combinations each linked 199 of 240 recipes. The 41 lowering refusal
 The 110-second run used the same diagnostic caster skip as City118. The first MV-14 row 234 at epoch 1281 omitted all 180 draws. Comparing the 145 matching draw reports using tools/census/tile_binding_delta.py proves 507 new resolutions with no regression or unproved disappearance. B423 and B425 account for 145 each, B426 for 78 and B427 for 139. This reduces 1,163 missing bindings across 21 slots to 656 across 17 slots. B202, B495 and B496 account for 435 of those remaining. Active water at 009327F0 also affects B469, and B492 reports an unplaced water backing.
 
 CS124 entered element validation and reported incompatible cube views at native indices 8, 9, 11 and 13 alongside independent missing slots. Four classifier steps prepared. MV-08 recorded 22 times through epoch 1302. CS2707 still lacks the shadow reveal and PO-16 row 97 still lacks a guest view record for the working tuple at +F0. The submitted frame at epoch 1292 shows loading artwork. These observations establish binding selection only. They leave draw submission, producer completion and world presentation open.
+
+## City120 water and packed shadows
+
+The [phase map](../live-anykyty/tilephase-names.tsv) follows the MainView calls at 0648E8AB and 0648E8DB. Both pass the pointer in BF04DF8. At 00932114 the publisher tests dword +8 for phase 43. The boolean argument at 0093211C means only bit zero of BF5F4DE and BF5F4DC can survive 0093280D, and phase 43 always selects E769EF0. Other callers can supply their own phase. This reconstruction only fills absent tiled samples.
+
+| Slot | Active input | Validation |
+| --- | --- | --- |
+| B202 | BF63DB8, 0386D77C | D32_SFLOAT depth primary |
+| B203 | BF63DC0, 0386D803 | D16_UNORM depth primary, only with nonzero wrapping sum of both indexed counts |
+| B469 | BF63DD0, 0386D905 | R8_UNORM color primary |
+| B492 | BF1A400, 00931DBF | A1R5G5B5 sampled primary of the packed shadow target. The storage companion exposes R16_UINT on the same image. |
+| B495 and B496 | B9AACF0 and B9AACA0 | R32_UINT and R8_UINT at USER2+9E0 and USER2+D60. 00928B6A requires C16711A equal to one and bit zero of BE7780C before either new publication. Preserve inherited records when disabled. |
+
+The packed-scene Vulkan fixture verifies wrapper, backing, sampled address, image, view and retained target identity. It rejects the companion and stale addresses after retirement. The host test needs SKYLINEVICE_RUNTIME_SYMBOLS pointing to the staged skylinevice_arena.svsym. The initial test process could not find this file beside its test binary. With the staged symbol path all 275 selected tests passed. Three mounted combinations linked 199 of 240 recipes each. All 199 use the two integer scene slots.
+
+### City120 verification
+
+City120 used the same 110-second startup and diagnostic caster skip as City119. On the first MV-14 row 234 the comparison retained all 145 diagnosed draws. The binding delta proves B202 145 times, B469 52 times and B492 73 times. It reports no regression or unproved disappearance. Missing bindings fell from 656 across 17 slots to 386 across 14 slots. This does not distinguish an active water view from the default for an individual draw.
+
+B495 and B496 still reported null 145 times each. The two gates were zero in the eight historical passlist samples. Those samples do not establish the values or the inherited slot state at epoch 1258. Check the original context initialization, skipped publications and actual shader reads before mapping these to Vulkan null descriptors. All 180 first-batch draws were omitted. The submitted frame at epoch 1269 still showed loading artwork and MV-08 recorded through epoch 1279.
+
+### Next buffer evidence
+
+The mounted F9 read is class 3 E1931323 at offset 1270h. 02C20C13 initializes BDAF880 from the 2,048-byte span at BDAF8C0 and 02C20C27 publishes the semantic at BDB00C0. Both 009321D2 and 036A0990 select the shell. The update loop at 04016BBD scatters fields from 64-byte inputs into indexed 32-byte rows and 04016CD6 requests a full copy. Check the update and its payload semantics before reusing the initial allocation for the live fragment read.
