@@ -11,6 +11,7 @@ pub(super) fn lower(
     stages: &PassStages,
     id: StageId,
     enabled: EnabledShaderFeatures,
+    scene_component: Comp,
 ) -> Result<sv_shader::Lowered> {
     let (reduced, hash) = match (id.family, id.ordinal) {
         (5, 2705) => (false, 0x15628da88f9a9d77),
@@ -28,7 +29,13 @@ pub(super) fn lower(
         stages,
         id,
         enabled,
-        &|h| if reduced { reduction(h) } else { initial(h) },
+        &|h| {
+            if reduced {
+                reduction(h)
+            } else {
+                initial(h, scene_component)
+            }
+        },
     )?;
     verify(&shader.descriptors, reduced)?;
     Ok(shader)
@@ -85,7 +92,7 @@ fn apply(h: &mut ReflectOptions, rows: &[Row]) {
     }
 }
 
-pub(super) fn initial(h: &mut ReflectOptions) {
+fn initial(h: &mut ReflectOptions, scene_component: Comp) {
     apply(h, INITIAL);
     // CS2705 loads an integer flag and the R16G16_UINT record pair,
     // then writes a packed dword to the indirect diffuse list.
@@ -93,12 +100,74 @@ pub(super) fn initial(h: &mut ReflectOptions) {
         h.comp_hints
             .insert(ResourcePath::user(user, byte).key(), Comp::Uint);
     }
-    // City38 scene 26, R8_UINT. The shader reads unsigned components.
+    // 00932153..18B selects scene 26 (R8_UINT) or opaque black (float).
     h.comp_hints
-        .insert(ResourcePath::user(0, 0x3a0).key(), Comp::Uint);
+        .insert(ResourcePath::user(0, 0x3a0).key(), scene_component);
     // City36 B199, R16_UINT.
     h.comp_hints
         .insert(ResourcePath::user(0, 0x4c0).key(), Comp::Uint);
+}
+
+/// Match tile_image_bind's component classification on the held view.
+/// The worker may have changed the scene gate since acquisition.
+pub(super) fn scene_component(inputs: &super::tile_packet::Inputs) -> Result<Comp> {
+    use crate::startup_reader_chokes::NativeBinding;
+    let Some(NativeBinding::Image { format, range, .. }) =
+        inputs.get(&ResourcePath::user(0, 0x3a0))
+    else {
+        anyhow::bail!("CS2705 missing USER0+3A0 sampled image")
+    };
+    scene_format(*format, range.aspect_mask)
+}
+
+fn scene_format(format: ash::vk::Format, aspect: ash::vk::ImageAspectFlags) -> Result<Comp> {
+    ensure!(
+        aspect == ash::vk::ImageAspectFlags::COLOR,
+        "CS2705 scene aspect {aspect:?}"
+    );
+    match crate::native_post::compute::view_comp(format, aspect) {
+        Some(comp @ (Comp::Uint | Comp::Float)) => Ok(comp),
+        _ => anyhow::bail!("CS2705 unsupported USER0+3A0 format {format:?}"),
+    }
+}
+
+/// The inputs have already been selected using the unsigned reflection.
+/// Only the scene component may change in the second lowering.
+pub(super) fn verify_scene_variant(before: &[Descriptor], after: &[Descriptor]) -> Result<()> {
+    let scene = ResourcePath::user(0, 0x3a0);
+    ensure!(
+        before.len() == after.len(),
+        "CS2705 descriptor count changed"
+    );
+    let mut seen = false;
+    for (old, new) in before.iter().zip(after) {
+        if old.source == scene {
+            let mut expected = old.clone();
+            let DescKind::SampledImage {
+                dim: ImageDim::D2,
+                arrayed: false,
+                ms: false,
+                comp,
+            } = &mut expected.kind
+            else {
+                anyhow::bail!("CS2705 unexpected scene descriptor {old:?}")
+            };
+            ensure!(
+                !seen && !old.writable && *comp == Comp::Uint,
+                "CS2705 invalid scene input {old:?}"
+            );
+            *comp = Comp::Float;
+            ensure!(new == &expected, "CS2705 scene binding changed: {new:?}");
+            seen = true;
+        } else {
+            ensure!(
+                old == new,
+                "CS2705 unrelated binding changed: {old:?} -> {new:?}"
+            );
+        }
+    }
+    ensure!(seen, "CS2705 missing USER0+3A0 reflection");
+    Ok(())
 }
 
 pub(super) fn reduction(h: &mut ReflectOptions) {
@@ -151,9 +220,62 @@ mod tests {
     use super::*;
 
     #[test]
+    fn scene_view_selects_only_float_or_uint_color() -> Result<()> {
+        use ash::vk::{Format as F, ImageAspectFlags as A};
+        assert_eq!(scene_format(F::R8_UINT, A::COLOR)?, Comp::Uint);
+        assert_eq!(scene_format(F::R8G8B8A8_UNORM, A::COLOR)?, Comp::Float);
+        assert!(scene_format(F::R8_SINT, A::COLOR).is_err());
+        assert!(scene_format(F::UNDEFINED, A::COLOR).is_err());
+        assert!(scene_format(F::D32_SFLOAT, A::DEPTH).is_err());
+        assert!(scene_component(&Default::default()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn scene_variant_only_changes_the_selected_component() -> Result<()> {
+        let scene = ResourcePath::user(0, 0x3a0);
+        let mut active = ReflectOptions::default();
+        let mut black = ReflectOptions::default();
+        initial(&mut active, Comp::Uint);
+        initial(&mut black, Comp::Float);
+        assert_eq!(
+            black.comp_hints.insert(scene.key(), Comp::Uint),
+            Some(Comp::Float)
+        );
+        assert_eq!(active.comp_hints, black.comp_hints);
+        assert_eq!(active.storage_formats, black.storage_formats);
+
+        let sample = |binding, source, comp| Descriptor {
+            set: 0,
+            binding,
+            source,
+            writable: false,
+            detail: Default::default(),
+            kind: DescKind::SampledImage {
+                dim: ImageDim::D2,
+                arrayed: false,
+                ms: false,
+                comp,
+            },
+        };
+        let other = sample(8, ResourcePath::user(0, 0x4c0), Comp::Uint);
+        let before = [sample(7, scene.clone(), Comp::Uint), other.clone()];
+        let mut after = [sample(7, scene, Comp::Float), other];
+        verify_scene_variant(&before, &after)?;
+        assert!(verify_scene_variant(&before, &before).is_err());
+        assert!(verify_scene_variant(&before, &after[..1]).is_err());
+        after[1].source.byte += 32;
+        assert!(verify_scene_variant(&before, &after).is_err());
+        after[1] = before[1].clone();
+        after[0].binding = 9;
+        assert!(verify_scene_variant(&before, &after).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn only_the_proven_user2_images_receive_hints() {
         let mut h = ReflectOptions::default();
-        initial(&mut h);
+        initial(&mut h, Comp::Uint);
         assert_eq!((h.comp_hints.len(), h.storage_formats.len()), (12, 6));
         assert_eq!(
             h.comp_hints[&ResourcePath::user(0, 0x3a0).key()],
@@ -293,13 +415,27 @@ pub(super) mod retail {
             );
             let mut hints = ReflectOptions::default();
             if variation == 2 {
-                initial(&mut hints)
+                initial(&mut hints, Comp::Uint)
             } else {
                 reduction(&mut hints)
             }
             let lowered =
                 sv_shader::lower_with_reflection(&input, &sv_shader::Options::default(), &hints)?;
             verify(&lowered.descriptors, variation == 3)?;
+            if variation == 2 {
+                initial(&mut hints, Comp::Float);
+                let black = sv_shader::lower_with_reflection(
+                    &input,
+                    &sv_shader::Options::default(),
+                    &hints,
+                )?;
+                verify(&black.descriptors, false)?;
+                verify_scene_variant(&lowered.descriptors, &black.descriptors)?;
+                ensure!(
+                    lowered.spirv != black.spirv,
+                    "CS2705 scene hint did not change SPIR-V"
+                );
+            }
             ensure!(
                 lowered.descriptors.len() == total,
                 "CS{ordinal} descriptors {:?}",

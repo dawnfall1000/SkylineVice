@@ -20,7 +20,7 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::{collections::BTreeMap, sync::Arc};
 use sv_frame::FrameGeneration;
-use sv_shader::ResourcePath;
+use sv_shader::{Comp, ResourcePath};
 
 struct Batch {
     full_mask: (usize, NativeBinding),
@@ -107,11 +107,11 @@ fn prepare(
             "material stage {ordinal} unlinked {:?}",
             link.misses
         );
-        let shader = tile_formats::lower(db, &pass.stages, id, enabled)?;
-        Ok((link, hashes, shader))
+        let shader = tile_formats::lower(db, &pass.stages, id, enabled, Comp::Uint)?;
+        Ok((link, hashes, shader, &pass.stages, id))
     };
-    let (a, hashes, initial) = stage(2, 2705)?;
-    let (b, _, reduce) = stage(3, 2706)?;
+    let (a, hashes, mut initial, stages, id) = stage(2, 2705)?;
+    let (b, _, reduce, _, _) = stage(3, 2706)?;
     let paths = tile_link::initial(m, &a)?;
     let next = tile_link::paths(m, &b)?;
     let tables = &ctx
@@ -148,6 +148,14 @@ fn prepare(
         bail!("material inputs {}", errors.join("; "))
     };
     match_masks(&out, &planes)?;
+    // Keep the leased inputs. Build both the pipeline and the packet from
+    // the same CS2705 variant, selected without rereading the scene gate.
+    let scene = tile_formats::scene_component(&first)?;
+    if scene != Comp::Uint {
+        let adjusted = tile_formats::lower(db, stages, id, enabled, scene)?;
+        tile_formats::verify_scene_variant(&initial.descriptors, &adjusted.descriptors)?;
+        initial = adjusted;
+    }
     // 036A7729 selects B9AAA4C through BF6DFC0. CS124 at 036A7BC9
     // inherits this full sampled view, distinct from the reduced outputs.
     let full_mask = (
