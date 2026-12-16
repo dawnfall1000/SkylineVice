@@ -1,0 +1,7 @@
+{
+  "pre": "85c77be37e47ac70f289684967c527802a18d4e33f94fdb22b0ff3ee43cfd453",
+  "post_apply": "87c9c1753f3d710ff10632fdd1f34884a2feb572966f03baf4d51d45bbd9ddf0",
+  "post_verify": "dee87dab5fd29bfd4c85e759dcda433ea5bbc35f4f7a8add9d2686d7bf6f2d78",
+  "backup": "G:/sv-target-workers/ida-batches/SkylineVice-slottable/retail.i64.bak-20261216-pre-slottable",
+  "same_as_trial": false
+}

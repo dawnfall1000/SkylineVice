@@ -141076,7 +141076,7 @@ va	kind	text
 036B43A8	line_rpt	tileaux [d522e9a5c8f5:9] | Publish B9AAC08 via B9AAAB4 for CS2708 USER2+20 storage. This replaces the full-resolution writer in the preceding dispatch.
 036B440E	line_rpt	tileaux [d522e9a5c8f5:10] | Select tiled_lighting variation 5 at pass table +78h with selector B9AAAF2. Mounted selector 1 identifies CS2708.
 036B4578	line_rpt	tileaux [d522e9a5c8f5:11] | Groups use B9AAC00 selected mip dimensions. CS2708 clamps source coordinates to F11+18 and +1C then computes an integer maximum across 8x8 lanes and stores R8_UNORM.
-036B5FCD	line_rpt	sceneinputs [310adea18957:7] | B9AAA74 selects 41037446. Default E769EE8 unless BED1BF8 table and flags, then C167830 gates permit the wrapper selected by signed E6B6FEC. See 036BF732 and 036BF866. Tiled vertex B889.
+036B5FCD	line_rpt	sceneinputs [310adea18957:7] | B9AAA74 selects 41037446. Default E769EE8 unless BED1BF8 table and flags, then C167830 gates permit the wrapper selected by signed E6B6FEC. See 036BF732 and 036BF866. Tiled vertex B889.\nslottable [c78d55524677:2] | Correction to the earlier vertex label. B889 uses table 1 offset A0h, which is an engine binding table, not a Vulkan shader stage. The mounted pair audit identifies fragment-only (199 linked pairs) reads of 41037446.
 036B6345	line_rpt	tileaux [d522e9a5c8f5:12] | Publish B9AABB8 backing sampled view via B9AAA4C. CS2706 wrote B9AABC0. VS6348 consumes one of the two unsigned masks.
 036B639B	line_rpt	tileaux [d522e9a5c8f5:13] | Publish B9AABE0 backing sampled view via B9AAA50. CS2706 wrote B9AABE8. VS6348 consumes the second unsigned mask.
 036B63F1	line_rpt	tileaux [d522e9a5c8f5:14] | Publish B9AAC00 backing sampled view via B9AAA4E. VS6348 reads USER4+C0 at 01D8 to select the tile variant.
@@ -235256,7 +235256,7 @@ va	kind	text
 063D34DA	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 063D3C3F	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 063D3C66	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
-063D4175	line_rpt	sceneinputs [310adea18957:8] | Load B9AAB60 wrapper and child +8. B9AAA80 selects B95E05A2. Same source at 02E3A31C and 036B5EBB. Tiled vertex B628 is a 3D sample and CS124 uses USER4+150h.
+063D4175	line_rpt	sceneinputs [310adea18957:8] | Load B9AAB60 wrapper and child +8. B9AAA80 selects B95E05A2. Same source at 02E3A31C and 036B5EBB. Tiled vertex B628 is a 3D sample and CS124 uses USER4+150h.\nslottable [c78d55524677:3] | Correction to the earlier vertex attribution. B628 uses table 1 offset 100h. The mounted pair audit identifies fragment-only (199 linked pairs) reads of B95E05A2. CS124 independently references the same semantic.
 063D486F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 063D4AE6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 063D4B01	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

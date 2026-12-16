@@ -119,7 +119,7 @@
       ps5-1.00:
         va: "0x036B5FCD"
   use:
-    role: Selects the auxiliary sample for the tiled vertex shader.
+    role: Selects the auxiliary sample for tiled lighting. All 199 linked pairs read this slot in the fragment shader. The historical name refers to the engine table.
     inputs: The table and flags below BED1BF8, auxiliary state at C167830 and signed bank index at E6B6FEC.
     outputs: B889 receives the enabled wrapper child or the direct texture at E769EE8.
   evidence:
@@ -142,6 +142,6 @@
   use:
     role: Loads the shared scene volume for tiled rendering.
     inputs: The wrapper pointer at B9AAB60 and semantic word at B9AAA80.
-    outputs: The texture child supplies a sampled record for vertex B628. Classifier stage 124 also reads this semantic.
+    outputs: The texture child supplies a sampled record for B628 in the tiled fragment shader. Classifier stage 124 also reads this semantic.
   evidence:
     level: static

@@ -1,0 +1,52 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "21b5be2a5dc1e0041901dcd11e574b4106c91ba8",
+  "sources": {
+    "c78d55524677": [
+      "docs/engine/boundary-coverage/live-anykyty/slottable-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "036B5FCD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57384909,
+      "stock": "0fb715a04a2f08488d3d0d3f0b0b4885",
+      "requests": [
+        {
+          "name": "LoadAuxiliaryVertexSampleId",
+          "comment": "Correction to the earlier vertex label. B889 uses table 1 offset A0h, which is an engine binding table, not a Vulkan shader stage. The mounted pair audit identifies fragment-only (199 linked pairs) reads of 41037446.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c78d55524677:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D4175",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104694133,
+      "stock": "488b05e4695d05488b50080fb705f968",
+      "requests": [
+        {
+          "name": "LoadTiledVolumeWrapper",
+          "comment": "Correction to the earlier vertex attribution. B628 uses table 1 offset 100h. The mounted pair audit identifies fragment-only (199 linked pairs) reads of B95E05A2. CS124 independently references the same semantic.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "c78d55524677:3"
+          ]
+        }
+      ]
+    }
+  ]
+}
