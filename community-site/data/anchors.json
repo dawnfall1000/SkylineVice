@@ -18256,6 +18256,14 @@
       ]
     },
     {
+      "va": 104061379,
+      "type": "stock-window",
+      "steps": [
+        "Read 16 bytes at VA 0x0633D9C3 in the original PS5 ELF using its executable load segment.",
+        "Compare with the retail-1.0-symbols.tsv window at that VA. Both have SHA-256 3350472a72c724e71e518a9fe94e4b42be008005f4ef3af9afde2d436506a3d3."
+      ]
+    },
+    {
       "va": 104061406,
       "type": "stock-window",
       "steps": [

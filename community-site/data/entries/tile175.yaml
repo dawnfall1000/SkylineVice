@@ -1,0 +1,1385 @@
+- id: site.load-weathering-tiled-bank-flags
+  name: LoadWeatheringTiledBankFlags
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CC7B"
+  use:
+    role: Snapshots the recipe bank selector for all 64 weathering bins.
+    inputs: The frame driver reads one byte from 0B3F55D1 into R14D.
+    outputs: Each call passes this byte in ESI. Bit zero selects the lower or upper bank.
+  evidence:
+    level: static
+
+- id: site.select-weathering-bin-recipe-half
+  name: SelectWeatheringBinRecipeHalf
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633D990"
+    id: fn.bind-weathering-variant-render-config
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D9C3"
+  use:
+    role: Chooses one of two graphics passes for a weathering bin.
+    inputs: The bin is EDX plus ECX. Bit zero of SIL chooses whether to add 64.
+    outputs: The slot indexes the configuration array at 0B3F4FA0. Both halves read the same indirect draw command.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-00
+  name: SelectWeatheringBin00
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CCBC"
+  use:
+    role: Selects bin 0 at step 1 of the 64 weathering calls.
+    inputs: EDX supplies 0 and ECX supplies 0. Bit zero of the byte at 0B3F55D1 selects recipe 0 or 64.
+    outputs: The selected pass uses the 16-byte command at byte offset 0 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-01
+  name: SelectWeatheringBin01
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CCE5"
+  use:
+    role: Selects bin 1 at step 2 of the 64 weathering calls.
+    inputs: EDX supplies 1 and ECX supplies 0. Bit zero of the byte at 0B3F55D1 selects recipe 1 or 65.
+    outputs: The selected pass uses the 16-byte command at byte offset 16 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-02
+  name: SelectWeatheringBin02
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CD0E"
+  use:
+    role: Selects bin 2 at step 3 of the 64 weathering calls.
+    inputs: EDX supplies 2 and ECX supplies 0. Bit zero of the byte at 0B3F55D1 selects recipe 2 or 66.
+    outputs: The selected pass uses the 16-byte command at byte offset 32 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-03
+  name: SelectWeatheringBin03
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CD37"
+  use:
+    role: Selects bin 3 at step 4 of the 64 weathering calls.
+    inputs: EDX supplies 3 and ECX supplies 0. Bit zero of the byte at 0B3F55D1 selects recipe 3 or 67.
+    outputs: The selected pass uses the 16-byte command at byte offset 48 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-04
+  name: SelectWeatheringBin04
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CD60"
+  use:
+    role: Selects bin 4 at step 5 of the 64 weathering calls.
+    inputs: EDX supplies 4 and ECX supplies 0. Bit zero of the byte at 0B3F55D1 selects recipe 4 or 68.
+    outputs: The selected pass uses the 16-byte command at byte offset 64 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-05
+  name: SelectWeatheringBin05
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CD89"
+  use:
+    role: Selects bin 5 at step 6 of the 64 weathering calls.
+    inputs: EDX supplies 5 and ECX supplies 0. Bit zero of the byte at 0B3F55D1 selects recipe 5 or 69.
+    outputs: The selected pass uses the 16-byte command at byte offset 80 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-06
+  name: SelectWeatheringBin06
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CDB2"
+  use:
+    role: Selects bin 6 at step 7 of the 64 weathering calls.
+    inputs: EDX supplies 6 and ECX supplies 0. Bit zero of the byte at 0B3F55D1 selects recipe 6 or 70.
+    outputs: The selected pass uses the 16-byte command at byte offset 96 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-07
+  name: SelectWeatheringBin07
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CDDB"
+  use:
+    role: Selects bin 7 at step 8 of the 64 weathering calls.
+    inputs: EDX supplies 7 and ECX supplies 0. Bit zero of the byte at 0B3F55D1 selects recipe 7 or 71.
+    outputs: The selected pass uses the 16-byte command at byte offset 112 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-08
+  name: SelectWeatheringBin08
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CE0B"
+  use:
+    role: Selects bin 8 at step 9 of the 64 weathering calls.
+    inputs: EDX supplies 0 and ECX supplies 8. Bit zero of the byte at 0B3F55D1 selects recipe 8 or 72.
+    outputs: The selected pass uses the 16-byte command at byte offset 128 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-09
+  name: SelectWeatheringBin09
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CE37"
+  use:
+    role: Selects bin 9 at step 10 of the 64 weathering calls.
+    inputs: EDX supplies 1 and ECX supplies 8. Bit zero of the byte at 0B3F55D1 selects recipe 9 or 73.
+    outputs: The selected pass uses the 16-byte command at byte offset 144 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-10
+  name: SelectWeatheringBin10
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CE63"
+  use:
+    role: Selects bin 10 at step 11 of the 64 weathering calls.
+    inputs: EDX supplies 2 and ECX supplies 8. Bit zero of the byte at 0B3F55D1 selects recipe 10 or 74.
+    outputs: The selected pass uses the 16-byte command at byte offset 160 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-11
+  name: SelectWeatheringBin11
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CE8F"
+  use:
+    role: Selects bin 11 at step 12 of the 64 weathering calls.
+    inputs: EDX supplies 3 and ECX supplies 8. Bit zero of the byte at 0B3F55D1 selects recipe 11 or 75.
+    outputs: The selected pass uses the 16-byte command at byte offset 176 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-12
+  name: SelectWeatheringBin12
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CEBB"
+  use:
+    role: Selects bin 12 at step 13 of the 64 weathering calls.
+    inputs: EDX supplies 4 and ECX supplies 8. Bit zero of the byte at 0B3F55D1 selects recipe 12 or 76.
+    outputs: The selected pass uses the 16-byte command at byte offset 192 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-13
+  name: SelectWeatheringBin13
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CEE7"
+  use:
+    role: Selects bin 13 at step 14 of the 64 weathering calls.
+    inputs: EDX supplies 5 and ECX supplies 8. Bit zero of the byte at 0B3F55D1 selects recipe 13 or 77.
+    outputs: The selected pass uses the 16-byte command at byte offset 208 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-14
+  name: SelectWeatheringBin14
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CF13"
+  use:
+    role: Selects bin 14 at step 15 of the 64 weathering calls.
+    inputs: EDX supplies 6 and ECX supplies 8. Bit zero of the byte at 0B3F55D1 selects recipe 14 or 78.
+    outputs: The selected pass uses the 16-byte command at byte offset 224 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-15
+  name: SelectWeatheringBin15
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CF3F"
+  use:
+    role: Selects bin 15 at step 16 of the 64 weathering calls.
+    inputs: EDX supplies 7 and ECX supplies 8. Bit zero of the byte at 0B3F55D1 selects recipe 15 or 79.
+    outputs: The selected pass uses the 16-byte command at byte offset 240 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-16
+  name: SelectWeatheringBin16
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CF6F"
+  use:
+    role: Selects bin 16 at step 17 of the 64 weathering calls.
+    inputs: EDX supplies 0 and ECX supplies 16. Bit zero of the byte at 0B3F55D1 selects recipe 16 or 80.
+    outputs: The selected pass uses the 16-byte command at byte offset 256 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-24
+  name: SelectWeatheringBin24
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CF98"
+  use:
+    role: Selects bin 24 at step 18 of the 64 weathering calls.
+    inputs: EDX supplies 0 and ECX supplies 24. Bit zero of the byte at 0B3F55D1 selects recipe 24 or 88.
+    outputs: The selected pass uses the 16-byte command at byte offset 384 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-17
+  name: SelectWeatheringBin17
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CFCB"
+  use:
+    role: Selects bin 17 at step 19 of the 64 weathering calls.
+    inputs: EDX supplies 1 and ECX supplies 16. Bit zero of the byte at 0B3F55D1 selects recipe 17 or 81.
+    outputs: The selected pass uses the 16-byte command at byte offset 272 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-25
+  name: SelectWeatheringBin25
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633CFF7"
+  use:
+    role: Selects bin 25 at step 20 of the 64 weathering calls.
+    inputs: EDX supplies 1 and ECX supplies 24. Bit zero of the byte at 0B3F55D1 selects recipe 25 or 89.
+    outputs: The selected pass uses the 16-byte command at byte offset 400 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-18
+  name: SelectWeatheringBin18
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D02A"
+  use:
+    role: Selects bin 18 at step 21 of the 64 weathering calls.
+    inputs: EDX supplies 2 and ECX supplies 16. Bit zero of the byte at 0B3F55D1 selects recipe 18 or 82.
+    outputs: The selected pass uses the 16-byte command at byte offset 288 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-26
+  name: SelectWeatheringBin26
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D056"
+  use:
+    role: Selects bin 26 at step 22 of the 64 weathering calls.
+    inputs: EDX supplies 2 and ECX supplies 24. Bit zero of the byte at 0B3F55D1 selects recipe 26 or 90.
+    outputs: The selected pass uses the 16-byte command at byte offset 416 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-19
+  name: SelectWeatheringBin19
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D089"
+  use:
+    role: Selects bin 19 at step 23 of the 64 weathering calls.
+    inputs: EDX supplies 3 and ECX supplies 16. Bit zero of the byte at 0B3F55D1 selects recipe 19 or 83.
+    outputs: The selected pass uses the 16-byte command at byte offset 304 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-27
+  name: SelectWeatheringBin27
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D0B5"
+  use:
+    role: Selects bin 27 at step 24 of the 64 weathering calls.
+    inputs: EDX supplies 3 and ECX supplies 24. Bit zero of the byte at 0B3F55D1 selects recipe 27 or 91.
+    outputs: The selected pass uses the 16-byte command at byte offset 432 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-20
+  name: SelectWeatheringBin20
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D0E8"
+  use:
+    role: Selects bin 20 at step 25 of the 64 weathering calls.
+    inputs: EDX supplies 4 and ECX supplies 16. Bit zero of the byte at 0B3F55D1 selects recipe 20 or 84.
+    outputs: The selected pass uses the 16-byte command at byte offset 320 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-28
+  name: SelectWeatheringBin28
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D114"
+  use:
+    role: Selects bin 28 at step 26 of the 64 weathering calls.
+    inputs: EDX supplies 4 and ECX supplies 24. Bit zero of the byte at 0B3F55D1 selects recipe 28 or 92.
+    outputs: The selected pass uses the 16-byte command at byte offset 448 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-21
+  name: SelectWeatheringBin21
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D147"
+  use:
+    role: Selects bin 21 at step 27 of the 64 weathering calls.
+    inputs: EDX supplies 5 and ECX supplies 16. Bit zero of the byte at 0B3F55D1 selects recipe 21 or 85.
+    outputs: The selected pass uses the 16-byte command at byte offset 336 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-29
+  name: SelectWeatheringBin29
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D173"
+  use:
+    role: Selects bin 29 at step 28 of the 64 weathering calls.
+    inputs: EDX supplies 5 and ECX supplies 24. Bit zero of the byte at 0B3F55D1 selects recipe 29 or 93.
+    outputs: The selected pass uses the 16-byte command at byte offset 464 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-22
+  name: SelectWeatheringBin22
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D1A6"
+  use:
+    role: Selects bin 22 at step 29 of the 64 weathering calls.
+    inputs: EDX supplies 6 and ECX supplies 16. Bit zero of the byte at 0B3F55D1 selects recipe 22 or 86.
+    outputs: The selected pass uses the 16-byte command at byte offset 352 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-30
+  name: SelectWeatheringBin30
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D1D2"
+  use:
+    role: Selects bin 30 at step 30 of the 64 weathering calls.
+    inputs: EDX supplies 6 and ECX supplies 24. Bit zero of the byte at 0B3F55D1 selects recipe 30 or 94.
+    outputs: The selected pass uses the 16-byte command at byte offset 480 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-23
+  name: SelectWeatheringBin23
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D205"
+  use:
+    role: Selects bin 23 at step 31 of the 64 weathering calls.
+    inputs: EDX supplies 7 and ECX supplies 16. Bit zero of the byte at 0B3F55D1 selects recipe 23 or 87.
+    outputs: The selected pass uses the 16-byte command at byte offset 368 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-31
+  name: SelectWeatheringBin31
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D231"
+  use:
+    role: Selects bin 31 at step 32 of the 64 weathering calls.
+    inputs: EDX supplies 7 and ECX supplies 24. Bit zero of the byte at 0B3F55D1 selects recipe 31 or 95.
+    outputs: The selected pass uses the 16-byte command at byte offset 496 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-32
+  name: SelectWeatheringBin32
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D261"
+  use:
+    role: Selects bin 32 at step 33 of the 64 weathering calls.
+    inputs: EDX supplies 0 and ECX supplies 32. Bit zero of the byte at 0B3F55D1 selects recipe 32 or 96.
+    outputs: The selected pass uses the 16-byte command at byte offset 512 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-40
+  name: SelectWeatheringBin40
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D28A"
+  use:
+    role: Selects bin 40 at step 34 of the 64 weathering calls.
+    inputs: EDX supplies 0 and ECX supplies 40. Bit zero of the byte at 0B3F55D1 selects recipe 40 or 104.
+    outputs: The selected pass uses the 16-byte command at byte offset 640 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-48
+  name: SelectWeatheringBin48
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D2B3"
+  use:
+    role: Selects bin 48 at step 35 of the 64 weathering calls.
+    inputs: EDX supplies 0 and ECX supplies 48. Bit zero of the byte at 0B3F55D1 selects recipe 48 or 112.
+    outputs: The selected pass uses the 16-byte command at byte offset 768 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-56
+  name: SelectWeatheringBin56
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D2DC"
+  use:
+    role: Selects bin 56 at step 36 of the 64 weathering calls.
+    inputs: EDX supplies 0 and ECX supplies 56. Bit zero of the byte at 0B3F55D1 selects recipe 56 or 120.
+    outputs: The selected pass uses the 16-byte command at byte offset 896 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-33
+  name: SelectWeatheringBin33
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D30F"
+  use:
+    role: Selects bin 33 at step 37 of the 64 weathering calls.
+    inputs: EDX supplies 1 and ECX supplies 32. Bit zero of the byte at 0B3F55D1 selects recipe 33 or 97.
+    outputs: The selected pass uses the 16-byte command at byte offset 528 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-41
+  name: SelectWeatheringBin41
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D33B"
+  use:
+    role: Selects bin 41 at step 38 of the 64 weathering calls.
+    inputs: EDX supplies 1 and ECX supplies 40. Bit zero of the byte at 0B3F55D1 selects recipe 41 or 105.
+    outputs: The selected pass uses the 16-byte command at byte offset 656 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-49
+  name: SelectWeatheringBin49
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D367"
+  use:
+    role: Selects bin 49 at step 39 of the 64 weathering calls.
+    inputs: EDX supplies 1 and ECX supplies 48. Bit zero of the byte at 0B3F55D1 selects recipe 49 or 113.
+    outputs: The selected pass uses the 16-byte command at byte offset 784 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-57
+  name: SelectWeatheringBin57
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D393"
+  use:
+    role: Selects bin 57 at step 40 of the 64 weathering calls.
+    inputs: EDX supplies 1 and ECX supplies 56. Bit zero of the byte at 0B3F55D1 selects recipe 57 or 121.
+    outputs: The selected pass uses the 16-byte command at byte offset 912 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-34
+  name: SelectWeatheringBin34
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D3C6"
+  use:
+    role: Selects bin 34 at step 41 of the 64 weathering calls.
+    inputs: EDX supplies 2 and ECX supplies 32. Bit zero of the byte at 0B3F55D1 selects recipe 34 or 98.
+    outputs: The selected pass uses the 16-byte command at byte offset 544 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-42
+  name: SelectWeatheringBin42
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D3F2"
+  use:
+    role: Selects bin 42 at step 42 of the 64 weathering calls.
+    inputs: EDX supplies 2 and ECX supplies 40. Bit zero of the byte at 0B3F55D1 selects recipe 42 or 106.
+    outputs: The selected pass uses the 16-byte command at byte offset 672 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-50
+  name: SelectWeatheringBin50
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D41E"
+  use:
+    role: Selects bin 50 at step 43 of the 64 weathering calls.
+    inputs: EDX supplies 2 and ECX supplies 48. Bit zero of the byte at 0B3F55D1 selects recipe 50 or 114.
+    outputs: The selected pass uses the 16-byte command at byte offset 800 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-58
+  name: SelectWeatheringBin58
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D44A"
+  use:
+    role: Selects bin 58 at step 44 of the 64 weathering calls.
+    inputs: EDX supplies 2 and ECX supplies 56. Bit zero of the byte at 0B3F55D1 selects recipe 58 or 122.
+    outputs: The selected pass uses the 16-byte command at byte offset 928 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-35
+  name: SelectWeatheringBin35
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D47D"
+  use:
+    role: Selects bin 35 at step 45 of the 64 weathering calls.
+    inputs: EDX supplies 3 and ECX supplies 32. Bit zero of the byte at 0B3F55D1 selects recipe 35 or 99.
+    outputs: The selected pass uses the 16-byte command at byte offset 560 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-43
+  name: SelectWeatheringBin43
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D4A9"
+  use:
+    role: Selects bin 43 at step 46 of the 64 weathering calls.
+    inputs: EDX supplies 3 and ECX supplies 40. Bit zero of the byte at 0B3F55D1 selects recipe 43 or 107.
+    outputs: The selected pass uses the 16-byte command at byte offset 688 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-51
+  name: SelectWeatheringBin51
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D4D5"
+  use:
+    role: Selects bin 51 at step 47 of the 64 weathering calls.
+    inputs: EDX supplies 3 and ECX supplies 48. Bit zero of the byte at 0B3F55D1 selects recipe 51 or 115.
+    outputs: The selected pass uses the 16-byte command at byte offset 816 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-59
+  name: SelectWeatheringBin59
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D501"
+  use:
+    role: Selects bin 59 at step 48 of the 64 weathering calls.
+    inputs: EDX supplies 3 and ECX supplies 56. Bit zero of the byte at 0B3F55D1 selects recipe 59 or 123.
+    outputs: The selected pass uses the 16-byte command at byte offset 944 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-36
+  name: SelectWeatheringBin36
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D534"
+  use:
+    role: Selects bin 36 at step 49 of the 64 weathering calls.
+    inputs: EDX supplies 4 and ECX supplies 32. Bit zero of the byte at 0B3F55D1 selects recipe 36 or 100.
+    outputs: The selected pass uses the 16-byte command at byte offset 576 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-44
+  name: SelectWeatheringBin44
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D560"
+  use:
+    role: Selects bin 44 at step 50 of the 64 weathering calls.
+    inputs: EDX supplies 4 and ECX supplies 40. Bit zero of the byte at 0B3F55D1 selects recipe 44 or 108.
+    outputs: The selected pass uses the 16-byte command at byte offset 704 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-52
+  name: SelectWeatheringBin52
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D58C"
+  use:
+    role: Selects bin 52 at step 51 of the 64 weathering calls.
+    inputs: EDX supplies 4 and ECX supplies 48. Bit zero of the byte at 0B3F55D1 selects recipe 52 or 116.
+    outputs: The selected pass uses the 16-byte command at byte offset 832 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-60
+  name: SelectWeatheringBin60
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D5B8"
+  use:
+    role: Selects bin 60 at step 52 of the 64 weathering calls.
+    inputs: EDX supplies 4 and ECX supplies 56. Bit zero of the byte at 0B3F55D1 selects recipe 60 or 124.
+    outputs: The selected pass uses the 16-byte command at byte offset 960 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-37
+  name: SelectWeatheringBin37
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D5EB"
+  use:
+    role: Selects bin 37 at step 53 of the 64 weathering calls.
+    inputs: EDX supplies 5 and ECX supplies 32. Bit zero of the byte at 0B3F55D1 selects recipe 37 or 101.
+    outputs: The selected pass uses the 16-byte command at byte offset 592 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-45
+  name: SelectWeatheringBin45
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D617"
+  use:
+    role: Selects bin 45 at step 54 of the 64 weathering calls.
+    inputs: EDX supplies 5 and ECX supplies 40. Bit zero of the byte at 0B3F55D1 selects recipe 45 or 109.
+    outputs: The selected pass uses the 16-byte command at byte offset 720 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-53
+  name: SelectWeatheringBin53
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D643"
+  use:
+    role: Selects bin 53 at step 55 of the 64 weathering calls.
+    inputs: EDX supplies 5 and ECX supplies 48. Bit zero of the byte at 0B3F55D1 selects recipe 53 or 117.
+    outputs: The selected pass uses the 16-byte command at byte offset 848 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-61
+  name: SelectWeatheringBin61
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D66F"
+  use:
+    role: Selects bin 61 at step 56 of the 64 weathering calls.
+    inputs: EDX supplies 5 and ECX supplies 56. Bit zero of the byte at 0B3F55D1 selects recipe 61 or 125.
+    outputs: The selected pass uses the 16-byte command at byte offset 976 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-38
+  name: SelectWeatheringBin38
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D6A2"
+  use:
+    role: Selects bin 38 at step 57 of the 64 weathering calls.
+    inputs: EDX supplies 6 and ECX supplies 32. Bit zero of the byte at 0B3F55D1 selects recipe 38 or 102.
+    outputs: The selected pass uses the 16-byte command at byte offset 608 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-46
+  name: SelectWeatheringBin46
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D6CE"
+  use:
+    role: Selects bin 46 at step 58 of the 64 weathering calls.
+    inputs: EDX supplies 6 and ECX supplies 40. Bit zero of the byte at 0B3F55D1 selects recipe 46 or 110.
+    outputs: The selected pass uses the 16-byte command at byte offset 736 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-54
+  name: SelectWeatheringBin54
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D6FA"
+  use:
+    role: Selects bin 54 at step 59 of the 64 weathering calls.
+    inputs: EDX supplies 6 and ECX supplies 48. Bit zero of the byte at 0B3F55D1 selects recipe 54 or 118.
+    outputs: The selected pass uses the 16-byte command at byte offset 864 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-62
+  name: SelectWeatheringBin62
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D726"
+  use:
+    role: Selects bin 62 at step 60 of the 64 weathering calls.
+    inputs: EDX supplies 6 and ECX supplies 56. Bit zero of the byte at 0B3F55D1 selects recipe 62 or 126.
+    outputs: The selected pass uses the 16-byte command at byte offset 992 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-39
+  name: SelectWeatheringBin39
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D759"
+  use:
+    role: Selects bin 39 at step 61 of the 64 weathering calls.
+    inputs: EDX supplies 7 and ECX supplies 32. Bit zero of the byte at 0B3F55D1 selects recipe 39 or 103.
+    outputs: The selected pass uses the 16-byte command at byte offset 624 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-47
+  name: SelectWeatheringBin47
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D785"
+  use:
+    role: Selects bin 47 at step 62 of the 64 weathering calls.
+    inputs: EDX supplies 7 and ECX supplies 40. Bit zero of the byte at 0B3F55D1 selects recipe 47 or 111.
+    outputs: The selected pass uses the 16-byte command at byte offset 752 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-55
+  name: SelectWeatheringBin55
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D7B1"
+  use:
+    role: Selects bin 55 at step 63 of the 64 weathering calls.
+    inputs: EDX supplies 7 and ECX supplies 48. Bit zero of the byte at 0B3F55D1 selects recipe 55 or 119.
+    outputs: The selected pass uses the 16-byte command at byte offset 880 in the C09 indirect buffer.
+  evidence:
+    level: static
+
+- id: site.weathering-bin-63
+  name: SelectWeatheringBin63
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633D7DD"
+  use:
+    role: Selects bin 63 at step 64 of the 64 weathering calls.
+    inputs: EDX supplies 7 and ECX supplies 56. Bit zero of the byte at 0B3F55D1 selects recipe 63 or 127.
+    outputs: The selected pass uses the 16-byte command at byte offset 1008 in the C09 indirect buffer.
+  evidence:
+    level: static
