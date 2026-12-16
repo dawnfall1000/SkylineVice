@@ -125,3 +125,25 @@ Labels generated from renderer edges are navigation aids. A later canonical
 name supersedes the generated label without losing the VA-based contract.
 Standalone site builds need only this directory. The full repo also checks
 that each implementation file exists.
+
+## Flow Map
+
+The `#/flow` page uses one ordered stock Kyty capture. The URL accepts
+`?seq=5` after the hash route. Grouping collapses adjacent calls on one
+thread. Stepping always selects a single event and its own captured stack.
+
+After generating the site data, rebuild the checked-in capture from the
+repository root with the pinned ELF and mapped function ranges available.
+
+```powershell
+py -3.12 -B tools/anykyty/boot_flow.py target/svtrace/city125-stock/session.jsonl community-site/data/boot-flow.json
+py -3.12 -B -m unittest tools.anykyty.test_boot_flow
+```
+
+The export keeps the first sequence number and alternating nanosecond
+deltas and path indices. Each path references one anonymized thread,
+an import and an outermost-first array of frame indices. Frames hold the
+return address, decoded call site and containing function. Raw arguments,
+registers and host thread IDs stay local. The exporter rejects sequence gaps,
+clock reversals and non-title frames. Keep the capture label in FlowPage
+in sync if replacing the source. Never merge independent boots.
