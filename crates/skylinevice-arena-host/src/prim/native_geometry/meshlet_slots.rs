@@ -177,7 +177,7 @@ impl Inputs<'_> {
                 // 003133A2 CS2319 reads section 1 of the active worker's terrain item (+D08).
                 ensure!(ty == vk::DescriptorType::STORAGE_BUFFER, "unexpected terrain constant type");
                 let ctx = sv_frame::thread_render_state::current().context("missing terrain capture context")?;
-                let bytes = super::terrain_item::shadow_constants(self.mem, ctx, key.slot)?;
+                let bytes = super::terrain_item::shadow_constants(self.mem, image, ctx, key.slot)?;
                 out.strides.push((binding, 0x174));
                 DescriptorResource::Buffer(draws::upload(image, &bytes, vk::BufferUsageFlags::STORAGE_BUFFER)?)
             }

@@ -10,12 +10,13 @@ use sv_frame::{FrameGeneration, frame_graph::JobCtx};
 fn page(
     ctx: &mut JobCtx<'_>,
     mem: &dyn TitleMemory,
+    image: usize,
     frame: FrameGeneration,
     slot: u16,
 ) -> Result<BufferSlice> {
     let active =
         sv_frame::thread_render_state::current().context("missing shadow terrain context")?;
-    let row = terrain_item::shadow_constants(mem, active, slot)?;
+    let row = terrain_item::shadow_constants(mem, image, active, slot)?;
     let uploads = job::upload_depth_material_rows(ctx, frame, &[row])?;
     let [receipt] = uploads.as_slice() else {
         bail!("missing terrain page upload")
@@ -71,7 +72,7 @@ fn resolve(
                     original,
                     key,
                 )?,
-                8 => page(ctx, mem, bins.frame, key.slot)?,
+                8 => page(ctx, mem, image, bins.frame, key.slot)?,
                 10 | 12 | 13 | 16 => {
                     shadow_rows::resolve(ctx, mem, bins.frame, ops, original, key)?
                 }

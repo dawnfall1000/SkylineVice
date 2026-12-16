@@ -233,6 +233,25 @@ fn published(image: usize, ctx: usize, slot: u16) -> Option<CpuBind> {
     BINDS.with_borrow(|binds| binds.get(&(image, ctx, slot)).copied())
 }
 
+/// On the 00920CA0 miss path, 0091F338 binds [0C36F588] through 0091F1A0.
+/// Match the current worker's 00936597 record and the full default publication.
+pub(crate) fn default_shadow_constants(
+    image: usize, ctx: usize, handle: u16, word: usize, default_ptr: usize,
+) -> Option<usize> {
+    if ctx == 0 || handle == 0 || default_ptr == 0 {
+        return None;
+    }
+    let slot = handle >> 2;
+    let offset = STRUCTURED_RECORD_BYTES.checked_mul(usize::from(slot))?;
+    if word != ctx.checked_add(CTX_STRUCTURED_RECORDS)?.checked_add(offset)? {
+        return None;
+    }
+    let bind = published(image, ctx, slot)?;
+    check_bind(&bind).ok()?;
+    (bind.block == Block::Constants && bind.handle == handle && bind.ptr == default_ptr
+        && bind.size == 0x174 && bind.stride == 0x174).then_some(bind.ptr)
+}
+
 /// Reader-draw slot resolver: the engine CPU block behind a terrain structured bind. Answers only for
 /// the bound terrain pass and only for the exact record `00936597` stores for that slot.
 pub(crate) fn resolve_slot(image: usize, ctx: usize, key: SlotKey, word: usize) -> Option<SlotView> {
@@ -744,6 +763,37 @@ mod tests {
         assert_eq!(classify_bind(0x41, 0x45, 0x45, 0x1000, 0x174, 0x174).unwrap().block, Block::Constants);
         assert!(classify_bind(0x41, 0x45, 0x49, 0x1000, 0x80, 0x80).is_none());
         assert!(classify_bind(0, 0x45, 0, 0x1000, 0x80, 0x80).is_none(), "an uninterned handle never matches");
+    }
+
+    #[test]
+    fn default_shadow_constants_require_the_current_worker_record_and_full_bind() {
+        let image = 0x100000;
+        let ctx = 0x200000;
+        let bind = CpuBind { block: Block::Constants, handle: 0x1011, ptr: 0x300000, size: 0x174, stride: 0x174 };
+        let word = ctx + 0x1E840 + 32 * 1028;
+        let key = (image, ctx, bind.slot());
+        let resolve = || default_shadow_constants(image, ctx, bind.handle, word, bind.ptr);
+        assert_eq!(resolve(), None);
+        BINDS.with_borrow_mut(|b| b.insert(key, bind));
+        assert_eq!(resolve(), Some(bind.ptr));
+        assert_eq!(default_shadow_constants(image + 1, ctx, bind.handle, word, bind.ptr), None);
+        assert_eq!(default_shadow_constants(image, ctx + 8, bind.handle, word + 8, bind.ptr), None);
+        assert_eq!(default_shadow_constants(image, ctx, bind.handle ^ 1, word, bind.ptr), None);
+        assert_eq!(default_shadow_constants(image, ctx, bind.handle, word + 32, bind.ptr), None);
+        assert_eq!(default_shadow_constants(image, ctx, bind.handle, word, bind.ptr + 8), None);
+        assert_eq!(default_shadow_constants(image, 0, bind.handle, word, bind.ptr), None);
+        assert_eq!(default_shadow_constants(image, usize::MAX, bind.handle, word, bind.ptr), None);
+        assert_eq!(default_shadow_constants(image, ctx, 0, word, bind.ptr), None);
+        for stale in [
+            CpuBind { block: Block::Rows, ..bind },
+            CpuBind { size: 2 * bind.size, ..bind },
+            CpuBind { stride: 4, ..bind },
+            CpuBind { ptr: 0, ..bind },
+        ] {
+            BINDS.with_borrow_mut(|b| b.insert(key, stale));
+            assert_eq!(default_shadow_constants(image, ctx, bind.handle, word, stale.ptr), None);
+        }
+        BINDS.with_borrow_mut(|b| b.remove(&key));
     }
 
     #[test]

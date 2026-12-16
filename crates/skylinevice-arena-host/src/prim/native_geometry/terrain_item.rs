@@ -45,17 +45,32 @@ fn validate_owner(mem: &dyn TitleMemory, item: usize, source: InlineBuffer) -> R
 }
 
 /// 0091EAA4..0091EB6A publishes section 1 independently of the tile rows.
-/// VS5146 reads the page constants without the other two terrain sections.
+/// CS2319 and VS5146 can also follow the 00920CA0 miss path. Require
+/// the actual 0091F338 publication on this worker before reading its default.
 pub(super) fn shadow_constants(
-    mem: &dyn TitleMemory, ctx: usize, slot: u16,
+    mem: &dyn TitleMemory, image: usize, ctx: usize, slot: u16,
 ) -> Result<[u8; 0x174]> {
     let word = section_word(mem, ctx, 1, slot)?;
-    let item = structured_owner(ctx, slot, word).context("missing shadow terrain item")?;
-    let source = structured_source(ctx, slot, word).context("missing shadow page constants")?;
-    validate_owner(mem, item, source)?;
+    let ptr = if let Some(item) = structured_owner(ctx, slot, word) {
+        let source = structured_source(ctx, slot, word).context("missing shadow page constants")?;
+        validate_owner(mem, item, source)?;
+        source.ptr
+    } else {
+        let handle = mem.u16_at(mem.global(SEMANTICS[1]))?;
+        let default_ptr = mem.global_ptr(0x0C36_F588)?;
+        let ptr = crate::startup_terrain_raster::pass::default_shadow_constants(
+            image, ctx, handle, word, default_ptr,
+        ).with_context(|| format!(
+            "missing shadow terrain item or default A{slot} ctx={ctx:#x} word={word:#x} default={default_ptr:#x}"
+        ))?;
+        observe_once("shadow terrain default", u64::from(slot), || {
+            format!("0091F338 A{slot} ctx={ctx:#x} word={word:#x} ptr={ptr:#x}")
+        });
+        ptr
+    };
     let mut row = [0; 0x174];
-    source.ptr.checked_add(row.len()).context("shadow page range overflow")?;
-    mem.read_gpu_input(source.ptr, &mut row)?;
+    ptr.checked_add(row.len()).context("shadow page range overflow")?;
+    mem.read_gpu_input(ptr, &mut row)?;
     Ok(row)
 }
 
