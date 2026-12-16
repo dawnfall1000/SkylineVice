@@ -1,0 +1,152 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "94a953eb7df73f21120cf78c1d887950d27781ad",
+  "sources": {
+    "3a2295950f42": [
+      "docs/engine/boundary-coverage/live-anykyty/reveal138-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "00932BB0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9661360,
+      "stock": "554889e54157415641545348833dfd70",
+      "requests": [
+        {
+          "name": "PublishSceneConstantsAndLaneTextures",
+          "comment": "00932C32 checks C167830 owner+248 and +8. Inactive 42B234AF uses E769EE8, 0165AF8A is unpublished. Active first texture indexes owner+248 with signed E6B6FEC and second uses owner+2E8. Both dereference wrapper+8.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "3a2295950f42:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00933B32",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9665330,
+      "stock": "4c8b35c78aa40b48833d5761ab090044",
+      "requests": [
+        {
+          "name": "LoadRotatingSkinTableForScene",
+          "comment": "C37C600 rotating table supplies the read-only B2D1C3BC scene view via child+28, semantic word C37C5EA.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "3a2295950f42:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00933DFE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9666046,
+      "stock": "4c8b35136da40b48833d8b5eab090044",
+      "requests": [
+        {
+          "name": "LoadRotatingHairConstantsForScene",
+          "comment": "C37AB18 rotating row supplies 128-byte 124C2194 constants via C37AB04. Also used for inherited F8.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "3a2295950f42:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "012059F0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18913776,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "RunDeferredGbufferFillComputeJob_74",
+          "comment": "First count dispatch uses BF6DFA0+8 and B9AAAF4. Mounted tiled_lighting CS2702 clears one uint per lane below count via BF6DF98. Separate from pass 2 and AF2A0 lists. Reveal reads 72161051 via B9AAA82.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "3a2295950f42:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0252BDFE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 38993406,
+      "stock": "43813c99ae67323a740a49ffc34c39de",
+      "requests": [
+        {
+          "name": "MatchEyeCapFlagClearTechnique",
+          "comment": "Lookup hash 3A3267AE for B9AAAF4 on tiled_lighting. Mounted CS2702 stores zero below s2 at group*64+lane.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "3a2295950f42:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0299DE70",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 43654768,
+      "stock": "554889e55350803d0343e20b004889fb",
+      "requests": [
+        {
+          "name": "InitRtdirectionalshadowsEffect",
+          "comment": "0299E079 and 0299E09F publish semantic words 42B234AF and 0165AF8A at +30E and +31E for the C167830 owner. See 00932C32 for selection.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "3a2295950f42:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "04200189",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69222793,
+      "stock": "e882ba66ff4883c410488b15ffddd607",
+      "requests": [
+        {
+          "name": "CreateEyeCapFlagBufferRoot",
+          "comment": "Key 0077002A spans planner passes 42..119. BF6DFA0 root with four-byte flags, BF6DF98 writer created at 042001BE. Sampled record at root+28.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "3a2295950f42:5"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -15598,7 +15598,9 @@ va	name	kind
 00933580	BindRetailCpuStructuredBuffer	function
 00933917	call_sceKernelWaitSema_933917	code
 009339C0	BindPhaseInputsAndRotatingConstantBank	function
+00933B32	LoadRotatingSkinTableForScene	code
 00933CE9	LoadSharedDictionarySampleId	code
+00933DFE	LoadRotatingHairConstantsForScene	code
 0093422F	BindSkinWorkspaceOneView	code
 00934323	BindSkinWorkspaceThreeView	code
 0093439D	BindStructuredSlot66View	code
@@ -62374,6 +62376,7 @@ va	name	kind
 0252BD0C	call___stack_chk_fail_252bd0c	code
 0252BD20	InitializeDeferredTiledModeTwoResources	function
 0252BD34	reference___stack_chk_guard_252bd34	code
+0252BDFE	MatchEyeCapFlagClearTechnique	code
 0252BFE3	LoadSceneReadSemanticTable	code
 0252BFFB	ReadTiledClassZeroSemantic	code
 0252C004	StoreTiledClassZeroId	code
@@ -115599,6 +115602,7 @@ va	name	kind
 041FF8AA	call_scePthreadSelf_41ff8aa	code
 041FF8CB	call_scePthreadSelf_41ff8cb	code
 041FFF09	reference___stack_chk_guard_41fff09	code
+04200189	CreateEyeCapFlagBufferRoot	code
 042001E6	call___stack_chk_fail_42001e6	code
 0420079D	call_memcpy_420079d	code
 04200989	call_memcpy_4200989	code

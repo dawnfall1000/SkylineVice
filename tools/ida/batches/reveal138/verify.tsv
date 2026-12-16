@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00932BB0	PublishSceneConstantsAndLaneTextures	00932BB0	ELF_BYTES_MATCH	PASS
+00933B32	LoadRotatingSkinTableForScene	00933B32	ELF_BYTES_MATCH	PASS
+00933DFE	LoadRotatingHairConstantsForScene	00933DFE	ELF_BYTES_MATCH	PASS
+012059F0	RunDeferredGbufferFillComputeJob_74	012059F0	ELF_BYTES_MATCH	PASS
+0252BDFE	MatchEyeCapFlagClearTechnique	0252BDFE	ELF_BYTES_MATCH	PASS
+0299DE70	InitRtdirectionalshadowsEffect	0299DE70	ELF_BYTES_MATCH	PASS
+04200189	CreateEyeCapFlagBufferRoot	04200189	ELF_BYTES_MATCH	PASS
