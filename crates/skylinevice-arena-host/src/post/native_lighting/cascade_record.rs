@@ -1213,6 +1213,11 @@ pub enum InputUse {
         path: ResourcePath,
         sample: MountedSample,
     },
+    /// CS124 reads the resident mip suffix through the shared image tracker.
+    StreamedSample {
+        path: ResourcePath,
+        sample: super::record::StreamedLightSample,
+    },
     Ring {
         path: ResourcePath,
         slice: RingSlice,
@@ -1281,6 +1286,8 @@ pub enum InputUse {
 pub(super) fn scene_input_admitted(program: ShadowProgram, usage: &InputUse) -> bool {
     use ClassifierKernel::{UnifiedClearRaster, UnifiedClearRay};
     match usage {
+        InputUse::StreamedSample { .. } =>
+            program == ShadowProgram::Classifier(ClassifierKernel::BalanceCost),
         InputUse::SceneImage { write, .. } => match program {
             ShadowProgram::Classifier(UnifiedClearRaster | UnifiedClearRay) => true,
             ShadowProgram::Classifier(_) | ShadowProgram::Reveal(_) => !*write,
@@ -1306,6 +1313,7 @@ impl InputUse {
             | Self::SceneBuffer { path, .. }
             | Self::Feedback { path, .. }
             | Self::MountedSample { path, .. }
+            | Self::StreamedSample { path, .. }
             | Self::Ring { path, .. }
             | Self::RingTexel { path, .. }
             | Self::Planes { path, .. } => path,
@@ -1788,9 +1796,14 @@ fn classifier_texture_matches(usage: &InputUse, source: &super::record::Access) 
     else {
         return false;
     };
-    if *owner == crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER {
-        let InputUse::MountedSample { sample, .. } = usage else {
-            return false;
+    if matches!(*owner, crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER
+        | sv_prim::startup_prim_texfamily::STREAMED_OWNER)
+    {
+        let captured = match usage {
+            InputUse::MountedSample { sample, .. } if validate_mounted_access(&sample.access).is_ok() =>
+                &sample.access,
+            InputUse::StreamedSample { sample, .. } => sample.access(),
+            _ => return false,
         };
         let Access::Image {
             publication: actual,
@@ -1808,12 +1821,11 @@ fn classifier_texture_matches(usage: &InputUse, source: &super::record::Access) 
                 },
             dimensions: d,
             ..
-        } = &sample.access
+        } = captured
         else {
             return false;
         };
-        return validate_mounted_access(&sample.access).is_ok()
-            && actual == publication
+        return actual == publication
             && o == owner
             && i == image
             && v == view
@@ -2240,6 +2252,25 @@ fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> 
                     && Arc::ptr_eq(&buffer.lease, &binding.lease),
                 "scene buffer {hash:08x} binding/range/lease mismatch"
             );
+        }
+        (
+            InputUse::StreamedSample { sample, .. },
+            Resource::Image {
+                info, format, storage: false, dim: sv_shader::ImageDim::D2,
+                arrayed: false, multisampled: false, mip_count, ..
+            },
+        ) => {
+            let super::record::Access::Image {
+                binding: startup_reader_chokes::NativeBinding::Image {
+                    view, format: f, range, lease, ..
+                }, ..
+            } = sample.access() else {
+                bail!("invalid streamed light sample")
+            };
+            ensure!(*view == info.image_view && *f == format && range.level_count == mip_count
+                && info.image_layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+                && Arc::ptr_eq(lease, &binding.lease),
+                "CS124 streamed view, mip suffix or lease mismatch");
         }
         (
             InputUse::MountedSample { sample, .. },
@@ -3440,6 +3471,7 @@ fn preflight_dependencies(
                     "uninitialized buffer is not owned by this classifier invocation"
                 );
             }
+            InputUse::StreamedSample { sample, .. } => sample.preflight(image_base, queue_family)?,
             InputUse::MountedSample { sample, .. } => {
                 validate_mounted_access(&sample.access)?;
                 ensure!(
@@ -3874,6 +3906,7 @@ fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
             | InputUse::SceneImage { image, .. } => &image.lease,
             InputUse::SceneBuffer { buffer, .. } | InputUse::Feedback { buffer, .. } => &buffer.lease,
             InputUse::MountedSample { sample, .. } => sample.lease(),
+            InputUse::StreamedSample { sample, .. } => sample.lease(),
             InputUse::Ring { slice, .. } => &slice.lease,
             InputUse::Planes { upload, .. } => {
                 (rec.retain)(upload.clone())?;
@@ -3932,6 +3965,7 @@ fn transition_inputs(
             // FrameRing flushes non-coherent ranges before submit. Its lease pins
             // actual bytes; implicit host-write submission visibility applies.
             InputUse::MountedSample { .. } => {} // already uploaded; never UNDEFINED-discard it
+            InputUse::StreamedSample { sample, .. } => sample.apply(rec, image_base)?,
             InputUse::Ring { .. } | InputUse::RingTexel { .. } | InputUse::Planes { .. } => {}
             InputUse::Buffer {
                 span,

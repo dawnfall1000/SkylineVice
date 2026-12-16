@@ -592,6 +592,92 @@ impl Access {
     }
 }
 
+/// CS124 reads the resident suffix captured with the light. A partial upload
+/// retains its own layout evidence outside the regular image tracker.
+#[derive(Clone)]
+pub(crate) struct StreamedLightSample {
+    access: Access,
+    family: u32,
+}
+
+impl StreamedLightSample {
+    pub(crate) fn new(frame: FrameIdentity, access: &Access, family: u32) -> Result<Self> {
+        access.validate(frame)?;
+        ensure!(
+            !matches!(family, vk::QUEUE_FAMILY_IGNORED | vk::QUEUE_FAMILY_EXTERNAL | vk::QUEUE_FAMILY_FOREIGN_EXT),
+            "CS124 streamed sample needs a local queue family"
+        );
+        let Access::Image {
+            binding: NativeBinding::Image {
+                owner,
+                role: chokes::ImageRole::Sampled,
+                extent,
+                range,
+                dimensions: native,
+                ..
+            },
+            dimensions,
+            stage,
+            access: mask,
+            layout,
+            reads_old: true,
+            ..
+        } = access else {
+            bail!("CS124 streamed sample needs a sampled image with prior contents")
+        };
+        // Access::validate checked effective usage, handles and normalized
+        // range bounds against dimensions. Tie those bounds to this lease.
+        ensure!(
+            *owner == sv_prim::startup_prim_texfamily::STREAMED_OWNER
+                && extent.depth == 1
+                && range.aspect_mask == vk::ImageAspectFlags::COLOR
+                && range.base_array_layer == 0
+                && range.layer_count == 1 && native.1 == 1
+                && range.level_count != vk::REMAINING_MIP_LEVELS
+                && range.base_mip_level.checked_add(range.level_count) == Some(native.0)
+                && *dimensions == [native.0, native.1],
+            "CS124 streamed sample requires the resident color 2D mip suffix and matching backing dimensions"
+        );
+        ensure!(
+            *stage == vk::PipelineStageFlags2::COMPUTE_SHADER
+                && *mask == vk::AccessFlags2::SHADER_SAMPLED_READ
+                && *layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            "CS124 streamed sample requires a compute-only sampled read"
+        );
+        Ok(Self { access: access.clone(), family })
+    }
+
+    pub(crate) fn access(&self) -> &Access {
+        &self.access
+    }
+
+    pub(crate) fn lease(&self) -> &Lease {
+        self.access.lease()
+    }
+
+    fn partial_binding(&self, image_key: usize) -> Result<Option<&NativeBinding>> {
+        let Access::Image { binding: binding @ NativeBinding::Image { image, .. }, .. } = &self.access
+        else { bail!("missing CS124 streamed image") };
+        Ok(chokes::partial_compute_views(image_key, [*image])?[0].then_some(binding))
+    }
+
+    pub(crate) fn preflight(&self, image_key: usize, family: u32) -> Result<()> {
+        ensure!(family == self.family, "CS124 streamed sample queue family changed");
+        if self.partial_binding(image_key)?.is_some() {
+            return Ok(());
+        }
+        self.access.preflight_read(image_key, &[])
+    }
+
+    pub(crate) fn apply(&self, rec: &mut Recording<'_>, image_key: usize) -> Result<()> {
+        if let Some(binding) = self.partial_binding(image_key)? {
+            return chokes::use_image(rec, image_key, binding, chokes::ImageUse::ComputeSampled);
+        }
+        self.access.preflight_read(image_key, &[])?;
+        self.access.apply(rec, image_key)
+    }
+}
+
 fn validate_accesses(frame: FrameIdentity, accesses: &[Access]) -> Result<()> {
     for access in accesses {
         access.validate(frame)?;
@@ -1753,3 +1839,133 @@ mod gpu_fixture;
 #[cfg(test)]
 #[path = "record_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod streamed_light_tests {
+    use super::*;
+    use ash::vk::Handle;
+    use sv_prim::startup_prim_texfamily as tex;
+
+    const FRAME: FrameIdentity = FrameIdentity { view: 3, selected_scene_row: 19, publication: 41 };
+
+    fn resident_suffix() -> Access {
+        Access::Image {
+            publication: Publication { frame: FRAME, generation: 7 },
+            binding: NativeBinding::Image {
+                owner: tex::STREAMED_OWNER,
+                role: chokes::ImageRole::Sampled,
+                image: vk::Image::from_raw(1),
+                view: vk::ImageView::from_raw(2),
+                format: vk::Format::R8G8B8A8_UNORM,
+                extent: vk::Extent3D { width: 32, height: 32, depth: 1 },
+                usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST,
+                range: vk::ImageSubresourceRange::default()
+                    .aspect_mask(vk::ImageAspectFlags::COLOR)
+                    .base_mip_level(2)
+                    .level_count(4)
+                    .layer_count(1),
+                dimensions: (6, 1),
+                clear: None,
+                lease: Arc::new(1u8),
+            },
+            dimensions: [6, 1],
+            stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+            access: vk::AccessFlags2::SHADER_SAMPLED_READ,
+            layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            reads_old: true,
+        }
+    }
+
+    #[test]
+    fn streamed_suffix_preserves_publication_lease_and_exact_range() -> Result<()> {
+        let access = resident_suffix();
+        let sample = StreamedLightSample::new(FRAME, &access, 0)?;
+        assert!(Arc::ptr_eq(access.lease(), sample.lease()));
+        assert_eq!(access.publication(), sample.access().publication());
+        let Access::Image { binding: NativeBinding::Image { range, .. }, .. } = sample.access()
+        else { unreachable!() };
+        assert_eq!((range.base_mip_level, range.level_count), (2, 4));
+        assert!(sample.preflight(0, 1).is_err());
+        for family in [vk::QUEUE_FAMILY_IGNORED, vk::QUEUE_FAMILY_EXTERNAL, vk::QUEUE_FAMILY_FOREIGN_EXT] {
+            assert!(StreamedLightSample::new(FRAME, &access, family).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn streamed_sample_rejects_stale_publication_or_non_compute_read() {
+        let mut a = resident_suffix();
+        assert!(StreamedLightSample::new(FrameIdentity { publication: 42, ..FRAME }, &a, 0).is_err());
+        let Access::Image { publication, .. } = &mut a else { unreachable!() };
+        publication.generation = 0;
+        assert!(StreamedLightSample::new(FRAME, &a, 0).is_err());
+        for case in 0..4 {
+            let mut a = resident_suffix();
+            let Access::Image { stage, access, layout, reads_old, .. } = &mut a else { unreachable!() };
+            match case {
+                0 => *stage |= vk::PipelineStageFlags2::FRAGMENT_SHADER,
+                1 => *access |= vk::AccessFlags2::SHADER_WRITE,
+                2 => *layout = vk::ImageLayout::GENERAL,
+                _ => *reads_old = false,
+            }
+            assert!(StreamedLightSample::new(FRAME, &a, 0).is_err(), "case {case}");
+        }
+    }
+
+    #[test]
+    fn streamed_sample_requires_real_color_2d_view_and_native_bounds() {
+        for case in 0..13 {
+            let mut a = resident_suffix();
+            let Access::Image {
+                binding: NativeBinding::Image {
+                    owner, role, view, extent, usage, range, dimensions: native, ..
+                },
+                dimensions,
+                ..
+            } = &mut a else { unreachable!() };
+            match case {
+                0 => *owner = tex::PLACEHOLDER_OWNER,
+                1 => *owner = crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER,
+                2 => *role = chokes::ImageRole::Color,
+                3 => *view = vk::ImageView::null(),
+                4 => extent.depth = 2,
+                5 => *usage = vk::ImageUsageFlags::TRANSFER_DST,
+                6 => range.level_count = 5,
+                7 => range.aspect_mask = vk::ImageAspectFlags::DEPTH,
+                8 => native.0 = 5,
+                9 => {
+                    native.1 = 2;
+                    dimensions[1] = 2;
+                    range.layer_count = 2;
+                }
+                10 => range.level_count = 3,
+                11 => {
+                    native.1 = 2;
+                    dimensions[1] = 2;
+                }
+                _ => range.base_array_layer = 1,
+            }
+            assert!(StreamedLightSample::new(FRAME, &a, 0).is_err(), "case {case}");
+        }
+    }
+
+    #[test]
+    fn partial_upload_is_the_only_untracked_suffix_admitted() -> Result<()> {
+        let key = 0x1240_1170;
+        let handle = vk::Image::from_raw(0x1240_1170_0517);
+        let mut a = resident_suffix();
+        let Access::Image { binding: NativeBinding::Image { image, .. }, .. } = &mut a
+        else { unreachable!() };
+        *image = handle;
+        let sample = StreamedLightSample::new(FRAME, &a, 3)?;
+        assert!(sample.preflight(key, 3).is_err());
+        chokes::adopt_partial_upload(key, handle)?;
+        let admitted = sample.preflight(key, 3);
+        let foreign = sample.preflight(key, 4);
+        chokes::forget_vk_image(key, handle)?;
+        admitted?;
+        assert!(foreign.is_err());
+        assert!(sample.preflight(key, 3).is_err());
+        Ok(())
+    }
+}

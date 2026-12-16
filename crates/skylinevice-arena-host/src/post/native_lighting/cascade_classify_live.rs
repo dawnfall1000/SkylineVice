@@ -826,36 +826,55 @@ impl<'a> Packer<'a> {
     }
 }
 
-/// CS124's mounted light textures as array elements (one use per element). Only immutable
-/// mounted-TXD textures have an admissible read without a producer receipt.
+/// CS124 light texture array. Retain the selected view and its publication per element.
 fn texture_element(
     frame: FrameIdentity,
     family: u32,
     d: &sv_shader::Descriptor,
     texture: &super::record::Access,
 ) -> Result<(Binding, InputUse)> {
+    ensure!(
+        !d.writable && matches!(d.kind, DescKind::SampledImage {
+            dim: sv_shader::ImageDim::D2, arrayed: false, ms: false, ..
+        }),
+        "CS124 light texture requires a read-only 2D sample, got {d:?}"
+    );
     let mut access = texture.clone();
     let super::record::Access::Image {
         binding,
         stage,
+        access: flags,
+        reads_old,
         ..
     } = &mut access
     else {
         bail!("CS124 light texture is a buffer access")
     };
+    // PS344 and CS124 share the source. Narrow a real compute sample only.
+    let compute = vk::PipelineStageFlags2::COMPUTE_SHADER;
+    ensure!(
+        (*stage == compute || *stage == (compute | vk::PipelineStageFlags2::FRAGMENT_SHADER))
+            && *flags == vk::AccessFlags2::SHADER_SAMPLED_READ && *reads_old,
+        "CS124 light texture requires a compute sampled read, got {stage:?} {flags:?}"
+    );
+    *stage = compute;
     let NativeBinding::Image { owner, lease, .. } = &*binding else {
         bail!("CS124 light texture is a buffer binding")
     };
-    ensure!(
-        *owner == crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER,
-        "CS124 light texture owner {owner:?} is not an immutable mounted TXD sample: no producer \
-         receipt for its contents"
-    );
+    let owner = *owner;
     let lease = lease.clone();
     let resource = reveal::mounted_resource(binding, &d.kind)?;
-    // The shared PS344 / CS124 access names COMPUTE|FRAGMENT; this use is the compute read.
-    *stage = vk::PipelineStageFlags2::COMPUTE_SHADER;
-    let sample = MountedSample::from_classifier_access(frame, &access, family)?;
+    let usage = match owner {
+        crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER => InputUse::MountedSample {
+            path: d.source.clone(),
+            sample: MountedSample::from_classifier_access(frame, &access, family)?,
+        },
+        sv_prim::startup_prim_texfamily::STREAMED_OWNER => InputUse::StreamedSample {
+            path: d.source.clone(),
+            sample: super::record::StreamedLightSample::new(frame, &access, family)?,
+        },
+        _ => bail!("CS124 light texture owner {owner:?} has no producer receipt for its contents"),
+    };
     Ok((
         Binding {
             resource,
@@ -863,10 +882,7 @@ fn texture_element(
             binding: d.binding,
             source: d.source.clone(),
         },
-        InputUse::MountedSample {
-            path: d.source.clone(),
-            sample,
-        },
+        usage,
     ))
 }
 

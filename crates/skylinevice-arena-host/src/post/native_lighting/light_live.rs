@@ -135,6 +135,7 @@ impl SourceResources<CpuSource> for Sources<'_> {
                 image,
                 owner,
                 role,
+                lease,
                 ..
             } = &binding
             else {
@@ -151,8 +152,9 @@ impl SourceResources<CpuSource> for Sources<'_> {
                 // normal record. Its retained image pins the allocation.
                 let backing = tex::resolve_backing(self.image, p)
                     .context("missing streamed light backing")?;
+                let expected: startup_reader_chokes::Lease = backing.image.clone();
                 ensure!(
-                    backing.image.image == *image,
+                    backing.image.image == *image && Arc::ptr_eq(lease, &expected),
                     "streamed light backing changed"
                 );
                 backing.generation
@@ -1366,7 +1368,15 @@ fn classifier_n1(
         .iter()
         .map(|r| match r.texture0.as_ref().map(|t| &t.native) {
             None => Ok(None),
-            Some(CpuSource::Sampled(a, _)) => Ok(Some(a.clone())),
+            Some(CpuSource::Sampled(a, shape)) => {
+                if matches!(a, Access::Image { binding: NativeBinding::Image {
+                    owner: sv_prim::startup_prim_texfamily::STREAMED_OWNER, ..
+                }, .. }) {
+                    ensure!(*shape == Some(vk::ImageViewType::TYPE_2D),
+                        "CS124 streamed light texture needs a 2D view, got {shape:?}");
+                }
+                Ok(Some(a.clone()))
+            }
             // Only resource2 carries acceleration selections (Sources above).
             Some(CpuSource::PendingAcceleration) => {
                 anyhow::bail!("CS124 texture0 is an unresolved acceleration selection")

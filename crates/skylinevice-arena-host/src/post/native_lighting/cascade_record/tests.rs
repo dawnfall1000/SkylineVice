@@ -528,8 +528,7 @@ fn shadow_tracked_contents_need_every_selected_mip_and_layer_not_a_write_label()
     .unwrap();
 }
 
-#[test]
-fn shadow_mounted_texture_join_keeps_generation_ranges_leases_and_readonly_role() {
+fn light_sample_source() -> (super::super::interface::FrameIdentity, super::super::record::Access) {
     use super::super::{
         interface::FrameIdentity,
         record::{Access, Publication},
@@ -572,6 +571,63 @@ fn shadow_mounted_texture_join_keeps_generation_ranges_leases_and_readonly_role(
         layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
         reads_old: true,
     };
+    (frame, source)
+}
+
+#[test]
+fn cs124_streamed_join_keeps_the_selected_mip_suffix_and_lease() -> Result<()> {
+    use super::super::record::{Access, StreamedLightSample};
+    use startup_reader_chokes::NativeBinding;
+    let (frame, mut source) = light_sample_source();
+    let Access::Image { binding: NativeBinding::Image {
+        owner, range, dimensions, usage, lease, ..
+    }, .. } = &mut source else { unreachable!() };
+    *owner = sv_prim::startup_prim_texfamily::STREAMED_OWNER;
+    *dimensions = (3, 1);
+    range.level_count = 2;
+    *usage |= vk::ImageUsageFlags::TRANSFER_DST;
+    let lease = lease.clone();
+    let path = ResourcePath::user(4, 0x10);
+    let input = InputUse::StreamedSample {
+        path: path.clone(),
+        sample: StreamedLightSample::new(frame, &source, 7)?,
+    };
+    assert!(scene_input_admitted(ShadowProgram::Classifier(ClassifierKernel::BalanceCost), &input));
+    assert!(!scene_input_admitted(ShadowProgram::Classifier(ClassifierKernel::ClassifyTiles), &input));
+    assert!(classifier_texture_matches(&input, &source));
+    let mut b = Binding {
+        source: path, binding: 2, lease,
+        resource: Resource::Image {
+            info: vk::DescriptorImageInfo::default()
+                .image_view(vk::ImageView::from_raw(2))
+                .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+            format: vk::Format::R8_UNORM, comp: Comp::Float, dim: sv_shader::ImageDim::D2,
+            storage: false, arrayed: false, multisampled: false, mip_count: 2,
+        },
+    };
+    validate_one(&b, &input, &StorageWrites::default())?;
+    if let Resource::Image { mip_count, .. } = &mut b.resource {
+        *mip_count = 3;
+    }
+    assert!(validate_one(&b, &input, &StorageWrites::default()).is_err());
+    if let Access::Image { publication, binding: NativeBinding::Image { lease, .. }, .. } = &mut source {
+        publication.generation += 1;
+        assert!(Arc::strong_count(lease) >= 3);
+    }
+    assert!(!classifier_texture_matches(&input, &source));
+    if let Access::Image { publication, binding: NativeBinding::Image { lease, .. }, .. } = &mut source {
+        publication.generation -= 1;
+        *lease = Arc::new(1u8);
+    }
+    assert!(!classifier_texture_matches(&input, &source));
+    Ok(())
+}
+
+#[test]
+fn shadow_mounted_texture_join_keeps_generation_ranges_leases_and_readonly_role() {
+    use super::super::record::Access;
+    use startup_reader_chokes::NativeBinding;
+    let (frame, source) = light_sample_source();
     source.validate(frame).unwrap();
     validate_mounted_access(&source).unwrap();
     // Production packing must work without locking a renderer or a live GPU.
