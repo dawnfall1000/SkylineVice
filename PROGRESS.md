@@ -8,10 +8,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [rdpsample](tools/ida/batches/rdpsample/README.md) pin a0b190f4. Three sites verified on reopen. Eight query copies refreshed, Zword revision 117.
-- **Latest boot** City107 reached lighting generation 432 with caster stage 1-6423 skipped and wind diagnostics. Six shared classifier bindings resolved. Loading art at 105 s. All 180 tiled draws omitted. No device loss reported in 140 s.
+- **Canonical IDA** [lightgrid](tools/ida/batches/lightgrid/README.md) pin bfcec3a0. Three light-grid sites and [five classifier sites](tools/ida/batches/classifierlock/README.md) verified on reopen. Eight query copies refreshed, Zword revision 117.
+- **Latest boot** City109 reached lighting generation 428 with caster stage 1-6423 skipped and wind diagnostics. Four classifier stages prepared. CS123 and CS124 still lack inputs. Loading art at 105 s, all 180 tiled draws omitted. No device loss reported in 140 s.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,271/5,116 (63.94%) PE isolation on the reviewed City107 pair, 1,845 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,603 anchored entries.
+- **Coverage** 3,272/5,116 (63.96%) PE isolation on the reviewed City109 pair, 1,844 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,611 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Follow the PO-13 scene tuple through its by-reference calls and swaps. Verify projection, previous frame, motion conventions, exposure and output identity before RSF evaluation. Check the LUT reader, CS1447, rollover replay and keyed buffers.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,15 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City109 [storage texel and light grid](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city109-storage-texel-and-light-grid)
+- CS130 prepared with the C126 float texel view. CS124 accepted A178 and its stride. Four stages prepared. CS123 and CS124 still missing six and nine bindings respectively, so no classifier dispatch.
+- 150 release tests plus both mounted tests and 257 census tests passed. Gate 994 imports, 1,071 exports, none unresolved. Verified 0113D4BE brings isolation to 3,272/5,116.
+- Sampled present logged at 1254. Loading art at 105 s with the caster skip. The same 145 draws lack 30 tiled inputs, 180 omitted total. See target/ps5-kyty-city109.log.err and target/city109-bindings.json.
+
+### 2026-12-16 — City108 [feedback and constants](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city108-feedback-and-constants)
+- Stock 0643AA30 selected cursor 2 and published the constructor value 1.0. CS123 accepted the 240-byte class-3 aux row. Mounted CS130 required a writable float texel descriptor.
+- 148 release and two mounted tests passed. Gate 994 imports, 1,071 exports, none unresolved. Census 3,271/5,116. Diagnostic caster skip, loading art at 105 s. See target/ps5-kyty-city108.log.err.
 
 ### 2026-12-16 — City107 [shared classifier inputs](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city107-shared-classifier-inputs)
 - CS124 and CS130 joined A153, B154 and B182. CS130 still needs the C126 completion receipt. Row 88 awaits a completed writer. Three stages prepared, no classifier dispatch.

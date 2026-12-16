@@ -347,3 +347,18 @@ at 00929407 selects one of two 384 by 16 byte structured buffers created
 by 02522950. The current graphics publication for 8B4F7D5F must match
 one root's +28h record. Matching the native buffer, range, base and stride
 prevents a stale row 22 selection from silently overriding a later bind.
+
+City109 selector 2 prepared four of six stages. CS130 accepted C126 and
+CS124 accepted A178 including its stride. The first CS123/124 preparation
+still reported the following unresolved slots. The two A slots also
+lack strides. Both stages are required before the sequence can record.
+
+| Stage | Remaining binding failures |
+|---|---|
+| CS123 | D124, B529, B619, B499, B484, D122 |
+| CS124 | B619, B529, B628, B625, B626, A623, A624, B627, D125 |
+
+The common B619 gate was false, so stock keeps its prior slot. B529 is
+1A24A439. The first D124 lookup returned an empty binding. No substitute
+image was installed. Row 88 read the constructor seed again. A retired
+CS130 write remains unverified.
