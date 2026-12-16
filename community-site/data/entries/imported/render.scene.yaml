@@ -1791,6 +1791,32 @@
         va: "0x036DD0C0"
   evidence:
     level: unreviewed
+- id: fn.set-viewport-from-normalized-rect
+  name: SetViewportFromNormalizedRect
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.scene
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036DD1C0"
+  evidence:
+    level: unreviewed
+- id: fn.store-viewport-rect-and-derived-vectors
+  name: StoreViewportRectAndDerivedVectors
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.scene
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036DD280"
+  evidence:
+    level: unreviewed
 - id: fn.build-frame-stage-list
   name: BuildFrameStageList
   aliases:

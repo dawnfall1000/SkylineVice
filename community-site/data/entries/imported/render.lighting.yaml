@@ -170,6 +170,19 @@
         va: "0x062F417A"
   evidence:
     level: unreviewed
+- id: fn.begin-model-kind-render-state-override
+  name: BeginModelKindRenderStateOverride
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.lighting
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062F4FA0"
+  evidence:
+    level: unreviewed
 - id: site.create-post-semaphore-blend-state
   name: CreatePostSemaphoreBlendState
   aliases:

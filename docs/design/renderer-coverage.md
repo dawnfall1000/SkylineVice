@@ -2,6 +2,12 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## City134 configured dimensions
+
+The converted and staged images both use the zero weak callback cell at 0A3E9CC0. The [manifest](../engine/boundary-coverage/covered.tsv) pins it alongside both complete helper bodies and the converter TLS shims. When TLS[-0x28] is null, 05E78239 branches to 05E7825F and takes both configured dimensions. In 06527AB0 the width branch at 06527B37 clears RAX at 06527B4B. The height check at 06527BC1 therefore keeps the configured height. The [tests](../../tools/census/test_caller_block_review.py) corrupt these decisions independently.
+
+The two calls from 0600AFF0 and two from 06AA2950 raise isolation to 3,308/5,116 (64.66%). No other call changed class.
+
 ## City133 viewport guards
 
 The [phase job review](../engine/boundary-coverage/chunks/phase-job-2.tsv) identified two CPU viewport functions. The [manifest](../engine/boundary-coverage/covered.tsv) now pins the null paths, including the converter TLS helpers, in both PE images. Three calls to 036DD1C0 use configured output dimensions when TLS[-0x28] is null. Five calls to 036DD280 update the viewport object before the null check at 036DD32B returns through 036DD38D. The wrapper also depends on the setter, so changing the setter withdraws both entries. The [regression test](../../tools/census/test_caller_block_review.py) mutates the jumps, setter call, return and TLS rejoins.

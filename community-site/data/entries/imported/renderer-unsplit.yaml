@@ -30482,6 +30482,38 @@
         va: "0x06344070"
   evidence:
     level: unreviewed
+- id: site.call-begin-carried-kind3-state
+  name: CallBeginCarriedKind3State
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x06344070"
+    id: fn.draw-compound-proxy-default-path
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0634445B"
+  evidence:
+    level: unreviewed
+- id: site.restore-carried-cascade-state
+  name: RestoreCarriedCascadeState
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x06344070"
+    id: fn.draw-compound-proxy-default-path
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0634464D"
+  evidence:
+    level: unreviewed
 - id: fn.proxy-draw-select-embedded-or-model-transform
   name: ProxyDrawSelectEmbeddedOrModelTransform
   kind: function

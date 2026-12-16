@@ -32241,6 +32241,32 @@
         va: "0x0BE85980"
   evidence:
     level: unreviewed
+- id: data.g-cascade-slice-state-pairs
+  name: g_CascadeSliceStatePairs
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE85B08"
+  evidence:
+    level: unreviewed
+- id: data.g-cascade-state-by-lane
+  name: g_CascadeStateByLane
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE85B68"
+  evidence:
+    level: unreviewed
 - id: data.g-cascadeshadows-processing-effect
   name: g_CascadeshadowsProcessingEffect
   kind: data

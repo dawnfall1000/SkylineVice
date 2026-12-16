@@ -94,6 +94,24 @@ class CallerBlockReview(unittest.TestCase):
                     self.assertIsNone(census.rule_status(rule, self.rb, corrupt))
                     self.assertIsNone(census.rule_status(rule, corrupt, corrupt))
 
+    def test_configured_extent_fallbacks_require_both_branches_and_tls(self):
+        rules = census.load_rules(ROOT / "docs/engine/boundary-coverage/covered.tsv")
+        for entry, sites in (
+            (0x06527AB0, (0x06527B37, 0x06527B4B, 0x06527BC1, 0x0F9BBA99)),
+            (0x05E78140, (0x05E78239, 0x05E7825F, 0x05E78265, 0x0F972E4D)),
+        ):
+            rule = rules[entry]
+            self.assertEqual(census.rule_status(rule, self.rb, self.rs), "callee-stock-guard")
+            for site in (*sites, 0x0A3E9CC0):
+                def corrupt(rva, size):
+                    data = bytearray(self.rs(rva, size))
+                    if rva <= site + SHIFT < rva + len(data):
+                        data[site + SHIFT - rva] ^= 1
+                    return bytes(data)
+                with self.subTest(entry=hex(entry), site=hex(site)):
+                    self.assertIsNone(census.rule_status(rule, self.rb, corrupt))
+                    self.assertIsNone(census.rule_status(rule, corrupt, corrupt))
+
     def test_isolated_detours_and_installed_routes(self):
         for owner, entry, end, jumps in (
             (frame_compute_copies, 0x0318C870, 0x0318E000, {0x0318D69C: 0x0318D894}),

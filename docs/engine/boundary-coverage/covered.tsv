@@ -23,12 +23,12 @@ callee	class	reason	evidence_site	patched_sites	stock_spans
 040D4180	covered-inside	CPU constructor only safe with existing-object storage arm and registry owner installed	chunks/lifecycle-other.tsv:040D4180; director conservative scope	040D425A;01BCB3A0	
 0468DF30	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:0468DF30		
 059AB4B0	stock-ok	Not renderer: allocator/semaphore/event constructor; allocator TLS only	chunks/binds-2.tsv:059AB4B0		
-05E78140	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:05E78140		
+05E78140	stock-guard	Aspect-adjusted distance. Null TLS[-0x28] branches to both configured dimensions at 05E7825F and skips context loads. Weak cell A3E9CC0 is zero.	chunks/phase-job-2.tsv:05E78140		05E7822F:4c8bb0d8ffffff4d85f67424;05E7825F:8b1d1f3894084c8d351c389408;0A3E9CC0:0000000000000000;05E78140:sha256:361:99e9412823ee7e2e22300dab1c8c9f4524eb54a770cc4c53782fed2743e25e9b;0F972E4D:sha256:46:0df48323333600f36eff468d69b62e95bbb0eecf95ef9cf49c063dec1ab4c30c
 0633D990	pending	Stock tail still dereferences context despite five installed inner cuts	chunks/technique-pass.tsv:0633D990; director decision		
 0642FBE0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:0642FBE0		
 064325E0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:064325E0		
 064337A0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:064337A0		
-06527AB0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:06527AB0		
+06527AB0	stock-guard	Unsigned extent test. Null TLS[-0x28] selects configured width and clears RAX at 06527B4B so 06527BC1 keeps configured height. Weak cell A3E9CC0 is zero.	chunks/phase-job-2.tsv:06527AB0		06527B2D:488b80d8ffffff4885c07412;06527B4B:31c0;06527BBE:4885c07412;0A3E9CC0:0000000000000000;06527AB0:sha256:310:825453e8483a3e3880a03c14eb37b55616b4867d1a144c3435e34490b1b832da;0F9BBA99:sha256:46:3f6ff83809ba9a0a3cc47166f989e19aaf56d841ff32e5a384d18779e31dfb5d
 06554720	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:06554720		
 065597C0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:065597C0		
 0671D290	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:0671D290		
