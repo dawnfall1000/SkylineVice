@@ -145185,7 +145185,10 @@ va	kind	text
 0386E5FC	line_rpt	world71i [513b484363c7:4] | BF66C70 is receiver+2D90h. Key 430042, counts 10000h and 20h, flag zero.
 0386E618	line_rpt	world71i [513b484363c7:5] | Tail call with BF66CC0 receiver+2DE0h, key 430042, counts 800h and zero, flag zero.
 0386E631	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0386E638	line_rpt	keys167 [83714d744e51:2] | Save RSI in R14 for optional second buffer. Four direct edges from 0386E5A0 supply 0042003F or 00430042.
 0386E65C	line_rpt	world71r [9a44b7786136:2] | Root at block+8h, stride eight selector 11h. Native alias R32G32_UINT observed for 152000 elements on world71p. CS2906 writes USER4+B0h, CS2907 writes USER2+10h.
+0386E670	line_rpt	keys167 [83714d744e51:3] | Forward caller key via 0386E652 into 0386BC10, stride 8 and prior backing at +8.
+0386E6C9	line_rpt	keys167 [83714d744e51:4] | Nonzero second count at +4 selects stride 14h and prior backing at +18h. R14 preserves the original key.
 0386E739	line_rpt	world71i [513b484363c7:6] | Block+28h gets 24 dwords from 025D58D0 at 0386E730. CS2902 resets three separate 16 byte regions. Indirect reads use root offset 20h.
 0386E757	line_rpt	world71i [513b484363c7:7] | Block+30h receives full raw alias of 96 byte root at +28h. Bound at 062CDF44 via B3D39B2.
 0386E789	line_rpt	world71i [513b484363c7:8] | Block+38h gets 16 dwords from 025D58D0 at 0386E780. CS2902 resets two separate 16 byte regions.
@@ -166896,20 +166899,22 @@ va	kind	text
 040B98CD	line_rpt	r66 [r62-w2-20] Exact row-181 ancestry only.
 040B98F0	line_rpt	BuildHairExtentResourceBank. Shared producer entered from row 180 at 0x0647E376; fault during +0x28 raw-view creation before publication. Shared mode-zero caller is separate; see docs/ps5-row180-hair-resource-tails.md.\nBuildHairExtentResourceBank. Observed entry at 0647E376 in smh-pe.log; static analysis also finds a distinct mode-0 caller. Stock boot stopped before both tails completed. Source: docs/ps5-row180-hair-resource-tails.md.\nr35-r41: Role alias HairExtentBankFactory: Stack arg [rbp+10] mode: 0 -> 040B9C64; nonzero -> keyed factory calls 040B998D/9A21/9B12/9BA6/9BD7 + 025D58D0 at 040B9A7A. r43-j3. [ida-queue-r43-j3.json] [kept existing name BuildHairExtentResourceBank]
 040B9901	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+040B991B	line_rpt	keys167 [83714d744e51:5] | Combine R8D shifted by 16 and ECX. The three direct callers supply low half 003D or 0020.
 040B9925	line_rpt	PublishHairExtentBankMode. Static inference from stock code. Stores outgoing mode byte at shell+7C before the constructors. Source: docs/ps5-row180-hair-resource-tails.md.
 040B9949	line_rpt	r66 [r62-w2-20] Exact row-181 ancestry only.
 040B998D	line_rpt	CallBuildHairPrimaryExtentTarget. Static inference from stock code. +00 keyed W x H target, engine format 11, transient key 002C0020. Source: docs/ps5-row180-hair-resource-tails.md.
 040B99E6	line_rpt	CallBuildHairPrimaryExtentTextureAlias. Static inference from stock code. +08 same backing as +00; deferred while backing remains unmaterialized. Source: docs/ps5-row180-hair-resource-tails.md.
-040B9A21	line_rpt	CallBuildHairExtentTiledBuffer. Static inference from stock code. +10 keyed transient raw root; count derives from W and H. Source: docs/ps5-row180-hair-resource-tails.md.
+040B9A21	line_rpt	CallBuildHairExtentTiledBuffer. Static inference from stock code. +10 keyed transient raw root; count derives from W and H. Source: docs/ps5-row180-hair-resource-tails.md.\nkeys167 [83714d744e51:6] Role/alias: CreateHairExtentFirstKeyedBuffer. | Uses the first R13 key from 040B991B. Key is nonzero for both caller families.
 040B9A4B	line_rpt	CallBuildHairExtentTiledRawAlias. Static inference from stock code. +18 full-range transient alias; static path can queue a deferred view. Source: docs/ps5-row180-hair-resource-tails.md.
 040B9A7A	line_rpt	CallBuildHairExtent64ElementBuffer. Static inference from stock code. +20 immediate 64 x 4-byte root; null source does not prove initialized bytes. Source: docs/ps5-row180-hair-resource-tails.md.
 040B9A9A	line_rpt	CallBuildHairExtentSmallRawAlias. Stock call to shared 0x0135DB40 for the 64-element x 4-byte root full-range raw alias. Reached via first tail in smh-pe.log:1523-1536.
 040B9A9F	line_rpt	ContinueAfterHairExtentSmallRawAlias. Stacked return (PE RVA 0x040C9A9F) in smh-pe.log:1534; not executed. Alias publication at 0x040B9AAF likewise not witnessed.
+040B9AEF	line_rpt	keys167 [83714d744e51:7] | Combine saved R9D shifted by 16 with saved ECX from rbp-6C. Save the new key at rbp-68.
 040B9B12	line_rpt	CallBuildHairTileExtentStorageImage. Static inference from stock code. +30 R8 ceil(W/16) x ceil(H/16) root, stock flags A8; separate from +40. Source: docs/ps5-row180-hair-resource-tails.md.
 040B9B23	line_rpt	hair143 [4d85f2f2180d:7] | Store R8_UNORM tile image at shell+30 with alias +38. Requested zero clear at 040B9AB3..9AE7. The bank retains both views until GPU retirement.
 040B9B6A	line_rpt	CallBuildHairTileExtentTextureAlias. Static inference from stock code. +38 same backing alias of +30, not the independent +40 target. Source: docs/ps5-row180-hair-resource-tails.md.
 040B9BA6	line_rpt	CallBuildHairTileExtentIndependentTarget. Static inference from stock code. +40 separate small R8 root with flags 28, not the +38 alias. Source: docs/ps5-row180-hair-resource-tails.md.
-040B9BD7	line_rpt	CallBuildHairTileExtentTransientBuffer. Static inference from stock code. +48 count is tile-width times tile-height, 4 byte stride; keyed transient root. Source: docs/ps5-row180-hair-resource-tails.md.
+040B9BD7	line_rpt	CallBuildHairTileExtentTransientBuffer. Static inference from stock code. +48 count is tile-width times tile-height, 4 byte stride; keyed transient root. Source: docs/ps5-row180-hair-resource-tails.md.\nkeys167 [83714d744e51:8] Role/alias: CreateHairExtentSecondKeyedBuffer. | Forward the second key through R13 restored at 040B9B8C. Low half 0020 for active direct callers.
 040B9C02	line_rpt	CallBuildHairTileExtentTransientRawAlias. Static inference from stock code. +50 full-range alias of +48; not an observed shader use. Source: docs/ps5-row180-hair-resource-tails.md.
 040B9C33	line_rpt	CallBuildHairExtent8ElementBuffer. Static inference from stock code. +58 immediate 8 x 4-byte root. Source: docs/ps5-row180-hair-resource-tails.md.
 040B9C52	line_rpt	CallBuildHairExtent8ElementRawAlias. Static inference from stock code. +60 second immediate raw alias candidate using shared pool; not reached in boot. Source: docs/ps5-row180-hair-resource-tails.md.
@@ -169389,7 +169394,10 @@ va	kind	text
 041FE140	line_rpt	tileaux [d522e9a5c8f5:15] | Recipe format 3Dh maps to R8_UNORM. The full primary B9AABF0 and storage B9AABF8 are scoped to range 78.
 041FE3FB	line_rpt	tileaux [d522e9a5c8f5:16] | Recipe format 3Dh maps to R8_UNORM. Reduced primary B9AAC00 and storage B9AAC08 span ranges 78 to 85.
 041FE629	line_rpt	r66 [r62-w2-00] [rbx+0xc] = settings+0x138 selects RK/R0 (041FE9FA) vs 0386A690 block (041FF20F) and loop key/release policy.
+041FE633	line_rpt	keys167 [83714d744e51:9] | R15D cleared at 041FE603. Set R15B on zero input to select the nine-step offset.
 041FE6AB	line_rpt	CreateRow180FirstSeededRawBufferAlias. Creates the full-range alias for the 32-byte root at 0x0B9AADB8. Normal native startup reached original return 0x041FE6B0; GPU consumption was not witnessed.
+041FE6C5	line_rpt	keys167 [83714d744e51:10] | 004F0046 plus nine times the R15 boolean yields 004F0046 or 004F004F.
+041FE703	line_rpt	keys167 [83714d744e51:11] | Call 0386BC10 with the computed nonzero key and stride 12. Later reload at 041FE883 requires separate evidence.
 041FF0B9	line_rpt	tilephase [880baa0014c2:12] | 0386A690 uses key 0050004F and format 3E. The R8_UINT wrapper is stored to B9AACA0 at 041FF146.
 041FF191	line_rpt	tilephase [880baa0014c2:13] | 0386A690 uses key 0050004F and format 2A. The R32_UINT wrapper is stored to B9AACF0 at 041FF206.
 041FF2FF	line_rpt	LoadRow180ShadowMaskPreviousRootBank. Live row 180 stop at index zero. Begins CPU replacement of the prior root at 0x0B9AAD40 + 8*i, not a GPU recorder.

@@ -1,0 +1,212 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "f4d8074e35894138382b074839310674d7084abc",
+  "sources": {
+    "83714d744e51": [
+      "docs/engine/boundary-coverage/live-anykyty/keys167-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0386E638",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59188792,
+      "stock": "4989f64889fb488b00488945d0891789",
+      "requests": [
+        {
+          "name": "SaveWaterGridPassKey",
+          "comment": "Save RSI in R14 for optional second buffer. Four direct edges from 0386E5A0 supply 0042003F or 00430042.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "83714d744e51:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0386E670",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59188848,
+      "stock": "e89bd5ffff4883c4104889430849bc00",
+      "requests": [
+        {
+          "name": "CreateWaterGridPrimaryKeyedBuffer",
+          "comment": "Forward caller key via 0386E652 into 0386BC10, stride 8 and prior backing at +8.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "83714d744e51:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0386E6C9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59188937,
+      "stock": "e842d5ffff4883c41048894318488d75",
+      "requests": [
+        {
+          "name": "CreateWaterGridOptionalKeyedBuffer",
+          "comment": "Nonzero second count at +4 selects stride 14h and prior backing at +18h. R14 preserves the original key.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "83714d744e51:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "040B991B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67885339,
+      "stock": "4109cd498b16488955d088477c664489",
+      "requests": [
+        {
+          "name": "PackHairExtentBufferKey",
+          "comment": "Combine R8D shifted by 16 and ECX. The three direct callers supply low half 003D or 0020.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "83714d744e51:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "040B9A21",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67885601,
+      "stock": "e8ea217bff4883c4104889431049bd00",
+      "requests": [
+        {
+          "name": "CreateHairExtentFirstKeyedBuffer",
+          "comment": "Uses the first R13 key from 040B991B. Key is nonzero for both caller families.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "83714d744e51:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "040B9AEF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67885807,
+      "stock": "0b7d944883ec084c89f131c048897d98",
+      "requests": [
+        {
+          "name": "PackHairSecondaryBufferKey",
+          "comment": "Combine saved R9D shifted by 16 with saved ECX from rbp-6C. Save the new key at rbp-68.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "83714d744e51:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "040B9BD7",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67886039,
+      "stock": "e834207bff4883c4104889434849bf00",
+      "requests": [
+        {
+          "name": "CreateHairExtentSecondKeyedBuffer",
+          "comment": "Forward the second key through R13 restored at 040B9B8C. Low half 0020 for active direct callers.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "83714d744e51:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FE633",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69215795,
+      "stock": "410f94c748890148c7410820000000c5",
+      "requests": [
+        {
+          "name": "SelectTiledLightingPassKeyOffset",
+          "comment": "R15D cleared at 041FE603. Set R15B on zero input to select the nine-step offset.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "83714d744e51:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FE6C5",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69215941,
+      "stock": "4b8dbcff46004f00488905dcc67a0745",
+      "requests": [
+        {
+          "name": "ComputeTiledLightingPassKey",
+          "comment": "004F0046 plus nine times the R15 boolean yields 004F0046 or 004F004F.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "83714d744e51:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FE703",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69216003,
+      "stock": "e808d566ff4883c410488b1575c67a07",
+      "requests": [
+        {
+          "name": "CreateTiledLightingComputedKeyBuffer",
+          "comment": "Call 0386BC10 with the computed nonzero key and stride 12. Later reload at 041FE883 requires separate evidence.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "83714d744e51:11"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1124,3 +1124,7 @@ City165 protects the existing allocation branch of 01BC7E10 at 01BC7EFE. Selecto
 The City162 stop selected a positive first layer with selector one. At 03852F7F the engine passes rsp+280. The 03849114 save dominates the G publication at 0384C3AB. See [AT](AT-post-outer-records.md), [AB3](AB3-blur-contract.md) and [AO2](AO2-po25-calls.md). The direct suffix checks D/E against the active transient plan, with B taken from the storage companion of scene 17. Missing optional resize views remain absent.
 
 City167 uses a 1,800 second diagnostic boot with the caster skip and capture triggers. The staged executable hash remains 20748a117c3e9201e86edcc9e99fbc362f65916733cc2216e7379b60d72127a0. The boot predates the test-only missing-job diagnostic correction. Configuration 50, later raw parameters and unrecorded post rows remain open. No completed fade is claimed.
+
+## City167 forwarded pass keys
+
+The first census read only literal keys even after the helper could prove computed keys. The boundary loop now reads the complete caller list. See [forwarded pass keys](../live-anykyty/buffer-replay.md#city167-forwarded-keys). The revised count is 3,516/5,116 on the same City167 image. The first public refresh used index-DI4U1FdB and RendererPage-C-XsdnpL. The subsequent IDA text refresh adds the ten pass-key comments.

@@ -1,0 +1,11 @@
+va	name	kind	comment
+0386E638	SaveWaterGridPassKey	code	Save RSI in R14 for optional second buffer. Four direct edges from 0386E5A0 supply 0042003F or 00430042.
+0386E670	CreateWaterGridPrimaryKeyedBuffer	code	Forward caller key via 0386E652 into 0386BC10, stride 8 and prior backing at +8.
+0386E6C9	CreateWaterGridOptionalKeyedBuffer	code	Nonzero second count at +4 selects stride 14h and prior backing at +18h. R14 preserves the original key.
+040B991B	PackHairExtentBufferKey	code	Combine R8D shifted by 16 and ECX. The three direct callers supply low half 003D or 0020.
+040B9A21	CreateHairExtentFirstKeyedBuffer	code	Uses the first R13 key from 040B991B. Key is nonzero for both caller families.
+040B9AEF	PackHairSecondaryBufferKey	code	Combine saved R9D shifted by 16 with saved ECX from rbp-6C. Save the new key at rbp-68.
+040B9BD7	CreateHairExtentSecondKeyedBuffer	code	Forward the second key through R13 restored at 040B9B8C. Low half 0020 for active direct callers.
+041FE633	SelectTiledLightingPassKeyOffset	code	R15D cleared at 041FE603. Set R15B on zero input to select the nine-step offset.
+041FE6C5	ComputeTiledLightingPassKey	code	004F0046 plus nine times the R15 boolean yields 004F0046 or 004F004F.
+041FE703	CreateTiledLightingComputedKeyBuffer	code	Call 0386BC10 with the computed nonzero key and stride 12. Later reload at 041FE883 requires separate evidence.

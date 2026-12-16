@@ -8,7 +8,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Private blur and staging](tools/ida/batches/blur167/README.md) verified 12 instruction sites on reopen, eight query copies and two pseudo-C bodies with one header-only fallback. Zword revision 131.
+- **Canonical IDA** [Pass keys](tools/ida/batches/keys167/README.md) and [private blur](tools/ida/batches/blur167/README.md) verified 22 sites on reopen, eight query copies and five pseudo-C bodies with one header-only fallback. Zword revision 131.
 - **Latest native boot** City162 reached the fade logic after about 19 minutes of startup and stopped in job 15, PO-25 row 170. Last observed lighting epoch 2990. The fade was active. No world image verified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,516/5,116 (68.73%) PE isolation on City167, 1,600 uncovered. Resource access 747/747 and lifetime 1,593/1,612. [Community map](community-site/README.md#maintainer-refresh) has 1,630 documented installed hooks.
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City167 [Forwarded pass keys](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city167-forwarded-pass-keys)
+Water, hair and tiled lighting account for five additional verified lifetime edges. 289 census tests passed.
+The published renderer bundle matched the local build after deployment.
 
 ### 2026-12-16 — City167 [Private blur and staging](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city167-private-blur)
 PO-25 row 170 now records the mode-two private seed, raw pass zero and HDR resolve against the staging tuple.

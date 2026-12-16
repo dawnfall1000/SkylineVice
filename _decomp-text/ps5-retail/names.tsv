@@ -93952,7 +93952,10 @@ va	name	kind
 0386E618	BuildWaterPatchBlock2DE0	code
 0386E620	CreateWaterWaveGridBuffers	function
 0386E631	reference___stack_chk_guard_386e631	code
+0386E638	SaveWaterGridPassKey	code
 0386E65C	SelectWaterPatchUintPairFormat	code
+0386E670	CreateWaterGridPrimaryKeyedBuffer	code
+0386E6C9	CreateWaterGridOptionalKeyedBuffer	code
 0386E739	StoreWaterPatchIndirectRoot	code
 0386E757	StoreWaterPatchFirstStorageView	code
 0386E789	StoreWaterPatchSecondRoot	code
@@ -113665,6 +113668,7 @@ va	name	kind
 040B98CD	InvokeMirrorHairBankModeZero	code
 040B98F0	BuildHairExtentResourceBank	function
 040B9901	reference___stack_chk_guard_40b9901	code
+040B991B	PackHairExtentBufferKey	code
 040B9925	PublishHairExtentBankMode	code
 040B9949	SkipHairExtentModesForZero	code
 040B998D	CallBuildHairPrimaryExtentTarget	code
@@ -113674,6 +113678,7 @@ va	name	kind
 040B9A7A	CallBuildHairExtent64ElementBuffer	code
 040B9A9A	CallBuildHairExtentSmallRawAlias	code
 040B9A9F	ContinueAfterHairExtentSmallRawAlias	code
+040B9AEF	PackHairSecondaryBufferKey	code
 040B9B12	CallBuildHairTileExtentStorageImage	code
 040B9B23	PublishHairTileCoverageRoot	code
 040B9B6A	CallBuildHairTileExtentTextureAlias	code
@@ -115640,7 +115645,10 @@ va	name	kind
 041FDDCF	PublishInitialMaterialDepthPlane	code
 041FE140	SetFullAuxiliaryTileFormat	code
 041FE3FB	SetReducedAuxiliaryTileFormat	code
+041FE633	SelectTiledLightingPassKeyOffset	code
 041FE6AB	CreateRow180FirstSeededRawBufferAlias	code
+041FE6C5	ComputeTiledLightingPassKey	code
+041FE703	CreateTiledLightingComputedKeyBuffer	code
 041FF0B9	CreateTiledNarrowSceneTarget	code
 041FF191	CreateTiledWideSceneTarget	code
 041FF2FF	LoadRow180ShadowMaskPreviousRootBank	code
