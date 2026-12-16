@@ -3115,13 +3115,19 @@ impl PreparedClassification {
             queue_family,
             WrittenResource::Buffer(self.owner.arguments.handle().as_raw()),
         )?;
+        // All classifier passes see the same pre-dispatch scene. Check each
+        // view now, sharing one tracker snapshot per image across the passes.
+        preflight_classifier_scenes(
+            self.passes.iter().map(|p| (p.program, p.uses.as_slice())),
+            |image| startup_reader_chokes::tracked_runs(image_base, image),
+        )?;
         for p in &self.passes {
             p.bound.validate_recording(rec, false)?;
             p.bound.validate_grid(p.groups)?;
             preflight_dependencies(
                 rec,
                 image_base,
-                &p.uses,
+                p.uses.iter().filter(|u| !matches!(u, InputUse::SceneImage { .. })),
                 &p.storage_writes,
                 Some(&self.owner),
                 queue_family,
@@ -3786,10 +3792,10 @@ fn require_recording(rec: &Recording<'_>) -> Result<()> {
     );
     Ok(())
 }
-fn preflight_dependencies(
+fn preflight_dependencies<'a>(
     rec: &Recording<'_>,
     image_base: usize,
-    uses: &[InputUse],
+    uses: impl IntoIterator<Item = &'a InputUse>,
     writes: &StorageWrites,
     internal: Option<&Arc<ClassifierOwner>>,
     queue_family: u32,
@@ -4219,9 +4225,79 @@ pub(super) fn spirv_storage_access(words: &[u32], set: u32, binding: u32) -> Sto
     }
 }
 
+type TrackedRun = (u32, u32, u32, u32, Option<vk::ImageLayout>);
+
+fn tracked_cell(runs: &[TrackedRun], mip: u32, layer: u32) -> bool {
+    runs.iter().any(|(m, mc, l, lc, state)| {
+        *m <= mip && m.checked_add(*mc).is_some_and(|e| mip < e)
+            && *l <= layer && l.checked_add(*lc).is_some_and(|e| layer < e)
+            && state.is_some_and(|s| s != vk::ImageLayout::UNDEFINED)
+    })
+}
+
+fn preflight_classifier_scenes<'a>(
+    passes: impl IntoIterator<Item = (ShadowProgram, &'a [InputUse])>,
+    mut tracked: impl FnMut(vk::Image) -> Result<Vec<TrackedRun>>,
+) -> Result<()> {
+    let mut snapshots = std::collections::BTreeMap::new();
+    let mut checks = Vec::new();
+    for (program, uses) in passes {
+        for usage in uses {
+            let InputUse::SceneImage { path, image, hash, .. } = usage else { continue };
+            let result = (|| -> Result<()> {
+                image.validate()?;
+                let runs = match snapshots.entry(image.image.as_raw()) {
+                    std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+                    std::collections::btree_map::Entry::Vacant(e) => e.insert(tracked(image.image)?),
+                };
+                require_tracked_image_range(image.range, runs).with_context(|| {
+                    format!("{path:?} scene semantic {hash:08x}")
+                })
+            })();
+            checks.push((program, path, hash, image, result));
+        }
+    }
+    if checks.iter().all(|(_, _, _, _, check)| check.is_ok()) {
+        return Ok(());
+    }
+    // Build the detailed cell lists only on failure. Never enumerate a
+    // malformed range or infer missing cells when the tracker read failed.
+    let mut failed = Vec::new();
+    let mut resolved = Vec::new();
+    let mut first = None;
+    for (program, path, hash, image, check) in checks {
+        let r = image.range;
+        let label = format!(
+            "CS{} {program:?} {hash:08X} {} {:?} image={:?} range={r:?}",
+            program.ordinal()?, path.key(), image.format, image.image
+        );
+        if let Err(error) = check {
+            let mut cells = Vec::new();
+            if image.validate().is_ok()
+                && let Some(runs) = snapshots.get(&image.image.as_raw())
+            {
+                for mip in r.base_mip_level..r.base_mip_level + r.level_count {
+                    for layer in r.base_array_layer..r.base_array_layer + r.layer_count {
+                        if !tracked_cell(runs, mip, layer) {
+                            cells.push(format!("mip{mip}/layer{layer}"));
+                        }
+                    }
+                }
+            }
+            failed.push(format!("{label} missing=[{}] {error:#}", cells.join(",")));
+            first.get_or_insert(error);
+        } else {
+            resolved.push(label);
+        }
+    }
+    Err(first.expect("at least one failed scene check")).with_context(|| format!(
+        "classifier scene inputs failed=[{}] resolved=[{}]", failed.join(" | "), resolved.join(" | ")
+    ))
+}
+
 fn require_tracked_image_range(
     range: vk::ImageSubresourceRange,
-    runs: &[(u32, u32, u32, u32, Option<vk::ImageLayout>)],
+    runs: &[TrackedRun],
 ) -> Result<()> {
     let mip_end = range
         .base_mip_level
@@ -4238,11 +4314,7 @@ fn require_tracked_image_range(
     for mip in range.base_mip_level..mip_end {
         for layer in range.base_array_layer..layer_end {
             ensure!(
-                runs.iter().any(|(m, mc, l, lc, state)| *m <= mip
-                    && m.checked_add(*mc).is_some_and(|e| mip < e)
-                    && *l <= layer
-                    && l.checked_add(*lc).is_some_and(|e| layer < e)
-                    && state.is_some_and(|s| s != vk::ImageLayout::UNDEFINED)),
+                tracked_cell(runs, mip, layer),
                 "shadow image producer has no tracked contents at mip{mip}/layer{layer}; do not discard with UNDEFINED"
             );
         }
@@ -4400,6 +4472,82 @@ fn buffer_barrier(
 #[cfg(test)]
 #[path = "cascade_record/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod classifier_scene_tests {
+    use super::*;
+
+    fn scene(handle: u64, hash: u32, base: u32, count: u32) -> InputUse {
+        InputUse::SceneImage {
+            path: ResourcePath::user(0, 0x3c0),
+            hash,
+            storage: false,
+            write: false,
+            image: ImageInput {
+                engine_backing: handle,
+                publication: NonZeroU64::new(1).unwrap(),
+                image: vk::Image::from_raw(handle),
+                view: vk::ImageView::from_raw(handle + 1),
+                format: vk::Format::R16_UNORM,
+                usage: vk::ImageUsageFlags::SAMPLED,
+                range: vk::ImageSubresourceRange::default()
+                    .aspect_mask(vk::ImageAspectFlags::COLOR)
+                    .base_mip_level(base).level_count(count).layer_count(2),
+                total_mips: 3,
+                total_layers: 2,
+                backing_extent: [64, 64],
+                lease: Arc::new(()),
+            },
+        }
+    }
+
+    #[test]
+    fn classifier_reports_all_missing_cells_and_resolved_peers_with_original_cause() {
+        let classify = [scene(10, 0x8144_66D0, 0, 3)];
+        let balance = [scene(10, 0xABCD_0001, 0, 1), scene(20, 0xABCD_0002, 1, 1)];
+        let mut reads = Vec::new();
+        let err = preflight_classifier_scenes(
+            [
+                (ShadowProgram::Classifier(ClassifierKernel::ClassifyTiles), classify.as_slice()),
+                (ShadowProgram::Classifier(ClassifierKernel::BalanceCost), balance.as_slice()),
+            ],
+            |image| {
+                reads.push(image.as_raw());
+                if image.as_raw() == 20 {
+                    bail!("tracker unavailable");
+                }
+                Ok(vec![
+                    (0, 1, 0, 2, Some(vk::ImageLayout::GENERAL)),
+                    (1, 1, 0, 1, None),
+                    (1, 1, 1, 1, Some(vk::ImageLayout::UNDEFINED)),
+                    (2, 1, 1, 1, Some(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)),
+                ])
+            },
+        ).unwrap_err();
+        assert_eq!(reads, [10, 20]);
+        let message = err.to_string();
+        let (failed, resolved) = message.split_once("resolved=[").unwrap();
+        for expected in ["CS123", "814466D0", "R16_UNORM", "image=", "range=",
+            "missing=[mip1/layer0,mip1/layer1,mip2/layer0]", "CS124", "ABCD0002", "tracker unavailable"]
+        {
+            assert!(failed.contains(expected), "{message}");
+        }
+        assert!(failed.contains(&ResourcePath::user(0, 0x3c0).key()));
+        assert!(resolved.contains("ABCD0001"), "{message}");
+        assert!(err.root_cause().to_string().contains("no tracked contents at mip1/layer0"));
+    }
+
+    #[test]
+    fn classifier_validates_each_view_even_when_the_backing_is_tracked() -> Result<()> {
+        let program = ShadowProgram::Classifier(ClassifierKernel::ClassifyTiles);
+        let views = [scene(10, 1, 0, 3), scene(10, 2, 2, 2)];
+        let tracked = |_| Ok(vec![(0, 3, 0, 2, Some(vk::ImageLayout::GENERAL))]);
+        preflight_classifier_scenes([(program, &views[..1])], tracked)?;
+        let err = preflight_classifier_scenes([(program, views.as_slice())], tracked).unwrap_err();
+        assert!(err.root_cause().to_string().contains("range is not normalized"));
+        Ok(())
+    }
+}
 
 #[cfg(test)]
 mod tile_alias_tests {

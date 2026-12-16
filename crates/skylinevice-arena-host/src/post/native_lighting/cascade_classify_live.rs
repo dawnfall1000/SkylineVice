@@ -690,6 +690,14 @@ impl<'a> Packer<'a> {
                     }
                     crate::native_geometry::depth_lists::fixed_sampled_as(&mem, self.image, backing, record, expected)
                 })().with_context(|| format!("{hash:08x} B{slot} wrapper={wrapper:#x} backing={backing:#x} record={record:#x}"))?;
+                if self.ordinal == 123 && hash == 0x8144_66D0
+                    && let NativeBinding::Image { image, range, .. } = &binding
+                {
+                    super::log_once("classifier-cascade-mask-source", || {
+                        let source = if wrapper == 0 { "E3D1C30 default" } else { "scene+61C8" };
+                        format!("MV-08 CS123 814466D0 {source} wrapper={wrapper:#x} backing={backing:#x} record={record:#x} image={image:?} range={range:?}")
+                    });
+                }
                 if self.ordinal == 123 {
                     ensure!(matches!(&binding, NativeBinding::Image { range, extent, usage, .. }
                         if range.layer_count == 1 && extent.depth == 1
