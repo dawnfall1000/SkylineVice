@@ -911,3 +911,25 @@ Preserve the early exit at 06343F9C. Never count the default body as
 the embedded draw. CS131 lacked a complete depth receipt and 814466D0
 lacked mips 1 through 7. The earlier selected image read remains unverified.
 Both runs used the diagnostic 1-6423 caster skip and report-only heartbeat.
+
+## City137 embedded blocks
+
+The [canonical inputs](../../../../tools/ida/batches/embedded137/README.md)
+connect 0634254B and 06342571 to 00324390. Select the occupied +100
+resource and +58 owner. Preserve the skinned lane split for 32/64 and
+the alternate material tag scan. Input 1 jobs 23 through 26 use the
+raw pair or the model's 48-byte pose row, with the same offset in the
+previous table when its pointer, count and ID are valid. 06555F40
+brackets the second draw with 1 and 0, including native error returns.
+Indexed LOD selection without a forced lane, child traversal, state-only
+and unsupported pass variants stay pending.
+
+City137 recorded 144, 53, 252 and 226 draws without pending entries.
+All six selected CS123..130 dispatches recorded at epoch 1287. The
+sampled world route reported present for 1287. Private proxy work
+advanced through epoch 1311 before timeout. No embedded draw marker
+appeared, so the two blocks have fixture coverage only. The title PNG
+still showed loading art. This diagnostic run skipped caster 1-6423.
+CS137..154 reported nine unresolved inputs, which prevented the
+CS2707 reads. PO-13 observed colour, depth, motion and camera but no
+provider call. A frame receipt does not prove a visible world.

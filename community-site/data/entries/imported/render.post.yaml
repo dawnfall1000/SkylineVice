@@ -4964,6 +4964,19 @@
         va: "0x03858248"
   evidence:
     level: unreviewed
+- id: fn.set-frame-bit-zero-source-word40
+  name: SetFrameBitZeroSourceWord40
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.post
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x038B01D0"
+  evidence:
+    level: unreviewed
 - id: fn.create-scaleform-glyph-cache
   name: CreateScaleformGlyphCache
   kind: function

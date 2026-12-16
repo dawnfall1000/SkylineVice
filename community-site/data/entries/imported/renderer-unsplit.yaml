@@ -46329,6 +46329,19 @@
         va: "0x06552D0C"
   evidence:
     level: unreviewed
+- id: fn.set-camera-basis-embedded-block-flag
+  name: SetCameraBasisEmbeddedBlockFlag
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06555F40"
+  evidence:
+    level: unreviewed
 - id: fn.publish-frame-camera-projection-row285-patch
   name: PublishFrameCameraProjectionRow285Patch
   kind: function

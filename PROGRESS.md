@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Carried caster scope](tools/ida/batches/casterscope/README.md) verified all eight entries on reopen and refreshed eight query copies. Zword revision 127.
-- **Latest native boot** City136 stopped before CS131 on a +374=D2 embedded caster in slices 0 and 3. City135 recorded all four slices and CS131 through CS136 before a selected image read failed at mip 1. Both used the diagnostic skip and report-only heartbeat.
+- **Canonical IDA** [Embedded blocks](tools/ida/batches/embedded137/README.md) verified six entries and refreshed eight query copies. Zword revision 128.
+- **Latest native boot** City137 recorded all six classifier dispatches and reported sampled world presentation at epoch 1287. The title PNG still showed loading art. Diagnostic caster skip 1-6423 and report-only heartbeat.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,313/5,116 (64.76%) PE isolation on the reviewed City136 pair, 1,803 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,783 anchored entries.
+- **Coverage** 3,320/5,116 (64.89%) PE isolation on the reviewed City137 pair, 1,796 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,785 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Recover 063433C0 embedded block +1A8 for compound casters, then verify the selected image preflight after the complete cascade chain. Recover CS1290 and preceding density passes, CS2707 reveal, A446 and F8, and the PO-13 working tuple.
+- **Next** Finish MV-09 reveal inputs, CS2707 and PO-13 reconstruction. Verify embedded +1A8 and +1D0 draws when selected. Recover pending density passes and tiled inputs.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City137 [Embedded shadows and classifier](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city137-embedded-blocks)
+- Both compound blocks now select resources and poses, scope state and record supported draws. 443 focused tests passed, 9 ignored. No live embedded draw marker.
+- All four range 54 lists complete, 675 draws recorded. World-route presentation logged, visible gameplay unverified. MV-09 reveal and PO-13 skipped.
+- Seven guarded calls raised isolation to 3,320/5,116. Eight caller reviews, community refresh and build passed.
 
 ### 2026-12-16 — City135–136 [Compound shadows and image preflight](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city135-compound-and-direct-tree-routes)
 - City135 recorded 664 draws across four complete range 54 lists after direct wind and default compound support. The active mask passed scene checks. No world submission proven.

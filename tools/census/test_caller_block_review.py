@@ -112,25 +112,26 @@ class CallerBlockReview(unittest.TestCase):
                     self.assertIsNone(census.rule_status(rule, self.rb, corrupt))
                     self.assertIsNone(census.rule_status(rule, corrupt, corrupt))
 
-    def test_038b01d0_requires_both_tls_guards_null_callbacks_and_converter(self):
+    def test_frame_publications_require_both_tls_guards_null_callbacks_and_converter(self):
         rules = census.load_rules(ROOT / "docs/engine/boundary-coverage/covered.tsv")
-        rule = rules[0x038B01D0]
-        self.assertEqual(census.rule_status(rule, self.rb, self.rs), "callee-stock-guard")
-        for site in (
-            0x038B0234, 0x038B025B, 0x038B0540, 0x038B055E,
-            0x0A3E9CC0, 0x0A3E9CD0, 0x0A3E9CD8, 0x0A3E9D68,
-            0x0F878460,
+        for entry, sites in (
+            (0x038B01D0, (0x038B0234, 0x038B025B, 0x038B0540, 0x038B055E, 0x0F878460)),
+            (0x0164BE20, (0x0164BFB4, 0x0164BFDB, 0x0164C123, 0x0164C815, 0x0164C076, 0x0F761D3B)),
+            (0x02603D00, (0x02603D66, 0x02603D8D, 0x02603F1E, 0x02604125, 0x0F7D6F16)),
         ):
-            def corrupt(read):
-                def mutated(rva, size):
-                    data = bytearray(read(rva, size))
-                    if rva <= site + SHIFT < rva + len(data):
-                        data[site + SHIFT - rva] ^= 1
-                    return bytes(data)
-                return mutated
-            with self.subTest(site=hex(site)):
-                self.assertIsNone(census.rule_status(rule, self.rb, corrupt(self.rs)))
-                self.assertIsNone(census.rule_status(rule, corrupt(self.rb), corrupt(self.rs)))
+            rule = rules[entry]
+            self.assertEqual(census.rule_status(rule, self.rb, self.rs), "callee-stock-guard")
+            for site in (*sites, 0x0A3E9CC0, 0x0A3E9CD0, 0x0A3E9CD8, 0x0A3E9D68):
+                def corrupt(read):
+                    def mutated(rva, size):
+                        data = bytearray(read(rva, size))
+                        if rva <= site + SHIFT < rva + len(data):
+                            data[site + SHIFT - rva] ^= 1
+                        return bytes(data)
+                    return mutated
+                with self.subTest(site=hex(site)):
+                    self.assertIsNone(census.rule_status(rule, self.rb, corrupt(self.rs)))
+                    self.assertIsNone(census.rule_status(rule, corrupt(self.rb), corrupt(self.rs)))
 
     def test_isolated_detours_and_installed_routes(self):
         for owner, entry, end, jumps in (

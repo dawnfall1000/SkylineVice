@@ -2,6 +2,17 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## City137 frame constant guards
+
+Seven calls to 0164BE20 and 02603D00 retain CPU writes. Four context ORs
+per helper require a non-null primary or companion pointer. The manifest
+pins each full body, the four zero callback cells and the contiguous TLS
+shims. This includes the weak tail at 0164C076. The earlier phase-job-1
+description of 02603D00 as taking an XMM payload was incorrect. The stores
+at 02603E57/3E9C and 02603F91 invalidate +74 and +78 with all ones. The
+vector operations merge dirty bits. The paired review now covers 3,320 of
+5,116 calls (64.89%).
+
 ## City136 frame constant writer
 
 Five calls to 038B01D0 retain the CPU constant and dirty-mask stores described in
