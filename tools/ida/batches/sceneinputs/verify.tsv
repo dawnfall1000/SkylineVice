@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00928A80	LoadIndexedSceneSampleId	00928A80	ELF_BYTES_MATCH	PASS
+00928ACF	LoadAlternateSceneSampleId	00928ACF	ELF_BYTES_MATCH	PASS
+00931D9D	SelectSceneBankOrDefault	00931D9D	ELF_BYTES_MATCH	PASS
+00933CE9	LoadSharedDictionarySampleId	00933CE9	ELF_BYTES_MATCH	PASS
+0252BFE3	LoadSceneReadSemanticTable	0252BFE3	ELF_BYTES_MATCH	PASS
+036B5FCD	LoadAuxiliaryVertexSampleId	036B5FCD	ELF_BYTES_MATCH	PASS
+063D4175	LoadTiledVolumeWrapper	063D4175	ELF_BYTES_MATCH	PASS

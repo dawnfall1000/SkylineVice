@@ -1,0 +1,152 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "9b4183aa5334c8ed2985a45064188b340f5838cb",
+  "sources": {
+    "310adea18957": [
+      "docs/engine/boundary-coverage/live-anykyty/sceneinputs-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "00928A80",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9620096,
+      "stock": "0fb705cb1f080b4885c07443498b4e08",
+      "requests": [
+        {
+          "name": "LoadIndexedSceneSampleId",
+          "comment": "Reads B9AAA52 for E6E82359. B9AAE58 indexes wrapper pointers at B9AACD0. The child +28h record supplies B493 in tiled lighting.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "310adea18957:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00928ACF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9620175,
+      "stock": "0fb705801f080b4885c07443498b4d08",
+      "requests": [
+        {
+          "name": "LoadAlternateSceneSampleId",
+          "comment": "Reads B9AAA56 for F6EA1860. Nonzero B9AAEA4 selects B9AACB0 indexed by B9AAE58. Otherwise the source is B9AAC10. Child +28h supplies B494.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "310adea18957:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00931D9D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9657757,
+      "stock": "803d3840550b01752d8a05144c550b24",
+      "requests": [
+        {
+          "name": "SelectSceneBankOrDefault",
+          "comment": "BE85DDC equal to one and bit 5 of BE869C0 select the child of BF1A400. Otherwise use E769EE8. BED0AD0 names 1609AB73, B492 in the mounted tiled fragment shader.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "310adea18957:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00933CE9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9665769,
+      "stock": "0fb7051c6ea40b488b0d316ea40b4885",
+      "requests": [
+        {
+          "name": "LoadSharedDictionarySampleId",
+          "comment": "C37AB0C selects 64CDCF0B. The texture at C37AB28 overrides E5401E0. Only a null texture selects the fallback before reading the +28h record for B212.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "310adea18957:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0252BFE3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 38993891,
+      "stock": "488d1de6f08e074c8d3d4fea47094531",
+      "requests": [
+        {
+          "name": "LoadSceneReadSemanticTable",
+          "comment": "Walk 42 hashes at 09E1B0D0 with class zero through 0299ADE0. Store 16-bit ids at B9AAA40. Entries 9, 11, 26 and 32 are tiled scene inputs.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "310adea18957:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B5FCD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57384909,
+      "stock": "0fb715a04a2f08488d3d0d3f0b0b4885",
+      "requests": [
+        {
+          "name": "LoadAuxiliaryVertexSampleId",
+          "comment": "B9AAA74 selects 41037446. Default E769EE8 unless BED1BF8 table and flags, then C167830 gates permit the wrapper selected by signed E6B6FEC. See 036BF732 and 036BF866. Tiled vertex B889.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "310adea18957:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D4175",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104694133,
+      "stock": "488b05e4695d05488b50080fb705f968",
+      "requests": [
+        {
+          "name": "LoadTiledVolumeWrapper",
+          "comment": "Load B9AAB60 wrapper and child +8. B9AAA80 selects B95E05A2. Same source at 02E3A31C and 036B5EBB. Tiled vertex B628 is a 3D sample and CS124 uses USER4+150h.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "310adea18957:8"
+          ]
+        }
+      ]
+    }
+  ]
+}

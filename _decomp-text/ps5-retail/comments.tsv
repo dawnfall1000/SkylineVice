@@ -36009,6 +36009,8 @@ va	kind	text
 0092841E	line_rpt	tilesources [6f0079b8c008:8] | Reads wrapper at 0BF1A528. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E0 selects City100 MV-14 B193 for 38DC0F51.
 009285B5	line_rpt	feedbackviews [2fed3fb5a4a2:5] | Wrapper +8 is zero. Clears EAX and rejoins 0092813E for semantic 410A2FC7. City105 selected this empty B192 input on 145 tiled draws. GPU consumption remains unverified.
 009285FF	line_rpt	feedbackviews [2fed3fb5a4a2:6] | Wrapper +8 is zero. Clears EAX and rejoins 0092844E for semantic 38DC0F51. City105 selected this empty B193 input on 19 tiled draws. GPU consumption remains unverified.
+00928A80	line_rpt	sceneinputs [310adea18957:2] | Reads B9AAA52 for E6E82359. B9AAE58 indexes wrapper pointers at B9AACD0. The child +28h record supplies B493 in tiled lighting.
+00928ACF	line_rpt	sceneinputs [310adea18957:3] | Reads B9AAA56 for F6EA1860. Nonzero B9AAEA4 selects B9AACB0 indexed by B9AAE58. Otherwise the source is B9AAC10. Child +28h supplies B494.
 00929083	line_rpt	world66p [3666175b4de1:3] | Load texture selected by 36529973 lookup. Its +28h record feeds access bookkeeping and the frame texture slot.
 009290BE	line_rpt	world66p [3666175b4de1:4] | Class 0 12A7C75B word. Zero skips the context store.
 009290FC	line_rpt	world66p [3666175b4de1:5] | Texture record to context+40h+8*(semantic>>2). Equal record skips replacement. Low semantic bits select dirty flag.
@@ -36068,6 +36070,7 @@ va	kind	text
 00931CB0	line_rpt	tilesources [6f0079b8c008:6] | Non-null 0C036B08 supplies +28 to the 00929C60 call at 00931CC3.
 00931D6B	line_rpt	shadowjoin [056ae47b1ea5:2] | BE85BE8 wrapper +8 goes to 0092A310 with C0369F4 semantic 754943FC. The sampled record comes from backing +28 at 0092A337. Verify against the BE85BF0 storage publication before sampling.
 00931D72	line_rpt	tileaux [d522e9a5c8f5:2] | C0369F4 selects the sampled alias BE85BE8 through 0092A310. CS2707 gathers from USER0+900 at AC.
+00931D9D	line_rpt	sceneinputs [310adea18957:4] | BE85DDC equal to one and bit 5 of BE869C0 select the child of BF1A400. Otherwise use E769EE8. BED0AD0 names 1609AB73, B492 in the mounted tiled fragment shader.
 00931DBF	line_rpt	ReadRetailPackedColorForSampleBinding. Static sampled path selects the packed primary when ELF 0x0BE85DDC equals 1 and ELF 0x0BE869C0 bit 0x20 is set. Its first dereference requires a live target.\nReadRetailPackedColorForSampleBinding. Static active sampled backing through class-0 semantic 0x07B0, hash 0x1609AB73. Actual shader/sampler association and sampling precision remain open.
 00931FC7	line_rpt	waterfeedback [f44a259e891b:4] | D7911B6E uses BF69328 child +8 only when BF5F4DC equals one, bit zero of BF5F4DE is set and float 09C7A2DC exceeds BF5F4F0. Otherwise E3D1C40. Word BF68FE6 selects B201 in MV14.
 00932074	line_rpt	world72zj [497e4f9a7344:4] | Mode exactly one, flags bit zero set and ordered 1.0 greater than BF5F4F0 select BF69330+8, otherwise default E3D1C40. CS3146 binding 9.
@@ -36096,6 +36099,7 @@ va	kind	text
 0093343E	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 00933482	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 00933917	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+00933CE9	line_rpt	sceneinputs [310adea18957:5] | C37AB0C selects 64CDCF0B. The texture at C37AB28 overrides E5401E0. Only a null texture selects the fallback before reading the +28h record for B212.
 0093422F	line_rpt	world72zbi [0c55540d0d48:4] | Load slot semantic 0B9AD9D8 and object 0B9AD9E0. Publish object +28h view or null at context +40h indexed by ID shifted right two. Pass 57 uses A49.
 00934323	line_rpt	world72zbi [0c55540d0d48:5] | Load slot semantic 0B9AD750 and object 0B9AD758. Publish object +28h view or null at context +40h indexed by ID shifted right two. Pass 57 uses A35.
 0093439D	line_rpt	world72zbi [0c55540d0d48:6] | When semantic 0BF6E8A4 is active load object 0BF6E8B0 and publish +28h view at context +40h. Check mounted shader descriptor type independently.
@@ -103960,6 +103964,7 @@ va	kind	text
 0252BCF7	line_rpt	ConsumeRetailStartupImSelectorRecipeDescriptor. Static descriptor consumer at 0x0252DC90. The live selector faulted before populating or submitting the descriptor.
 0252BD0C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0252BD34	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0252BFE3	line_rpt	sceneinputs [310adea18957:6] | Walk 42 hashes at 09E1B0D0 with class zero through 0299ADE0. Store 16-bit ids at B9AAA40. Entries 9, 11, 26 and 32 are tiled scene inputs.
 0252C04C	line_rpt	allocate_row180_fixed_descriptor_bank. Stock shell allocation for two buffers of 0x180 elements at stride 0x200. The deferred-lighting-buffers witness published two native 0x30000-byte backings and reached 0x0252C082.
 0252C0B0	line_rpt	AllocateRetailFirstRow180ModeTwoBuffer. Static verified addressable source anchor for the independent six-buffer family. Actual allocation is not established by the one default buffer result.
 0252C752	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -141071,6 +141076,7 @@ va	kind	text
 036B43A8	line_rpt	tileaux [d522e9a5c8f5:9] | Publish B9AAC08 via B9AAAB4 for CS2708 USER2+20 storage. This replaces the full-resolution writer in the preceding dispatch.
 036B440E	line_rpt	tileaux [d522e9a5c8f5:10] | Select tiled_lighting variation 5 at pass table +78h with selector B9AAAF2. Mounted selector 1 identifies CS2708.
 036B4578	line_rpt	tileaux [d522e9a5c8f5:11] | Groups use B9AAC00 selected mip dimensions. CS2708 clamps source coordinates to F11+18 and +1C then computes an integer maximum across 8x8 lanes and stores R8_UNORM.
+036B5FCD	line_rpt	sceneinputs [310adea18957:7] | B9AAA74 selects 41037446. Default E769EE8 unless BED1BF8 table and flags, then C167830 gates permit the wrapper selected by signed E6B6FEC. See 036BF732 and 036BF866. Tiled vertex B889.
 036B6345	line_rpt	tileaux [d522e9a5c8f5:12] | Publish B9AABB8 backing sampled view via B9AAA4C. CS2706 wrote B9AABC0. VS6348 consumes one of the two unsigned masks.
 036B639B	line_rpt	tileaux [d522e9a5c8f5:13] | Publish B9AABE0 backing sampled view via B9AAA50. CS2706 wrote B9AABE8. VS6348 consumes the second unsigned mask.
 036B63F1	line_rpt	tileaux [d522e9a5c8f5:14] | Publish B9AAC00 backing sampled view via B9AAA4E. VS6348 reads USER4+C0 at 01D8 to select the tile variant.
@@ -235250,6 +235256,7 @@ va	kind	text
 063D34DA	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 063D3C3F	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 063D3C66	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
+063D4175	line_rpt	sceneinputs [310adea18957:8] | Load B9AAB60 wrapper and child +8. B9AAA80 selects B95E05A2. Same source at 02E3A31C and 036B5EBB. Tiled vertex B628 is a 3D sample and CS124 uses USER4+150h.
 063D486F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 063D4AE6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 063D4B01	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

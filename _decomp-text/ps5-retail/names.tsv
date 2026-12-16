@@ -15471,6 +15471,8 @@ va	name	kind
 009285B5	SelectEmptySceneView410A2FC7	code
 009285FF	SelectEmptySceneView38DC0F51	code
 009289C0	PublishDeferredTiledSceneBindings	function
+00928A80	LoadIndexedSceneSampleId	code
+00928ACF	LoadAlternateSceneSampleId	code
 00928D20	BindTemporalSceneAndHistoryInputs	function
 00929050	BindRetailFrameArray12A7C75B	function
 00929083	LoadRetailFrameArrayTexture	code
@@ -15544,6 +15546,7 @@ va	name	kind
 00931CB0	LoadPrimaryTexture3E8038DB	code
 00931D6B	BindCascadeShadowSampledAlias	code
 00931D72	LoadAuxiliaryMaskRevealSemantic	code
+00931D9D	SelectSceneBankOrDefault	code
 00931DBF	ReadRetailPackedColorForSampleBinding	code
 00931FC7	SelectLastWaterGridSample	code
 00932074	SelectWaterGridSampleFor759CFE6F	code
@@ -15574,6 +15577,7 @@ va	name	kind
 00933580	BindRetailCpuStructuredBuffer	function
 00933917	call_sceKernelWaitSema_933917	code
 009339C0	BindPhaseInputsAndRotatingConstantBank	function
+00933CE9	LoadSharedDictionarySampleId	code
 0093422F	BindSkinWorkspaceOneView	code
 00934323	BindSkinWorkspaceThreeView	code
 0093439D	BindStructuredSlot66View	code
@@ -62345,6 +62349,7 @@ va	name	kind
 0252BD0C	call___stack_chk_fail_252bd0c	code
 0252BD20	InitializeDeferredTiledModeTwoResources	function
 0252BD34	reference___stack_chk_guard_252bd34	code
+0252BFE3	LoadSceneReadSemanticTable	code
 0252C04C	allocate_row180_fixed_descriptor_bank	code
 0252C0B0	AllocateRetailFirstRow180ModeTwoBuffer	code
 0252C752	reference___stack_chk_guard_252c752	code
@@ -90271,6 +90276,7 @@ va	name	kind
 036B43A8	BindReducedAuxiliaryTileWriter	code
 036B440E	SelectReducedAuxiliaryTileStage	code
 036B4578	DispatchReducedAuxiliaryTileMask	code
+036B5FCD	LoadAuxiliaryVertexSampleId	code
 036B6345	BindTiledLightingReducedMaskA	code
 036B639B	BindTiledLightingReducedMaskB	code
 036B63F1	BindTiledLightingAuxiliaryMask	code
@@ -169962,6 +169968,7 @@ va	name	kind
 063D34DA	call___stack_chk_fail_63d34da	code
 063D3C3F	call___cxa_guard_acquire_63d3c3f	code
 063D3C66	call___cxa_guard_release_63d3c66	code
+063D4175	LoadTiledVolumeWrapper	code
 063D486F	reference___stack_chk_guard_63d486f	code
 063D4AE6	call___stack_chk_fail_63d4ae6	code
 063D4AF0	EmitTiledLightingIndirectGroups	function
