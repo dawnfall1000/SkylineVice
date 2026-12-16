@@ -31,6 +31,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-16 — City174 [Fade write-back copy](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city174-fade-write-back-copy)
+City173 selected configurations 5, 15, 15, 19, 19. The new path admits the initial source-only copy and keeps publication after the last synthesis pass. 142 tests passed.
+
 ### 2026-12-16 — City173 [Fade blur and RSF source draws](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city173-fade-blur-and-rsf-source-draws)
 City172 also refused PO-25 row 171 at positive fade. City173 implements unmasked pyramid analysis and synthesis. View 15 at epoch 1248 matched three recorded attachments. No RSF dispatch yet.
 

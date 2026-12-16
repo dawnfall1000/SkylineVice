@@ -719,7 +719,7 @@ pub(crate) unsafe fn technique_rectangle(
 }
 
 /// `DrawBlurFiltersQuad 062A0980` uses the source view at `CA9160AC` and draws three
-/// vertices into `destination`. Config 48 samples only the source. Configs 25/26
+/// vertices into `destination`. Configs 5/48 sample only the source. Configs 15/19/25/26
 /// consume the level record in place of the ordinary 160-byte blur constants.
 pub(crate) struct BlurDrawCall<'a> {
     pub site: u32,
@@ -744,8 +744,8 @@ fn blur_request(call: BlurDrawCall<'_>, state: RasterStateFacts) -> Result<Reque
         // 062A324A/360A publish owner+1B4. PS47/48 read only this record and CA9160AC.
         let level = call.level.context("MissingPublication: BlurFilters pyramid level 39C1323B")?;
         vec![(semantic::BLUR_LEVEL, level.to_vec())]
-    } else if call.technique == 0xCECA_A54F {
-        // 062A0E40 config 48 (DownsampleCopy, PS70) samples only the source.
+    } else if matches!(call.technique, 0x63A8_8A97 | 0xCECA_A54F) {
+        // PassthroughCopy (5, PS32) and DownsampleCopy (48, PS70) read only CA9160AC.
         Vec::new()
     } else {
         vec![(semantic::BLUR_CONSTANTS, call.constants.to_vec())]
@@ -1648,20 +1648,23 @@ mod tests {
             assert!(draw(technique, None, None).is_err());
             assert!(draw(technique, Some(taps.clone()), Some(&level)).is_err());
         }
-        for technique in [0xCECA_A54F, 0x901E_E1A7, 0xA921_ABA6] {
+        for technique in [0x901E_E1A7, 0xA921_ABA6] {
             assert!(draw(technique, None, Some(&level)).is_err());
         }
         assert!(draw(0x901E_E1A7, Some(taps.clone()), None).is_err());
         let request = |technique, taps| draw(technique, taps, None);
-        let copy = request(0xCECA_A54F, None)?;
-        assert_eq!(copy.program.technique_hash(), 0xCECA_A54F);
-        assert!(matches!(copy.vertex, Vertex::None));
-        assert_eq!(copy.images.len(), 1);
-        assert_eq!(copy.images[0].hash, semantic::BLUR_SOURCE);
-        assert!(Arc::ptr_eq(&copy.images[0].target.lease, &source.lease));
-        assert!(Arc::ptr_eq(&copy.destination.lease, &destination.lease));
-        assert!(copy.records.is_empty() && copy.buffers.is_empty());
-        assert!(request(0xCECA_A54F, Some(taps.clone())).is_err());
+        for technique in [0x63A8_8A97, 0xCECA_A54F] {
+            let copy = request(technique, None)?;
+            assert_eq!(copy.program.technique_hash(), technique);
+            assert!(matches!(copy.vertex, Vertex::None));
+            assert_eq!(copy.images.len(), 1);
+            assert_eq!(copy.images[0].hash, semantic::BLUR_SOURCE);
+            assert!(Arc::ptr_eq(&copy.images[0].target.lease, &source.lease));
+            assert!(Arc::ptr_eq(&copy.destination.lease, &destination.lease));
+            assert!(copy.records.is_empty() && copy.buffers.is_empty());
+            assert!(request(technique, Some(taps.clone())).is_err());
+            assert!(draw(technique, None, Some(&level)).is_err());
+        }
         let up = request(0x901E_E1A7, None)?;
         assert_eq!(up.records, [(semantic::BLUR_CONSTANTS, constants.to_vec())]);
         assert!(up.buffers.is_empty());

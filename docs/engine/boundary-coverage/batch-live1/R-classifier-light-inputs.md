@@ -1174,3 +1174,7 @@ The later City172 omission at 03853104 selected a general pyramid. The guarded s
 The [five canonical sites](../live-anykyty/blur173-names.tsv) cover the bank and both level records. Analysis divides 2 by each effective source dimension and synthesis divides 1. The 64-byte record holds the level index, limit 5, end and scalar before parameters E4..FB, widened E3 and FC..107. Synthesis keeps the 40-byte tail. Both uploads use 39C1323B.
 
 With SKYLINEVICE_DIAG_RSF_INPUTS=1, City173 recorded color from MV-15 im record, depth from job 65 and motion from water scene indirect on command 0xff258570d0 at epoch 1248, slot 0, generation 415. Scissors were 2560x1440. The bounded diagnostic matches the recording generation and VkImage. The sampled depth and motion views differ from the attachment views. Neither the scissor nor the shared handle proves full coverage, subresource agreement, visible depth, motion convention or completion. The provider has not consumed these images.
+
+## City174 fade write back copy
+
+At 062A2EE0 the write-back arm copies the tuple color to D before analysis. Config 5 selects PassthroughCopy PS32, which reads CA9160AC without either constant record. Analysis still begins from the original wrapper and writes T. Synthesis finishes on D. Only then does the caller swap the tuple. The two-level regression checks the complete route and rejects a different tonemap selection. Live recording and the downstream fade remain to be checked.

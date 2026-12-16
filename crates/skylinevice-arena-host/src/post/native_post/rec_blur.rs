@@ -559,6 +559,18 @@ pub(crate) struct BlurPlan {
 }
 
 impl BlurPlan {
+    /// 03853104 uses an optional passthrough copy before the level loop.
+    /// Its destination becomes the final synthesis target, but publication
+    /// occurs only after the last draw. No level record belongs to that copy.
+    fn local_pyramid_supported(&self) -> bool {
+        self.draws().all(|draw| match (draw.config, draw.level_record) {
+            (5, None) => draw.source == BlurSource::Tuple && draw.dest == BlurDest::D,
+            (15 | 25, Some(_)) => draw.family == 2,
+            (19 | 26, Some(_)) => draw.family == 0,
+            _ => false,
+        })
+    }
+
     pub fn draws(&self) -> impl Iterator<Item = &PlannedDraw> {
         self.steps.iter().filter_map(|step| match step {
             BlurStep::Draw(draw) => Some(draw),
@@ -1055,7 +1067,7 @@ impl BlurOps {
         }
         let mut levels = std::collections::BTreeMap::new();
         if let Some((first, end)) = plan.pyramid {
-            if call.site != 0x0385_3104 || plan.draws().any(|d| !matches!(d.config, 15 | 19 | 25 | 26)) {
+            if call.site != 0x0385_3104 || !plan.local_pyramid_supported() {
                 missing.push(format!(
                     "SelectedShaderUnavailable: BlurFilters pyramid at {:08X} needs additional inputs for {:?}",
                     call.site, plan.draws().map(|d| d.config).collect::<Vec<_>>()
@@ -1623,6 +1635,29 @@ mod tests {
         }
         // A prepass P stays when the pyramid is not admitted.
         assert_eq!(seq(BlurRaw::General, &with(&|p| p.set_u8(0x80, 1))), [Some(12), None]);
+    }
+
+    #[test]
+    fn city173_fade_copies_before_two_levels_and_publishes_last() {
+        let bank = Some(BankShape { colour_complete: true, mask_complete: false });
+        let mut p = BlurParams::zeroed();
+        p.set_u32(0x10, 6);
+        p.set_u32(0x14, 1 << 8);
+        let plan = plan_raw(BlurRaw::General, &p, 0.125, bank);
+        assert!(plan.local_pyramid_supported());
+        assert_eq!(plan.sequence(), [Some(5), Some(15), Some(15), Some(19), Some(19), None]);
+        use BlurDest as D;
+        use BlurSource as S;
+        let routes: Vec<_> = plan.draws().map(|d| (d.source, d.dest, d.level_record)).collect();
+        assert_eq!(routes, [
+            (S::Tuple, D::D, None),
+            (S::InitialWrapper, D::Level(0), Some(0)),
+            (S::Level(0), D::Level(1), Some(1)),
+            (S::Level(1), D::Level(0), Some(1)),
+            (S::Level(0), D::D, Some(0)),
+        ]);
+        p.set_u8(0xe2, 1);
+        assert!(!plan_raw(BlurRaw::General, &p, 0.125, bank).local_pyramid_supported());
     }
 
     #[test]
