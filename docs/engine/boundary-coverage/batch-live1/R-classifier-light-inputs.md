@@ -696,3 +696,37 @@ The [canonical queue](../live-anykyty/tiletail-names.tsv) traces a second public
 For a separate **stock Kyty** capture, pass `-Stock -Trace target/svtrace/tiles -TraceProbes tools/kyty/trace/probes-classifier-slots.txt` to `tools/boot/run-kyty.ps1`. The two probes start at 0643BDD9 and 0643C53D on the same seven-byte store to context+12124h, immediately before dispatch setup completes. They read the original RBX context and sample up to 32 hits each. Use `py -3.12 -B tools/kyty/trace/classifier_slots.py target/svtrace/tiles/probes.jsonl`. A bound pointer alone does not establish a valid view or generation. D124 is the physical slot observed for F937ECB3 in City124. Its semantic ID was not independently recovered in stock. No stock hits have been claimed. This spec targets the vendored svtrace runner, separate from the AnyKyTy import tracer.
 
 City125-stock used the packaged title through the vendored stock Kyty runner. Both probes installed with five-byte near jumps. The 100-second timeout stopped the process without a hit at either site. The last logged AGC event was sceVideoOutSetFlipRate at return VA 08522333, sequence 111756. That is an observation point, not a diagnosis of the stall. The reader rejected the capture for missing hits. Local evidence is in target/svtrace/city125-stock/probes.jsonl and session.jsonl. Use the in-game AnyKyTy path for the next comparison. Do not treat either missing hit as a null descriptor.
+
+### City127 paired classifier captures
+
+City126 reached a visible balcony scene in AnyKyTy. A late debugger attach
+interrupted the wait path, so City127 launched under CDB using the
+[paired reader](../../../../tools/anykyty/README.md#paired-classifier-capture).
+At 0643BDD9 and 0643C53D the current context in RBX still precedes each
+dispatch. Read four hits per stage across three distinct contexts, with
+owner byte 270 bit 0 set on every hit. All 56 record pointers were zero.
+These are dispatch snapshots, not evidence that the bank is always empty.
+
+| Hash | Native label | AnyKyTy index | Consumer |
+| --- | --- | ---: | --- |
+| CCDE6F6C | B619 | 644 | CS123 USER2+70 and CS124 USER4+B0 |
+| 8C2628F3 | A623 | 648 | CS124 USER4+20 |
+| 6F7DC6B0 | A624 | 649 | CS124 USER4+30 |
+| 1138CD9D | B627 | 652 | CS124 USER4+130 |
+| B6B5539D | D122 | 147 | CS123 USER2+110, explicit clear |
+| F937ECB3 | D124 | 149 | CS123 USER2+F0 |
+| 7FE58838 | D125 | 150 | CS124 USER4+220 |
+
+Offsets are hexadecimal. Index by the running semantic ID shifted right
+two bits. Resolve the hash via 0299ADE0's class tables and compare the
+owner or global word where present. Read class zero at context+40 and
+class one at context+39C0 with eight bytes per entry. Hardcoding the native
+index would have read a different record for every hash here.
+
+The native path keeps D122's original clear requirement. For the other
+six hashes it verifies the slot, pending state, resolution and exact
+reflected path. The A4C0 pair additionally requires the enabled owner bit
+and absent scene pointer. Live F937ECB3 images keep their normal owner.
+Zero buffer descriptors carry zero stride. Null stores have no backing
+resource to publish or retire. A live opposite-bank value still needs a
+verified lease. The capture does not identify that producer.
