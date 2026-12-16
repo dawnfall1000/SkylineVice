@@ -1,0 +1,8 @@
+va	name	kind	comment
+00932BB0	PublishSceneConstantsAndLaneTextures	function	00932C32 checks C167830 owner+248 and +8. Inactive 42B234AF uses E769EE8, 0165AF8A is unpublished. Active first texture indexes owner+248 with signed E6B6FEC and second uses owner+2E8. Both dereference wrapper+8.
+012059F0	RunDeferredGbufferFillComputeJob_74	function	First count dispatch uses BF6DFA0+8 and B9AAAF4. Mounted tiled_lighting CS2702 clears one uint per lane below count via BF6DF98. Separate from pass 2 and AF2A0 lists. Reveal reads 72161051 via B9AAA82.
+0299DE70	InitRtdirectionalshadowsEffect	function	0299E079 and 0299E09F publish semantic words 42B234AF and 0165AF8A at +30E and +31E for the C167830 owner. See 00932C32 for selection.
+04200189	CreateEyeCapFlagBufferRoot	site	Key 0077002A spans planner passes 42..119. BF6DFA0 root with four-byte flags, BF6DF98 writer created at 042001BE. Sampled record at root+28.
+0252BDFE	MatchEyeCapFlagClearTechnique	site	Lookup hash 3A3267AE for B9AAAF4 on tiled_lighting. Mounted CS2702 stores zero below s2 at group*64+lane.
+00933B32	LoadRotatingSkinTableForScene	site	C37C600 rotating table supplies the read-only B2D1C3BC scene view via child+28, semantic word C37C5EA.
+00933DFE	LoadRotatingHairConstantsForScene	site	C37AB18 rotating row supplies 128-byte 124C2194 constants via C37AB04. Also used for inherited F8.
