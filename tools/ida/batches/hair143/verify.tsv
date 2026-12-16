@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+011E9820	BillboardDepthRenderPhase_Job79	011E9820	ELF_BYTES_MATCH	PASS
+011EA170	PrepareHairTileCoverageAttachment	011EA170	ELF_BYTES_MATCH	PASS
+02AB5370	DrawSelectedHairRectangles	02AB5370	ELF_BYTES_MATCH	PASS
+03141710	ResolveHairCoverageTiles	03141710	ELF_BYTES_MATCH	PASS
+03142F90	DispatchIndirectHairTileResolve	03142F90	ELF_BYTES_MATCH	PASS
+040B9B23	PublishHairTileCoverageRoot	040B9B23	ELF_BYTES_MATCH	PASS
+0643BB28	ReadHairTileExtentBackingForBinding	0643BB28	ELF_BYTES_MATCH	PASS

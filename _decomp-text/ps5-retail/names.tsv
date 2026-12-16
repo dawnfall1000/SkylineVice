@@ -31214,6 +31214,7 @@ va	name	kind
 011E9F91	TailAttachHairTileExtentOnEmptyFrame	code
 011E9FDE	call___stack_chk_fail_11e9fde	code
 011EA0FD	reference___stack_chk_guard_11ea0fd	code
+011EA170	PrepareHairTileCoverageAttachment	function
 011EA17F	reference___stack_chk_guard_11ea17f	code
 011EA1A8	ReadHairTileExtentRenderAttachment	code
 011EA296	call___stack_chk_fail_11ea296	code
@@ -71289,6 +71290,7 @@ va	name	kind
 02AB4E04	reference___stack_chk_guard_2ab4e04	code
 02AB5100	reference___stack_chk_guard_2ab5100	code
 02AB5125	call___stack_chk_fail_2ab5125	code
+02AB5370	DrawSelectedHairRectangles	function
 02AB5381	reference___stack_chk_guard_2ab5381	code
 02AB54A3	LoadHairGlobalRootForAttachmentState	code
 02AB5DA9	reference___stack_chk_guard_2ab5da9	code
@@ -82190,8 +82192,10 @@ va	name	kind
 031412A7	reference___stack_chk_guard_31412a7	code
 031415D2	call_scePthreadSelf_31415d2	code
 0314160E	reference___stack_chk_guard_314160e	code
+03141710	ResolveHairCoverageTiles	function
 03141724	reference___stack_chk_guard_3141724	code
 03142659	reference___stack_chk_guard_3142659	code
+03142F90	DispatchIndirectHairTileResolve	code
 031432D8	call___stack_chk_fail_31432d8	code
 03144676	call_memcpy_3144676	code
 031448DD	reference___stack_chk_guard_31448dd	code
@@ -113630,6 +113634,7 @@ va	name	kind
 040B9A9A	CallBuildHairExtentSmallRawAlias	code
 040B9A9F	ContinueAfterHairExtentSmallRawAlias	code
 040B9B12	CallBuildHairTileExtentStorageImage	code
+040B9B23	PublishHairTileCoverageRoot	code
 040B9B6A	CallBuildHairTileExtentTextureAlias	code
 040B9BA6	CallBuildHairTileExtentIndependentTarget	code
 040B9BD7	CallBuildHairTileExtentTransientBuffer	code
