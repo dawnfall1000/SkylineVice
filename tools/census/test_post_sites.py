@@ -29,6 +29,10 @@ class PostSites(unittest.TestCase):
                 with self.subTest(seq=seq):
                     self.assertEqual(disposition(seq, passes[seq][1], owners.get(seq))[0], state)
         self.assertEqual(disposition(122, "RefuseOutput", None)[0], "refused")
+        status, reason = disposition(170, passes[170][1], owners[170])
+        self.assertEqual(status, "refused")
+        self.assertIn("config 50", reason)
+        self.assertIn("EA2C7FD4", reason)
 
     def test_mixed_calls(self):
         code = bytes.fromhex("e8 0a000000 e8 11000000 e8 00000000")

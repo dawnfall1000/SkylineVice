@@ -23,7 +23,7 @@ REFUSALS = {
     **dict.fromkeys((113, 114, 115, 116, 118, 119, 120, 121), "po20_27.rs Action::Refuse"),
     167: "footage layers",
     168: "rec_postfx_ops.rs turbulent composite receives lookup=None",
-    170: "positive blur pyramid layer",
+    170: "blur_mode_two.rs records configs 48/49 but refuses config 50 when the vignette weight is positive (EA2C7FD4)",
     172: "lut_bake.rs raster or compute dispatch",
     173: "footage layers",
     174: "LUT layer target and turbulent lookup",
