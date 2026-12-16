@@ -543,3 +543,73 @@ B495 and B496 still reported null 145 times each. The two gates were zero in the
 ### Next buffer evidence
 
 The mounted F9 read is class 3 E1931323 at offset 1270h. 02C20C13 initializes BDAF880 from the 2,048-byte span at BDAF8C0 and 02C20C27 publishes the semantic at BDB00C0. Both 009321D2 and 036A0990 select the shell. The update loop at 04016BBD scatters fields from 64-byte inputs into indexed 32-byte rows and 04016CD6 requests a full copy. Check the update and its payload semantics before reusing the initial allocation for the live fragment read.
+
+## City121 tiled constants and optional water inputs
+
+The [canonical map](../live-anykyty/tileconstants-names.tsv) connects the
+two MainView branches to the same persistent lighting block. Both 036A096B
+and 036A0A62 call 04016B60. The companion update runs before 036A0990 or
+036A0A82 rebinds BDAF880. The deferred path also uses it at 009321D2.
+
+032F266C clears the clean flag after the list changes. When dirty, read the
+u16 count at BDAF878 and the row pointer at BDAF870. For each 64-byte row,
+the dword at +4 selects a 32-byte cell in BDAF8C0. Copy eight bytes each
+from +16 and +32, four from +48, then widen the byte at +52 to a dword.
+Later rows overwrite earlier fields at the same index. Preserve the final
+eight bytes and every untouched cell. The full copy at 04016CD6 precedes
+the clean flag store at 04016D2B. A clean block still needs a current
+binding. The native MV-08 handoff snapshots all 2048 bytes into the frame
+ring and checks E1931323 against BDB00C0 for the F9 read at USER2+1270h.
+Failed refreshes invalidate the previous publication.
+
+00928B6A leaves both integer water slots unchanged unless C16711A equals
+one and bit zero of BE7780C is set. A live wrapper alone does not establish
+a bind. When a class zero pointer at context+40h+8×slot is null, 08526958
+branches through 08526967 to 08526977. The VEX zero at 08526945 supplies
+all 32 bytes. This evidence is specific to sampled images. The native
+consumer requires an idle publication, matching semantic hash and word,
+the reflected unsigned 2D type and Vulkan nullDescriptor support for a
+disabled, empty B495 or B496. Active slots still require the primary view.
+An inherited record must match the current view or pass the ordinary
+record resolver. The comparison tool counts explicit empties by slot so
+they can be distinguished from image allocations.
+
+### City121 and City122 verification
+
+Both staged PE checks used baseline f0936493 and staged 276761eb.
+The 3,272 isolated sites and 1,844 open sites did not change.
+City121 refreshed F9 with id 24h at epoch 1311. The render thread joined
+tile warmup workers. A noninvasive CDB sample caught the in-process
+MiniDumpWriteDump inside a heap reallocation with suspended workers in
+the allocator and a zero-byte dump. The sample cannot identify the lock
+owner. City122 used the same staged build with the heartbeat witness off.
+The separate report-only switch was added and unit tested after this run.
+
+City122 used the same 110-second startup and diagnostic caster skip 1–6423.
+The first MV-14 report at epoch 1330 matches all 145 previously diagnosed
+draw identities in City120. The table comparison can be reproduced with
+`py -3.12 -B tools/census/tile_binding_delta.py target/ps5-kyty-city120.log.err target/ps5-kyty-city122.log.err`.
+
+| First batch | City120 | City122 |
+| --- | ---: | ---: |
+| Complete incoming pixel tables | 0 | 122 |
+| Draws with incomplete tables | 145 | 23 |
+| Missing binding occurrences | 386 | 66 |
+| Distinct missing slots | 14 | 11 |
+| Recorded indirect draws | 0 | 0 |
+
+All 23 incomplete reports identify B495 and B496 as deliberate empties.
+The 122 successful table reports list Vulkan binding numbers without slot
+keys. Their complete tables are observable, but the tool cannot prove
+individual B495, B496 and F9 resolutions for all occurrences. The first
+F9 refresh logged slot 9, ID 24h, generation 443. A446 accounts for 11
+remaining misses and F8 for eight. The mounted F8 read uses 124C2194 at
+USER2+1268h.
+
+All 145 inspected draws lacked the CS2708 mask and reported no projection
+or lights. Of those, 73 also lacked the CS2707 shadow reveal sample.
+The other 35 draws still have an unverified light reader. No complete
+pass receipt was published. Ten MV-08 groups recorded through epoch 1339.
+The epoch 1332 capture showed loading art. No device loss was logged.
+The release suite passed 283 tests with seven ignored. Eleven diagnostic
+parser tests passed.
