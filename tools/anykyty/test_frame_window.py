@@ -26,6 +26,21 @@ class FrameWindowTests(unittest.TestCase):
     def write(self, *rows, tail=b""):
         self.path.write_bytes(b"".join(json.dumps(row).encode() + b"\n" for row in rows) + tail)
 
+    def test_per_operation_means_weight_events_and_omit_empty_paths(self):
+        rows = [frame(1), frame(2), frame(3)]
+        for row, count, elapsed in zip(rows, (1, 9), (200, 300)):
+            row["counts"].update(label_external_count=count, label_external_us=elapsed,
+                                 label_notify_count=0, label_notify_us=0, label_timer_count=0,
+                                 heap_rebind_calls=count, heap_retry_us=elapsed, heap_resolves=20,
+                                 heap_update_us=0, heap_pending_us=0, heap_changes=0, heap_pending=0)
+        self.write(*rows)
+        report = summarize(self.path, last=3)
+        self.assertEqual(report["mean_us_per_label_wait"], {"external": 50})
+        self.assertEqual(report["heap_per_rebind"]["heap_retry_us"], 50)
+        self.assertEqual(report["heap_per_rebind"]["heap_resolves"], 4)
+        self.assertEqual(summarize(self.path, last=1)["heap_per_rebind"], {})
+        self.assertEqual(summarize(self.path, last=1)["mean_us_per_label_wait"], {})
+
     def test_label_waits_separate_timer_and_notified_paths(self):
         first, second = frame(1), frame(2)
         waits = dict(label_external_us=901, label_external_count=10, label_timer_count=8,

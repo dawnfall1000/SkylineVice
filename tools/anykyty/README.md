@@ -158,6 +158,23 @@ In measure mode, frame_window.py reports label_profile_frames and mean_label_cou
 
 An isolated Windows probe on December 15 alternated 500 uncontended SleepConditionVariableCS timeouts (1 ms) with 500 timer waits (100 us, unlock and relock included). Median and p95 were 15.043 and 15.723 ms for the condition variable and 0.521 and 0.549 ms for the timer. No notifications were sent. Process timer resolution and workload can change these values. Measure matched frames before drawing conclusions about FPS.
 
+### Per-operation timing
+
+`frame_window.py` and `ab_windows.py` include `mean_us_per_label_wait`
+and `heap_per_rebind`. Each mean divides the accumulated cost by the
+number of operations in frames with complete counters. A missing key
+means there were no observations. Heap timings cover phases, including
+their bookkeeping. They cannot isolate the cost of one texture lookup.
+
+For the alternate save in the 2026-12-15_16-32-15 profile, presents
+5310–5359 averaged 1005.48 ms. External waits averaged 456.18 us over
+1732.46 calls per frame with zero timer signals. Notification waits
+averaged 1437.53 us over 16.9 calls per frame. The image heap averaged
+6165.94 rebinds per frame. Each rebind averaged 7.95 resolution attempts,
+10.24 us in retry and 13.30 us in pending work. Guest and execute times
+overlap. These data describe the reference workload and do not measure a
+speedup.
+
 ## Comparing live scene inputs
 
 Use the same save and camera for timing comparisons. Start each runner separately.

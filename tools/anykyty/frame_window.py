@@ -171,8 +171,19 @@ def summarize(path, *, last=None, first=None, end=None):
         "mean_flush_counts": {name: total / flush_frames for name, total in flush_totals.items()},
         "force_profile_frames": force_frames,
         "mean_force_counts": {name: total / force_frames for name, total in force_totals.items()},
+        # Weight by the number of waits, not the number of presents. A
+        # row with no waits supplies no latency observation.
+        "mean_us_per_label_wait": {
+            kind: label_totals[f"label_{kind}_us"] / label_totals[f"label_{kind}_count"]
+            for kind in ("external", "notify") if label_totals[f"label_{kind}_count"]
+        },
         "label_profile_frames": label_frames,
         "mean_label_counts": {name: total / label_frames for name, total in label_totals.items()},
+        "heap_per_rebind": {
+            name: total / heap_totals["heap_rebind_calls"]
+            for name, total in heap_totals.items()
+            if name != "heap_rebind_calls" and heap_totals["heap_rebind_calls"]
+        },
         "heap_profile_frames": heap_frames,
         "mean_heap_counts": {name: total / heap_frames for name, total in heap_totals.items()},
         "thread_profile_frames": profiled_frames,
