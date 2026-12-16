@@ -1,0 +1,19 @@
+va	name	kind	comment
+0252BFFB	ReadTiledClassZeroSemantic	code	Loop over 42 dwords at 09E1B0D0. Lookup class zero and advance the destination word every iteration.
+0252C004	StoreTiledClassZeroId	code	Write returned ID to B9AAA40 plus twice the ordinal. Entries four and six feed the two CS124 sampled paths.
+062F7FD1	SelectClusterSceneDepthId	code	B9AAA48 selects 512C3DD2. CS2712 reads the scene 19 primary and CS124 USER4+D0 inherits this slot on the mapped MainView path.
+062F7FDD	ReadClusterSceneDepthPrimary	code	Read BF1A470 and follow child +8 then sampled record +28. Native scene 19 supplies R32G32_SFLOAT.
+062F7FFA	PublishClusterSceneDepth	code	Store sampled record at context+40+8*slot if it differs. Retain the selected primary for the classifier.
+036A7729	SelectFullMaterialMaskId	code	Read B9AAA4C for C98A8B9B between the initial material dispatch and the reduction. CS124 later reads USER4+90.
+036A7735	ReadFullMaterialMaskPrimary	code	Read BF6DFC0 and follow wrapper+8 then child+28 to the full R32_UINT material mask.
+036A7752	PublishFullMaterialMask	code	Write the full sampled record at context+40+8*slot. The later graphics route selects the reduced image through this same ID.
+036B6339	SelectReducedMaterialMaskId	code	B9AAA4C now selects the reduced mask through B9AABB8 for VS6348. Keep this separate from the CS124 full-resolution input.
+0B9AAA48	g_ClusterSceneDepthId	data	Table entry four at 09E1B0E0 has hash 512C3DD2. CS2712 uses scene 19. Other contexts can bind another texture.
+0B9AAA4C	g_MaterialMaskSampleId	data	Table entry six at 09E1B0E8 has hash C98A8B9B. Both full and reduced masks use the word at distinct phases.
+02F46AF0	BindOppositeTiledSceneBank	function	Compute eight times one minus B9AAE58 and bind five class zero records. Called at 0091B9D9 and 063D390A. Inheritance into earlier classifier work remains unverified.
+02F46CA2	SelectOppositeTiledTexture	code	B9AAA5E selects 1138CD9D. Read the opposite B9AACD0 wrapper through +8 then +28.
+02F46D90	SelectOppositeShadowOffsets	code	B9AAA5C selects 6F7DC6B0. Bind the +28 record of the opposite B9AAD40 buffer.
+02F46DDB	SelectOppositeShadowBounds	code	B9AAA62 selects 8C2628F3. Bind the +28 record of the opposite B9AAD20 buffer.
+0B9AAA5E	g_OppositeTiledTextureId	data	1138CD9D sampled slot used at 02F46CA2. CS124 USER4+130 declares the same semantic.
+0B9AAA5C	g_OppositeShadowOffsetsId	data	6F7DC6B0 sampled buffer ID used at 02F46D90. CS124 USER4+30 declares the same semantic.
+0B9AAA62	g_OppositeShadowBoundsId	data	8C2628F3 sampled buffer ID used at 02F46DDB. CS124 USER4+20 declares the same semantic.
