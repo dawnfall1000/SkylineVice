@@ -9,11 +9,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [slottable](tools/ida/batches/slottable/README.md) pin dee87dab. Two visibility corrections verified on reopen. Eight query copies refreshed, Zword revision 117.
-- **Latest boot** City113 reached generation 452 before the frame watchdog fired at 08BD3A40. B493 and B494 accepted across 145 draws. Sampled present at epoch 1350 with caster stage 1-6423 skipped. No screenshot was saved.
+- **Latest boot** City116 completed a 170-second check with caster stages 1-6423 skipped. Lighting recorded through epoch 1255 without a watchdog fatal or reported device loss. Captures at 1220 and 1233 showed identical loading artwork.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,272/5,116 (63.96%) PE isolation on the reviewed City113 pair, 1,844 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,624 anchored entries.
+- **Coverage** 3,272/5,116 (63.96%) PE isolation on the reviewed City116 pair, 1,844 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,619 documented installed hooks across 14,624 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Trace the repeated watchdog at 08BD3A40 through the frame wait and outstanding resource owners before another boot. Preserve the watchdog. Follow the unregistered B628 volume and CS131 slice 3. Continue the PO-13 scene tuple through by-reference calls and swaps before RSF evaluation.
+- **Next** Recover the native B628 volume and CS131 slice 3. Trace the PO-13 scene tuple through by-reference calls and swaps before RSF evaluation. Check the actual scene output and fade.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City114–116 [frame watchdog](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city114-and-city115-frame-watchdog)
+- City114 showed the prior frame released. City115 live stacks caught recursive renderer pool locking during classifier sample packing at epoch 1225. Pass the owner's queue family through both paths and preserve watchdog behavior.
+- Passed 20 frame tests, 222 focused release tests and two mounted checks. Staging resolved all 994 imports. City116 kept the same PE coverage and the Engine Map check passed with zero slot mismatches.
+- City116 presented and finished CPU release at 1225. Lighting recorded 38 times through 1255. The first MV-14 batch omitted all 180 draws, with 1,461 misses across 24 slots in the repeated 145 draws.
+
 
 ### 2026-12-16 — City113 [unsigned indexed views](docs/engine/boundary-coverage/live-anykyty/city103-tiled.md#city113-unsigned-indexed-views)
 - B493 and B494 resolved on all 145 diagnosed draws. 1,461 misses remain across 24 slots. The 180 omitted draws still produced no tiled pass receipt.

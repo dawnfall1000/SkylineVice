@@ -399,3 +399,52 @@ a 0x7fc-byte ambient row already recognized in depth_frame_rows.rs. The
 cascade_inputs.rs upload match lacks this size. Additional missing tables,
 runtime arrays and indirect samplers still need their own owners. List
 0x12 reports kind 3. Preserve the four-slice check.
+
+## City114 and City115 frame watchdog
+
+The heartbeat at 0E0E75D0 is published by the world finish path before
+present. Its last value alone cannot identify a graphics wait. The
+[stall witness](../../../howto/boot-howto.md#reading-a-stalled-world-frame)
+also samples CPU epochs, command acceptance, fence retirement and the
+cached completion ledger without waiting for a renderer lock.
+
+* City114 began epoch 1228. Epoch 1227 passed the present receipt and CPU
+  release tail. Generation 408 was accepted, signaled and released. The
+  ledger reported lane zero issued and completed 1224. No segment pending
+  was observed. The frame thread had a register context in the dump but
+  the guest stack descriptor had zero length.
+* City115 used the same staged DLL. Its first three live samples caught
+  the frame thread joining tile workers or in the NVIDIA compiler. Each
+  was followed by another completed frame. The fourth sample on thread
+  0x4e8c showed WaitOnAddress, lock_renderer_pool, the MountedSample
+  constructor and mounted_source. Epoch 1225 had begun. Epoch 1224 passed
+  the CPU tail, generation 409 had been released and the cached lane had
+  no pending GPU counters. Those observations repeated through 26 seconds.
+  The original watchdog at 08BD3A40 fired. The 64-second screenshot showed
+  fading loading artwork.
+
+During row 99 the non-balance classifier path holds the renderer pool
+guard while PreparedCompute::prepare calls the descriptor packer. An
+immutable mounted TXD read called mounted_source, which called
+MountedSample::from_classifier_access and tried to acquire that same
+mutex to read the queue family. The classifier owner already captures the
+family at allocation. Both its sample paths now forward that family.
+Reveal captures the family during source gathering before preparation.
+The constructor still validates the publication, immutable read and image
+lease, rejects QUEUE_FAMILY_IGNORED, and recording checks family equality.
+No timeout, watchdog or submission policy changed.
+
+## City116 sustained frame progress
+
+The 170-second normal startup check retained the caster stage 1-6423
+diagnostic skip. The witness saw epoch 1225 present and finish CPU release.
+Lighting recorded 38 times from epoch 1218 through 1255. The process reached
+the time limit without another watchdog fatal or reported device loss.
+This verifies progress across the previous stall. There is no per-sample
+trace establishing which mounted reads ran on every frame.
+
+The submitted frame captures for epochs 1220 and 1233 had identical SHA-256
+digests and showed loading artwork. The first MV-14 batch still omitted all
+180 draws. Its repeated group of 145 draws reported 1,461 missing bindings
+across 24 slots. Follow the B628 volume producer and inspect the scene output
+through the post chain before attributing the artwork to a fade.
