@@ -196,6 +196,24 @@ pub(super) fn layout(link: &Linked, capacity: u32) -> Result<BindPlan> {
     )
 }
 
+// Bucket only the shared MV-14 row so adjacent light counts reuse a pipeline.
+// light_views has checked nullDescriptor and populated both zero sentinels.
+// Keep the shader bound inclusive of the sentinel and exclusive of padding.
+fn pad_row(views: &mut Arrays) -> Result<u32> {
+    const MAX: usize = 384 * 2 + 1;
+    let logical = views[0].len();
+    ensure!(
+        (1..=MAX).contains(&logical) && views[1].len() == logical,
+        "invalid MV-14 light array lengths {logical} and {}",
+        views[1].len()
+    );
+    let capacity = logical.next_power_of_two().min(MAX);
+    for array in views {
+        array.resize(capacity, array[0]);
+    }
+    Ok(logical as u32)
+}
+
 // One MV-14 row consumes a single MV-08 receipt. Keep the CPU projection
 // and its light-view order together until all sibling packets are written.
 struct Row {
@@ -206,6 +224,7 @@ struct Row {
     constants: super::tile_pixel::Snapshot,
     lights: Arc<tile_bank::Inputs>,
     views: Arrays,
+    logical_count: u32,
 }
 
 #[derive(Default)]
@@ -245,7 +264,8 @@ impl Shared {
             return Ok(row.clone());
         }
         let lights = Arc::new(tile_bank::acquire(frame)?);
-        let views = light_views(&lights, null)?;
+        let mut views = light_views(&lights, null)?;
+        let logical_count = pad_row(&mut views)?;
         let row = Arc::new(Row {
             image,
             frame,
@@ -254,6 +274,7 @@ impl Shared {
             constants: selection.constants.clone(),
             lights,
             views,
+            logical_count,
         });
         self.row = Some(row.clone());
         Ok(row)
@@ -557,6 +578,7 @@ impl Prepared {
             &self.plan,
             &inputs,
             &row.views,
+            row.logical_count,
             &self.empty_scene,
         )?;
         Ok(Packet {
@@ -622,6 +644,37 @@ mod tests {
             clear: None,
             lease: std::sync::Arc::new(()),
         }
+    }
+
+    #[test]
+    fn adjacent_mv14_counts_share_capacity_but_keep_their_indices_and_count() -> Result<()> {
+        let d = sample(19, 1);
+        let c = sample(21, 6);
+        for (logical, capacity) in [
+            (1, 1), (86, 128), (87, 128), (88, 128), (128, 128),
+            (129, 256), (512, 512), (513, 769), (769, 769),
+        ] {
+            let entries = [(&d, vk::ImageViewType::TYPE_2D), (&c, vk::ImageViewType::CUBE)];
+            let mut views = arrays(entries.into_iter().cycle().take(logical - 1), true)?;
+            let before = views.clone();
+            assert_eq!(pad_row(&mut views)?, logical as u32);
+            for (padded, original) in views.iter().zip(before) {
+                assert_eq!(padded.len(), capacity);
+                assert_eq!(original.len(), logical);
+                for (after, prior) in padded.iter().zip(original) {
+                    assert_eq!(after.image_view, prior.image_view);
+                }
+                for empty in &padded[logical..] {
+                    assert_eq!(empty.image_view, vk::ImageView::null());
+                    assert_eq!(empty.image_layout, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+                }
+            }
+        }
+        for (a, b) in [(0, 0), (1, 2), (770, 770)] {
+            let empty = vk::DescriptorImageInfo::default();
+            assert!(pad_row(&mut [vec![empty; a], vec![empty; b]]).is_err());
+        }
+        Ok(())
     }
 
     #[test]

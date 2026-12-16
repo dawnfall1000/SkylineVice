@@ -805,6 +805,22 @@ pub(crate) fn graphics_stride_plan(
     Ok(plan)
 }
 
+fn range81_stride(
+    ty: vk::DescriptorType, element_stride: Option<u32>, format: Option<vk::Format>,
+) -> Result<u32> {
+    if ty == vk::DescriptorType::UNIFORM_TEXEL_BUFFER {
+        // Typed reads advance by one texel even when the native alias did
+        // not publish a separate structured element stride.
+        let format = format.context("missing texel format")?;
+        let bytes = crate::startup_texel_views::texel_bytes(format)
+            .with_context(|| format!("unknown texel size for {format:?}"))?;
+        ensure!(element_stride.is_none_or(|s| s == bytes),
+            "texel {format:?} stride {element_stride:?} differs from {bytes}");
+        return Ok(bytes);
+    }
+    element_stride.filter(|&s| s != 0).context("missing explicit buffer stride")
+}
+
 fn range81_stride_values(
     plan: &BindPlan,
     native: &BTreeMap<u32, crate::startup_reader_chokes::NativeBinding>,
@@ -814,17 +830,13 @@ fn range81_stride_values(
     for stage in &plan.stages {
         for (name, at) in &stage.strides {
             let binding = range81_stride_binding(stage, name)?;
-            let Some(NativeBinding::Buffer { element_stride: Some(stride), .. }) = native.get(&binding) else {
+            let Some(NativeBinding::Buffer { element_stride, format, .. }) = native.get(&binding) else {
                 bail!("range-81 {:?} {name} has no typed stride at binding {binding}", stage.flags);
             };
-            if plan.bindings.get(binding as usize).is_some_and(|b| b.ty == vk::DescriptorType::UNIFORM_TEXEL_BUFFER) {
-                let Some(NativeBinding::Buffer { format: Some(format), .. }) = native.get(&binding) else {
-                    bail!("missing texel format at binding {binding}");
-                };
-                ensure!(crate::startup_texel_views::texel_bytes(*format) == Some(*stride),
-                    "texel binding {binding}: {format:?} stride {stride}");
-            }
-            ensure!(values.insert((stage.flags.as_raw(), *at), *stride).is_none(),
+            let ty = plan.bindings.get(binding as usize).context("missing range-81 binding")?.ty;
+            let stride = range81_stride(ty, *element_stride, *format)
+                .with_context(|| format!("range-81 {:?} {name} at binding {binding}", stage.flags))?;
+            ensure!(values.insert((stage.flags.as_raw(), *at), stride).is_none(),
                 "range-81 {:?} duplicate stride dword {at}", stage.flags);
         }
     }
@@ -3416,6 +3428,22 @@ mod tests {
         assert!(tiled_lighting_push(&hidden, &native, [0, 1]).is_err());
         plan.stages[0].strides[0].1 = 7;
         assert!(tiled_lighting_push(&plan, &native, [0, 1]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn range81_infers_only_uniform_texel_strides_from_known_formats() -> Result<()> {
+        use vk::DescriptorType as Ty;
+        let texel = Ty::UNIFORM_TEXEL_BUFFER;
+        let format = Some(vk::Format::R32_UINT);
+        assert_eq!(range81_stride(texel, None, format)?, 4);
+        assert_eq!(range81_stride(texel, Some(4), format)?, 4);
+        assert!(range81_stride(texel, Some(8), format).is_err());
+        assert!(range81_stride(texel, Some(4), None).is_err());
+        assert!(range81_stride(texel, None, Some(vk::Format::UNDEFINED)).is_err());
+        assert!(range81_stride(Ty::STORAGE_BUFFER, None, format).is_err());
+        assert!(range81_stride(Ty::STORAGE_BUFFER, Some(0), None).is_err());
+        assert_eq!(range81_stride(Ty::STORAGE_BUFFER, Some(60), None)?, 60);
         Ok(())
     }
 

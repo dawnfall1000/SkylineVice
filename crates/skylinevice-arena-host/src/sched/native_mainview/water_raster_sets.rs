@@ -94,8 +94,9 @@ fn sampled_texel_format(native: &NativeBinding) -> Result<vk::Format> {
 }
 
 // 009285B5, 009285FF, 0092AB21 and 00930D84 explicitly publish zero
-// when the scene backing is absent. Only the tiled producer can select this
-// path, after checking the scene semantic, wrapper and nullDescriptor support.
+// when the scene backing is absent. 00928B6A..8C30 can leave the two Uint
+// planes null, encoded as zero by 08526945..08526977. The tiled producer
+// checks the selection and nullDescriptor support before requesting either.
 fn empty_scene_image(
     b: &PlannedBinding,
     inputs: &Inputs,
@@ -114,12 +115,15 @@ fn empty_scene_image(
                     dim: ImageDim::D2,
                     arrayed: false,
                     ms: false,
-                    comp: sv_shader::Comp::Float,
-                }
+                    comp,
+                } if matches!(
+                    (u32::from(slot.dword) * 8, comp),
+                    (0xda0 | 0x1020 | 0x9a0 | 0xe00, sv_shader::Comp::Float)
+                        | (0x9e0 | 0xd60, sv_shader::Comp::Uint)
+                )
             )
             && slot.stage == 0
-            && slot.table == draws::Table::B
-            && matches!(u32::from(slot.dword) * 8, 0xda0 | 0x1020 | 0x9a0 | 0xe00),
+            && slot.table == draws::Table::B,
         "invalid empty scene binding {b:?}"
     );
     ensure!(
@@ -251,6 +255,25 @@ pub(crate) fn write(
     write_inner(device, image, layout, plan, inputs, None, &BTreeSet::new())
 }
 
+#[derive(Clone, Copy)]
+struct TiledBank<'a> {
+    arrays: &'a [Vec<vk::DescriptorImageInfo>; 2],
+    logical_count: u32,
+}
+
+impl TiledBank<'_> {
+    fn shader_count(self) -> Result<u32> {
+        let capacity = self.arrays[0].len();
+        ensure!(
+            self.arrays[1].len() == capacity && (1..=capacity).contains(&(self.logical_count as usize)),
+            "MV-14 shader count {} incompatible with array capacities {capacity} and {}",
+            self.logical_count,
+            self.arrays[1].len()
+        );
+        Ok(self.logical_count)
+    }
+}
+
 // Both PS6175 arrays use the same one-based ordinals, including the
 // absent slot at index zero. One retained count buffer serves both reads.
 pub(super) fn write_tiled(
@@ -260,19 +283,17 @@ pub(super) fn write_tiled(
     plan: &BindPlan,
     inputs: &Inputs,
     arrays: &[Vec<vk::DescriptorImageInfo>; 2],
+    logical_count: u32,
     empty_scene: &BTreeSet<u32>,
 ) -> Result<Sets> {
-    ensure!(
-        inputs.bank.is_none() && !arrays[0].is_empty() && arrays[0].len() == arrays[1].len(),
-        "MV-14 requires two equally sized image arrays"
-    );
+    ensure!(inputs.bank.is_none(), "MV-14 cannot also bind a water bank");
     write_inner(
         device,
         image,
         layout,
         plan,
         inputs,
-        Some(arrays),
+        Some(TiledBank { arrays, logical_count }),
         empty_scene,
     )
 }
@@ -283,7 +304,7 @@ fn write_inner(
     layout: vk::DescriptorSetLayout,
     plan: &BindPlan,
     inputs: &Inputs,
-    tiled: Option<&[Vec<vk::DescriptorImageInfo>; 2]>,
+    tiled: Option<TiledBank<'_>>,
     empty_scene: &BTreeSet<u32>,
 ) -> Result<Sets> {
     ensure!(
@@ -315,10 +336,12 @@ fn write_inner(
         Vec::new()
     };
     let images: [&[vk::DescriptorImageInfo]; 2] = match tiled {
-        Some(pair) => [&pair[0], &pair[1]],
+        Some(bank) => [&bank.arrays[0], &bank.arrays[1]],
         None => [&water, &[]],
     };
     let capacity = u32::try_from(images[0].len())?;
+    // Ordinary water banks are exact. MV-14 layout padding is invisible to shaders.
+    let shader_count = tiled.map(TiledBank::shader_count).transpose()?.unwrap_or(capacity);
     let mut dimensions = [0usize; 2];
     let mut totals = BTreeMap::<i32, u32>::new();
     let mut seen = BTreeSet::new();
@@ -418,7 +441,7 @@ fn write_inner(
     let count = if counts > 0 {
         let slice = draws::upload(
             image,
-            &capacity.to_le_bytes(),
+            &shader_count.to_le_bytes(),
             vk::BufferUsageFlags::STORAGE_BUFFER,
         )?;
         ensure!(
@@ -483,6 +506,23 @@ fn write_inner(
 mod tests {
     use super::*;
     use ash::vk::Handle;
+
+    #[test]
+    fn tiled_shader_count_excludes_padding_and_requires_matching_capacities() -> Result<()> {
+        let empty = vk::DescriptorImageInfo::default();
+        let arrays = [vec![empty; 128], vec![empty; 128]];
+        for logical_count in [1, 86, 87, 88, 128] {
+            let bank = TiledBank { arrays: &arrays, logical_count };
+            assert_eq!(bank.shader_count()?, logical_count);
+        }
+        for logical_count in [0, 129] {
+            let bank = TiledBank { arrays: &arrays, logical_count };
+            assert!(bank.shader_count().is_err());
+        }
+        let unequal = [vec![empty; 128], vec![empty; 127]];
+        assert!(TiledBank { arrays: &unequal, logical_count: 86 }.shader_count().is_err());
+        Ok(())
+    }
 
     #[test]
     fn sampled_texels_require_a_typed_whole_element_window() {
@@ -605,10 +645,36 @@ mod tests {
     }
 
     #[test]
-    fn empty_scene_reads_cannot_replace_acquired_resources() {
-        let b = scene_binding(0xda0);
-        let mut inputs = Inputs::direct(BTreeMap::from([(
-            b.binding,
+    fn gated_uint_planes_require_empty_tiled_inputs_at_their_own_offsets() -> Result<()> {
+        let inputs = Inputs::direct(BTreeMap::new());
+        let mut b = scene_binding(0x9e0);
+        b.slot.as_mut().unwrap().slot = 495;
+        b.kind = sv_shader::DescKind::SampledImage {
+            dim: ImageDim::D2,
+            arrayed: false,
+            ms: false,
+            comp: sv_shader::Comp::Uint,
+        };
+        let filled = filled_scene_inputs(b.binding);
+        for offset in [0x9e0, 0xd60] {
+            b.slot.as_mut().unwrap().dword = offset / 8;
+            let info = empty_scene_image(&b, &inputs, true)?;
+            assert_eq!(info.image_view, vk::ImageView::null());
+            assert_eq!(info.image_layout, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+            assert!(empty_scene_image(&b, &inputs, false).is_err());
+            assert!(empty_scene_image(&b, &filled, true).is_err());
+            assert!(empty_scene_image(&scene_binding(offset), &inputs, true).is_err());
+        }
+        for offset in [0xc40, 0xf40, 0xda0, 0x1020, 0x9a0, 0xe00] {
+            b.slot.as_mut().unwrap().dword = offset / 8;
+            assert!(empty_scene_image(&b, &inputs, true).is_err());
+        }
+        Ok(())
+    }
+
+    fn filled_scene_inputs(binding: u32) -> Inputs {
+        Inputs::direct(BTreeMap::from([(
+            binding,
             NativeBinding::Buffer {
                 owner: "fixture",
                 buffer: vk::Buffer::from_raw(1),
@@ -619,7 +685,13 @@ mod tests {
                 format: None,
                 lease: std::sync::Arc::new(()),
             },
-        )]));
+        )]))
+    }
+
+    #[test]
+    fn empty_scene_reads_cannot_replace_acquired_resources() {
+        let b = scene_binding(0xda0);
+        let mut inputs = filled_scene_inputs(b.binding);
         assert!(empty_scene_image(&b, &inputs, true).is_err());
         inputs.native.clear();
         inputs.placed.insert(
