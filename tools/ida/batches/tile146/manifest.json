@@ -1,0 +1,372 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "a1b5fbdfe3e595205e290076b3df872b2fa0f659",
+  "sources": {
+    "f3aeee1a9f4e": [
+      "docs/engine/boundary-coverage/live-anykyty/tile146-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0092B060",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9629792,
+      "stock": "554889e541574156415453488b0dee53",
+      "requests": [
+        {
+          "name": "BindRetailTiledLightingTextureBank",
+          "comment": "Publishes four backing+28 sampled records for tiled lighting. At 0092B06B..1C5 each null backing selects E3D1C50 except the third, which selects E77D1F8. Mounted standard, wetness and underwater VS6348 pairs share the links.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00932736",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9660214,
+      "stock": "0fb7056bd75e0b4885c07446488b0d57",
+      "requests": [
+        {
+          "name": "SelectRetailTiledSubsurfaceTable",
+          "comment": "CE94CDE4 at BF1FEA8 selects A446, dword 90. Reads BF1FEA0+28. Native row 180 retains the 128 x 48 byte table after the 0406A3F5 copy.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00932788",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9660296,
+      "stock": "0fb7051bd75e0b488b0d22d75e0b4885",
+      "requests": [
+        {
+          "name": "SelectRetailTiledSubsurfaceImage",
+          "comment": "A8B3F448 at BF1FEAA selects B439, dword 464. BF1FEB8 supplies backing+28 or a null record. Distinct from the table at BF1FEA0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00933BFE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9665534,
+      "stock": "0fb7057b71a40b488b0d6471a40b4885",
+      "requests": [
+        {
+          "name": "SelectRetailTiledBuffer8311FF80",
+          "comment": "8311FF80 registered at 029926A9 and stored to C37AD80. Tiled lighting A213 dword 30 reads C37AD70+28 or null. 02BC009A writes the root. Payload role unresolved.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDB0454",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledTextureSlot89725666",
+          "comment": "0092B060 selects 89725666 for tiled lighting B dword 336. Null backing selects E3D1C50 transparent black 3D.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDB0456",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledTextureSlot97BCF2FB",
+          "comment": "0092B060 selects 97BCF2FB for tiled lighting B dword 144. Null backing selects E3D1C50 transparent black 3D.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDB0458",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledTextureSlot4E50E024",
+          "comment": "0092B060 selects 4E50E024 for tiled lighting B dword 208. Null backing selects E77D1F8 transparent black 2D.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:16"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDB045A",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledTextureSlot17C3730A",
+          "comment": "0092B060 selects 17C3730A for tiled lighting B dword 220. Null backing selects E3D1C50 transparent black 3D.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:18"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDB0460",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledTextureBacking89725666",
+          "comment": "0092B060 selects 89725666 for tiled lighting B dword 336. Null backing selects E3D1C50 transparent black 3D.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDB0468",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledTextureBacking97BCF2FB",
+          "comment": "0092B060 selects 97BCF2FB for tiled lighting B dword 144. Null backing selects E3D1C50 transparent black 3D.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:15"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDB0470",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledTextureBacking4E50E024",
+          "comment": "0092B060 selects 4E50E024 for tiled lighting B dword 208. Null backing selects E77D1F8 transparent black 2D.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:17"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDB0478",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledTextureBacking17C3730A",
+          "comment": "0092B060 selects 17C3730A for tiled lighting B dword 220. Null backing selects E3D1C50 transparent black 3D.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:19"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE85BB8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailAuxiliaryCascadeDepthWrapper",
+          "comment": "0092F9B0 selects wrapper+8 or White2d at E769EE8. All 18 mounted selector 11 reveal variants link 36D8D85F at USER2+460. CS144 uses depth comparison there.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF1FEA8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledSubsurfaceTableSlot",
+          "comment": "029976E9 saves the CE94CDE4 ID. 00932736 selects the sampled table at BF1FEA0+28.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF1FEAA",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledSubsurfaceImageSlot",
+          "comment": "A8B3F448 registered at 029976E2. 00932788 selects the image at BF1FEB8+28.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF1FEB8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledSubsurfaceImage",
+          "comment": "02997812 publishes the backing used at 0093278F. A null pointer binds a null record.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0C37AD70",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledBuffer8311FF80",
+          "comment": "02BC009A publishes this root. 00933C05 selects its sampled record at +28. 05B9DCED loads it at retirement.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0C37AD80",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailTiledSlot8311FF80",
+          "comment": "02992701 saves the semantic ID for 8311FF80 consumed at 00933BFE. Shift right by two for the table slot.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f3aeee1a9f4e:7"
+          ]
+        }
+      ]
+    }
+  ]
+}

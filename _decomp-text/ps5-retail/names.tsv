@@ -15502,6 +15502,7 @@ va	name	kind
 0092A980	BindSharedSceneViewFour	function
 0092A98E	LoadSceneWrapperF10E2D76	code
 0092AB21	SelectEmptySceneViewF10E2D76	code
+0092B060	BindRetailTiledLightingTextureBank	function
 0092B6CA	ReadRetailStartupSlotTableForSemanticBind	code
 0092B7AF	ResolveRetailStartupSlotTableSemantic	code
 0092C296	LoadRetailRdpC6F8AAEEForScene	code
@@ -15575,6 +15576,8 @@ va	name	kind
 0093218E	BindGatedFrameSampleView	code
 009321D2	BindDeferredTiledConstants128	code
 00932245	SelectSeededFrameConstantShell	code
+00932736	SelectRetailTiledSubsurfaceTable	code
+00932788	SelectRetailTiledSubsurfaceImage	code
 0093280D	SelectWaterSamplePhaseMask	code
 00932834	LoadWaterPhaseSampleId	code
 00932897	LoadWaterCountSampleId	code
@@ -15599,6 +15602,7 @@ va	name	kind
 00933917	call_sceKernelWaitSema_933917	code
 009339C0	BindPhaseInputsAndRotatingConstantBank	function
 00933B32	LoadRotatingSkinTableForScene	code
+00933BFE	SelectRetailTiledBuffer8311FF80	code
 00933CE9	LoadSharedDictionarySampleId	code
 00933DFE	LoadRotatingHairConstantsForScene	code
 0093422F	BindSkinWorkspaceOneView	code
@@ -270396,6 +270400,11 @@ va	name	kind
 0BDB0110	g_postDrainSeededVertexShell	data
 0BDB0150	g_postDrainSeededVertexSpan	data
 0BDB0450	SeededFrameConstantSemantic	data
+0BDB0454	g_RetailTiledTextureSlot89725666	data
+0BDB0456	g_RetailTiledTextureSlot97BCF2FB	data
+0BDB0458	g_RetailTiledTextureSlot4E50E024	data
+0BDB045A	g_RetailTiledTextureSlot17C3730A	data
+0BDB0460	g_RetailTiledTextureBacking89725666	data
 0BDB0488	AggregateComputePassObjectFamily	data
 0BDB0492	MeshletCullDispatchSetupSlot	data
 0BDB0494	MeshletCullingSlotId	data
@@ -270763,6 +270772,9 @@ va	name	kind
 0BF1FE50	Row180SubsurfaceHalfTargetRootSlot	data
 0BF1FE58	Row180SubsurfaceHalfTargetAliasSlot	data
 0BF1FEA0	g_SubSurfaceRecordTableBuffer	data
+0BF1FEA8	g_RetailTiledSubsurfaceTableSlot	data
+0BF1FEAA	g_RetailTiledSubsurfaceImageSlot	data
+0BF1FEB8	g_RetailTiledSubsurfaceImage	data
 0BF1FED0	g_FrameSceneWidthScale0	data
 0BF1FED4	g_FrameSceneWidthScale1	data
 0BF1FED8	g_FrameSceneWidthScale2	data
@@ -270965,6 +270977,8 @@ va	name	kind
 0C373810	g_retailPlayerPadSnapshot0	data
 0C376C20	RetailFrameComputeCopyRecordTable	data
 0C37AAF8	g_PedSkinProcessingEffect	data
+0C37AD70	g_RetailTiledBuffer8311FF80	data
+0C37AD80	g_RetailTiledSlot8311FF80	data
 0C38CA70	RetailSchedulerClockRowTable	data
 0C38CBD0	RetailSchedulerClockRowFourTimestamp	data
 0C38CC28	RetailFrameSchedulerClockSourceIndexPointer	data
