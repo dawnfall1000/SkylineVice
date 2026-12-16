@@ -38,6 +38,7 @@ mod classifier_light_row;
 mod classifier_receipts;
 mod cascade_processing;
 mod cascade_live;
+pub(crate) use cascade_live::linked_stage_paths;
 mod cascade_classify_live;
 pub(crate) use cascade_classify_live::{PendingClassification, finish_classification};
 pub(crate) mod cascade_reveal_live;

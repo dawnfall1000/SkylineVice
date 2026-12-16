@@ -29,6 +29,7 @@
 #![allow(dead_code)]
 
 pub(crate) mod draw_ops;
+pub(crate) mod ambient_bank;
 pub(crate) mod gbuffer_fill_job;
 pub(crate) mod lift;
 pub(crate) mod item_entry;

@@ -257,7 +257,7 @@ pub(super) fn linked_paths(
 }
 
 /// `linked_paths` for any compute pass `(selector, variation)` of `effect`.
-pub(super) fn linked_stage_paths(
+pub(crate) fn linked_stage_paths(
     db: &crate::startup_effect_readiness::EffectReadiness,
     image: usize,
     effect_name: &'static str,

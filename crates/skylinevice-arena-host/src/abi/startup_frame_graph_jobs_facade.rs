@@ -318,6 +318,15 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
                 let mut outcome = consumer.dispatcher.dispatch_with(&mut ctx, &read5);
                 if matches!(outcome, sv_frame::frame_graph::Outcome::SkippedUnowned) {
                     match job.fn_va {
+                        0x03180380 => {
+                            // Only the density mip batch is owned. Keep the unowned
+                            // result for the omitted remainder of job 36.
+                            if let Err(error) = crate::native_mainview::density::run(image as usize, &mut ctx) {
+                                let message = format!("type 36 density shadow failed: {error:#}");
+                                eprintln!("SkylineVice frame graph: {message}");
+                                outcome = sv_frame::frame_graph::Outcome::OwnerFailed(message);
+                            }
+                        }
                         0x0315CB70 => {
                             if let Err(error) = crate::native_mainview::water_jobs::wet_update(image as usize, &mut ctx) {
                                 let message = format!("type 82 compute failed: {error:#}");
