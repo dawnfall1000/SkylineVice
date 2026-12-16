@@ -512,10 +512,13 @@ impl Registry {
         generation
     }
 
-    fn insert_effect(&mut self, image: usize, name: &'static str, mut tables: Tables) -> usize {
+    fn publish(&mut self, ready: &Arc<EffectReadiness>) -> (u64, u64) {
         self.publications += 1;
-        tables.publication = self.publications;
-        tables.mount_generation = self.mount_of(&tables.ready);
+        (self.publications, self.mount_of(ready))
+    }
+
+    fn insert_effect(&mut self, image: usize, name: &'static str, mut tables: Tables) -> usize {
+        (tables.publication, tables.mount_generation) = self.publish(&tables.ready);
         let address = tables.address();
         for (&pass, &combo) in tables.pairs.iter().zip(&tables.graphics) {
             if let Some(combo) = combo {
@@ -908,6 +911,7 @@ pub(crate) fn owned_effect_readiness(
 /// the identity of the mounted catalogue member, acquired in one owner-lock snapshot.
 #[derive(Clone)]
 pub(crate) struct EffectMount {
+    pub image: usize,
     pub readiness: Arc<EffectReadiness>,
     /// The owner's publication of this effect (nonzero).
     pub publication: u64,
@@ -918,6 +922,29 @@ pub(crate) struct EffectMount {
     /// The mount the member was read from (the member path's `platform:` device and FXDB
     /// directory, `platform:/shaders/v2/fxdb` for both the init and the full member).
     pub archive: String,
+}
+
+impl EffectMount {
+    fn new(image: usize, readiness: Arc<EffectReadiness>, publication: u64, mount_generation: u64) -> Self {
+        let member = readiness.catalog().logical_path.to_string();
+        let archive = member.rsplit_once('/').map_or_else(|| member.clone(), |(dir, _)| dir.to_owned());
+        Self { image, readiness, publication, mount_generation, member, archive }
+    }
+
+    pub(crate) fn snapshot_for(&self, image: usize) -> Option<Self> {
+        (image == self.image).then(|| self.clone())
+    }
+}
+
+/// Assign an independent receiver's retained effect the same publication and
+/// catalogue identities as pass-table effects, without publishing pass tables.
+/// The receiver lock precedes OWNER. No receiver callbacks under this lock.
+pub(crate) fn publish_retained(image: usize, ready: Arc<EffectReadiness>) -> Result<EffectMount> {
+    ensure!(image != 0, "missing title image");
+    let (publication, generation) = OWNER.lock()
+        .map_err(|_| anyhow::anyhow!("pass table owner poisoned"))?
+        .publish(&ready);
+    Ok(EffectMount::new(image, ready, publication, generation))
 }
 
 /// AL2: the registry readiness of effect `name` on `image` and its publication generation:
@@ -933,15 +960,7 @@ pub(crate) fn effect_readiness(image: usize, name: &str) -> Option<(Arc<EffectRe
 pub(crate) fn effect_mount(image: usize, name: &str) -> Option<EffectMount> {
     let owner = OWNER.lock().ok()?;
     let (_, tables) = owner.effects.iter().find(|((base, n), _)| *base == image && *n == name)?;
-    let member = tables.ready.catalog().logical_path.to_string();
-    let archive = member.rsplit_once('/').map_or_else(|| member.clone(), |(dir, _)| dir.to_owned());
-    Some(EffectMount {
-        readiness: Arc::clone(&tables.ready),
-        publication: tables.publication,
-        mount_generation: tables.mount_generation,
-        member,
-        archive,
-    })
+    Some(EffectMount::new(image, Arc::clone(&tables.ready), tables.publication, tables.mount_generation))
 }
 
 /// Acquire selector keys and effect publication together under the existing
@@ -1018,6 +1037,24 @@ mod tests {
             bytes,
         )?);
         Ok(Arc::new(EffectReadiness::build(db, false)?))
+    }
+
+    #[test]
+    fn independent_receiver_republishes_without_remounting() -> Result<()> {
+        let ready = world_test_readiness()?;
+        let image = 0x7777_0021;
+        let first = publish_retained(image, ready.clone())?;
+        assert!(first.snapshot_for(image + 1).is_none());
+        let snapshot = first.snapshot_for(image).unwrap();
+        assert!(Arc::ptr_eq(&snapshot.readiness, &ready));
+        assert_eq!(snapshot.publication, first.publication);
+        assert_eq!(snapshot.member, "platform:/shaders/v2/fxdb/sga_ps5_final.fxdb");
+        assert_eq!(snapshot.archive, "platform:/shaders/v2/fxdb");
+        let second = publish_retained(image, ready)?;
+        assert!(second.publication > first.publication && first.publication != 0);
+        assert_eq!(second.mount_generation, first.mount_generation);
+        assert!(effect_mount(image, "world").is_none());
+        Ok(())
     }
 
     #[test]

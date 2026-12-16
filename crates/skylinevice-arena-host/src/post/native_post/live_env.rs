@@ -5,7 +5,7 @@
 //!
 //! | input | owner |
 //! |---|---|
-//! | readiness / mount | the row-180 effect registry (`startup_row180_passtables::effect_mount`): the retained readiness `native_pass_identity` / `native_compute_stage` serve, its publication and the mounted member; [`live_mount`] attests the [`TemporalMount`] from that one snapshot |
+//! | readiness / mount | the BlurFilters receiver or the row-180 effect registry; [`live_mount`] attests the [`TemporalMount`] from the owner's retained readiness, publication and mounted member |
 //! | device | the renderer pool (`vk_device::lock_renderer_pool`); one [`ComputeDevice`] per device generation ([`live_device`]) |
 //! | constant ring | the running job's `ContextServices.ring` (`ArenaConstantRing`), entered with the recording's frame generation and retired by it, as for the mainview passes |
 //! | semantic lookup | `startup_native_pass_slots::engine_semantic_id(image, class, hash)` |
@@ -45,14 +45,20 @@ pub(crate) struct LiveMount {
     pub mount: TemporalMount,
 }
 
-/// `TemporalMount::attest` over what the row-180 effect registry mounted for `name`.
+/// `TemporalMount::attest` over the effect's original registration.
 pub(crate) fn live_mount(image: usize, name: &str) -> Result<LiveMount> {
-    let m = crate::startup_output::startup_row180_passtables::effect_mount(image, name).with_context(|| {
-        format!(
-            "MissingPublication: effect {name} is not retained by the row-180 effect registry (startup_row180_passtables) \
-             for image {image:#x}: no readiness publication to record its passes against"
-        )
-    })?;
+    let m = if name == "BlurFilters" {
+        crate::startup_output::startup_blur_effect::effect_mount(image).with_context(|| {
+            format!("MissingPublication: no active BlurFilters receiver for image {image:#x}")
+        })?
+    } else {
+        crate::startup_output::startup_row180_passtables::effect_mount(image, name).with_context(|| {
+            format!(
+                "MissingPublication: effect {name} is not retained by the row-180 effect registry (startup_row180_passtables) \
+                 for image {image:#x}: no readiness publication to record its passes against"
+            )
+        })?
+    };
     // SAFETY: archive, member, mount generation, publication and readiness come from one
     // `effect_mount` snapshot under the registry owner lock (the mount owner of this effect).
     let mount = unsafe { TemporalMount::attest(m.archive, m.member, m.mount_generation, m.publication, Arc::clone(&m.readiness)) }?;
@@ -806,6 +812,15 @@ mod tests {
         if let Err(error) = live_device() {
             assert!(format!("{error:#}").contains("renderer device"), "{error:#}");
         }
+    }
+
+    #[test]
+    fn only_exact_blur_name_uses_the_registered_receiver() {
+        let image = 0x7777_0000;
+        let error = live_mount(image, "BlurFilters").err().expect("no registered receiver");
+        assert!(format!("{error:#}").contains("active BlurFilters receiver"));
+        let error = live_mount(image, "blurfilters").err().expect("no registry entry");
+        assert!(format!("{error:#}").contains("row-180 effect registry"));
     }
 
     #[test]

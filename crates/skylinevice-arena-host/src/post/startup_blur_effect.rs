@@ -4,6 +4,7 @@ use sv_core::startup_guard_log::effect_bridge_result;
 use sv_effects::startup_effect_db::name_hash;
 use crate::startup_post_services::FullEffectCatalog;
 use crate::startup_post_services::full_effects;
+use super::startup_row180_passtables::{EffectMount, publish_retained};
 use sv_effects::startup_effect_readiness::EffectReadiness;
 use sv_effects::startup_effect_semantics::SemanticId;
 use anyhow::{Context, Result, ensure};
@@ -32,10 +33,9 @@ const SEMANTICS: [(u8, u32, usize); 11] = [
 ];
 
 struct BlurEffect {
-    image: usize,
     receiver: usize,
     catalog: Arc<FullEffectCatalog>,
-    readiness: Arc<EffectReadiness>,
+    mount: EffectMount,
     _parameters: Range<usize>,
     _declarations: [Option<Range<usize>>; SEMANTICS.len()],
     semantics: [Option<SemanticId>; SEMANTICS.len()],
@@ -46,6 +46,12 @@ struct BlurEffect {
 // The title receiver borrows the shader catalog and fixed state. Its buffer
 // handles have independent lifetime and are not represented by this owner.
 static BLUR: Mutex<Option<BlurEffect>> = Mutex::new(None);
+
+/// 03944BD0 owns the readiness until receiver retirement at 04499483.
+/// Snapshot only the live receiver. Never mount or publish from a reader.
+pub(crate) fn effect_mount(image: usize) -> Option<EffectMount> {
+    BLUR.lock().ok()?.as_ref()?.mount.snapshot_for(image)
+}
 
 #[unsafe(no_mangle)]
 pub static skylinevice_startup_blur_effect_native: AtomicU8 = AtomicU8::new(0);
@@ -74,7 +80,7 @@ pub(crate) fn blur_recipe_inputs() -> Result<BlurRecipeInputs> {
     let owner = owner.as_ref().context("missing BlurFilters registration")?;
     Ok(BlurRecipeInputs {
         receiver: owner.receiver,
-        readiness: Arc::clone(&owner.readiness),
+        readiness: Arc::clone(&owner.mount.readiness),
         color_key: owner
             .color
             .context("missing BlurFilters parent color publication")?,
@@ -110,7 +116,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_effect(
         }
         let mut slot = BLUR.lock().ok().context("blur effect lock poisoned")?;
         if slot.as_ref().is_some_and(|owner| {
-            image.addr() != owner.image
+            image.addr() != owner.mount.image
                 || receiver.addr() != owner.receiver
                 || !Arc::ptr_eq(&full, &owner.catalog)
         }) {
@@ -151,11 +157,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_effect(
                 effect.ordinal, effect.techniques.len(), effect.passes.len(),
                 semantics.map(|id| id.map_or(0, SemanticId::value)), selectors
             );
+            // Only a new registration takes BLUR -> pass-table OWNER. The
+            // latter assigns identities without calling into the blur owner.
+            let mount = publish_retained(image.addr(), readiness)?;
             *slot = Some(BlurEffect {
-                image: image.addr(),
                 receiver: receiver.addr(),
                 catalog: full,
-                readiness,
+                mount,
                 _parameters: parameters,
                 _declarations: declarations,
                 semantics,
