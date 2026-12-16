@@ -1,5 +1,9 @@
 # Brief AN: native owner of job type 15 RunRetailSecondaryTemporalReconstruction 011F5B30 (the in-game post chain)
 
+## City169 worker state
+
+City167 reached frame 2675 and refused the first private blur copy at 062B3627 because no render-state block was installed. Native job 15 now enters the worker state scope before range selection. The engine defaults come from the title cells in sv-frame. A nested job preserves its existing block, and both normal completion and early failure restore the previous TLS slot. Observe and off modes leave the block alone. Camera viewport activation and the weak hooks are still omitted. A live copy and HDR resolve must be verified separately.
+
 ## Diagnosis (director, live3i/live3j)
 In-game every world frame presents the primary lease exactly as job 62 cleared it ("world frame presented without a terminal write"). The post chain (`RenderFrameWithTemporalReconstruction` 03837D00) never runs:
 - Job 30 calls it only when `[a1+0x15D4] & 3 == 3`. Bit 0 is byte `[AFAB5B0 + 0x10 + (thread != owner)]` (0163C060:150-159), the scheduler's suspended-render flag. `RenderPhaseSchedulerTask_221210` 06221210 sets it to 1 only while a render suspend is active (state `+C` 4/64) and clears it on resume. live3j: `+8=1 +C=0 +10=0 +11=0` and flags 0x48. So in normal gameplay stock job 30 does not run the chain; this is not a fault.

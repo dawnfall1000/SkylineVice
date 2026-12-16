@@ -5,7 +5,7 @@ use anyhow::Result;
 use sv_frame::frame_graph::RangeId;
 
 use super::chain::OutputRefusal;
-use super::entry::PostCall;
+use super::entry::{self, PostCall};
 use super::job15::{self, Job15Host, PostStep, Step};
 use super::job30::{PHASE_INPUT_SLOT, PHASE_INPUT_TABLE, POST_CAMERA_WEAK_CELL, TEMPORAL_INPUT_08};
 use crate::native_geometry::title_mem::{FakeMemory, TitleMemory, tls};
@@ -146,6 +146,53 @@ fn job15_without_guest_tls_omits_the_tls_stores_by_name() {
     assert!(!run.steps.iter().any(|s| matches!(s, Step::InputStore { .. } | Step::ActiveCameraCleared)));
     assert_eq!(mem.u64_at(TLS - job15::TLS_ACTIVE_CAMERA).unwrap(), 0xCAFE_0000);
     assert_eq!(host.calls, ["range 135", "post 0", "end"]);
+}
+
+#[test]
+fn job15_only_native_post_needs_a_render_scope() -> Result<()> {
+    for mode in [entry::MODE_STOCK, entry::MODE_OBSERVE] {
+        job15::with_render_state(mode, 0, None, || {
+            assert!(sv_frame::thread_render_state::current().is_none());
+            Ok(())
+        })?;
+    }
+    assert!(job15::with_render_state(entry::MODE_NATIVE, 0, None, || -> Result<()> {
+        panic!("missing guest TLS must fail before post")
+    }).is_err());
+    Ok(())
+}
+
+#[test]
+fn job15_reuses_outer_state_and_restores_tls_on_error_and_success() -> Result<()> {
+    use crate::native_geometry::title_mem::PE_BIAS;
+    use sv_frame::thread_render_state::{PASS_KIND, TLS_CONTEXT, current};
+
+    // Cover the three job reset globals just as sv-frame's fake image does.
+    let defaults = vec![0u8; 0x0E76_93F0 - 0x0C03_6A3C + 2];
+    let image = defaults.as_ptr() as usize - PE_BIAS - 0x0C03_6A3C;
+    let slot = std::cell::Cell::new(0x1234usize);
+    let guest = slot.as_ptr() as usize + TLS_CONTEXT;
+    for fail in [true, false] {
+        let result = job15::with_render_state(entry::MODE_NATIVE, image, Some(guest), || {
+            let block = current().expect("installed render state");
+            assert_eq!(slot.get(), block);
+            // SAFETY: PASS_KIND is an i32 in this thread's live state block.
+            let pass = (block + PASS_KIND) as *mut i32;
+            unsafe { pass.write_unaligned(48) };
+            job15::with_render_state(entry::MODE_NATIVE, image, Some(guest), || {
+                assert_eq!(current(), Some(block));
+                assert_eq!(unsafe { pass.read_unaligned() }, 48);
+                Ok(())
+            })?;
+            assert_eq!(current(), Some(block));
+            anyhow::ensure!(!fail, "post failure");
+            Ok(())
+        });
+        assert_eq!(result.is_err(), fail);
+        assert_eq!(slot.get(), 0x1234);
+        assert!(current().is_none());
+    }
+    Ok(())
 }
 
 #[test]

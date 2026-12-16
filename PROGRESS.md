@@ -13,7 +13,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,531/5,116 (69.02%) PE isolation on City168, 1,585 uncovered. Resource access 747/747 and lifetime 1,608/1,612. [Community map](community-site/README.md#maintainer-refresh) has 1,630 documented installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Install job 15 thread state for native post and verify the private copy, raw pass and fade. Remaining lifetime sites are Scaleform (two), water and mode-zero companion destruction.
+- **Next** Verify job 15 thread state at config 48, raw zero, HDR resolve and visible fade. Confirm world image, input and live audio independently.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City169 [Job 15 renderer scope](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city169-job-15-state)
+The native job now installs the worker render-state block and restores the original TLS slot, including error paths. 92 focused tests passed.
+Staging passed, 995 imports resolved. The pre-boot census found 1,585 uncovered on the City168 PE.
 
 ### 2026-12-16 — City168 [Shared lifetime calls and private copy stop](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city168-lifetime)
 Reinstated two AA backing calls and camera teardown through their existing owners. Verified 12 more computed buffer keys. 290 census and four installer tests passed.

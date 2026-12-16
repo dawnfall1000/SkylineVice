@@ -22,7 +22,8 @@
 
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
+use sv_frame::{renderer_context, thread_render_state};
 use sv_frame::frame_graph::{JobCtx, NativeJob, RangeId};
 
 use super::entry::{self, CALLER_SECONDARY, PostCall};
@@ -199,6 +200,7 @@ pub(crate) fn run_steps(
 struct LiveHost<'c, 'a> {
     ctx: &'c mut JobCtx<'a>,
     image: *const u8,
+    mode: u8,
 }
 
 impl Job15Host for LiveHost<'_, '_> {
@@ -210,7 +212,7 @@ impl Job15Host for LiveHost<'_, '_> {
         // The 03837D00 entry contract: `SKYLINEVICE_NATIVE_POST=1` runs the native chain,
         // `observe` logs its gates; otherwise the call is omitted by name (the stock body cannot
         // run without the console context here).
-        Ok(match entry::mode() {
+        Ok(match self.mode {
             entry::MODE_NATIVE => {
                 PostStep::Native(entry::run_native_post_call(self.image, view as i32, CALLER_SECONDARY, self.ctx, true)?)
             }
@@ -229,6 +231,26 @@ impl Job15Host for LiveHost<'_, '_> {
 
 pub(crate) struct Job15;
 
+// PO25 config 48 uses the worker's current renderer state. Re-entering an
+// existing scope would reset its pass and cached state before the post call.
+pub(super) fn with_render_state<T>(
+    mode: u8,
+    image: usize,
+    tls: Option<usize>,
+    run: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    let _scope = if mode == entry::MODE_NATIVE && thread_render_state::current().is_none() {
+        Some(thread_render_state::enter(
+            image,
+            tls.context("job 15 native post missing guest TLS")?,
+            renderer_context::thread_context_id(),
+        )?)
+    } else {
+        None
+    };
+    run()
+}
+
 impl NativeJob for Job15 {
     fn name(&self) -> &'static str {
         "type 15 RunRetailSecondaryTemporalReconstruction (native post chain, AN)"
@@ -238,7 +260,11 @@ impl NativeJob for Job15 {
         let mut mem = ImageMemory::live()?;
         let image = (mem.global(0) - PE_BIAS) as *const u8;
         let phase = ctx.job.argument as usize;
-        let run = run_steps(&mut mem, phase, guest_tls(), &mut LiveHost { ctx, image })?;
+        let tls = guest_tls();
+        let mode = entry::mode();
+        let run = with_render_state(mode, image as usize, tls, || {
+            run_steps(&mut mem, phase, tls, &mut LiveHost { ctx, image, mode })
+        })?;
         let key = match run.post() {
             Some(PostStep::Native(PostCall::Ran(_))) => 1,
             Some(PostStep::Native(PostCall::Omitted(_))) => 2,
