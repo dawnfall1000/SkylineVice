@@ -1,0 +1,412 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "0982deb58435d1f2c84eb72c0e051adbcdf144e9",
+  "sources": {
+    "d7a6a3fceccc": [
+      "docs/engine/boundary-coverage/live-anykyty/ambient-bank-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "031826DF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 51930847,
+      "stock": "e8cc2b2a0348833dd4752607000f85c5",
+      "requests": [
+        {
+          "name": "RunDensityShadowOnGraphics",
+          "comment": "Job 36 passes esi=0 and the current wrapper to 064252B0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d7a6a3fceccc:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03187B3D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 51952445,
+      "stock": "e86ed729034c8b2517d2cb08488dbda0",
+      "requests": [
+        {
+          "name": "RunDensityShadowOnAsync",
+          "comment": "Job 36 passes esi=1 and the async wrapper to 064252B0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d7a6a3fceccc:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064252B0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105026224,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "RunParticleAmbientShellCompute",
+          "comment": "Also builds the scattering_transmittance_system density shadow bank. Calls from job 36 use the graphics and async wrappers. Tail passes 19, 22, 22 feed C6F8AAEE.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "d7a6a3fceccc:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06425F2F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105029423,
+      "stock": "ff9068010000488b7b088a8792210100",
+      "requests": [
+        {
+          "name": "DispatchDensityShadowHorizontalBlur",
+          "comment": "Program byte +1FD selects variation 21 CS1290, reading BE45AF8 texture and writing BE45B10 mip zero.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d7a6a3fceccc:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064261B6",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105030070,
+      "stock": "ff9068010000488b3595f9a105488b03",
+      "requests": [
+        {
+          "name": "DispatchDensityShadowMipChain",
+          "comment": "+1CD selects variation 19 CS1288. BE45B40 sampled mip zero, storage BE45B18 to BE45B30 mips 1 through 4. Active extent rounded up to groups of eight.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d7a6a3fceccc:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064262AF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105030319,
+      "stock": "ff9068010000488b3594f8a105488b03",
+      "requests": [
+        {
+          "name": "DispatchDensityShadowQuarterUpscale",
+          "comment": "+215 selects variation 22 CS1291. Read BE45B58 mip 3 and write BE45B20 mip 2. Quarter extent rounded up to groups of eight.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d7a6a3fceccc:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064263A6",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105030566,
+      "stock": "ff9068010000807dc800751a488b0527",
+      "requests": [
+        {
+          "name": "DispatchDensityShadowHalfUpscale",
+          "comment": "+215 selects variation 22 CS1291. Read BE45B50 mip 2 and write BE45B18 mip 1. Half extent rounded up to groups of eight.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "d7a6a3fceccc:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE45378",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_ScatteringTransmittanceTechnique",
+          "comment": "02998F39 stores selector for hash 26C64F92. Mounted main effect 317 technique 2 supplies density passes.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE45AE0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailRdpC6F8AAEEWrapper",
+          "comment": "Density shadow map from scattering_transmittance_system. CS123 and CS124 explicitly sample LOD through C6F8AAEE. Observed missing mip 1 with job 36 skipped.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE45B10",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_DensityShadowStorageMip0",
+          "comment": "BE45AE0 Storage view for mip 0. Created in the 06419544 through 06419733 view pairs.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE45B18",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_DensityShadowStorageMip1",
+          "comment": "BE45AE0 Storage view for mip 1. Created in the 06419544 through 06419733 view pairs.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE45B20",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_DensityShadowStorageMip2",
+          "comment": "BE45AE0 Storage view for mip 2. Created in the 06419544 through 06419733 view pairs.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE45B28",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_DensityShadowStorageMip3",
+          "comment": "BE45AE0 Storage view for mip 3. Created in the 06419544 through 06419733 view pairs.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:15"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE45B30",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_DensityShadowStorageMip4",
+          "comment": "BE45AE0 Storage view for mip 4. Created in the 06419544 through 06419733 view pairs.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:16"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE45B40",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_DensityShadowSampleMip0",
+          "comment": "BE45AE0 Sample view for mip 0. Created in the 06419544 through 06419733 view pairs.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:17"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE45B48",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_DensityShadowSampleMip1",
+          "comment": "BE45AE0 Sample view for mip 1. Created in the 06419544 through 06419733 view pairs.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:18"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE45B50",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_DensityShadowSampleMip2",
+          "comment": "BE45AE0 Sample view for mip 2. Created in the 06419544 through 06419733 view pairs.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:19"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE45B58",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_DensityShadowSampleMip3",
+          "comment": "BE45AE0 Sample view for mip 3. Created in the 06419544 through 06419733 view pairs.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:20"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE45B60",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_DensityShadowSampleMip4",
+          "comment": "BE45AE0 Sample view for mip 4. Created in the 06419544 through 06419733 view pairs.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:21"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0D6FABF8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_retailSceneReconstructionDepthSampledAlias",
+          "comment": "AAB0CCB1 stencil-only sampled alias. CS137 shader PCs E0/F0 load USER2+1C0 and mask bits 7, 8, 64. City130 resolved a Uint stencil sibling on D32S8.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "d7a6a3fceccc:11"
+          ]
+        }
+      ]
+    }
+  ]
+}

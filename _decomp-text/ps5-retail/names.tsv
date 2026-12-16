@@ -82532,6 +82532,7 @@ va	name	kind
 03180DDF	call_sceAgcCbReleaseMem_3180ddf	code
 03181597	call_sincosf_3181597	code
 031815C2	call_sincosf_31815c2	code
+031826DF	RunDensityShadowOnGraphics	code
 0318283A	ReadPendingHitDetectionItemCount	code
 03182887	TestHitDetectionWorkItemFlags	code
 03182954	LoadDecalHitDetectionEffectForPassSelection	code
@@ -82551,6 +82552,7 @@ va	name	kind
 0318775C	call___cxa_guard_release_318775c	code
 03187886	call___stack_chk_fail_3187886	code
 03187AE8	call_sceAgcAcbWaitRegMem_3187ae8	code
+03187B3D	RunDensityShadowOnAsync	code
 03187C8C	call_sceAgcCbReleaseMem_3187c8c	code
 03188481	reference___stack_chk_guard_3188481	code
 03188559	call___stack_chk_fail_3188559	code
@@ -170627,6 +170629,10 @@ va	name	kind
 064251D3	reference___stack_chk_guard_64251d3	code
 064252A6	call___stack_chk_fail_64252a6	code
 064252B0	RunParticleAmbientShellCompute	function
+06425F2F	DispatchDensityShadowHorizontalBlur	code
+064261B6	DispatchDensityShadowMipChain	code
+064262AF	DispatchDensityShadowQuarterUpscale	code
+064263A6	DispatchDensityShadowHalfUpscale	code
 06426CBF	reference___stack_chk_guard_6426cbf	code
 06427067	call___stack_chk_fail_6427067	code
 06428134	ReadRetailSceneSecondR8WritableView	code
@@ -270434,6 +270440,7 @@ va	name	kind
 0BE44D58	ParticleAmbientNamedShellCell_D1C493E9	data
 0BE44DB8	g_row189Stage8C0StructuredUploadRing	data
 0BE45370	g_ScatteringTransmittanceSystemEffect	data
+0BE45378	g_ScatteringTransmittanceTechnique	data
 0BE45580	g_volumeGridRoot_06415823	data
 0BE45588	g_volumeGridAlias_06415823	data
 0BE456C8	g_volumeGridRoot_0641650C	data
@@ -270459,6 +270466,16 @@ va	name	kind
 0BE459B8	g_volumeGridAlias_064181D4	data
 0BE45A28	g_ambientSkyInputTexture	data
 0BE45AE0	RetailRdpC6F8AAEEWrapper	data
+0BE45B10	g_DensityShadowStorageMip0	data
+0BE45B18	g_DensityShadowStorageMip1	data
+0BE45B20	g_DensityShadowStorageMip2	data
+0BE45B28	g_DensityShadowStorageMip3	data
+0BE45B30	g_DensityShadowStorageMip4	data
+0BE45B40	g_DensityShadowSampleMip0	data
+0BE45B48	g_DensityShadowSampleMip1	data
+0BE45B50	g_DensityShadowSampleMip2	data
+0BE45B58	g_DensityShadowSampleMip3	data
+0BE45B60	g_DensityShadowSampleMip4	data
 0BE45B6C	WeatheringFrameTextureIndex	data
 0BE45C58	g_Row181IndexRoot36	data
 0BE49928	g_shadowZCMParamWrapper	data
