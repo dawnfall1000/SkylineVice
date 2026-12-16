@@ -1,0 +1,9 @@
+va	name	kind	comment
+036DD1C0	SetViewportFromNormalizedRect	function	Scale four normalized components by context extent or configured output when TLS[-0x28] is null. Round and call 036DD280 at 036DD248.
+036DD280	StoreViewportRectAndDerivedVectors	function	Copy rect and depth to object+718 and derive vectors at +200, +210 and +230. Null TLS[-0x28] branches at 036DD333 to return 036DD38D before context mirrors.
+011E66E0	SelectCascadeSliceRenderState	function	011E6726 writes lane code 12h + 4*(slice & 3). Even state at BE85B08 + 6*(code & 14). The adjacent odd row is selected for scoped carried draws.
+062F4FA0	BeginModelKindRenderStateOverride	function	0634445B calls with kind 3 and object bit 18 set. For nonzero first argument 062F52AB reads BE85B68 by TLS lane and selects the odd row if bit 4 is set. Other jobs have distinct paths.
+0634445B	CallBeginCarriedKind3State	site	06344432 tests object+125 bit 2 and draw kind 3. Selector 01914620 in vtable+E8 supplies a nonzero first argument on cascade jobs 23 through 26.
+0634464D	RestoreCarriedCascadeState	site	Reapply the even row color, depth and raster after 0031E420 when the lane code has bit 4 set. Stencil reference is independent.
+0BE85B08	g_CascadeSliceStatePairs	data	Six bytes per row. Color id at +0, depth id at +2 and raster id at +4. Even rows are the base state. See 011E6744 and 062F52E4.
+0BE85B68	g_CascadeStateByLane	data	Four bytes per TLS lane, low byte set by 011E6726. Bit 4 activates the pair and bits 1 through 3 identify the even row.
