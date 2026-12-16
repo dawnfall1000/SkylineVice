@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Weathering and MainView access](tools/ida/batches/weather161/README.md) verified nine sites on reopen. Eight query copies refreshed. Three pseudo-C bodies and one header-only fallback. Zword revision 131.
+- **Canonical IDA** [Embedded override](tools/ida/batches/embedded162/README.md) verified eight sites on reopen. Eight query copies and one pseudo-C body refreshed. Zword revision 131.
 - **Latest native boot** City161 recorded CS3145–3147 then stopped on missing cascade mips. Range 54 list 3 omitted an embedded input-64 draw in slice 0. City158 reached frame 3796 with an unchanged spinner.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,359/5,116 (65.66%) PE isolation on City161, 1,757 uncovered. Resource access 746/747. [Community map](community-site/README.md#maintainer-refresh) has 1,621 documented installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Implement the embedded input-64 override and diagnose the separate pass 57 omission. Trace 0369F89D and the later shadow-disabled lighting input.
+- **Next** Verify the embedded input-64 draw, the four-slice CS131 receipt and MV-07 pass 57. Trace 0369F89D and the later shadow-disabled lighting input.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 

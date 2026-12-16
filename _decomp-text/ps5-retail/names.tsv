@@ -5978,8 +5978,16 @@ va	name	kind
 00323740	PrepareDrawableRelatedRenderThreadState	function
 00324390	DrawAlternateSceneModelCandidates	function
 003243A4	reference___stack_chk_guard_3243a4	code
+00324604	TestEmbeddedPassOverride	code
+00324617	TestEmbeddedOverrideInputs	code
+00324909	CombineEmbeddedPassAndInputGate	code
+0032496E	BranchToEmbeddedTableDraw	code
 003253A2	def_32513E	code
 00325485	def_325052	code
+00325560	SelectEmbeddedTableOverride	code
+0032558B	SelectEmbeddedOverrideModelClass	code
+00325596	DrawEmbeddedOverrideModels	code
+003255CC	SelectEmbeddedSkinnedModels	code
 00326898	reference___stack_chk_guard_326898	code
 003268BA	call___stack_chk_fail_3268ba	code
 00328120	DrawDrawableModelRange	function

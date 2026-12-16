@@ -1,0 +1,9 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00324604	TestEmbeddedPassOverride	00324604	ELF_BYTES_MATCH	PASS
+00324617	TestEmbeddedOverrideInputs	00324617	ELF_BYTES_MATCH	PASS
+00324909	CombineEmbeddedPassAndInputGate	00324909	ELF_BYTES_MATCH	PASS
+0032496E	BranchToEmbeddedTableDraw	0032496E	ELF_BYTES_MATCH	PASS
+00325560	SelectEmbeddedTableOverride	00325560	ELF_BYTES_MATCH	PASS
+0032558B	SelectEmbeddedOverrideModelClass	0032558B	ELF_BYTES_MATCH	PASS
+00325596	DrawEmbeddedOverrideModels	00325596	ELF_BYTES_MATCH	PASS
+003255CC	SelectEmbeddedSkinnedModels	003255CC	ELF_BYTES_MATCH	PASS

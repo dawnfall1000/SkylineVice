@@ -367,7 +367,24 @@ fn embedded_decoded(m: &dyn TitleMemory, obj: usize, flags: u16) -> Result<bool>
     Ok(true)
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum EmbeddedRoute {
+    Plain,
+    SkinnedOverride,
+}
+
+// 00324604..17 and 00324909..6E select the table arm. Input 40h at
+// 0032558B reaches 003255CC with R9=1 for the 002D7A50 call at 00325596.
+fn embedded_route(input: u32, kind: u32, pass: u64, table: bool) -> Option<EmbeddedRoute> {
+    match (input, kind, pass, table) {
+        (1, 0 | 3, 0, _) => Some(EmbeddedRoute::Plain),
+        (64, 0, 1.., true) => Some(EmbeddedRoute::SkinnedOverride),
+        _ => None,
+    }
+}
+
 struct Embedded {
+    route: EmbeddedRoute,
     decoded: bool,
     offset: usize,
     drawable: usize,
@@ -430,17 +447,23 @@ fn embedded_draw(
     let method = (m.u64_at(m.u64_at(drawable)? as usize + 0x20)? as usize).wrapping_sub(m.global(0));
     let special = m.u8_at(drawable + 0x9e)? & 1 != 0 && m.global_ptr(0xe383ee8)? != 0;
     let decoded = embedded_decoded(m, obj, flags)?;
+    let route = embedded_route(p.input, p.kind, pass, table_path);
     ensure!((decoded || !alternate) && hash == u16::MAX && (force || p.lane == u16::MAX)
         && bits & ((1 << 36) | 0x200) == 0 && bits & 0x44000 != 0x44000
-        && matches!((p.input, p.kind), (1, 0 | 3)) && pass == 0
+        && route.is_some()
         && (!table_path || (method == 0x3235f0 && !special && m.u64_at(tls - 0xab0)? == 0)),
         "embedded draw owner={owner:x} drawable={drawable:x} flags={flags:x} bits={bits:x} input={} kind={} lane={lane}/{:x} view={view:x} pass={pass:x} alternate={alternate} hash={hash:x} table={table_path} method={method:x} special={special}",
         p.input, p.kind, p.lane);
     // 00324A38 passes the raw transform pair to 00322D80. Only the
     // 00325709 model loop consumes the block's 48-byte pose records.
-    let (base, count, previous) = if table_path { embedded_tables(m, block)? } else { (0, 0, 0) };
+    let route = route.context("missing embedded route")?;
+    let (base, count, previous) = if table_path && route == EmbeddedRoute::Plain {
+        embedded_tables(m, block)?
+    } else {
+        (0, 0, 0)
+    };
     Ok(Some(Embedded {
-        decoded, offset, drawable, lane, view, table: depth_transform::carried_transform::Table { base, count }, previous,
+        route, decoded, offset, drawable, lane, view, table: depth_transform::carried_transform::Table { base, count }, previous,
     }))
 }
 
@@ -551,7 +574,11 @@ fn record_inner(
         !carried_override || pass != 0,
         cascade_draw::MissingDraw("carried input 64 without pass override".into())
     );
-    let override_pass = (p.input == 32 || carried_override) && p.kind == 0 && pass != 0;
+    // Both R9=1 callers select skinned models. The embedded draw still
+    // owns its transform pair and keeps ordinary wind storage.
+    let skinned_override = carried_override
+        || embedded.as_ref().is_some_and(|e| e.route == EmbeddedRoute::SkinnedOverride);
+    let override_pass = (p.input == 32 || skinned_override) && p.kind == 0 && pass != 0;
     let prepare = stage == ListStage::Prepare && !carried && p.input == 1;
     let profile = if override_pass { 0 } else { current_profile };
     let mut list = depth_techniques::List::cascade(image, profile);
@@ -573,7 +600,7 @@ fn record_inner(
             span.mode = 0;
         }
     }
-    if carried_override {
+    if skinned_override {
         let mut records = std::collections::HashMap::new();
         let mut columns = None;
         for span in &models.pass {
@@ -589,7 +616,7 @@ fn record_inner(
             // The per-geometry callback is TLS -A50h, checked below.
             records.insert(span.model, 0);
             carried_pass::capture_model(m, image, Some(tls), current_profile, &mut columns, &mut list, &items)
-                .map_err(|e| cascade_draw::MissingDraw(format!("carried model={:x} {e:#}", span.model)))?;
+                .map_err(|e| cascade_draw::MissingDraw(format!("skinned override model={:x} {e:#}", span.model)))?;
         }
         materials.carried = Some(records);
     } else if let Some(table) = table {
@@ -601,7 +628,7 @@ fn record_inner(
         }
         materials.carried = Some(records);
     }
-    if override_pass && !carried_override {
+    if override_pass && !skinned_override {
         let items = caster_pass::select(
             m,
             obj,
@@ -641,7 +668,7 @@ fn record_inner(
             // 011F1A40(0,0,1) forces profile zero, column eight, first variation.
             list.capture_kind(m, item, 8);
         }
-    } else if !carried_override {
+    } else if !skinned_override {
         materials.capture_with(
             m,
             obj,
@@ -942,6 +969,72 @@ mod tests {
             preserved: [0, 1, 1], batch_bit10: 0, batch_bit11: 0, batch_any_c: 0,
         };
         Ok((m, p))
+    }
+
+    #[test]
+    fn embedded_override_requires_input_64_kind_zero_table_and_live_pass() {
+        use EmbeddedRoute::{Plain, SkinnedOverride};
+        let pass = 0x1017472800;
+        assert_eq!(embedded_route(64, 0, pass, true), Some(SkinnedOverride));
+        assert_eq!(embedded_route(64, 0, 0, true), None);
+        assert_eq!(embedded_route(64, 3, pass, true), None);
+        assert_eq!(embedded_route(64, 0, pass, false), None);
+        for input in [1, 32, 96] {
+            assert_eq!(embedded_route(input, 0, pass, true), None);
+        }
+        for kind in [0, 3] {
+            for table in [true, false] {
+                assert_eq!(embedded_route(1, kind, 0, table), Some(Plain));
+            }
+        }
+    }
+
+    #[test]
+    fn city161_embedded_skinned_override_keeps_raw_pair_without_pose_table() -> Result<()> {
+        let (mut m, mut p) = carried_fixture()?;
+        p.job = 23;
+        p.slice = 0;
+        p.flags = 1;
+        p.input = 64;
+        p.kind = 0;
+        p.view_kind = 0x201;
+        let bits = 0x0600_0520_9001_0060;
+        let pass = 0x1017472800;
+        m.put_u64(OBJ + 0x123, bits)?;
+        m.write(OBJ + 0x374, &0xd0d2u16.to_le_bytes())?;
+        m.write(OBJ + 0x11c, &u16::MAX.to_le_bytes())?;
+        m.put_u64(TLS - 0xe8, pass)?;
+        // Live resource handle zero, embedded owner and drawable.
+        m.put_u64(m.g(0x0e75_8078), 0x40000)?;
+        m.put_u8(0x40000, 1)?;
+        m.put_u64(m.g(0x0e75_8058), 0x41000)?;
+        m.put_u64(0x41000, 0x42000)?;
+        m.put_u32(0x42084, 9)?;
+        m.put_u64(m.g(0x0e79_9668), 0x43000)?;
+        m.put_u64(0x43000, 0x44000)?;
+        m.put_u64(0x44018, 0x45000)?;
+        m.put_f32(0x4502c, 1.)?;
+        m.put_u64(0x45000, 0x46000)?;
+        m.put_u64(0x46020, m.g(0x0032_35f0) as u64)?;
+        // The first lane advertises a skinned model.
+        m.put_u64(0x45050, 0x47000)?;
+        m.put_u64(0x47000, 0x48000)?;
+        m.put_u32(0x47008, 1)?;
+        m.put_u64(0x48000, 0x49000)?;
+        m.put_u8(0x49031, 1)?;
+        m.put_u8(0x49035, 1)?;
+        // The override bypasses 00325709 even with a nonempty pose count.
+        m.put_u32(OBJ + 0x1a8 + 8, 3)?;
+        let draw = embedded_draw(&m, TLS, OBJ, p, bits, m.u64_at(TLS - 0xe8)?, false, 0x1a8)?
+            .context("missing embedded selection")?;
+        assert_eq!(draw.route, EmbeddedRoute::SkinnedOverride);
+        assert_eq!((draw.drawable, draw.lane, draw.view), (0x45000, 0, 0x201));
+        assert!(!draw.decoded);
+        assert_eq!((draw.table.base, draw.table.count, draw.previous), (0, 0, 0));
+        assert!(embedded_draw(&m, TLS, OBJ, p, bits, 0, false, 0x1a8).is_err());
+        m.put_u64(0x46020, 0)?;
+        assert!(embedded_draw(&m, TLS, OBJ, p, bits, pass, false, 0x1a8).is_err());
+        Ok(())
     }
 
     #[test]

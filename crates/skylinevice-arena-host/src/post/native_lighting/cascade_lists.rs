@@ -181,8 +181,8 @@ pub(super) fn record(
                             })?;
                             // Every pass updates inherited controls, even if its own
                             // pipeline is unavailable. Filter only after that update.
-                            draws.pipelines(&mut fixed, targets)?;
-                            for packet in draws.packets {
+                            let failures = draws.pipelines(&mut fixed, targets)?;
+                            for (index, packet) in draws.packets.into_iter().enumerate() {
                                 if packet.program.is_some()
                                     && packet.pipeline.is_some()
                                     && packet.storage.is_some()
@@ -191,13 +191,21 @@ pub(super) fn record(
                                 } else {
                                     let name = &packet.plan.name;
                                     let pass = packet.plan.pass_ordinal;
-                                    let key = format!("cascade-skip-{slice}-{name}-{pass}");
+                                    let failure = failures.get(&index);
+                                    // Keep the key stable across frame-specific binding details.
+                                    let cause = failure.map(|error| {
+                                        let label = error.to_string();
+                                        label.split_whitespace().take(2).collect::<Vec<_>>().join(" ")
+                                    });
                                     crate::native_geometry::depth_lists::draw_break::skipped(
                                         "MV-07 pass",
-                                        &key,
+                                        ("cascade-skip", slice, name, pass, cause),
                                         || {
+                                            let reason = failure
+                                                .map(|error| format!("{error:#}"))
+                                                .unwrap_or_else(|| "incomplete cascade packet".into());
                                             format!(
-                                                "MV-07 slice={slice} proxy={obj:#x} item={} skipped draw {name} pass={pass} program={} pipeline={} storage={}",
+                                                "MV-07 slice={slice} proxy={obj:#x} item={} skipped draw {name} pass={pass} program={} pipeline={} storage={} reason={reason}",
                                                 model.item,
                                                 packet.program.is_some(),
                                                 packet.pipeline.is_some(),

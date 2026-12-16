@@ -1,0 +1,172 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "74ec1f8b26e69a5696f1c7e21a3d76f1f1babb22",
+  "sources": {
+    "8146fd5dfc48": [
+      "docs/engine/boundary-coverage/live-anykyty/embedded162-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "00324604",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3311108,
+      "stock": "4883b818ffffff000fb646090f95853e",
+      "requests": [
+        {
+          "name": "TestEmbeddedPassOverride",
+          "comment": "Tests TLS -E8 for a pass override. 00324610 saves the predicate for the input mask.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8146fd5dfc48:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00324617",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3311127,
+      "stock": "f6c160410f95c383e01ff3440fbce844",
+      "requests": [
+        {
+          "name": "TestEmbeddedOverrideInputs",
+          "comment": "Tests the low input byte against 60h. R11B contributes the result to 00324909.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8146fd5dfc48:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00324909",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3311881,
+      "stock": "44209d3efeffff0fb68564feffffc785",
+      "requests": [
+        {
+          "name": "CombineEmbeddedPassAndInputGate",
+          "comment": "The saved pass and input predicates jointly gate the override path at 00325560.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8146fd5dfc48:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0032496E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3311982,
+      "stock": "0f85ec0b000080bd3efeffff000f8533",
+      "requests": [
+        {
+          "name": "BranchToEmbeddedTableDraw",
+          "comment": "The selected table arm enters 00325560 after the earlier state branch.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8146fd5dfc48:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00325560",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3315040,
+      "stock": "80bd3efeffff004c8bb548feffff7464",
+      "requests": [
+        {
+          "name": "SelectEmbeddedTableOverride",
+          "comment": "Without the combined predicate continue at 003255D4. Otherwise load the trailing-bit lane from the saved 00324626 result.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8146fd5dfc48:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0032558B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3315083,
+      "stock": "83f8400f852a020000eb36e8b524fbff",
+      "requests": [
+        {
+          "name": "SelectEmbeddedOverrideModelClass",
+          "comment": "Exact input 40h selects R9D=1 at 003255CC. Other override inputs take 003257BE with R9D=2.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8146fd5dfc48:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00325596",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3315094,
+      "stock": "e8b524fbffe99df4ffff0fbae00b0f82",
+      "requests": [
+        {
+          "name": "DrawEmbeddedOverrideModels",
+          "comment": "Calls 002D7A50 with the embedded transform pair at RBP-140h and RBP-180h, lane in R8D and model class in R9D.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8146fd5dfc48:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "003255CC",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3315148,
+      "stock": "41b901000000ebc2488d85c0feffff48",
+      "requests": [
+        {
+          "name": "SelectEmbeddedSkinnedModels",
+          "comment": "R9D=1 for the embedded input-64 model call. Same class selection as carried 0031FA89. City161 list 3 view 201h exposed this path.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "8146fd5dfc48:8"
+          ]
+        }
+      ]
+    }
+  ]
+}

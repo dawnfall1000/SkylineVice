@@ -96,16 +96,19 @@ impl Sink<'_, '_> {
             for (model, result) in models {
                 match result {
                     Ok(mut draws) => {
-                        draws.caster_pipelines(self.fixed, targets)?;
-                        for packet in draws.packets.drain(..) {
+                        let failures = draws.caster_pipelines(self.fixed, targets)?;
+                        for (index, packet) in draws.packets.drain(..).enumerate() {
                             if packet.program.is_some()
                                 && packet.storage.is_some()
                                 && packet.pipeline.is_some()
                             {
                                 packets.push(packet);
                             } else {
+                                let reason = failures.get(&index)
+                                    .map(|error| format!("{error:#}"))
+                                    .unwrap_or_else(|| "incomplete caster packet".into());
                                 pending.push(format!(
-                                    "item={} {} pass={} program={} storage={} pipeline={}",
+                                    "item={} {} pass={} program={} storage={} pipeline={} reason={reason}",
                                     model.item,
                                     packet.plan.name,
                                     packet.plan.pass_ordinal,

@@ -4,6 +4,7 @@ use super::{TitleMemory, cascade_items, depth_bindings, depth_programs, depth_te
 use super::{depth_storage::cascade_inputs, depth_transforms};
 use crate::native_mainview::job;
 use anyhow::{Context, Result, ensure};
+use std::collections::BTreeMap;
 
 use crate::native_geometry::{mesh_route, world_material::FixedState};
 use crate::startup_reader_chokes::NativeBinding;
@@ -57,23 +58,24 @@ impl Draws {
         &mut self,
         fixed: &mut FixedState,
         targets: &[(u64, NativeBinding)],
-    ) -> Result<()> {
+    ) -> Result<BTreeMap<usize, anyhow::Error>> {
         let mut state = SliceState {
             fixed: *fixed,
             override_ids: None,
         };
-        self.pipelines(&mut state, targets)?;
+        let failures = self.pipelines(&mut state, targets)?;
         *fixed = state.fixed;
-        Ok(())
+        Ok(failures)
     }
 
     pub(crate) fn pipelines(
         &mut self,
         state: &mut SliceState,
         targets: &[(u64, NativeBinding)],
-    ) -> Result<()> {
+    ) -> Result<BTreeMap<usize, anyhow::Error>> {
         let (device, enabled) = super::depth_pipeline::renderer()?;
-        for (packet, input) in self.packets.iter_mut().zip(&self.inputs) {
+        let mut failures = BTreeMap::new();
+        for (index, (packet, input)) in self.packets.iter_mut().zip(&self.inputs).enumerate() {
             super::depth_fixed::advance(&mut state.fixed, &packet.plan.fixed);
             let mut fixed = state.fixed;
             if let Some((c, d, r)) = state.override_ids {
@@ -82,23 +84,31 @@ impl Draws {
                 fixed.raster = Some(r);
             }
             packet.fixed = Some(fixed);
-            let Ok(input) = input else { continue };
             let result = (|| -> Result<_> {
-                let storage = input.storage(packet)?;
+                let input = input
+                    .as_ref()
+                    .map_err(|error| anyhow::anyhow!("{error:#}"))
+                    .context("cascade input preparation")?;
                 let program = packet.program.as_ref().context("missing cascade program")?;
+                // Inputs retains individual binding failures behind the generic
+                // "incomplete cascade inputs" error. Describe only failed storage.
+                let storage = input
+                    .storage(packet)
+                    .with_context(|| format!("cascade storage {input:?}"))?;
                 // SAFETY: live mounted image, checked IDs. 0644FF01 broadcasts
                 // 1.0 at 09C7A2DC and 0644FF7C restores the full write mask.
                 let interned = unsafe {
                     crate::startup_reader_pipelines::interner_state_from_ids(
                         packet.plan.image,
-                        fixed.color.context("color")?,
-                        fixed.depth.context("depth")?,
-                        fixed.raster.context("raster")?,
+                        fixed.color.context("cascade interner missing color")?,
+                        fixed.depth.context("cascade interner missing depth")?,
+                        fixed.raster.context("cascade interner missing raster")?,
                         u64::MAX,
-                        fixed.stencil.context("reference")?,
+                        fixed.stencil.context("cascade interner missing reference")?,
                         [1f32.to_bits(); 4],
-                    )?
-                };
+                    )
+                }
+                .context("cascade interner")?;
                 let pipeline = mesh_route::cascade_pipeline(
                     &device,
                     enabled,
@@ -107,21 +117,20 @@ impl Draws {
                     &storage.writes,
                     interned,
                     targets,
-                )?;
-                let handle = pipeline.pipeline;
+                )
+                .context("cascade pipeline")?;
                 packet.storage = Some(storage);
                 packet.pipeline = Some(pipeline);
-                Ok(handle)
+                Ok(())
             })();
-            if let Err(e) = &result {
-                if e.is::<ash::vk::Result>() {
-                    return result.map(|_| ());
+            if let Err(error) = result {
+                if error.is::<ash::vk::Result>() {
+                    return Err(error);
                 }
+                failures.insert(index, error);
             }
-            self.summary
-                .push_str(&format!(" cascade fixed={fixed:?} pipeline={result:#?}"));
         }
-        Ok(())
+        Ok(failures)
     }
 }
 
@@ -212,9 +221,16 @@ pub(crate) fn prepare_component(
     let inputs = packets
         .iter()
         .map(|packet| {
-            cascade_inputs::prepare(ctx, m, projection, packet, proxy, component, requested_lod)
+            let input =
+                cascade_inputs::prepare(ctx, m, projection, packet, proxy, component, requested_lod);
+            match input {
+                Err(error) if error.is::<ash::vk::Result>() => {
+                    Err(error.context("cascade input preparation"))
+                }
+                other => Ok(other),
+            }
         })
-        .collect();
+        .collect::<Result<Vec<_>>>()?;
     Ok(Draws {
         packets,
         inputs,

@@ -1,0 +1,9 @@
+va	name	kind	comment
+00324604	TestEmbeddedPassOverride	code	Tests TLS -E8 for a pass override. 00324610 saves the predicate for the input mask.
+00324617	TestEmbeddedOverrideInputs	code	Tests the low input byte against 60h. R11B contributes the result to 00324909.
+00324909	CombineEmbeddedPassAndInputGate	code	The saved pass and input predicates jointly gate the override path at 00325560.
+0032496E	BranchToEmbeddedTableDraw	code	The selected table arm enters 00325560 after the earlier state branch.
+00325560	SelectEmbeddedTableOverride	code	Without the combined predicate continue at 003255D4. Otherwise load the trailing-bit lane from the saved 00324626 result.
+0032558B	SelectEmbeddedOverrideModelClass	code	Exact input 40h selects R9D=1 at 003255CC. Other override inputs take 003257BE with R9D=2.
+003255CC	SelectEmbeddedSkinnedModels	code	R9D=1 for the embedded input-64 model call. Same class selection as carried 0031FA89. City161 list 3 view 201h exposed this path.
+00325596	DrawEmbeddedOverrideModels	code	Calls 002D7A50 with the embedded transform pair at RBP-140h and RBP-180h, lane in R8D and model class in R9D.
