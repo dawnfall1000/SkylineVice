@@ -1333,6 +1333,9 @@ pub(super) fn scene_input_admitted(program: ShadowProgram, usage: &InputUse) -> 
                 && empty_classifier_buffer(path),
         InputUse::StreamedSample { .. } =>
             program == ShadowProgram::Classifier(ClassifierKernel::BalanceCost),
+        InputUse::SceneImage { hash: 0xAAB0_CCB1, path, storage, write, .. } =>
+            matches!(program, ShadowProgram::Reveal(_)) && !*storage && !*write
+                && *path == ResourcePath::user(2, 0x1c0),
         InputUse::SceneImage { write, .. } => match program {
             ShadowProgram::Classifier(UnifiedClearRaster | UnifiedClearRay) => true,
             ShadowProgram::Classifier(_) | ShadowProgram::Reveal(_) => !*write,
@@ -1575,6 +1578,9 @@ impl PreparedCompute {
                 hints
                     .comp_hints
                     .insert(ResourcePath::user(2, 0x620).key(), Comp::Uint);
+                // CS137..154 use D6FABF8 as stencil. CS137 00E0/00F0
+                // loads the value masked by 7, 8 and 64 at 010C/1704/27B0.
+                hints.comp_hints.insert(ResourcePath::user(2, 0x1c0).key(), Comp::Uint);
             }
             _ => {}
         }
@@ -2290,16 +2296,33 @@ fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> 
                 storage,
                 write,
                 hash,
-                ..
+                path,
             },
             Resource::Image {
                 info,
                 format,
                 storage: actual,
-                ..
+                comp,
+                dim,
+                arrayed,
+                multisampled,
+                mip_count,
             },
         ) => {
             image.validate()?;
+            if *hash == 0xAAB0_CCB1 {
+                ensure!(
+                    *path == ResourcePath::user(2, 0x1c0) && binding.source == *path
+                        && !*storage && !*write && !actual
+                        && !writes.write_only.contains(path) && !writes.preserving.contains(path)
+                        && info.image_layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+                        && format == vk::Format::D32_SFLOAT_S8_UINT && comp == Comp::Uint
+                        && dim == sv_shader::ImageDim::D2 && !arrayed && !multisampled
+                        && image.range.aspect_mask == vk::ImageAspectFlags::STENCIL
+                        && image.range.layer_count == 1 && image.range.level_count == mip_count,
+                    "AAB0CCB1 requires the read-only USER[2]+0x1c0 Uint 2D stencil sample"
+                );
+            }
             ensure!(
                 image.view == info.image_view
                     && image.format == format
@@ -2444,6 +2467,63 @@ fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> 
             );
         }
         _ => bail!("shadow binding/use kind or array contract is unsupported"),
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn reveal_stencil_rejects_depth_float_and_write_access() -> Result<()> {
+    let path = ResourcePath::user(2, 0x1c0);
+    let image = ImageInput {
+        engine_backing: 1,
+        publication: NonZeroU64::new(1).unwrap(),
+        image: vk::Image::from_raw(2),
+        view: vk::ImageView::from_raw(3),
+        format: vk::Format::D32_SFLOAT_S8_UINT,
+        usage: vk::ImageUsageFlags::SAMPLED,
+        range: vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::STENCIL).level_count(1).layer_count(1),
+        total_mips: 1,
+        total_layers: 1,
+        backing_extent: [64, 64],
+        lease: Arc::new(()),
+    };
+    let binding = |comp| Binding {
+        source: path.clone(),
+        binding: 7,
+        resource: Resource::Image {
+            info: vk::DescriptorImageInfo::default().image_view(image.view)
+                .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+            format: image.format,
+            comp,
+            dim: sv_shader::ImageDim::D2,
+            arrayed: false,
+            multisampled: false,
+            storage: false,
+            mip_count: 1,
+        },
+        lease: image.lease.clone(),
+    };
+    let usage = |aspect, write| {
+        let mut sample = image.clone();
+        sample.range.aspect_mask = aspect;
+        InputUse::SceneImage {
+            path: path.clone(), image: sample, hash: 0xAAB0_CCB1, storage: false, write,
+        }
+    };
+    let stencil = vk::ImageAspectFlags::STENCIL;
+    let read = usage(stencil, false);
+    let writes = StorageWrites::default();
+    for slot in 0..18 {
+        assert!(scene_input_admitted(ShadowProgram::Reveal(RevealSlot::new(slot).unwrap()), &read));
+    }
+    assert!(!scene_input_admitted(ShadowProgram::Classifier(ClassifierKernel::BalanceCost), &read));
+    validate_one(&binding(Comp::Uint), &read, &writes)?;
+    assert!(validate_one(&binding(Comp::Float), &read, &writes).is_err());
+    assert!(validate_one(&binding(Comp::Uint), &usage(stencil, true), &writes).is_err());
+    for aspect in [vk::ImageAspectFlags::DEPTH, vk::ImageAspectFlags::DEPTH | stencil] {
+        assert!(validate_one(&binding(Comp::Uint), &usage(aspect, false), &writes).is_err());
     }
     Ok(())
 }

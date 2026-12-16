@@ -43,8 +43,12 @@ unhinted SPIR-V validation report is not validation of the binding format.
 The only actual selected mixed-resource load of the three record consumers:
 
 ```text
+0x1684 buffer_load_dwordx4 v19..v22 through s56..59 at +0x10, sorted index v74
+0x16A4 v28 = v21 >> 30, the top two bits of numeric field +0x18
+0x1B5C restore EXEC after type 2 handling
 0x1B60 buffer_load_dwordx2 through s56..59, field +0x30, sorted-light index v74
         -> v40 = mixed texture0 word; v41 = NUMERIC +0x34
+0x1BD4 / 0x1BD8 restrict EXEC to v28 == 1, skip to 0x23FC when empty
 0x1D70 v40 &= 0x00FFFFFF
 0x1FE0 branch on v40 != 0
 0x2290 / 0x2310 read-first-lane v40, mask lanes equal to that resource
@@ -68,7 +72,10 @@ Chosen native replacement, shared with the CPU ABI N1:
 2. During native batch preparation, resolve distinct resource0 **view + normalized
    range + publication** into a dense leased sampled-image table. Sidecar
    `LightResourceRemap.texture0_plus_one` is its **native ordinal+1**, zero for
-   source-absent. It is not a title heap word, V# or Vulkan binding number.
+   source-absent or type other than 1. This preserves one remap row per sorted
+   light. Only type 1 reaches the first resource test at 0x1FE0. A cube in
+   an active row still fails 2D admission. Other consumers retain the full
+   resource set. The ordinal is independent of the title heap.
    Keep this table frame-local; no duplicate persistent resource registry.
 3. Rewrite the first component of the record load at PC0x1B60 to read the sidecar
    at the same sorted-light ordinal, and retain the second component's N1+0x34

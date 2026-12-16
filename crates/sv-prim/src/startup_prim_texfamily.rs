@@ -482,6 +482,8 @@ pub struct NativeImage {
     /// immutable, so `first_mip` identifies it. At most `mips` entries. Handles are owned by
     /// `views` (created with `make_view`) and die with the image; this map only memoizes them.
     streamed_sampled_views: Mutex<HashMap<u32, vk::ImageView>>,
+    // Only stencil consumers allocate this index. The image's views list owns each sibling.
+    stencil_samples: OnceLock<Box<StencilSamples>>,
     // A one-level solid image can supply both a planar and a cube input.
     // The generation owns both representations. The cube has no back link.
     solid_cube: OnceLock<(Arc<NativeImage>, vk::ImageView)>,
@@ -908,6 +910,7 @@ fn make_sampled_image_on_device(
             attachment_route: AttachmentRoute::Identity,
             views: Mutex::new(Vec::new()),
             streamed_sampled_views: Mutex::new(HashMap::new()),
+            stencil_samples: OnceLock::new(),
             solid_cube: OnceLock::new(),
             one_depth: Mutex::new(None),
             standalone_color_view: None,
@@ -1437,6 +1440,90 @@ fn invalidate_initial_content(image: usize, backing: usize) {
 pub fn resolve_backing(image: usize, backing: usize) -> Option<Arc<NativeBacking>> {
     with_bank(image, |b| b.backings.get(&backing).cloned())
 }
+
+// Each sibling covers one mip and one layer of one immutable image generation.
+#[derive(Default)]
+struct StencilSamples(Mutex<HashMap<(u32, u32), vk::ImageView>>);
+
+impl StencilSamples {
+    fn get_or_create(
+        &self,
+        range: vk::ImageSubresourceRange,
+        owned: &Mutex<Vec<vk::ImageView>>,
+        create: impl FnOnce() -> Result<vk::ImageView>,
+    ) -> Result<vk::ImageView> {
+        let key = (range.base_mip_level, range.base_array_layer);
+        let mut samples = self.0.lock().map_err(|_| anyhow::anyhow!("stencil sample cache poisoned"))?;
+        if let Some(&view) = samples.get(&key) {
+            return Ok(view);
+        }
+        let mut views = owned.lock().map_err(|_| anyhow::anyhow!("texfamily view list poisoned"))?;
+        let view = create()?;
+        views.push(view);
+        samples.insert(key, view);
+        Ok(view)
+    }
+}
+
+fn stencil_range(r: ViewRange, mips: u32, layers: u32) -> Result<vk::ImageSubresourceRange> {
+    ensure!(
+        r.view_type == vk::ImageViewType::TYPE_2D && r.mips == 1 && r.layers == 1
+            && r.first_mip < mips && r.first_layer < layers,
+        "invalid stencil sample range {r:?} for {mips} mips and {layers} layers"
+    );
+    Ok(vk::ImageSubresourceRange::default()
+        .aspect_mask(vk::ImageAspectFlags::STENCIL)
+        .base_mip_level(r.first_mip)
+        .level_count(1)
+        .base_array_layer(r.first_layer)
+        .layer_count(1))
+}
+
+/// The reconstruction stencil selector (0D6FABF8, semantic AAB0CCB1) reads
+/// integer bits from the same subresource as the ordinary sampled depth view.
+/// Select it only at a proven stencil consumer. Retain the returned image
+/// through completion, including after the engine retires the source record.
+pub fn resolve_stencil_sample(
+    image: usize,
+    record: usize,
+) -> Result<Option<(usize, vk::ImageView, Arc<NativeImage>, vk::ImageSubresourceRange)>> {
+    let snapshot = with_bank(image, |bank| -> Result<_> {
+        let Some(r) = bank.records.get(&record) else { return Ok(None) };
+        let backing = bank.backings.get(&r.backing).context("stencil sample missing native backing")?;
+        let img = &r.image;
+        ensure!(
+            r.backing != 0 && Arc::ptr_eq(img, &backing.image) && r.generation == backing.generation,
+            "stencil record {record:#x} backing {:#x} generation mismatch", r.backing
+        );
+        ensure!(
+            r.role == Role::Sampled && r.view != vk::ImageView::null() && img.image != vk::Image::null()
+                && img.depth && img.format == vk::Format::D32_SFLOAT_S8_UINT && r.format == img.format
+                && img.usage.contains(vk::ImageUsageFlags::SAMPLED)
+                && img.extent.width != 0 && img.extent.height != 0 && img.extent.depth == 1,
+            "stencil record {record:#x} expected sampled D32S8 depth, got {:?} {:?} on {:?} {:?}",
+            r.role, r.format, img.format, img.usage
+        );
+        let range = stencil_range(r.range, img.mips, img.layers)?;
+        Ok(Some((r.backing, img.clone(), range)))
+    })?;
+    let Some((backing, img, range)) = snapshot else { return Ok(None) };
+    // The image lease covers Vulkan creation outside the publication lock.
+    let cache = img.stencil_samples.get_or_init(Box::default);
+    let view = cache.get_or_create(range, &img.views, || {
+        let mut usage = vk::ImageViewUsageCreateInfo::default().usage(vk::ImageUsageFlags::SAMPLED);
+        let info = vk::ImageViewCreateInfo::default()
+            .image(img.image)
+            .view_type(vk::ImageViewType::TYPE_2D)
+            .format(img.format)
+            .components(vk::ComponentMapping::default())
+            .subresource_range(range)
+            .push_next(&mut usage);
+        unsafe { img.dev.create_image_view(&info, None) }
+            .with_context(|| format!("create stencil sibling for texfamily record {record:#x}"))
+    })?;
+    Ok(Some((backing, view, img, range)))
+}
+
 /// Lookup for native consumers: the Vulkan view behind a guest view record (`+24` token owner).
 pub fn resolve_view(image: usize, record: usize) -> Option<(Role, vk::ImageView, Arc<NativeImage>, vk::ImageSubresourceRange)> {
     resolve_view_with_format(image, record).map(|(role, view, _, img, range)| (role, view, img, range))
@@ -2505,6 +2592,7 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
             attachment_route: route,
             views: Mutex::new(Vec::new()),
             streamed_sampled_views: Mutex::new(HashMap::new()),
+            stencil_samples: OnceLock::new(),
             solid_cube: OnceLock::new(),
             one_depth: Mutex::new(None),
             standalone_color_view: None,
@@ -4851,6 +4939,64 @@ mod r78_regular_depth_lane {
         assert!(has_stencil(vk::Format::D16_UNORM_S8_UINT) && !has_stencil(vk::Format::D32_SFLOAT));
         // The lane's image format is the engine depth class (D32 + S8) of the shared table.
         assert_eq!(sv_vkcore::vk_formats::engine_depth_attachment_to_vk(0x14).map(|m| m.format), Some(vk::Format::D32_SFLOAT_S8_UINT));
+    }
+
+    #[test]
+    fn stencil_sample_requires_one_valid_2d_subresource() -> Result<()> {
+        let r = ViewRange {
+            view_type: vk::ImageViewType::TYPE_2D,
+            first_mip: 1,
+            mips: 1,
+            first_layer: 2,
+            layers: 1,
+        };
+        let range = stencil_range(r, 2, 3)?;
+        assert_eq!(range.aspect_mask, vk::ImageAspectFlags::STENCIL);
+        assert_eq!((range.base_mip_level, range.level_count), (1, 1));
+        assert_eq!((range.base_array_layer, range.layer_count), (2, 1));
+        for invalid in [
+            ViewRange { view_type: vk::ImageViewType::TYPE_2D_ARRAY, ..r },
+            ViewRange { first_mip: u32::MAX, ..r },
+            ViewRange { first_layer: 3, ..r },
+            ViewRange { mips: 0, ..r },
+            ViewRange { layers: 0, ..r },
+            ViewRange { mips: 2, ..r },
+            ViewRange { layers: 2, ..r },
+        ] {
+            assert!(stencil_range(invalid, 3, 3).is_err(), "{invalid:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn stencil_siblings_are_owned_once_per_image_mip_and_layer() -> Result<()> {
+        use ash::vk::Handle;
+        let cache = StencilSamples::default();
+        let depth = vk::ImageView::from_raw(1);
+        let owned = Mutex::new(vec![depth]);
+        let r = ViewRange {
+            view_type: vk::ImageViewType::TYPE_2D,
+            first_mip: 0,
+            mips: 1,
+            first_layer: 0,
+            layers: 1,
+        };
+        let first = stencil_range(r, 2, 2)?;
+        assert!(cache.get_or_create(first, &owned, || bail!("view allocation failed")).is_err());
+        assert_eq!(*owned.lock().unwrap(), vec![depth]);
+        for (mip, layer, id) in [(0, 0, 2), (1, 0, 3), (0, 1, 4)] {
+            let range = stencil_range(ViewRange { first_mip: mip, first_layer: layer, ..r }, 2, 2)?;
+            let expected = vk::ImageView::from_raw(id);
+            assert_eq!(cache.get_or_create(range, &owned, || Ok(expected))?, expected);
+            assert_eq!(cache.get_or_create(range, &owned, || panic!("duplicate view"))?, expected);
+        }
+        assert_eq!(owned.lock().unwrap().len(), 4);
+        let next = StencilSamples::default();
+        let next_owned = Mutex::new(Vec::new());
+        let next_view = vk::ImageView::from_raw(5);
+        assert_eq!(next.get_or_create(first, &next_owned, || Ok(next_view))?, next_view);
+        assert_eq!(*next_owned.lock().unwrap(), vec![next_view]);
+        Ok(())
     }
 
     #[test]

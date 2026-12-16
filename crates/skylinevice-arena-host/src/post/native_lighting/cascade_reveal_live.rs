@@ -999,36 +999,40 @@ fn cascade_bank(t: &dyn TitleRead, image: usize, parity: u32, role: Role, public
     }
 }
 
-/// AAB0CCB1 (00927560:~346 `BindRetailSampledRecordBySemantic`): the raw record of
-/// `g_retailSceneReconstructionDepthSampledAlias`. Stock documents it as a Uint
-/// stencil-only view (sv-shader temporal.rs:678) but the reveal reflects `comp: Float`;
-/// which view the lowered reveal needs is open (Q open 2). Resolved, logged once with the
-/// view facts, refused by name: binding either view could sample the wrong aspect.
-fn stencil(t: &dyn TitleRead, image: usize) -> Source {
-    let facts = (|| -> Result<String> {
-        let value = t.u64(Addr::Global(STENCIL_ALIAS))?;
-        let mut out = format!("[0D6FABF8]={value:#x}");
-        for (name, record) in [("cell value", value as usize), ("cell", image + title::PE_BIAS + STENCIL_ALIAS as usize)] {
-            if record == 0 {
-                continue;
-            }
-            match crate::startup_reader_chokes::resolve_binding_with_view_type(image, record) {
-                Ok(Some((NativeBinding::Image { format, range, usage, .. }, ty))) => out.push_str(&format!(
-                    " {name}={record:#x}: {format:?} aspect={:?} usage={usage:?} view={ty:?}",
-                    range.aspect_mask
-                )),
-                Ok(Some((b, _))) => out.push_str(&format!(" {name}={record:#x}: buffer {b:?}")),
-                Ok(None) => out.push_str(&format!(" {name}={record:#x}: no native owner")),
-                Err(e) => out.push_str(&format!(" {name}={record:#x}: {e:#}")),
-            }
-        }
-        Ok(out)
-    })()
-    .unwrap_or_else(|e| format!("{e:#}"));
-    super::log_once("mv16-aab0ccb1-view", || format!("MV-09 AAB0CCB1 USER[2]+0x1c0 reflected Float: {facts}"));
-    Source::Refused(format!(
-        "AAB0CCB1 {facts}: depth-alias vs stencil view of the lowered reveal not confirmed (Q open 2)"
-    ))
+/// 00927560 binds the published stencil alias. CS137 PC 0xF0 loads
+/// USER[2]+0x1C0 and tests bits 0..2, 3 and 6. The default sampled view
+/// on the same D32S8 allocation is depth, so resolve the sibling directly.
+fn stencil(t: &dyn TitleRead, image: usize, publication: NonZeroU64) -> Source {
+    let source = (|| -> Result<ImageInput> {
+        let record = t.u64(Addr::Global(STENCIL_ALIAS))? as usize;
+        ensure!(record != 0, "null scene stencil record");
+        let (backing, view, owner, range) =
+            sv_prim::startup_prim_texfamily::resolve_stencil_sample(image, record)?
+                .with_context(|| format!("no native scene stencil record {record:#x}"))?;
+        let input = ImageInput {
+            engine_backing: backing as u64,
+            publication,
+            image: owner.image,
+            view,
+            format: owner.format,
+            usage: owner.usage,
+            range,
+            total_mips: owner.mips,
+            total_layers: owner.layers,
+            backing_extent: [owner.extent.width, owner.extent.height],
+            lease: owner,
+        };
+        input.validate()?;
+        super::log_once("mv16-aab0ccb1-view", || format!(
+            "MV-09 AAB0CCB1 USER[2]+0x1c0 Uint record={record:#x} image={:?} aspect={:?}",
+            input.image, input.range.aspect_mask
+        ));
+        Ok(input)
+    })();
+    match source {
+        Ok(input) => Source::Scene(input),
+        Err(e) => Source::Refused(format!("AAB0CCB1 stencil: {e:#}")),
+    }
 }
 
 /// Static asset texture through its native owner: the record registry, else the mounted
@@ -1198,7 +1202,7 @@ pub(super) fn sources(
             Role::CascadeColor { .. } | Role::CascadeDepth { .. } => {
                 cascade_bank(t, image, parity, role, publication)
             }
-            Role::Stencil => stencil(t, image),
+            Role::Stencil => stencil(t, image, publication),
             Role::Water { semantic } => match word(hash) {
                 Ok(0) => Source::Refused(format!("{hash:08x} water word is zero")),
                 Ok(_) => crate::native_mainview::ptx_tint::water_scene_texture(&m, tls, semantic)
