@@ -132,6 +132,7 @@ pub(super) fn record(image: usize, key: FrameGeneration, ctx: &mut JobCtx<'_>) -
     let cmd = *ctx.segment().context("missing MV-14 segment")?;
     let mut shared = super::tile_descriptors::Shared::default();
     let mut report = Report::default();
+    let record_start = std::time::Instant::now();
     let result = visit(
         draws,
         |d| {
@@ -173,6 +174,8 @@ pub(super) fn record(image: usize, key: FrameGeneration, ctx: &mut JobCtx<'_>) -
         },
         &mut report,
     );
+    static FIRST_BATCH: std::sync::Once = std::sync::Once::new();
+    FIRST_BATCH.call_once(|| eprintln!("MV-14 first draw batch including pipeline preparation {:?} recorded={}", record_start.elapsed(), report.recorded));
     report.log(first_group, key, cmd);
     result
 }

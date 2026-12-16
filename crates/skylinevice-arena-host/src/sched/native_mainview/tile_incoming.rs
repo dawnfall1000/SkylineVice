@@ -573,14 +573,14 @@ mod tests {
         let mut m = FakeMemory::default();
         let k = SlotKey { stage: 0, table: Table::B, slot: 439, dword: 464 };
         let id = k.slot << 2;
-        m.put_u16(m.g(0x0BF1_FEAA), id | 1)?;
+        m.write(m.g(0x0BF1_FEAA), &(id | 1).to_le_bytes())?;
         assert_eq!(subsurface_record(&m, k, || id + 4)?, None);
         m.put_u64(m.g(0x0BF1_FEB8), 0)?;
         assert!(subsurface_record(&m, k, || id).is_err());
         m.put_u64(m.g(0x0BF1_FEB8), 0x40000)?;
         m.put_u64(0x40028, 0x50000)?;
         assert_eq!(subsurface_record(&m, k, || id)?, Some(0x50000));
-        m.put_u16(m.g(0x0BF1_FEAA), id - 4)?;
+        m.write(m.g(0x0BF1_FEAA), &(id - 4).to_le_bytes())?;
         assert_eq!(subsurface_record(&m, k, || id)?, None);
         Ok(())
     }

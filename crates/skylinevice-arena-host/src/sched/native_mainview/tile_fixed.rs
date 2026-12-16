@@ -116,7 +116,7 @@ fn read_only(
         .stencil_test_enable(false))
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Key {
     color: state::ColorBlendState,
     raster: state::RasterState,
@@ -133,22 +133,23 @@ pub(super) fn with_fixed<T>(
     targets: &Targets,
     callback: impl FnOnce(Key, &binder::FixedGraphics<'_>) -> Result<T>,
 ) -> Result<T> {
+    let key = snapshot(image, state, multiplier, targets)?;
+    let (_, enabled) = crate::vk_device::try_shader_device().context("MV-14 graphics device")?;
+    from_snapshot(key, enabled.independent_blend(), callback)
+}
+
+pub(super) fn snapshot(
+    image: usize,
+    state: &PipelineState,
+    multiplier: u32,
+    targets: &Targets,
+) -> Result<Key> {
     let topology = topology(state.layout, multiplier)?;
     let mut formats = vec![format(&targets.colour)?];
     if let Some(second) = &targets.secondary {
         formats.push(format(second)?);
     }
     let depth_format = format(&targets.depth)?;
-    // Like the range-81 recorder, bind both aspects for combined formats.
-    let stencil_format = match depth_format {
-        vk::Format::D16_UNORM_S8_UINT
-        | vk::Format::D24_UNORM_S8_UINT
-        | vk::Format::D32_SFLOAT_S8_UINT => depth_format,
-        vk::Format::D16_UNORM | vk::Format::X8_D24_UNORM_PACK32 | vk::Format::D32_SFLOAT => {
-            vk::Format::UNDEFINED
-        }
-        _ => bail!("MV-14 incompatible depth format {depth_format:?}"),
-    };
     ensure!(
         sv_core::startup_core_win32::title_image().is_some_and(|(base, _)| base == image),
         "MV-14 state registry unavailable for image {image:#x}"
@@ -176,13 +177,24 @@ pub(super) fn with_fixed<T>(
         "MV-14 unsupported raster state {} {raster:?}",
         state.rasterizer
     );
-    let key = Key {
-        color,
-        raster,
-        depth,
-        formats: formats.clone(),
-        depth_format,
-        topology,
+    Ok(Key { color, raster, depth, formats, depth_format, topology })
+}
+
+pub(super) fn from_snapshot<T>(
+    key: Key,
+    independent: bool,
+    callback: impl FnOnce(Key, &binder::FixedGraphics<'_>) -> Result<T>,
+) -> Result<T> {
+    let Key { color, raster, depth, formats, depth_format, topology } = key.clone();
+    // Like the range-81 recorder, bind both aspects for combined formats.
+    let stencil_format = match depth_format {
+        vk::Format::D16_UNORM_S8_UINT
+        | vk::Format::D24_UNORM_S8_UINT
+        | vk::Format::D32_SFLOAT_S8_UINT => depth_format,
+        vk::Format::D16_UNORM | vk::Format::X8_D24_UNORM_PACK32 | vk::Format::D32_SFLOAT => {
+            vk::Format::UNDEFINED
+        }
+        _ => bail!("MV-14 incompatible depth format {depth_format:?}"),
     };
     let depth = read_only(&depth)?;
     // VS6348 emits 0,1,2 then 1,2,3. One half has opposite winding.
@@ -191,8 +203,7 @@ pub(super) fn with_fixed<T>(
         "MV-14 tile pairs require both windings, got {:?}",
         raster.cull_mode
     );
-    let (_, enabled) = crate::vk_device::try_shader_device().context("MV-14 graphics device")?;
-    let blend = attachments(&color, &formats, enabled.independent_blend())?;
+    let blend = attachments(&color, &formats, independent)?;
     callback(
         key,
         &binder::FixedGraphics {

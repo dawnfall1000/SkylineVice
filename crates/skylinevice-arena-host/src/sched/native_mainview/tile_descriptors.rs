@@ -210,6 +210,7 @@ struct Row {
 
 #[derive(Default)]
 pub(super) struct Shared {
+    pipeline_warm_attempted: bool,
     row: Option<Arc<Row>>,
     common: Option<NativeBinding>,
     sorted: Option<NativeBinding>,
@@ -520,6 +521,13 @@ impl Prepared {
         })?;
         native.insert(self.light_binding, sorted);
         let push = binder::tiled_lighting_push(&self.plan, &native, self.scalar)?;
+        if !shared.pipeline_warm_attempted {
+            shared.pipeline_warm_attempted = true;
+            super::tile_cache::warm_graphics(
+                row.image, row.frame, device, self.enabled, &targets,
+                row.grid.native_multiplier()?, u32::try_from(row.views[0].len())?,
+            );
+        }
         // SAFETY: this is the same enabled renderer device that supplied
         // the program. Build and populate a single capacity-specific layout.
         let pipeline = super::tile_fixed::with_fixed(

@@ -182,6 +182,69 @@ pub(super) fn warm(
     }
 }
 
+/// The first fully resolved draw supplies the actual formats, grid and
+/// bindless capacity. Snapshot the registry on this thread. Workers own
+/// no command buffers, title pointers to dereference or descriptor writes.
+/// A failed build stays cold and is retried by that draw in stock order.
+pub(super) fn warm_graphics(
+    image: usize,
+    frame: FrameGeneration,
+    device: &ash::Device,
+    enabled: EnabledShaderFeatures,
+    targets: &super::tile_targets::Targets,
+    multiplier: u32,
+    capacity: u32,
+) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let Ok(mem) = crate::native_geometry::title_mem::ImageMemory::live() else { return };
+    let Ok(active) = components(&mem) else { return };
+    let Ok(cold) = with_lighting(frame, |owner| {
+        Ok(owner.tiled.entries.iter()
+            .filter(|((_, c), entry)| *c == active && entry.image == image
+                && entry.device == device.handle()
+                && entry.pipeline.lock().is_ok_and(|s| s.is_none()))
+            .map(|(_, entry)| entry.clone()).collect::<Vec<_>>())
+    }) else { return };
+    let tasks: Vec<_> = cold.into_iter().filter_map(|entry| {
+        let state = tile_fixed::snapshot(image, &entry.recipe.state, multiplier, targets).ok()?;
+        Some((entry, state))
+    }).collect();
+    if tasks.is_empty() { return; }
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(6).min(tasks.len());
+    let start = std::time::Instant::now();
+    let next = AtomicUsize::new(0);
+    let ready = AtomicUsize::new(0);
+    eprintln!("MV-14 cold graphics start count={} workers={workers} capacity={capacity}", tasks.len());
+    std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for _ in 0..workers {
+            let worker = std::thread::Builder::new().name("tile-pipeline".into()).stack_size(8 << 20);
+            if let Ok(handle) = worker.spawn_scoped(scope, || {
+                while let Some((entry, state)) = tasks.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let Ok(plan) = super::tile_descriptors::layout(&entry.link, capacity) else { continue };
+                    let pipeline = tile_fixed::from_snapshot(state.clone(), enabled.independent_blend(), |key, fixed| {
+                        // SAFETY: the device matches the entry. All layouts
+                        // and SPIR-V are owned through the scoped build.
+                        entry.pipeline(key, &plan, || unsafe {
+                            binder::build_graphics(device, &plan, &entry.link.program.stages, fixed, enabled)
+                        })
+                    });
+                    if pipeline.is_ok() {
+                        let n = ready.fetch_add(1, Ordering::Relaxed) + 1;
+                        if n % 32 == 0 {
+                            eprintln!("MV-14 cold graphics built={n} elapsed={:?}", start.elapsed());
+                        }
+                    }
+                }
+            }) { handles.push(handle); }
+        }
+        for handle in handles {
+            if handle.join().is_err() { eprintln!("MV-14 pipeline worker stopped"); }
+        }
+    });
+    eprintln!("MV-14 cold graphics ready={}/{} elapsed={:?}", ready.load(Ordering::Relaxed), tasks.len(), start.elapsed());
+}
+
 pub(super) struct Entry {
     pub(super) link: Linked,
     image: usize,
