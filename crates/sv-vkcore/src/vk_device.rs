@@ -107,6 +107,7 @@ pub struct EnabledShaderFeatures {
     maximal_reconvergence: bool,
     runtime_descriptor_array: bool,
     null_descriptor: bool,
+    compute_derivative_group_linear: bool,
     draw_indirect_first_instance: bool,
     independent_blend: bool,
     sampled_image_array_non_uniform_indexing: bool,
@@ -357,6 +358,11 @@ impl EnabledShaderFeatures {
     /// Explicit null descriptors are legal only when enabled at device creation.
     pub fn null_descriptor(self) -> bool {
         self.null_descriptor
+    }
+
+    /// Enables linear compute derivative groups (SPIR-V capability 5350, CS1288).
+    pub fn compute_derivative_group_linear(self) -> bool {
+        self.compute_derivative_group_linear
     }
 
     /// Runtime "ray tracing supported" flag of this device.
@@ -943,6 +949,30 @@ mod tests {
     }
 
     #[test]
+    fn linear_derivatives_prefer_khr_and_never_request_quads() {
+        assert!(!EnabledShaderFeatures::default().compute_derivative_group_linear());
+        let khr = c"VK_KHR_compute_shader_derivatives";
+        let nv = vk::NV_COMPUTE_SHADER_DERIVATIVES_NAME;
+        for (advertised, expected) in [
+            (&[][..], None),
+            (&[nv][..], Some(nv)),
+            (&[khr][..], Some(khr)),
+            (&[nv, khr][..], Some(khr)),
+        ] {
+            let candidate = super::derivative_extension(|name| advertised.contains(&name));
+            assert_eq!(candidate, expected);
+            assert!(super::linear_derivative_request(candidate, vk::FALSE).is_none());
+            let request = super::linear_derivative_request(candidate, vk::TRUE);
+            assert_eq!(request.as_ref().map(|(name, _)| *name), expected);
+            if let Some((_, features)) = request {
+                assert_eq!(features.compute_derivative_group_linear, vk::TRUE);
+                assert_eq!(features.compute_derivative_group_quads, vk::FALSE);
+                assert!(features.p_next.is_null());
+            }
+        }
+    }
+
+    #[test]
     fn null_descriptors_are_optional_and_do_not_enable_other_robustness_features() {
         assert!(!EnabledShaderFeatures::default().null_descriptor());
         for advertised in [false, true] {
@@ -1221,6 +1251,24 @@ mod tests {
     }
 }
 
+// ash 0.38 exposes the NV name for the shared KHR/NV feature layout and sType.
+fn derivative_extension(supports: impl Fn(&'static CStr) -> bool) -> Option<&'static CStr> {
+    [c"VK_KHR_compute_shader_derivatives", vk::NV_COMPUTE_SHADER_DERIVATIVES_NAME]
+        .into_iter()
+        .find(|&name| supports(name))
+}
+
+fn linear_derivative_request(
+    candidate: Option<&'static CStr>,
+    supported: vk::Bool32,
+) -> Option<(&'static CStr, vk::PhysicalDeviceComputeShaderDerivativesFeaturesNV<'static>)> {
+    let name = candidate?;
+    (supported == vk::TRUE).then(|| {
+        (name, vk::PhysicalDeviceComputeShaderDerivativesFeaturesNV::default()
+            .compute_derivative_group_linear(true))
+    })
+}
+
 // The water patch array reserves T32 as a zero entry. Request just the feature
 // for explicit null descriptors without carrying over the driver's query mask.
 fn null_descriptor_request(
@@ -1406,12 +1454,17 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let maintenance_candidate = owner.surface_maintenance1 && supports(ext::swapchain_maintenance1::NAME);
         let mut maintenance1 = vk::PhysicalDeviceSwapchainMaintenance1FeaturesEXT::default();
         let robustness2_candidate = supports(ext::robustness2::NAME);
+        let derivative_candidate = derivative_extension(supports);
+        let mut derivatives = vk::PhysicalDeviceComputeShaderDerivativesFeaturesNV::default();
         let mut robustness2 = vk::PhysicalDeviceRobustness2FeaturesEXT::default();
         let mut features = vk::PhysicalDeviceFeatures2::default()
             .push_next(&mut v12)
             .push_next(&mut v13);
         if robustness2_candidate {
             features = features.push_next(&mut robustness2);
+        }
+        if derivative_candidate.is_some() {
+            features = features.push_next(&mut derivatives);
         }
         if accel_candidate {
             features = features.push_next(&mut acceleration);
@@ -1526,6 +1579,11 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                 v13.subgroup_size_control == vk::TRUE && v13.compute_full_subgroups == vk::TRUE,
             );
         let mut device_extensions = vec![khr::swapchain::NAME.as_ptr()];
+        let mut enable_derivatives =
+            linear_derivative_request(derivative_candidate, derivatives.compute_derivative_group_linear);
+        if let Some((name, _)) = &enable_derivatives {
+            device_extensions.push(name.as_ptr());
+        }
         let mut enable_robustness2 =
             null_descriptor_request(robustness2_candidate, robustness2.null_descriptor);
         if enable_robustness2.is_some() {
@@ -1631,6 +1689,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         if let Some(features) = enable_robustness2.as_mut() {
             device_info = device_info.push_next(features);
         }
+        if let Some((_, features)) = enable_derivatives.as_mut() {
+            device_info = device_info.push_next(features);
+        }
         if enabled_shader_features.maximal_reconvergence() {
             device_info = device_info.push_next(&mut enable_reconvergence);
         }
@@ -1675,6 +1736,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             instance.get_physical_device_properties(physical).limits.timestamp_period,
         );
         enabled_shader_features.null_descriptor = enable_robustness2.is_some();
+        enabled_shader_features.compute_derivative_group_linear = enable_derivatives.is_some();
         enabled_shader_features.maintenance5 = maintenance5_enabled;
         *TEXEL_VIEW_ENV.lock().unwrap_or_else(|e| e.into_inner()) = Some((instance.clone(), physical, maintenance5_enabled));
         // Device API version is 1.3 (checked above): the sub-allocator may query

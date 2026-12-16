@@ -86,8 +86,7 @@ pub(crate) fn live_device() -> Result<Arc<ComputeDevice>> {
         instance: pool.owner.instance.clone(),
         physical: pool.physical,
         core_features: pool.core_features,
-        // The renderer device enables no compute-derivative feature (EnabledShaderFeatures).
-        compute_derivative_group_linear: false,
+        compute_derivative_group_linear: pool.enabled_shader_features.compute_derivative_group_linear(),
         enabled: pool.enabled_shader_features,
         limits,
         epoch,

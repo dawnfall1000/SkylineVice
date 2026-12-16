@@ -469,6 +469,10 @@ fn check_device(
             // build_with_features already checked the module against the
             // *enabled* feature pair on the device creating this pipeline.
             5087 if stage.requires_fragment_quad_control => {} // QuadControlKHR
+            // CS1288 uses implicit LOD. build_with_arrays checks the enabled
+            // linear derivative group feature before reaching this pass.
+            sv_shader::builder::cap::COMPUTE_DERIVATIVE_GROUP_LINEAR_KHR
+                if stage.stage == Stage::Compute => {}
             // ShaderNonUniform, RuntimeDescriptorArray, SampledImageArrayNonUniformIndexing:
             // checked against the enabled pair by check_enabled_features in build_with_arrays.
             5301 | 5302 | 5307 => {}
@@ -654,6 +658,7 @@ impl TiledPipeline {
         );
         for stage in stages {
             startup_sv_pixel_binding::check_enabled_features(stage, enabled_shader_features)?;
+            stage.check_compute_derivatives(enabled_shader_features.compute_derivative_group_linear())?;
             ensure!(
                 instruction_offsets(&stage.spirv)?
                     .into_iter()
