@@ -131,3 +131,22 @@ requirement. No new or increased misses. B628 selected the same child as
 CS124, with no owner at its sampled record. Missing inputs fell from
 1,896 to 1,751 across 26 slots. No tiled pass receipt. A sampled present
 at epoch 1212 preceded the watchdog at 08BD3A40.
+
+## City113 unsigned indexed views
+
+City111 selected exact keyed records for B493 and B494. In the tiled
+pixel shader, USER2+0xc40 (E6E82359) now requires R32_UINT and USER2+0xf40
+(F6EA1860) requires R8_UINT. The sampled record must match the selected
+child, and the two formats cannot substitute for one another. The change
+is restricted to tiled reflection. Comparing the City112 and City113
+mounted route files showed only these two component changes, 199 rows
+each across 11,888 bindings. 41 of the 240 recipes remain unsupported.
+
+The City112 to City113 binding delta proved both gains on the same 145
+draws with no increased misses. The total fell from 1,751 to 1,461 across
+24 slots. The pass still omitted 180 draws and issued no receipt. A sampled
+present at epoch 1350 does not establish visible gameplay. Lighting recorded
+through generation 452. The watchdog fault at 08BD3A40 recurred with
+no concurrent site build or IDA maintenance. The 82-second screenshot
+request produced no image. Check the wait and completion chain before
+another run.
