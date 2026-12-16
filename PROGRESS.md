@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Diffuse grid inputs](tools/ida/batches/grid150/README.md) verified eight addresses on reopen. Eight query copies and seven pseudo-C functions refreshed. Zword revision 131.
-- **Latest native boot** City155 presented at 1346, recorded 139/180 MV-14 draws at 1355, then lost the shadow dependency at 1385. At 24m32s the UV3 material stopped frame 3806 after receipt 3805. Caster skip 1–6423, report-only heartbeat.
+- **Canonical IDA** [Ambient array and water strip](tools/ida/batches/water157/README.md) verified nine sites on reopen. Eight query copies and five pseudo-C functions refreshed. Zword revision 131.
+- **Latest native boot** City156 reached frame 2400 after 12m19s and stopped at 062DA4E7 on row 127 count 1. UV3 effect loaded, live draw unverified. Caster skip 1–6423, report-only heartbeat.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,320/5,116 (64.89%) PE isolation on the City151 pair, 1,796 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,819 anchored entries.
+- **Coverage** 3,320/5,116 (64.89%) PE isolation on the City157 pair, 1,796 uncovered. The [community map](community-site/README.md#maintainer-refresh) anchors all 14,828 entries, including 282 reviewed and 1,620 installed.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Verify the UV3 material through late loading and recover the engine’s shadow-disabled input for CS2707. Resolve A472/A747, populated hair tiles and PO-13.
+- **Next** Verify the optional water strip, the UV3 material and the shadow-disabled input for CS2707. Resolve A472/A747, populated hair tiles and PO-13.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City156 [Optional water strip](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city156-optional-water-strip)
+At 2400 the main view recorded a model draw and 12 water dispatches before exit 321. The optional strip requested one instance starting at 127.
+The first 300 MV-08 frames produced 205 MV-14 omission lines (429,307 bytes) compared with 27,191 (115,207,843 bytes) in City155.
 
 ### 2026-12-16 — City155 [Late loading and first tiled draws](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city155-late-loading-and-first-tiled-draws)
 Ambient first use enabled the first 139/180 tiled lighting draws. Six identical spinner captures preceded a model material stop at 3806.

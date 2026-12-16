@@ -38128,6 +38128,7 @@ va	name	kind
 0164FCF8	SelectRetailRdpOpaqueBlackSample	code
 01651A34	call_sceKernelWaitSema_1651a34	code
 01651AD0	BindStandardRdpThreeTextureViews	function
+01651AEE	LoadRetailAmbientArrayForSampling	code
 016523F0	BindStandardRdpSceneBank	function
 01652B7A	call_sceKernelWaitSema_1652b7a	code
 01652BEF	call_sceKernelWaitSema_1652bef	code
@@ -47129,6 +47130,9 @@ va	name	kind
 01BC5054	CreateAmbientIndirectArgsRoot	code
 01BC5059	PrimAmbientShellDirectArgsRootReturn	code
 01BC50A5	CreateAmbientIndirectArgsView	code
+01BC5103	SetRetailHalfResolutionAmbientArrayFormat	code
+01BC5120	CreateRetailHalfResolutionAmbientArray	code
+01BC51FE	CreateRetailAmbientArrayStorageAlias	code
 01BC553C	reference___stack_chk_guard_1bc553c	code
 01BC5562	call___stack_chk_fail_1bc5562	code
 01BC5569	call_scePthreadSelf_1bc5569	code
@@ -168530,6 +168534,8 @@ va	name	kind
 062CFCD6	PublishOptionalWaterRotatingInputs	code
 062CFD09	BindOptionalWaterRasterOverride	code
 062CFD36	BindOptionalWaterRasterDefaults	code
+062CFD83	WriteRetailWaterFirstRowScalar	code
+062CFE4F	PrepareRetailWaterStripInstanceCount	code
 062CFE67	DrawOptionalWaterRasterStrip	code
 062CFEB1	reference___stack_chk_guard_62cfeb1	code
 062CFF08	call___stack_chk_fail_62cff08	code
@@ -168622,6 +168628,8 @@ va	name	kind
 062DA439	DrawCulledWaterPatchesIndirect	code
 062DA49A	reference___stack_chk_guard_62da49a	code
 062DA4A8	TestWaterSecondaryRasterRequest	code
+062DA4C1	LoadRetailSecondaryWaterConfiguration	code
+062DA4E7	DrawRetailSecondaryWaterSceneSpan	code
 062DA4FB	ReleaseWaterRasterConstantSlot	code
 062DA5A7	call___stack_chk_fail_62da5a7	code
 062DADFC	reference___stack_chk_guard_62dadfc	code
@@ -172433,6 +172441,7 @@ va	name	kind
 06513C49	AdvanceWaterTargetViewLoop	code
 06514277	DeclareWaterDepthAfterTiles	code
 06514288	RestoreCameraAfterWaterDepthTiles	code
+065143D6	SelectRetailWaterSceneConfigurationTable	code
 065143DD	InvokeWaterViewSlot88	code
 06514466	LeaveMainViewWaterCallback	code
 06514478	FinishMainViewWaterScope	code

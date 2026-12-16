@@ -1,0 +1,192 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "a467cf785fe402b9f2b13348d2cb35cad05fb59b",
+  "sources": {
+    "f41f27cddac2": [
+      "docs/engine/boundary-coverage/live-anykyty/water157-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "01651AEE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 23419630,
+      "stock": "4c8b25033aa60b7405e804e59afe4d85",
+      "requests": [
+        {
+          "name": "LoadRetailAmbientArrayForSampling",
+          "comment": "Reads D0B54F8. On the non-null arm 01651B05 loads the sampled record at +28h.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f41f27cddac2:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC5103",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29135107,
+      "stock": "41c74706010aff00664589670b41c647",
+      "requests": [
+        {
+          "name": "SetRetailHalfResolutionAmbientArrayFormat",
+          "comment": "The packed immediate FF0A01 sets kind 1 and format 0A for seven half-resolution layers, one mip. Flags 88h and no initial pixels.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f41f27cddac2:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC5120",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29135136,
+      "stock": "e8ab6b00004883c410488905c8034f0b",
+      "requests": [
+        {
+          "name": "CreateRetailHalfResolutionAmbientArray",
+          "comment": "Calls 01BCBCD0 and publishes D0B54F8. City155 native first use passed the seven-layer RGBA16 float sample. This does not prove ambient compute ran.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f41f27cddac2:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC51FE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29135358,
+      "stock": "e87d450000c5f810055589ee07488905",
+      "requests": [
+        {
+          "name": "CreateRetailAmbientArrayStorageAlias",
+          "comment": "01BC51E0 loads D0B54F8 and 01BC51F6 specifies seven layers for the view at 01BC9780.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f41f27cddac2:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062CFD83",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103628163,
+      "stock": "e8981065fa4983bed021010000741349",
+      "requests": [
+        {
+          "name": "WriteRetailWaterFirstRowScalar",
+          "comment": "Writes one dword from saved R8D, start index zero. VS6765 reads USER6 at PC40h and adds the instance ID. Direct rows retain their absolute indices.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f41f27cddac2:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062CFE4F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103628367,
+      "stock": "8b55c84c89f7be0400000031c941c786",
+      "requests": [
+        {
+          "name": "PrepareRetailWaterStripInstanceCount",
+          "comment": "Restores the saved R9D count into EDX and supplies four vertices per instance. First row is already carried in the vertex scalar.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f41f27cddac2:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062DA4C1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103670977,
+      "stock": "498b5530448b43400fb63d93940f0548",
+      "requests": [
+        {
+          "name": "LoadRetailSecondaryWaterConfiguration",
+          "comment": "R13 holds the original water scene configuration table. The +30h record is passed as the seventh argument. Receiver+40h and +44h supply first and count.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f41f27cddac2:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062DA4E7",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103671015,
+      "stock": "e88457ffff48833dccf71004007405e8",
+      "requests": [
+        {
+          "name": "DrawRetailSecondaryWaterSceneSpan",
+          "comment": "City156 first 127 count 1. Selector B3D3963 and variation 2 link WMG_RasterizeHW pass 13 VS6765 PS6827. RDX is receiver+8, RCX is the second rotating owner.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f41f27cddac2:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "065143D6",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 106005462,
+      "stock": "488d151bfaa405ff908800000048833d",
+      "requests": [
+        {
+          "name": "SelectRetailWaterSceneConfigurationTable",
+          "comment": "Passes BF63DF8 as RDX to the scene callback. Secondary draw uses entry 6 at +30h independently of shader variation 2.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f41f27cddac2:6"
+          ]
+        }
+      ]
+    }
+  ]
+}

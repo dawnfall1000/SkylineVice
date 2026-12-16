@@ -1,0 +1,207 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/water157-names.tsv
+- id: site.set-half-resolution-ambient-array-format
+  name: SetHalfResolutionAmbientArrayFormat
+  aliases:
+    - SetRetailHalfResolutionAmbientArrayFormat
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.lighting
+  parent:
+    va: "0x01BC4E90"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC5103"
+  use:
+    role: Sets the format of the half-resolution ambient array.
+    inputs: The engine halves the grid width and requests seven layers at one mip.
+    outputs: The description selects format 0A for a floating-point color image.
+  evidence:
+    level: static
+
+- id: site.create-half-resolution-ambient-array
+  name: CreateHalfResolutionAmbientArray
+  aliases:
+    - CreateRetailHalfResolutionAmbientArray
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.lighting
+  parent:
+    va: "0x01BC4E90"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC5120"
+  use:
+    role: Creates the ambient array used by later lighting work.
+    inputs: The texture constructor receives flags 88h and no initial pixels.
+    outputs: The engine stores the backing at D0B54F8. Native first use initializes the array.
+  evidence:
+    level: static
+
+- id: site.create-ambient-array-storage-alias
+  name: CreateAmbientArrayStorageAlias
+  aliases:
+    - CreateRetailAmbientArrayStorageAlias
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.lighting
+  parent:
+    va: "0x01BC4E90"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC51FE"
+  use:
+    role: Creates a writable view of the ambient array.
+    inputs: The backing at D0B54F8 and a seven-layer view description.
+    outputs: The new alias shares storage with the sampled view.
+  evidence:
+    level: static
+
+- id: site.load-ambient-array-for-sampling
+  name: LoadAmbientArrayForSampling
+  aliases:
+    - LoadRetailAmbientArrayForSampling
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.lighting
+  parent:
+    va: "0x01651AD0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01651AEE"
+  use:
+    role: Finds the half-resolution ambient image for a sampled read.
+    inputs: The engine reads the backing at D0B54F8.
+    outputs: A non-null backing supplies the sampled record at offset 28h.
+  evidence:
+    level: static
+
+- id: site.select-water-scene-configuration-table
+  name: SelectWaterSceneConfigurationTable
+  aliases:
+    - SelectRetailWaterSceneConfigurationTable
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x06511AC0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x065143D6"
+  use:
+    role: Supplies the configuration table for scene water draws.
+    inputs: The callback receives the address BF63DF8 in RDX.
+    outputs: The primary draw indexes the table by variation. The secondary draw reads entry six.
+  evidence:
+    level: static
+
+- id: site.load-secondary-water-configuration
+  name: LoadSecondaryWaterConfiguration
+  aliases:
+    - LoadRetailSecondaryWaterConfiguration
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x062D9FD0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062DA4C1"
+  use:
+    role: Selects fixed graphics state for the optional water strip.
+    inputs: The scene configuration table holds a record pointer at offset 30h.
+    outputs: The renderer passes this pointer separately from shader variation two.
+  evidence:
+    level: static
+
+- id: site.draw-secondary-water-scene-span
+  name: DrawSecondaryWaterSceneSpan
+  aliases:
+    - DrawRetailSecondaryWaterSceneSpan
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x062D9FD0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062DA4E7"
+  use:
+    role: Requests the extra water strips when the scene list has work.
+    inputs: The receiver supplies the first row at 40h and count at 44h. The rotating list starts at 08h.
+    outputs: Technique four, variation two selects VS6765 and PS6827 for the scene attachments.
+  evidence:
+    level: static
+
+- id: site.write-water-first-row-scalar
+  name: WriteWaterFirstRowScalar
+  aliases:
+    - WriteRetailWaterFirstRowScalar
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x062CFC70"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062CFD83"
+  use:
+    role: Sets the first water row before drawing the strip.
+    inputs: The caller passes the absolute first row in R8D.
+    outputs: The vertex shader adds the scalar in USER6 to the instance index.
+  evidence:
+    level: static
+
+- id: site.prepare-water-strip-instance-count
+  name: PrepareWaterStripInstanceCount
+  aliases:
+    - PrepareRetailWaterStripInstanceCount
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.water
+  parent:
+    va: "0x062CFC70"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062CFE4F"
+  use:
+    role: Prepares a four-vertex strip for each selected water row.
+    inputs: The saved R9D value supplies the number of instances.
+    outputs: Each instance uses four vertices. The vertex scalar already carries the row offset.
+  evidence:
+    level: static

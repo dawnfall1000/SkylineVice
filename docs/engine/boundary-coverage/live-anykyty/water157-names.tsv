@@ -1,0 +1,10 @@
+va	name	kind	comment
+01BC5103	SetRetailHalfResolutionAmbientArrayFormat	code	The packed immediate FF0A01 sets kind 1 and format 0A for seven half-resolution layers, one mip. Flags 88h and no initial pixels.
+01BC5120	CreateRetailHalfResolutionAmbientArray	code	Calls 01BCBCD0 and publishes D0B54F8. City155 native first use passed the seven-layer RGBA16 float sample. This does not prove ambient compute ran.
+01BC51FE	CreateRetailAmbientArrayStorageAlias	code	01BC51E0 loads D0B54F8 and 01BC51F6 specifies seven layers for the view at 01BC9780.
+01651AEE	LoadRetailAmbientArrayForSampling	code	Reads D0B54F8. On the non-null arm 01651B05 loads the sampled record at +28h.
+065143D6	SelectRetailWaterSceneConfigurationTable	code	Passes BF63DF8 as RDX to the scene callback. Secondary draw uses entry 6 at +30h independently of shader variation 2.
+062DA4C1	LoadRetailSecondaryWaterConfiguration	code	R13 holds the original water scene configuration table. The +30h record is passed as the seventh argument. Receiver+40h and +44h supply first and count.
+062DA4E7	DrawRetailSecondaryWaterSceneSpan	code	City156 first 127 count 1. Selector B3D3963 and variation 2 link WMG_RasterizeHW pass 13 VS6765 PS6827. RDX is receiver+8, RCX is the second rotating owner.
+062CFD83	WriteRetailWaterFirstRowScalar	code	Writes one dword from saved R8D, start index zero. VS6765 reads USER6 at PC40h and adds the instance ID. Direct rows retain their absolute indices.
+062CFE4F	PrepareRetailWaterStripInstanceCount	code	Restores the saved R9D count into EDX and supplies four vertices per instance. First row is already carried in the vertex scalar.
