@@ -1,0 +1,81 @@
+# Indexed light grids, see R-classifier-light-inputs.md and lightgrid-names.tsv.
+- id: fn.bind-indexed-scene-array-view
+  name: BindIndexedSceneArrayView
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x009293E0"
+  use:
+    role: Binds one of two deferred lighting grids to the graphics context.
+    inputs: The caller selects a bank by index. The engine supplies the semantic word and current view.
+    outputs: Updates the shared slot when its record changes. Each bank holds 384 records of 16 bytes.
+  evidence:
+    level: static
+
+- id: site.load-deferred-light-grid-semantic
+  name: LoadDeferredLightGridSemantic
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009293E0"
+    id: fn.bind-indexed-scene-array-view
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x009293FF"
+  use:
+    role: Loads the shared light grid semantic for 8B4F7D5F.
+    inputs: The word at 0C036AB4.
+    outputs: The word shifted right by two selects the slot. The mounted CS124 shader links A178.
+  evidence:
+    level: static
+
+- id: site.select-deferred-light-grid-root
+  name: SelectDeferredLightGridRoot
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009293E0"
+    id: fn.bind-indexed-scene-array-view
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00929407"
+  use:
+    role: Selects the current structured light buffer.
+    inputs: The bank index in EDI and the root array at 0B5E8ED0.
+    outputs: Loads the grid root. Callers use both zero and one.
+  evidence:
+    level: static
+
+- id: site.load-deferred-light-grid-record
+  name: LoadDeferredLightGridRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009293E0"
+    id: fn.bind-indexed-scene-array-view
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092940B"
+  use:
+    role: Reads the selected light grid view.
+    inputs: The grid root chosen by the caller.
+    outputs: Reads the record at offset 0x28 for comparison with the graphics slot. Later bindings may replace it.
+  evidence:
+    level: static

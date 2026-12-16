@@ -11343,19 +11343,6 @@
         va: "0x009290FC"
   evidence:
     level: unreviewed
-- id: fn.bind-indexed-scene-array-view
-  name: BindIndexedSceneArrayView
-  kind: function
-  library:
-    id: null
-    source: none
-  module: grcore.context
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x009293E0"
-  evidence:
-    level: unreviewed
 - id: fn.bind-sampled-record-by-semantic
   name: BindSampledRecordBySemantic
   aliases:

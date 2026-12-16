@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+009293FF	LoadDeferredLightGridSemantic	009293FF	ELF_BYTES_MATCH	PASS
+00929407	SelectDeferredLightGridRoot	00929407	ELF_BYTES_MATCH	PASS
+0092940B	LoadDeferredLightGridRecord	0092940B	ELF_BYTES_MATCH	PASS

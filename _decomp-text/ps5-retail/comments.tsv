@@ -36012,6 +36012,9 @@ va	kind	text
 00929083	line_rpt	world66p [3666175b4de1:3] | Load texture selected by 36529973 lookup. Its +28h record feeds access bookkeeping and the frame texture slot.
 009290BE	line_rpt	world66p [3666175b4de1:4] | Class 0 12A7C75B word. Zero skips the context store.
 009290FC	line_rpt	world66p [3666175b4de1:5] | Texture record to context+40h+8*(semantic>>2). Equal record skips replacement. Low semantic bits select dirty flag.
+009293FF	line_rpt	lightgrid [f93eb2464fbe:2] | Reads the 0C036AB4 word for semantic 8B4F7D5F. Shift right by two for the graphics slot. City107 links CS124 USER2+D0h to A178.
+00929407	line_rpt	lightgrid [f93eb2464fbe:3] | EDI indexes the structured lighting bank roots from 0B5E8ED0. The earlier texture-array description of 009293E0 is superseded by 02522950 creating two 384 by 16 byte structured buffers. Callers include 0234A032 with zero and 0092B239 with one.
+0092940B	line_rpt	lightgrid [f93eb2464fbe:4] | Reads the selected root +28h for the context slot comparison at 00929436. Later binds can replace the record. Verify the current publication before making a native buffer descriptor.
 00929BFC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0092A310	line_rpt	BindRetailTextureSampledSemanticFromAuxiliary. Static semantic bind boundary. The installed guard detects native tokens before legacy interpretation. No sampled binding of the live token is established.\nBindRetailTextureSampledSemanticFromAuxiliary. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.
 0092A337	line_rpt	shadowjoin [056ae47b1ea5:3] | Non-null auxiliary backing supplies its sampled record at +28. Null selects zero at 0092A33D. Called at 00931D7D for the cascade shadow sample.

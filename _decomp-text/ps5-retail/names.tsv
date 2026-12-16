@@ -15477,6 +15477,9 @@ va	name	kind
 009290BE	ReadRetailFrameArraySemantic	code
 009290FC	PublishRetailFrameArrayView	code
 009293E0	BindIndexedSceneArrayView	function
+009293FF	LoadDeferredLightGridSemantic	code
+00929407	SelectDeferredLightGridRoot	code
+0092940B	LoadDeferredLightGridRecord	code
 00929C60	BindRetailSampledRecordBySemantic	function
 00929D80	BindSharedSceneViewFive	function
 0092A310	BindRetailTextureSampledSemanticFromAuxiliary	function

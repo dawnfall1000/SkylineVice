@@ -1,0 +1,72 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "7312a071d9a9561f0cd36b6b590d8a3db0a8bb8f",
+  "sources": {
+    "f93eb2464fbe": [
+      "docs/engine/boundary-coverage/live-anykyty/lightgrid-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "009293FF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9622527,
+      "stock": "440fb73dadd6700b488b04c14c8b6028",
+      "requests": [
+        {
+          "name": "LoadDeferredLightGridSemantic",
+          "comment": "Reads the 0C036AB4 word for semantic 8B4F7D5F. Shift right by two for the graphics slot. City107 links CS124 USER2+D0h to A178.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f93eb2464fbe:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00929407",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9622535,
+      "stock": "488b04c14c8b60287405e8ea6b6dff4d",
+      "requests": [
+        {
+          "name": "SelectDeferredLightGridRoot",
+          "comment": "EDI indexes the structured lighting bank roots from 0B5E8ED0. The earlier texture-array description of 009293E0 is superseded by 02522950 creating two 384 by 16 byte structured buffers. Callers include 0234A032 with zero and 0092B239 with one.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f93eb2464fbe:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092940B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9622539,
+      "stock": "4c8b60287405e8ea6b6dff4d85ff0f84",
+      "requests": [
+        {
+          "name": "LoadDeferredLightGridRecord",
+          "comment": "Reads the selected root +28h for the context slot comparison at 00929436. Later binds can replace the record. Verify the current publication before making a native buffer descriptor.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f93eb2464fbe:4"
+          ]
+        }
+      ]
+    }
+  ]
+}
