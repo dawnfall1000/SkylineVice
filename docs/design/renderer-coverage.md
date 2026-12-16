@@ -2,6 +2,22 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## City159 worker camera and cascade constants
+
+The paired scan covers 3,350 of 5,116 calls (65.48%). State & targets
+gains 27 calls to 00136AE0. The worker keeps the camera swap and CPU
+projection updates. The non-null TLS -28 test at 00136B86 controls the
+arm containing rollovers 00137C44 and 00137D11. The viewport comparison
+checks again at 001373BF. Calls at 001379DD and 00139084 require the
+installed 0196D630 and 040A7040 owners. Removing either withdraws credit.
+
+Render jobs gains three calls to 0260C740. The flag and dirty masks
+remain CPU work. Primary and companion context writes at 0260C803/C82A,
+CA28/CA67, CDE5/CE0C and CF3C/CF7B require the corresponding non-null
+TLS pointers. The manifest pins both full bodies, 108 and 61 converter
+TLS shims respectively, and their zero weak callback cells. These checks
+establish static safety on this pair. They add no GPU completion evidence.
+
 ## City137 frame constant guards
 
 Seven calls to 0164BE20 and 02603D00 retain CPU writes. Four context ORs

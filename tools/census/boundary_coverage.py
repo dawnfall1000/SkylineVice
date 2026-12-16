@@ -234,6 +234,21 @@ def whole_entry_installed(entry, cuts, rb, rs):
             and (entry != 0x0023F890 or resource_access_chain(entry + SHIFT, rs)))
 
 
+def enforce_native_prerequisites(coverage, cuts, rb, rs):
+    """Withdraw stock rule credit when a retained call can still reach console code."""
+    for producers, dependencies in (
+        # The state-block observer can replay stock without the S1 bridge.
+        ((0x013444E0, 0x00219B00, 0x0131FD30), (0x0023F890,)),
+        # Camera selection keeps the binding update at 001379DD and cache
+        # touch at 00139084. Both callees must have native whole-entry cuts.
+        ((0x00136AE0,), (0x0196D630, 0x040A7040)),
+    ):
+        active = [producer for producer in producers if coverage.get(producer)]
+        if active and not all(whole_entry_installed(entry, cuts, rb, rs) for entry in dependencies):
+            for producer in active:
+                coverage[producer] = None
+
+
 def validate_edges(edges, rb):
     seen = set()
     for e in edges:
@@ -512,12 +527,7 @@ def main():
 
     rules = load_rules(ROOT / "docs/engine/boundary-coverage/covered.tsv")
     coverage = {callee: rule_status(rule, rb, rs) for callee, rule in rules.items()}
-    # All three producers keep stock declaration calls. The state-block
-    # observer alone would still allow stock replay without the S1 bridge.
-    if not whole_entry_installed(0x0023F890, cuts, rb, rs):
-        for producer in (0x013444E0, 0x00219B00, 0x0131FD30):
-            if coverage.get(producer):
-                coverage[producer] = None
+    enforce_native_prerequisites(coverage, cuts, rb, rs)
     # Release-family rows additionally need the exact stock window, an .svtext detour and an
     # intact CPU rejoin anchor (CONSOLE_STORAGE_CUTS); a covered.tsv rule alone is not enough.
     for callee in CONSOLE_STORAGE_CUTS:

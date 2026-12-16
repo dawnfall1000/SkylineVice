@@ -34,6 +34,11 @@ const all = groups.flatMap(g => g.sites);
 type Site = typeof all[number];
 const fmt = (n: number) => n.toLocaleString('en-US');
 const covered = (sites: Site[]) => sites.filter(s => s.color !== 2).length;
+function percentage(count: number, total: number, digits = 1) {
+  if (!total) return '—';
+  if (count === total) return '100%';
+  return Math.min(99.9, 100 * count / total).toFixed(digits) + '%';
+}
 
 function FunctionName({va}: {va: string}) {
   const id = entries.get(va);
@@ -61,14 +66,20 @@ const Mosaic = memo(function Mosaic({scope, query, filter, inspect, zoom}: {
   const visible = groups.filter(g => !scope || g.id === scope);
   return <div ref={ref} className="rm-mosaic">
     {w > 0 && layout(visible, w, h, g => Math.max(120, g.sites.length)).map(({item:g, ...box}) => {
-      const width = box.width - 6, height = box.height - 32;
+      const width = box.width - 6;
+      const compact = width < 180 && box.height >= 60;
+      const height = box.height - (compact ? 46 : 32);
       const title = titles[g.id] ?? g.id;
-      const pct = Math.round(100 * covered(g.sites) / g.sites.length);
+      const count = covered(g.sites), total = g.sites.length;
+      const pct = percentage(count, total);
+      const summary = `${title} · ${pct} · ${fmt(count)} of ${fmt(total)} sites covered · ${fmt(total - count)} remaining`;
       return <section key={g.id} style={box}>
-        <button title={title + ' · ' + fmt(g.sites.length) + ' sites'} onClick={() => zoom(scope ? '' : g.id)}>
-          <span>{title}</span> <b>{pct}%</b> {scope ? '↙' : '↗'}
+        <button title={summary} aria-label={summary + (scope ? ' · Show all subsystems' : ' · Zoom in')}
+          style={compact ? {display:'grid', gridTemplateColumns:'minmax(0,1fr) auto', height:40, rowGap:0, textAlign:'left'} : undefined}
+          onClick={() => zoom(scope ? '' : g.id)}>
+          <span style={compact ? {gridColumn:'1 / -1'} : undefined}>{title}</span> <b>{pct}</b> {scope ? '↙' : '↗'}
         </button>
-        <svg width={width} height={height} role="img" aria-label={title + ', ' + pct + '% covered'}>
+        <svg width={width} height={height} role="img" aria-label={summary}>
           {layout(g.sites, width, height, () => 1).map(({item:s,left,top,width,height}) =>
             <rect key={s.va} id={'site-' + s.va} x={left} y={top} width={width} height={height}
               fill={colors[s.color]} opacity={matches(s, query, filter) ? 1 : .13}
@@ -124,13 +135,13 @@ export default function RendererPage() {
         <option value="">All subsystems</option>
         {groups.map(g => <option key={g.id} value={g.id}>{titles[g.id] ?? g.id}</option>)}
       </select>
-      <div className="rm-stat"><strong>{(100*count/sites.length).toFixed(2)}%</strong>
+      <div className="rm-stat"><strong>{percentage(count, sites.length, 2)}</strong>
         <span>{fmt(count)} of {fmt(sites.length)}<br/>sites covered</span></div>
       <div className="rm-strip">{colors.map((color,i) => <i key={color} style={{background:color,flex:sites.filter(s => s.color === i).length}}/>)}</div>
       {labels.map((label,i) => {
         const n = sites.filter(s => s.color === i).length;
         return <button key={label} className="rm-row" aria-pressed={i === filter} onClick={() => setFilter(filter === i ? -1 : i)}>
-          <i style={{background:colors[i]}}/>{label}<b>{fmt(n)}</b><span>{(100*n/sites.length).toFixed(1)}%</span>
+          <i style={{background:colors[i]}}/>{label}<b>{fmt(n)}</b><span>{percentage(n, sites.length)}</span>
         </button>;
       })}
       <p>Each tile is one call or jump into the renderer. Coverage measures static checks on the staged build. GPU execution is tracked separately.</p>

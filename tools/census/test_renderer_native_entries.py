@@ -83,6 +83,39 @@ class RendererNativeEntries(unittest.TestCase):
                 self.assertTrue(bc.whole_entry_installed(
                     entry, self.cuts, lambda _, n: original[:n], lambda _, n: staged[:n]))
 
+    def test_camera_guard_requires_both_native_callees(self):
+        stock, stage = {}, {}
+        dependencies = (0x0196D630, 0x040A7040)
+        for entry in dependencies:
+            original, start, opcode, _ = self.entries[entry]
+            at = entry + bc.SHIFT
+            stock[at] = original
+            stage[at] = (opcode + rel32(at + 5, start)).ljust(len(original), b"\x90")
+
+        def credit(cuts, staged, status="callee-stock-guard"):
+            coverage = {0x00136AE0: status}
+            bc.enforce_native_prerequisites(coverage, cuts, lambda at, n: stock[at][:n],
+                                            lambda at, n: staged[at][:n])
+            return coverage[0x00136AE0]
+
+        self.assertEqual(credit(self.cuts, stage), "callee-stock-guard")
+        self.assertIsNone(credit(self.cuts, stage, None))
+        for entry in dependencies:
+            with self.subTest(entry=hex(entry)):
+                at = entry + bc.SHIFT
+                self.assertIsNone(credit(self.cuts, {**stage, at: stock[at]}))
+                cuts = self.cuts.copy()
+                cut = cuts.pop(entry)
+                self.assertIsNone(credit(cuts, stage))
+                cuts[entry] = bc.EntryCut("partial", cut.stock_prefix)
+                self.assertIsNone(credit(cuts, stage))
+
+    def test_missing_access_bridge_withdraws_all_three_declaration_rules(self):
+        producers = (0x013444E0, 0x00219B00, 0x0131FD30)
+        coverage = dict.fromkeys(producers, "callee-stock-guard")
+        bc.enforce_native_prerequisites(coverage, {}, lambda *_: b"", lambda *_: b"")
+        self.assertEqual(coverage, dict.fromkeys(producers))
+
     def test_tail_calls_only_the_named_native_owner(self):
         for entry, (symbol, setup) in TAILS.items():
             with self.subTest(entry=hex(entry)):
