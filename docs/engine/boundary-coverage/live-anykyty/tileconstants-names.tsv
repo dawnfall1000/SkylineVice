@@ -1,0 +1,22 @@
+va	name	kind	comment
+04016B60	UpdateTiledSceneConstants128	function	Scatter selected fields from 64-byte rows into 64 persistent 32-byte cells. Upload 128 vec4s if dirty. Both MainView callers rebind separately.
+032F266C	InvalidateTiledSceneConstants	code	Clear BDB00C2 after updating the list at BDAF870. The next 04016B60 refreshes the block.
+04016B7C	CheckTiledSceneConstantsClean	code	Nonzero BDB00C2 skips scatter and upload. Caller still checks BDB00C0 for binding.
+04016B9E	ReadTiledSceneUpdateCount	code	Read u16 count BDAF878. Each record at BDAF870 has stride 64.
+04016BBD	ScatterTiledSceneConstantFields	code	Cell index at row+4 selects 32 bytes. Copy qwords +16 and +32 and dword +48 then widen byte +52. Preserve last eight bytes.
+04016C7D	SelectTiledSceneConstantsSource	code	BDAF8C0 is the persistent 2048-byte upload source including untouched cells.
+04016CD6	UploadTiledSceneConstants	code	Transfer the entire span into the BDAF880 shell before marking clean.
+04016D2B	MarkTiledSceneConstantsClean	code	Set BDB00C2 after refresh. Next call reuses these contents.
+02C20C27	StoreTiledSceneConstantsId	code	Store class three E1931323 semantic at BDB00C0 after creating the 128 by 16 buffer.
+036A096B	UpdateMainViewTiledConstantsFirst	code	Call 04016B60 before companion update and graphics publication at 036A0990.
+036A0990	BindMainViewTiledConstantsFirst	code	Bind BDAF880 if BDB00C0 is present. MV-14 reads fragment USER2+1270.
+036A0A62	UpdateMainViewTiledConstantsSecond	code	Alternate branch calls 04016B60 before publication at 036A0A82.
+036A0A82	BindMainViewTiledConstantsSecond	code	Alternate graphics bind of BDAF880 through BDB00C0 after both updates.
+009321D2	BindDeferredTiledConstants128	code	Reuse BDAF880 with the same semantic read at 009321AF.
+0BDAF870	g_TiledSceneUpdateList	data	Pointer to 64-byte update records. Read by 04016B60 after invalidation.
+0BDAF878	g_TiledSceneUpdateCount	data	Number of records in g_TiledSceneUpdateList as u16.
+0BDAF880	g_TiledSceneConstantsBuffer	data	Buffer shell for 128 elements of stride 16. Graphics readers use E1931323.
+0BDAF8C0	g_TiledSceneConstantsSpan	data	Persistent 2048-byte scatter target and full upload source. Duplicate indices update in list order.
+0BDB00C0	g_TiledSceneConstantsId	data	E1931323 graphics class three ID. Shift right two for the F slot.
+0BDB00C2	g_TiledSceneConstantsClean	data	Byte cleared at 032F266C and set at 04016D2B. Does not suppress rebinding.
+08526977	StoreNullSampledImageDescriptor	code	C0 null pointer at context+40+8*slot selects 32 zero bytes from VEX zero at 08526945. Disabled water gates at 00928B6A leave inherited slots untouched.
