@@ -12,9 +12,9 @@
 //!
 //! Inputs from other owners arrive through seams this module owns ([`publish_classified`]
 //! for the range-70 classifier, [`publish_cs280`] for the job-82 CS280 scene13 / A4A0
-//! content receipts, [`publish_scene13`] for an integrated `Scene13Plan`) and one
-//! integration point for P1's 560-byte block ([`SHADOW_PAYLOAD_INTEGRATION_POINT`]). Every
-//! missing input is collected and reported together; no partial reveal is submitted.
+//! content receipts, [`publish_scene13`] for an integrated `Scene13Plan`).
+//! [`cascade_constants`] supplies the 560-byte `37F2F968` block from [`super::shadow_payload::payloads`].
+//! Missing inputs are reported together. No partial reveal is submitted.
 use super::cascade_record::{
     self as shadow, ArgumentsProduced, BindingPacket, ClassifierOwner, DeviceInputs, ImageInput,
     InitializedImage, InputUse, MountedSample, PreparedCompute, PreparedReveal, QuadUpload,
@@ -64,14 +64,8 @@ const CASCADE_DEPTH_WRAPPER: u32 = 0x0BE8_5BB8;
 /// `g_retailSceneReconstructionDepthSampledAlias` (AAB0CCB1 raw record).
 const STENCIL_ALIAS: u32 = 0x0D6F_ABF8;
 
-/// P1 integration point: `shadow_payload.rs` (brief P1) is not on this branch. To integrate,
-/// implement [`cascade_constants`] as
-/// `super::shadow_payload::payloads(title, image, owner, aux)?` and return its 560-byte
-/// `37F2F968` block (as of the last `064398F0` before 036BABDB).
-pub const SHADOW_PAYLOAD_INTEGRATION_POINT: &str =
-    "37F2F968 560-byte block: P1 `shadow_payload::payloads(title, image, owner, aux)` not \
-     integrated on this branch (cascade_reveal_live.rs SHADOW_PAYLOAD_INTEGRATION_POINT)";
-
+/// Copy the 064398F0 reveal constants for 036BABDB. A zero slot at BE85DC4
+/// means the engine did not publish the block, so the reveal cannot use it.
 fn cascade_constants(t: &dyn TitleRead, image: usize, owner: u64, aux: u64) -> Result<Vec<u8>> {
     let p = super::shadow_payload::payloads(t, image, owner, aux)?;
     ensure!(p.reveal_slot != 0, "word_BE85DC4 is 0: stock does not publish 37F2F968");
