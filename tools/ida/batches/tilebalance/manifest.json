@@ -1,0 +1,372 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "6d4d8a16ef9bc50fda40ccdd36c08eea8b07aeaf",
+  "sources": {
+    "ba72182bc44b": [
+      "docs/engine/boundary-coverage/live-anykyty/tilebalance-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0252BFFB",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 38993915,
+      "stock": "8b3b31f6e8dced4600664389043e4983",
+      "requests": [
+        {
+          "name": "ReadTiledClassZeroSemantic",
+          "comment": "Loop over 42 dwords at 09E1B0D0. Lookup class zero and advance the destination word every iteration.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ba72182bc44b:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0252C004",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 38993924,
+      "stock": "664389043e4983c6024883c3044983fe",
+      "requests": [
+        {
+          "name": "StoreTiledClassZeroId",
+          "comment": "Write returned ID to B9AAA40 plus twice the ordinal. Entries four and six feed the two CS124 sampled paths.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ba72182bc44b:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02F46AF0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 49588976,
+      "stock": "554889e5415741564155415453504883",
+      "requests": [
+        {
+          "name": "BindOppositeTiledSceneBank",
+          "comment": "Compute eight times one minus B9AAE58 and bind five class zero records. Called at 0091B9D9 and 063D390A. Inheritance into earlier classifier work remains unverified.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "ba72182bc44b:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02F46CA2",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 49589410,
+      "stock": "0fb705b53da6084885c07444498b4c24",
+      "requests": [
+        {
+          "name": "SelectOppositeTiledTexture",
+          "comment": "B9AAA5E selects 1138CD9D. Read the opposite B9AACD0 wrapper through +8 then +28.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ba72182bc44b:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02F46D90",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 49589648,
+      "stock": "0fb705c53ca6084885c0743f498b4f28",
+      "requests": [
+        {
+          "name": "SelectOppositeShadowOffsets",
+          "comment": "B9AAA5C selects 6F7DC6B0. Bind the +28 record of the opposite B9AAD40 buffer.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ba72182bc44b:15"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02F46DDB",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 49589723,
+      "stock": "0fb705803ca6084885c07443488b4dd0",
+      "requests": [
+        {
+          "name": "SelectOppositeShadowBounds",
+          "comment": "B9AAA62 selects 8C2628F3. Bind the +28 record of the opposite B9AAD20 buffer.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ba72182bc44b:16"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A7729",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57325353,
+      "stock": "0fb7051c3330084885c0744a488b0d84",
+      "requests": [
+        {
+          "name": "SelectFullMaterialMaskId",
+          "comment": "Read B9AAA4C for C98A8B9B between the initial material dispatch and the reduction. CS124 later reads USER4+90.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ba72182bc44b:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A7735",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57325365,
+      "stock": "488b0d84688c084189c641c1ee02488b",
+      "requests": [
+        {
+          "name": "ReadFullMaterialMaskPrimary",
+          "comment": "Read BF6DFC0 and follow wrapper+8 then child+28 to the full R32_UINT material mask.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ba72182bc44b:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A7752",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57325394,
+      "stock": "4a894cf3402403b9010000004889df4c",
+      "requests": [
+        {
+          "name": "PublishFullMaterialMask",
+          "comment": "Write the full sampled record at context+40+8*slot. The later graphics route selects the reduced image through this same ID.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ba72182bc44b:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B6339",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57385785,
+      "stock": "0fb7050c472f084885c0744a488b0d6c",
+      "requests": [
+        {
+          "name": "SelectReducedMaterialMaskId",
+          "comment": "B9AAA4C now selects the reduced mask through B9AABB8 for VS6348. Keep this separate from the CS124 full-resolution input.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ba72182bc44b:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062F7FD1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103792593,
+      "stock": "0fb705702a6b054885c0744a488b0d8c",
+      "requests": [
+        {
+          "name": "SelectClusterSceneDepthId",
+          "comment": "B9AAA48 selects 512C3DD2. CS2712 reads the scene 19 primary and CS124 USER4+D0 inherits this slot on the mapped MainView path.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ba72182bc44b:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062F7FDD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103792605,
+      "stock": "488b0d8c24c2054189c441c1ec02488b",
+      "requests": [
+        {
+          "name": "ReadClusterSceneDepthPrimary",
+          "comment": "Read BF1A470 and follow child +8 then sampled record +28. Native scene 19 supplies R32G32_SFLOAT.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ba72182bc44b:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062F7FFA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103792634,
+      "stock": "4b894ce6402403b9010000004c89f74c",
+      "requests": [
+        {
+          "name": "PublishClusterSceneDepth",
+          "comment": "Store sampled record at context+40+8*slot if it differs. Retain the selected primary for the classifier.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ba72182bc44b:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAA48",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_ClusterSceneDepthId",
+          "comment": "Table entry four at 09E1B0E0 has hash 512C3DD2. CS2712 uses scene 19. Other contexts can bind another texture.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "ba72182bc44b:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAA4C",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_MaterialMaskSampleId",
+          "comment": "Table entry six at 09E1B0E8 has hash C98A8B9B. Both full and reduced masks use the word at distinct phases.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "ba72182bc44b:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAA5C",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_OppositeShadowOffsetsId",
+          "comment": "6F7DC6B0 sampled buffer ID used at 02F46D90. CS124 USER4+30 declares the same semantic.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "ba72182bc44b:18"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAA5E",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_OppositeTiledTextureId",
+          "comment": "1138CD9D sampled slot used at 02F46CA2. CS124 USER4+130 declares the same semantic.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "ba72182bc44b:17"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAA62",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_OppositeShadowBoundsId",
+          "comment": "8C2628F3 sampled buffer ID used at 02F46DDB. CS124 USER4+20 declares the same semantic.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "ba72182bc44b:19"
+          ]
+        }
+      ]
+    }
+  ]
+}

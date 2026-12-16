@@ -2812,6 +2812,7 @@ va	kind	text
 02F3F2A0	func_rpt	rmap r63: rmap[effects|inferred] render.particles: Helper reached only from effect owner 02F3E730 UseGpuParticleCollisionEffectHelper_02F3E730 (evidence: callers: 02F3E730 sub_2F3E730)\nrmap[environment|inferred] render.particles: count/stride buffer backing (evidence: callee InitializeRetailCountStrideBufferBacking,02F3F650; caller 02F3E730)\nrmap[sweep-2d|inferred] render.particles: InitializeRetailCountStrideBufferBacking (evidence: calls InitializeRetailCountStrideBufferBacking(02C1F370) | caller 02F3E730)\nr66 [r62-s686] Role/alias: InitializeRetailRenderContextSeededIndexRange. Inferred: 192x2 local seed and second full-range alias at +40; owning caller passes renderer context +10.
 02F3F650	func_rpt	rmap r63: rmap[effects|inferred] render.particles: Helper reached only from effect owner 02F3F2A0 UseGpuParticleCollisionEffectHelper_02F3F2A0 (evidence: callers: 02F3F2A0 sub_2F3F2A0)\nrmap[environment|inferred] render.particles: rotating slot tables (evidence: callee CreateRetailRotatingSlotTableChildren; caller 02F3F2A0)\nrmap[sweep-2d|inferred] render.particles: CreateRetailRotatingSlotTableChildren; only caller 02F3F2A0
 02F3FB60	func_rpt	rmap r63: rmap[buffer|verified] grcore.buffer: Rebuild rotating child owners using typed-grid or structured factory (evidence: 02F3FB9E/FBB3/FBC9 release three roots; 02F3FC79 calls 08541E80 with closure 053260E0 or 05326140)\nrmap[sweep-2d|verified] grcore.buffer: existing name (evidence: refs BankRingLaneClosure_CreateGridRoot(053260E0); existing name; label ConstructRetailRootChildPairThroughFactory@2F3FC79)\nr340 [wk-r197-u16lanes/ida-queue.tsv] | (keep name) (rdi shell, esi mode, edx count, ecx stride, r8b kind, r9 source; stack flags, tag, alt). Releases prior lanes via 00C95770, builds closure [rbp-90h], flags bit7 -> lane thunk 053260E0 (025D58D0) else 05326140 (014C9990); 02F3FC79 call 08541E80; AL = result. 40 static callers.
+02F46AF0	func_rpt	tilebalance [ba72182bc44b:13] | Compute eight times one minus B9AAE58 and bind five class zero records. Called at 0091B9D9 and 063D390A. Inheritance into earlier classifier work remains unverified.
 02F5F0C0	func_rpt	rmap r63: rmap[agc-device|verified] render.post: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 000FC310 ReserveRetailTransientVertexStream; 4 callers)\nrmap[present|verified] render.phase: Terminal selected offscreen color write into the primary view before regular finish. (evidence: 0113D213 producer, then 0113D221 finish; 02F5F770 selects technique and 02F5F902 emits immediate draw. Native producer is a separate cut.)\nrmap[sweep-2d|verified] render.post: existing name (evidence: calls ActivateCameraForRendererWorker(00136AE0); calls ResolveRetailTechniquePassAndRecipe(011DE090); calls SetRetailImDrawModeAndInputs(011EC970); calls DrawRetailRectangleAndReleaseTransientVertices(011ED3A0); refs g_r)
 02F66F80	func_rpt	rmap r63: rmap[vtables|verified] render.ui: existing slot method AcquireRetailTemporarySurface (evidence: R_X86_64_RELATIVE 0A3E60F8 (vptr 0A3E60E0+18); 1 slot occurrences)\nrmap[sweep-2d|verified] render.ui: existing name; Scaleform HAL vtable A3E60E0 member (evidence: existing name)
 02F67160	func_rpt	rmap r63 alias: AttachDepthToRetailTemporarySurface\nrmap r63: rmap[sweep-2d|verified] render.ui: existing name (evidence: existing name)
@@ -103980,6 +103981,8 @@ va	kind	text
 0252BD0C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0252BD34	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0252BFE3	line_rpt	sceneinputs [310adea18957:6] | Walk 42 hashes at 09E1B0D0 with class zero through 0299ADE0. Store 16-bit ids at B9AAA40. Entries 9, 11, 26 and 32 are tiled scene inputs.
+0252BFFB	line_rpt	tilebalance [ba72182bc44b:2] | Loop over 42 dwords at 09E1B0D0. Lookup class zero and advance the destination word every iteration.
+0252C004	line_rpt	tilebalance [ba72182bc44b:3] | Write returned ID to B9AAA40 plus twice the ordinal. Entries four and six feed the two CS124 sampled paths.
 0252C04C	line_rpt	allocate_row180_fixed_descriptor_bank. Stock shell allocation for two buffers of 0x180 elements at stride 0x200. The deferred-lighting-buffers witness published two native 0x30000-byte backings and reached 0x0252C082.
 0252C0B0	line_rpt	AllocateRetailFirstRow180ModeTwoBuffer. Static verified addressable source anchor for the independent six-buffer family. Actual allocation is not established by the one default buffer result.
 0252C752	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -126345,6 +126348,9 @@ va	kind	text
 02F468B1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02F46ABB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02F46ADC	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+02F46CA2	line_rpt	tilebalance [ba72182bc44b:14] | B9AAA5E selects 1138CD9D. Read the opposite B9AACD0 wrapper through +8 then +28.
+02F46D90	line_rpt	tilebalance [ba72182bc44b:15] | B9AAA5C selects 6F7DC6B0. Bind the +28 record of the opposite B9AAD40 buffer.
+02F46DDB	line_rpt	tilebalance [ba72182bc44b:16] | B9AAA62 selects 8C2628F3. Bind the +28 record of the opposite B9AAD20 buffer.
 02F46E4B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02F46F0A	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02F4720A	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
@@ -141070,7 +141076,10 @@ va	kind	text
 036A72AE	line_rpt	tilevolume [2b15a0212a50:7] | B9AAB68 view. Check backing and declare access 85h on the valid path. Static access alone cannot prove a native write.
 036A7459	line_rpt	tilevolume [2b15a0212a50:8] | Load B9AAB68, update context +39C0 slot and dirty mask on change before 036A7605 dispatch.
 036A7605	line_rpt	tileviews [0fe975452659:7] | Original +90h at 036A74B2 selects variation 6 CS2709 between CS2705 and CS2706. Preserve intervening execution order.
+036A7729	line_rpt	tilebalance [ba72182bc44b:7] | Read B9AAA4C for C98A8B9B between the initial material dispatch and the reduction. CS124 later reads USER4+90.
+036A7735	line_rpt	tilebalance [ba72182bc44b:8] | Read BF6DFC0 and follow wrapper+8 then child+28 to the full R32_UINT material mask.
 036A7747	line_rpt	tileviews [0fe975452659:2] | Follow BF6DFC0 wrapper +8 then backing +28h to the sampled record. B9AAA4C maps to CS2706 USER2 +20h. City32b first input R32_UINT 160 by 90.
+036A7752	line_rpt	tilebalance [ba72182bc44b:9] | Write the full sampled record at context+40+8*slot. The later graphics route selects the reduced image through this same ID.
 036A779D	line_rpt	tileviews [0fe975452659:3] | Follow B9AABD0 wrapper +8 then backing +28h. B9AAA50 maps to CS2706 USER2 +0. City32b second input R8_UINT 160 by 90.
 036A786F	line_rpt	tileviews [0fe975452659:4] | Bind B9AABC0 directly as the storage record. B9AAAB2 maps to CS2706 USER2 +50h. Same backing as dispatch wrapper B9AABB8.
 036A78A9	line_rpt	tileviews [0fe975452659:5] | Bind B9AABE8 directly. B9AAAB6 maps to CS2706 USER2 +70h. City32b R8_UINT 20 by 12.
@@ -141107,6 +141116,7 @@ va	kind	text
 036B60D7	line_rpt	tilebank [f6d93f068d6a:6] | Load the selected child +28 for A11AE320. When 0023F890 runs first, 036B60BD reloads the bank index. Fragment USER4+E0 needs an unsigned sample on this path.
 036B60E9	line_rpt	tilebank [f6d93f068d6a:7] | The disabled bank and null child arms read E769EF0 then texture +28. This default is a float sample, distinct from the indexed R16_UINT image.
 036B6179	line_rpt	tilebank [f6d93f068d6a:13] | Use CC56960 root +28 for the read selected by B9AAA90. Native MV-14 consumes the same 16 bytes as the MV-08 write, after its barrier.
+036B6339	line_rpt	tilebalance [ba72182bc44b:10] | B9AAA4C now selects the reduced mask through B9AABB8 for VS6348. Keep this separate from the CS124 full-resolution input.
 036B6345	line_rpt	tileaux [d522e9a5c8f5:12] | Publish B9AABB8 backing sampled view via B9AAA4C. CS2706 wrote B9AABC0. VS6348 consumes one of the two unsigned masks.
 036B639B	line_rpt	tileaux [d522e9a5c8f5:13] | Publish B9AABE0 backing sampled view via B9AAA50. CS2706 wrote B9AABE8. VS6348 consumes the second unsigned mask.
 036B63F1	line_rpt	tileaux [d522e9a5c8f5:14] | Publish B9AAC00 backing sampled view via B9AAA4E. VS6348 reads USER4+C0 at 01D8 to select the tile variant.
@@ -234037,6 +234047,9 @@ va	kind	text
 062F79B6	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 062F7AC7	line_rpt	world72zby [9ac672deb919:3] | Publish low 32 bits of job+28 to 0B3EFB14. Distinct from selected light count used for laser groups.
 062F7CA8	line_rpt	reconcile_20261211 [f4d7cbacb3f0] Role/alias: DeferredTiledDepthBinsCopySize1002. | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; ELF immediate store 0x1002 for depth-bin+f16 footer copy to D6FF2E8; not count*512 light records; next copy call 062F7CCF. Preserve prior meaningful name if any.
+062F7FD1	line_rpt	tilebalance [ba72182bc44b:4] | B9AAA48 selects 512C3DD2. CS2712 reads the scene 19 primary and CS124 USER4+D0 inherits this slot on the mapped MainView path.
+062F7FDD	line_rpt	tilebalance [ba72182bc44b:5] | Read BF1A470 and follow child +8 then sampled record +28. Native scene 19 supplies R32G32_SFLOAT.
+062F7FFA	line_rpt	tilebalance [ba72182bc44b:6] | Store sampled record at context+40+8*slot if it differs. Retain the selected primary for the classifier.
 062F80AB	line_rpt	world72zci [574e6330d0f0:3] | Load 0B9AAA10 and selector byte 0B9AAAF3. Pass table at +C70 uses variation zero. See mounted effect 785 technique 2 pass 10.
 062F822A	line_rpt	world72zci [574e6330d0f0:2] | Dispatch ceil(width/8) by ceil(height/8) over 0D6FF300 selected mip. Mounted tiled_lighting Clustering variation 0 is CS2712, different from job 82 CS280. Reads 0BF1A470 and writes 0B9AAB80, 0B9AAB78, 0B9AAB18.
 062F838F	line_rpt	r57: Retracks same 0B5E8ED0 inline full view as 062F6DDF with TLS ctx in R14; range check then 0023F890 op0x83 at 062F856A, stock rejoin 062F856F. Registry bookkeeping is not proof of shader access or native queue scope. | [ida-queue-r53-g6.json]
@@ -360666,6 +360679,11 @@ va	kind	text
 0B5EAB80	line_rpt	rmap r63: rmap[effects|verified] render.lighting: Effect object pointer for "lod_lights" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02532233; 13 code readers)
 0B9A49E0	line_rpt	r108 [symtab] ELF 0B9A49E4 (+0x4): Role/alias: Row180DescriptorBanksDynamicCountElf. symtab: skylinevice-arena-host/src/sched/startup_row180_descriptor_banks.rs:16 (DYNAMIC_COUNT_ELF)
 0B9AAA10	line_rpt	reconcile_20261211 [5e593613cdf5] Role/alias: DeferredTiledDepthPrefixEffectRoot_Candidate. | INFERRED: effect root with selector byte B9AAAF3 consumed by 062F6D30:1503-1558 for ceil(W/8)xceil(H/8) compute; identity not proved\nreconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERRED: effect root with selector byte B9AAAF3 consumed by 062F6D30:1503-1558 for ceil(W/8)xceil(H/8) compute; identity not proved
+0B9AAA48	line_rpt	tilebalance [ba72182bc44b:11] | Table entry four at 09E1B0E0 has hash 512C3DD2. CS2712 uses scene 19. Other contexts can bind another texture.
+0B9AAA4C	line_rpt	tilebalance [ba72182bc44b:12] | Table entry six at 09E1B0E8 has hash C98A8B9B. Both full and reduced masks use the word at distinct phases.
+0B9AAA5C	line_rpt	tilebalance [ba72182bc44b:18] | 6F7DC6B0 sampled buffer ID used at 02F46D90. CS124 USER4+30 declares the same semantic.
+0B9AAA5E	line_rpt	tilebalance [ba72182bc44b:17] | 1138CD9D sampled slot used at 02F46CA2. CS124 USER4+130 declares the same semantic.
+0B9AAA62	line_rpt	tilebalance [ba72182bc44b:19] | 8C2628F3 sampled buffer ID used at 02F46DDB. CS124 USER4+20 declares the same semantic.
 0B9AAA76	line_rpt	tilephase [880baa0014c2:10] | Entry 27 of the table populated at 0252BFE3. Hash 3DC9802E at 09E1B13C selects the wide sampled view.
 0B9AAA78	line_rpt	tilephase [880baa0014c2:11] | Entry 28 of the table populated at 0252BFE3. Hash DF57C74C at 09E1B140 selects the narrow sampled view.
 0B9AAA8E	line_rpt	tilebank [f6d93f068d6a:8] | 0252BFE3 table index 39, A11AE320 at 09E1B16C. Both branches at 036B60CB and 036B60DD test this ID before binding B780.
@@ -362173,7 +362191,6 @@ va	kind	text
 0B3F25F0	line_rpt	world72n [645d0a1cd33f:9] | Typed grid roots by parity published at 04249875. Corresponding storage views start at B3F2600.
 0B3F2600	line_rpt	world72n [645d0a1cd33f:10] | Two storage view records selected by IndirectProbeResourceBankIndex. CS280 reflected binding 9 via class one semantic 8338771C.
 0B9AB750	line_rpt	r340 [wk-r78-sfhal/ida-queue-r159.tsv] | 16-byte colour per pixel
-0BDAF8C0	line_rpt	tileconstants [fbf81fe5e091:19] | Persistent 2048-byte scatter target and full upload source. Duplicate indices update in list order.
 0BE7EF20	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; Proposed name for unnamed byte region: 0298FF80 copies 16-byte records, 0643D350 uploads 64*count with stride 16 (P 0298FF80:134–154; 0643D350:84–95).\nreconcile_20261211 [377cb3366ef8]\nlive1names [4da57ce53cdf:102] | [P1-payload] P1 (existing name kept): 0298FF80 copies 16-byte planes (4 per scene quad, <= 1400) here; uploaded as 277A0A74 typed buffer stride 16.
 0BED2000	line_rpt	live1names [4da57ce53cdf:80] | [AP3] AP3 [R ELF 0384BA67..BAAF]: 48-byte rows selected by u32 [BED2060] ^ 1; +0x20 xmm (r0..r3) admits seq 117/118 when -r0 <= r2 and -r1 <= r3 (ordered).
 0BF0E5F0	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: byte array indexed by view idx (rsp+0x30); stored into TAA2 input record +0x3E. Evidence post_dis.txt:8003-8000 (0x3842195-0x384219c)\nreconcile_20261211 [f378ae3340f9]

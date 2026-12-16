@@ -4814,6 +4814,8 @@
 - [fn.create-gpu-particle-rotating-slot-tables, fn.tls-allocator-free, c, 4]
 - [fn.create-rotating-slot-table-children, fn.release-buffer-root, c, 3]
 - [fn.create-rotating-slot-table-children, fn.build-object-array-with-factory-callback, c, 1]
+- [fn.bind-opposite-tiled-scene-bank, fn.record-resource-access-bookkeeping, c, 5]
+- [fn.bind-opposite-tiled-scene-bank, fn.replace-legacy-texture-slot-ref-and-release, c, 5]
 - [fn.composite-selected-color-into-output, fn.record-resource-access-bookkeeping, c, 2]
 - [fn.composite-selected-color-into-output, fn.select-render-phase-color-targets, c, 1]
 - [fn.composite-selected-color-into-output, fn.select-render-phase-depth-target, c, 1]

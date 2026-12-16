@@ -62364,6 +62364,8 @@ va	name	kind
 0252BD20	InitializeDeferredTiledModeTwoResources	function
 0252BD34	reference___stack_chk_guard_252bd34	code
 0252BFE3	LoadSceneReadSemanticTable	code
+0252BFFB	ReadTiledClassZeroSemantic	code
+0252C004	StoreTiledClassZeroId	code
 0252C04C	allocate_row180_fixed_descriptor_bank	code
 0252C0B0	AllocateRetailFirstRow180ModeTwoBuffer	code
 0252C752	reference___stack_chk_guard_252c752	code
@@ -79121,6 +79123,10 @@ va	name	kind
 02F468B1	reference___stack_chk_guard_2f468b1	code
 02F46ABB	reference___stack_chk_guard_2f46abb	code
 02F46ADC	call___stack_chk_fail_2f46adc	code
+02F46AF0	BindOppositeTiledSceneBank	function
+02F46CA2	SelectOppositeTiledTexture	code
+02F46D90	SelectOppositeShadowOffsets	code
+02F46DDB	SelectOppositeShadowBounds	code
 02F46E4B	reference___stack_chk_guard_2f46e4b	code
 02F46F0A	call___stack_chk_fail_2f46f0a	code
 02F4720A	call_memset_2f4720a	code
@@ -90270,7 +90276,10 @@ va	name	kind
 036A72AE	DeclareTiledLightVolumeWriteAccess	code
 036A7459	BindMainViewTiledVolumeWriteView	code
 036A7605	DispatchPrescalarizedLightingLoop	code
+036A7729	SelectFullMaterialMaskId	code
+036A7735	ReadFullMaterialMaskPrimary	code
 036A7747	LoadMaterialTileMaskSampledRecord	code
+036A7752	PublishFullMaterialMask	code
 036A779D	LoadMaterialTileGroupSampledRecord	code
 036A786F	LoadReducedMaterialMaskStorageRecord	code
 036A78A9	LoadReducedMaterialGroupStorageRecord	code
@@ -90306,6 +90315,7 @@ va	name	kind
 036B60D7	ReadIndexedTiledSampleRecord	code
 036B60E9	SelectIndexedTiledBlackDefault	code
 036B6179	ReadInfiniteRRInlineView	code
+036B6339	SelectReducedMaterialMaskId	code
 036B6345	BindTiledLightingReducedMaskA	code
 036B639B	BindTiledLightingReducedMaskB	code
 036B63F1	BindTiledLightingAuxiliaryMask	code
@@ -168845,6 +168855,9 @@ va	name	kind
 062F72EC	call_memset_62f72ec	code
 062F79B6	call_memcpy_62f79b6	code
 062F7AC7	PublishTiledBoundsSlotCount	code
+062F7FD1	SelectClusterSceneDepthId	code
+062F7FDD	ReadClusterSceneDepthPrimary	code
+062F7FFA	PublishClusterSceneDepth	code
 062F80AB	SelectTiledLightingClustering	code
 062F822A	DispatchTiledLightingClustering	code
 062F838F	TrackDeferredTiledStructuredRangeSecondPhase	code
@@ -270249,6 +270262,11 @@ va	name	kind
 0B5EAB80	g_LodLightsEffect	data
 0B6F59C0	ScheduledComputePipelineTableC	data
 0B6F5A50	ScheduledComputePipelineTableA	data
+0B9AAA48	g_ClusterSceneDepthId	data
+0B9AAA4C	g_MaterialMaskSampleId	data
+0B9AAA5C	g_OppositeShadowOffsetsId	data
+0B9AAA5E	g_OppositeTiledTextureId	data
+0B9AAA62	g_OppositeShadowBoundsId	data
 0B9AAA76	g_TiledWideSceneId	data
 0B9AAA78	g_TiledNarrowSceneId	data
 0B9AAA8E	g_IndexedTiledSampleId	data
