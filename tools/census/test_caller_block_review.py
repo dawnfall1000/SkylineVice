@@ -1,4 +1,4 @@
-"""Reproduce the four caller-block reviews against a local converted and staged pair."""
+"""Reproduce the caller-block reviews against a local converted and staged pair."""
 import hashlib
 from pathlib import Path
 import struct
@@ -6,10 +6,10 @@ import unittest
 
 if __package__:
     from . import boundary_coverage as census
-    from . import first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
+    from . import font_atlas, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
 else:
     import boundary_coverage as census
-    import first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
+    import font_atlas, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / "target/ps5-boot-current/retail.exe"
@@ -45,6 +45,7 @@ class CallerBlockReview(unittest.TestCase):
         # Calls return to the next instruction. Only follow external jumps to
         # converter or installer code. The terrain tail also jumps to 06445EB0.
         tails = {
+            0x01959330: {0x00136AE0},
             0x0354A0F0: {0x06445EB0},
             # Regular callback thunks tail-call camera, frame and resource owners.
             0x0113C130: {0x00136AE0, 0x039CED00, 0x0023F890},
@@ -54,7 +55,11 @@ class CallerBlockReview(unittest.TestCase):
             pc = todo.pop()
             if pc in seen or pc in tails:
                 continue
-            self.assertTrue(entry <= pc < end or 0x0F000000 <= pc < 0x12000000, hex(pc))
+            cave = ((entry == 0x01959330 and 0x06F64E40 <= pc < 0x06F64E89)
+                    or (entry == 0x032FED40 and (
+                        0x08543E20 <= pc < 0x08543E31 or 0x08543E50 <= pc < 0x08543E71
+                        or 0x08544240 <= pc < 0x08544277)))
+            self.assertTrue(cave or entry <= pc < end or 0x0F000000 <= pc < 0x12000000, hex(pc))
             seen.add(pc)
             if pc in replace:
                 todo.append(replace[pc])
@@ -97,8 +102,36 @@ class CallerBlockReview(unittest.TestCase):
                     self.assertIn(0x06F64D78, installed)
                     self.assertEqual(self.rs(0x06F74D78, 5), bytes.fromhex("e803ffffff"))
 
+    def test_camera_and_atlas_redirects(self):
+        for owner, entry, end, sites, calls, resume, changes in (
+            (temporary_camera, 0x01959330, 0x01959800, {0x019593C4, 0x019595D5},
+             {0x01959390, 0x06F64E74, 0x06F64E88}, 0x019593C9,
+             (0x01959390, 0x019593A0, 0x019595D5, 0x06F64E74, 0x06F64E88)),
+            (font_atlas, 0x032FED40, 0x032FF700, {0x032FEF30}, {0x08544264, 0x0854426E},
+             0x032FEF35, (0x032FEF30, 0x08544264, 0x0854426E, 0x08544273)),
+        ):
+            with self.subTest(owner=owner.__name__):
+                self.assertEqual(owner.reviewed_sites(self.base_hash, self.stage_hash, self.rb,
+                                                      self.rs, self.section), sites)
+                self.assertFalse(owner.reviewed_sites(self.base_hash, "other", self.rb, self.rs, self.section))
+                self.assertTrue(sites <= self.walk(self.rb, entry, end, {}))
+                installed = self.walk(self.rs, entry, end, {})
+                self.assertTrue(calls | {resume} <= installed)
+                self.assertNotIn(0x019593C4, installed)
+                for point in changes:
+                    def mutate(start, size):
+                        data = bytearray(self.rs(start, size))
+                        offset = point + SHIFT - start
+                        if 0 <= offset < size:
+                            data[offset] ^= 1
+                        return bytes(data)
+                    self.assertFalse(owner.reviewed_sites(self.base_hash, self.stage_hash,
+                                                         self.rb, mutate, self.section), hex(point))
+
     def test_import_identity(self):
         for call, name in (
+            (0x01969390, "activate_post_primary_camera"), (0x06F74E74, "activate_post_primary_camera"),
+            (0x08554264, "upload_startup_font_atlas"),
             (0x100336CB, "frame_compute_copies"), (0x100B2DA4, "terrain_vt_feedback"),
             (0x0FF0ECDD, "record_regular_ui_prepass"), (0x06F74C64, "prepare_startup_primary"),
             (0x06F74D1D, "select_post_primary_camera"), (0x06F74CB4, "activate_post_primary_camera"),

@@ -543,6 +543,10 @@ def main():
     else:
         import camera_transform, first_frame_primary, frame_compute_copies, frame_publication, hair_pairs
         import regular_access, regular_prepass, startup_curve, terrain_feedback, terrain_indirection
+    if __package__:
+        from . import temporary_camera, font_atlas
+    else:
+        import temporary_camera, font_atlas
     pair = base_hash, stage_hash, rb, rs, section_at
     k_installed = whole_entry_installed(camera_transform.K_ENTRY, cuts, rb, rs)
     for entry in camera_transform.reviewed_entries(*pair, k_installed):
@@ -550,6 +554,8 @@ def main():
     block_sites = {
         0x0113C130: (regular_access.reviewed_sites(*pair, whole_entry_installed(0x0023F890, cuts, rb, rs))
                      | regular_access.colorless_rebind(*pair) | regular_prepass.reviewed_sites(*pair)),
+        0x01959330: temporary_camera.reviewed_sites(*pair),
+        0x032FED40: font_atlas.reviewed_sites(*pair),
         0x06F64750: first_frame_primary.reviewed_sites(*pair),
         0x0408F720: startup_curve.reviewed_sites(*pair),
         0x0354A0F0: terrain_indirection.reviewed_sites(*pair) | terrain_feedback.reviewed_sites(*pair),
