@@ -15522,6 +15522,7 @@ va	name	kind
 0092F779	call_sceKernelWaitSema_92f779	code
 0092F7D5	call_sceKernelWaitSema_92f7d5	code
 0092F7E0	BindWaterSurfaceTextureAndState	function
+0092F9E2	LoadDirectFrameSampleId	code
 0092FE51	ReadRetailPackedColorStorageCompanion	code
 009304D9	ReadRetailPackedColorStorageCompanionAlternate	code
 00930790	ReleaseAndSetSlotRecordGroupAcbBound	function
@@ -15533,6 +15534,7 @@ va	name	kind
 00930D84	SelectEmptySceneViewFB389415	code
 00930E30	BindRetailCascadeSceneTextures	function
 00930E85	LoadRetailCascadeComparisonWrapper	code
+00931024	LoadBankedCascadeSampleId	code
 00931162	ReadRetailCascadeComparisonSemantic	code
 009311AD	PublishRetailCascadeComparisonRecord	code
 00931475	SelectRetailDefaultCascadeTextures	code
@@ -15543,13 +15545,17 @@ va	name	kind
 00931D6B	BindCascadeShadowSampledAlias	code
 00931D72	LoadAuxiliaryMaskRevealSemantic	code
 00931DBF	ReadRetailPackedColorForSampleBinding	code
+00931FC7	SelectLastWaterGridSample	code
 00932074	SelectWaterGridSampleFor759CFE6F	code
 0093209D	TestWaterGridThresholdOrUnordered	code
 00932153	LoadGatedFrameSampleSemantic	code
 0093217D	ChooseGatedFrameTextureSource	code
 0093218E	BindGatedFrameSampleView	code
 00932245	SelectSeededFrameConstantShell	code
+00932834	LoadWaterPhaseSampleId	code
+00932897	LoadWaterCountSampleId	code
 00932913	SelectWaterRasterIndexTexture	code
+00932981	LoadWaterSecondaryPhaseSampleId	code
 00932BB0	PublishSceneConstantsAndLaneTextures	function
 0093317E	call_sceKernelWaitSema_93317e	code
 00933190	BindDepthPyramidInputsFromTls	function

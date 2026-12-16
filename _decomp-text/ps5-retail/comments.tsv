@@ -36053,12 +36053,14 @@ va	kind	text
 0092F636	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0092F779	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0092F7D5	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+0092F9E2	line_rpt	waterfeedback [f44a259e891b:2] | Reads BE85DCA for CC183BB5. The nonzero word selects B484 in CS123 at USER0+5A0h. The engine reads the direct texture at C161A38 and compares its +28h record to the context slot at 0092FA06.
 0092FE51	line_rpt	ReadRetailPackedColorStorageCompanion. Static storage binding uses the writable companion if nonnull. GPU store operand semantics remain unobserved.\nReadRetailPackedColorStorageCompanion. Static active context companion binding. Association to a classification instruction descriptor remains open; alpha and storage conversion are unresolved.
 009304D9	line_rpt	ReadRetailPackedColorStorageCompanionAlternate. Static alternate binding uses the same writable companion. No GPU write observed by the scene replay.\nReadRetailPackedColorStorageCompanionAlternate. Static parallel active-context writable binding. Mounted full-mask image stores do not by themselves identify descriptor 0x0104.
 009309F9	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00930C2E	line_rpt	tilesources [6f0079b8c008:10] | Reads wrapper at 0BF1A530. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E2 selects City100 MV-14 B198 for FB389415.
 00930D84	line_rpt	feedbackviews [2fed3fb5a4a2:8] | Wrapper +8 is zero. Clears EAX and rejoins 00930C5E for semantic FB389415. City105 selected this empty B198 input on 19 tiled draws. GPU consumption remains unverified.
 00930E85	line_rpt	world66q [1fa8eb87cdc1:7] | Scene 0BE85980 +3360h*(parity xor 1) +61B8h. For flags & 3 == 3 a present wrapper supplies its +8h child, otherwise use RetailDefaultZeroScalar2dSlot.
+00931024	line_rpt	waterfeedback [f44a259e891b:3] | Reads C0369EC for 814466D0 at CS123 USER0+3C0h. Opposite bank flags at +61B0h select wrapper +61C8h and child +8. Disabled bank or absent child selects E3D1C30 before the +28h record read.
 00931162	line_rpt	world66q [1fa8eb87cdc1:8] | Class 0 78262FB4. PS5996 USER[2]+7C0h feeds image_sample_c_lz at PC5EC.
 009311AD	line_rpt	world66q [1fa8eb87cdc1:9] | Selected texture +28h to the changed context slot. 0093141D clears the record when a present wrapper has no child.
 00931475	line_rpt	world66q [1fa8eb87cdc1:10] | Either low bit absent at scene +61B0h selects RetailDefaultZeroScalar2dSlot in all three texture positions.
@@ -36067,6 +36069,7 @@ va	kind	text
 00931D6B	line_rpt	shadowjoin [056ae47b1ea5:2] | BE85BE8 wrapper +8 goes to 0092A310 with C0369F4 semantic 754943FC. The sampled record comes from backing +28 at 0092A337. Verify against the BE85BF0 storage publication before sampling.
 00931D72	line_rpt	tileaux [d522e9a5c8f5:2] | C0369F4 selects the sampled alias BE85BE8 through 0092A310. CS2707 gathers from USER0+900 at AC.
 00931DBF	line_rpt	ReadRetailPackedColorForSampleBinding. Static sampled path selects the packed primary when ELF 0x0BE85DDC equals 1 and ELF 0x0BE869C0 bit 0x20 is set. Its first dereference requires a live target.\nReadRetailPackedColorForSampleBinding. Static active sampled backing through class-0 semantic 0x07B0, hash 0x1609AB73. Actual shader/sampler association and sampling precision remain open.
+00931FC7	line_rpt	waterfeedback [f44a259e891b:4] | D7911B6E uses BF69328 child +8 only when BF5F4DC equals one, bit zero of BF5F4DE is set and float 09C7A2DC exceeds BF5F4F0. Otherwise E3D1C40. Word BF68FE6 selects B201 in MV14.
 00932074	line_rpt	world72zj [497e4f9a7344:4] | Mode exactly one, flags bit zero set and ordered 1.0 greater than BF5F4F0 select BF69330+8, otherwise default E3D1C40. CS3146 binding 9.
 0093209D	line_rpt	world72zj [497e4f9a7344:5] | VUCOMISS then JBE takes fallback for equality, higher threshold or NaN. Preserve the comparison missing in pseudo-C.
 00932153	line_rpt	tilebind [6b3c0cec846e:2] | Load B3D39E0 for A60170D6. City36 linked this inherited CS2705 sampled input as B456.
@@ -36075,7 +36078,10 @@ va	kind	text
 00932245	line_rpt	tilebind [6b3c0cec846e:5] | Bind BDB0110 by BDB0450 in graphics F. The 48 by 16 byte seed comes from BDB0150.
 009326EC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 009326FA	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+00932834	line_rpt	waterfeedback [f44a259e891b:5] | BF695F0 selects C1D103A8 B202. The common gate combines BF5F4DE and BF5F4DC with the low byte of EDI xor one. Cleared gate selects E769EF0 instead of the BF63DB8 wrapper child.
+00932897	line_rpt	waterfeedback [f44a259e891b:6] | BF695F2 selects 71E7A83B B203. Even with the phase gate enabled a zero wrapping sum of the indexed BF63C78 and BF63C80 counts selects E769EF0. Active wrapper BF63DC0.
 00932913	line_rpt	opticalrows [28479a2892ce:2] | Active shared water binding reads BF63D98 and follows +8 then +28 for the B semantic at BF695F4. R14B zero selects the opaque black backing instead.
+00932981	line_rpt	waterfeedback [f44a259e891b:7] | BF695F6 selects 9C1B87D4 B469. The caller phase and shared flags at 0093280D choose BF63DD0 child or E769EF0. Do not infer the caller phase from global flags alone.
 0093317E	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 009331D1	line_rpt	ReadRetailModeTwoImFirstMipForShaderBind. Static stock shader binding reads the first shell. No native shader use was observed.
 0093322E	line_rpt	world63z [98d89302c144:4] | Remainder of frame selector divided by two or three picks R15. Width and height come from R15+38h.

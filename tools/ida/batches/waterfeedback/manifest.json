@@ -1,0 +1,132 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "d94ac4b8c8292e954dd5c358c5b01eaf00518a9b",
+  "sources": {
+    "f44a259e891b": [
+      "docs/engine/boundary-coverage/live-anykyty/waterfeedback-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0092F9E2",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9648610,
+      "stock": "0fb705e163550b890d5120830b4885c0",
+      "requests": [
+        {
+          "name": "LoadDirectFrameSampleId",
+          "comment": "Reads BE85DCA for CC183BB5. The nonzero word selects B484 in CS123 at USER0+5A0h. The engine reads the direct texture at C161A38 and compares its +28h record to the context slot at 0092FA06.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f44a259e891b:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00931024",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9654308,
+      "stock": "440fb73dc059700b7405e8cdef6cff4d",
+      "requests": [
+        {
+          "name": "LoadBankedCascadeSampleId",
+          "comment": "Reads C0369EC for 814466D0 at CS123 USER0+3C0h. Opposite bank flags at +61B0h select wrapper +61C8h and child +8. Disabled bank or absent child selects E3D1C30 before the +28h record read.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f44a259e891b:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00931FC7",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9658311,
+      "stock": "803d0ed5620b01752ff60507d5620b01",
+      "requests": [
+        {
+          "name": "SelectLastWaterGridSample",
+          "comment": "D7911B6E uses BF69328 child +8 only when BF5F4DC equals one, bit zero of BF5F4DE is set and float 09C7A2DC exceeds BF5F4F0. Otherwise E3D1C40. Word BF68FE6 selects B201 in MV14.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f44a259e891b:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00932834",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9660468,
+      "stock": "0fb705b56d630b4120ce488b0d731563",
+      "requests": [
+        {
+          "name": "LoadWaterPhaseSampleId",
+          "comment": "BF695F0 selects C1D103A8 B202. The common gate combines BF5F4DE and BF5F4DC with the low byte of EDI xor one. Cleared gate selects E769EF0 instead of the BF63DB8 wrapper child.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f44a259e891b:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00932897",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9660567,
+      "stock": "0fb705546d630b4584f6742848630d42",
+      "requests": [
+        {
+          "name": "LoadWaterCountSampleId",
+          "comment": "BF695F2 selects 71E7A83B B203. Even with the phase gate enabled a zero wrapping sum of the indexed BF63C78 and BF63C80 counts selects E769EF0. Active wrapper BF63DC0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f44a259e891b:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00932981",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9660801,
+      "stock": "0fb7056e6c630b4883c1084584f64c0f",
+      "requests": [
+        {
+          "name": "LoadWaterSecondaryPhaseSampleId",
+          "comment": "BF695F6 selects 9C1B87D4 B469. The caller phase and shared flags at 0093280D choose BF63DD0 child or E769EF0. Do not infer the caller phase from global flags alone.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f44a259e891b:7"
+          ]
+        }
+      ]
+    }
+  ]
+}

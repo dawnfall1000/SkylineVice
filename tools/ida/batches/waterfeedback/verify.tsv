@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0092F9E2	LoadDirectFrameSampleId	0092F9E2	ELF_BYTES_MATCH	PASS
+00931024	LoadBankedCascadeSampleId	00931024	ELF_BYTES_MATCH	PASS
+00931FC7	SelectLastWaterGridSample	00931FC7	ELF_BYTES_MATCH	PASS
+00932834	LoadWaterPhaseSampleId	00932834	ELF_BYTES_MATCH	PASS
+00932897	LoadWaterCountSampleId	00932897	ELF_BYTES_MATCH	PASS
+00932981	LoadWaterSecondaryPhaseSampleId	00932981	ELF_BYTES_MATCH	PASS
