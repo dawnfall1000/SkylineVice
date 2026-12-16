@@ -9,11 +9,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [Ambient array and water strip](tools/ida/batches/water157/README.md) verified nine sites on reopen. Eight query copies and five pseudo-C functions refreshed. Zword revision 131.
-- **Latest native boot** City157 reached the optional scene strip at 2441. The binder refused VS6765/PS6827 after input acquisition. The last capture showed the spinner. Caster skip 1–6423, report-only heartbeat.
+- **Latest native boot** City158 recorded the water strip at 2380. The last eight PNGs through 3753 match. Caster skip 1–6423 and report-only heartbeat. No visible world confirmed.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,320/5,116 (64.89%) PE isolation on the City157 pair, 1,796 uncovered. The [community map](community-site/README.md#maintainer-refresh) anchors all 14,828 entries, including 282 reviewed and 1,620 installed.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Verify the optional water strip, the UV3 material and the shadow-disabled input for CS2707. Resolve A472/A747, populated hair tiles and PO-13.
+- **Next** Close the two remaining resource access paths, RT 0369F89D and weathering 0633BFDD. Audit 0386BC10 and 01BC7E10 stock fallback. Trace the shadow-disabled lighting input and the final world output.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City158 [Water strip and City159–160 coverage](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city158-water-strip)
+Water strip recorded at 2380. Eight identical late captures through 3753. The 1,800 s timeout stopped Kyty after lighting recorded frame 3796.
+Verified 38 additional CPU paths on the same pair, now 3,358/5,116 (65.64%). [Coverage checks](docs/design/renderer-coverage.md).
 
 ### 2026-12-16 — City157 [Water descriptor layout](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city157-water-descriptor-layout)
 The optional scene draw passed resource acquisition and stopped in the shared binder at 2441.

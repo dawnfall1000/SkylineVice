@@ -1060,3 +1060,24 @@ The scene callback receives BF63DF8 at 065143D6. When the saved enable, +44 coun
 ## City157 water descriptor layout
 
 City157 exited 321 at the binder. The general water shader export checks had passed but did not exercise this pair in water_bank_plan. The mounted pass 13 VS6765 hash 772A4E0E580A3466 has seven user words including the first row at 6, then buffer stride 0 at word 7. PS6827 hash 774EEC6DF9F0F4E6 has strides for local bindings 2 and 4 at words 6 and 7. Fragment binding 11 counts the sampled D2 float bank at local binding 3. Preserve local references when relocating the layout. Logs in `target/ps5-kyty-city157.log.err` and `target/city157-water.log`. Both files published by the community build, index-DIQqQOTV.js and RendererPage-D-VwyWSE.js, matched the public host by SHA-256.
+
+## City158 water strip
+
+City158 used the City157 diagnostic options and the water binder from eef579e37.
+The focused suite passed 116 tests. The staged PE hash begins 276761eb6ac83eec.
+At frame 2380 the 062CFC70 owner recorded the secondary strip at 2560×1440
+with first 122 and count 1. This clears the earlier binder stop. It does
+not establish a visible water contribution or the individual UV3 draw.
+
+The tiled lighting pass recorded 139 draws and omitted 41 at 1267, then
+recorded none and omitted 180 at 1297. Neither had a complete pass receipt.
+The first two captures matched. The next eight from 1858 to 3753 had
+SHA-256 prefix 269BA629CB80. The 1,800 s timeout stopped Kyty after lighting recorded frame 3796.
+Local evidence is in target/ps5-kyty-city158.log.err, target/city158-run.txt
+and target/city158-frame*.png.
+
+City159 and City160 reused the staged pair. The two scans verified 27 camera
+and 11 frame constant calls. State & targets reached 299/371 and Render jobs
+121/370. The two outstanding Resource access calls remain visible at 745/747.
+Both site builds and 282 census tests passed. No runtime change was made
+for these reviews.
