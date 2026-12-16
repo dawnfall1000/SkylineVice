@@ -273,7 +273,7 @@ pub(super) fn acquire(
                     return Ok(Some(binding));
                 }
                 let component = match u32::from(k.dword) * 8 {
-                    0xc40 | 0xf40 => sv_shader::Comp::Uint,
+                    0x9e0 | 0xc40 | 0xd60 | 0xf40 => sv_shader::Comp::Uint,
                     0xce0 if super::tile_previous::history_uint(&m)? => sv_shader::Comp::Uint,
                     0x360 if super::tile_previous::secondary_uint(&m)? => sv_shader::Comp::Uint,
                     0x440 if super::tile_aux_history::aux_uint(&m)? => sv_shader::Comp::Uint,
@@ -293,7 +293,8 @@ pub(super) fn acquire(
                         (0xde0, Bound::Null) => super::tile_history_sample::acquire(&m, image, k)?,
                         (0x2e0 | 0x7a0 | 0x8c0, Bound::Null) =>
                             crate::native_geometry::mesh_route::tiled_direct_image(&m, image, k)?,
-                        (0xda0 | 0x1020 | 0x9a0 | 0xe00, Bound::Null)
+                        (0x9e0 | 0xd60, Bound::Null | Bound::Record(_))
+                        | (0xda0 | 0x1020 | 0x9a0 | 0xe00, Bound::Null)
                         | (0xc40 | 0xf40 | 0x1120, Bound::Record(_)) => {
                             use super::tile_scene_views::Selection;
                             match super::tile_scene_views::acquire(&m, image, k, value)? {

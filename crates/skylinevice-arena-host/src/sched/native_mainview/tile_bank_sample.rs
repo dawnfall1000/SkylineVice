@@ -1,17 +1,17 @@
 //! MV-14 fragment USER+0x9C0. 0394A4B2 publishes the semantic word for
 //! 1609AB73. B492 is the observed slot, checked against both live selectors.
-use super::water_placement;
 use crate::{
     native_geometry::{depth_lists::fixed_sampled_as, title_mem::TitleMemory},
     native_post::compute::view_comp,
-    sched::row252_placement::ViewRole,
     startup_native_pass_slots::engine_semantic_id,
-    startup_reader_chokes::{ImageRole, NativeBinding},
+    startup_packed_scene_reader,
+    startup_reader_chokes::{Field, ImageRole, Lease, NativeBinding},
     startup_reader_draws::{SlotKey, Table},
+    startup_scene_registry::PACKED_SCENE,
 };
 use anyhow::{Context, Result, ensure};
 use ash::vk;
-use sv_prim::startup_prim_keyedtarget::sampled_wrapper;
+use std::sync::Arc;
 
 const HASH: u32 = 0x1609_AB73;
 const WORD: u32 = 0x0BED_0AD0;
@@ -47,15 +47,14 @@ fn source(
     }
     // 00931D9D..00931DFD. The secondary flag is consulted only in mode
     // one. A missing child on the active path never selects the direct texture.
-    let (wrapper, backing) = if m.u8_at(m.global(0x0BE8_5DDC))? == 1
-        && m.u8_at(m.global(0x0BE8_69C0))? & 0x20 != 0
-    {
-        let wrapper = m.global_ptr(0x0BF1_A400)?;
-        ensure!(wrapper != 0, "1609AB73 missing active bank wrapper");
-        (Some(wrapper), field(m, wrapper, 8)?)
-    } else {
-        (None, m.global_ptr(0x0E76_9EE8)?)
-    };
+    let (wrapper, backing) =
+        if m.u8_at(m.global(0x0BE8_5DDC))? == 1 && m.u8_at(m.global(0x0BE8_69C0))? & 0x20 != 0 {
+            let wrapper = m.global_ptr(0x0BF1_A400)?;
+            ensure!(wrapper != 0, "1609AB73 missing active bank wrapper");
+            (Some(wrapper), field(m, wrapper, 8)?)
+        } else {
+            (None, m.global_ptr(0x0E76_9EE8)?)
+        };
     ensure!(
         backing != 0,
         "1609AB73 missing backing for wrapper {wrapper:x?}"
@@ -72,6 +71,45 @@ fn source(
     }))
 }
 
+// 00931DBF..00931DF9 binds the packed tinted-shadow sample. The writable
+// companion shares its image and also resolves with ImageRole::Sampled.
+pub(crate) fn packed_sample(
+    wrapper: usize,
+    backing: usize,
+    record: usize,
+) -> Result<NativeBinding> {
+    let target = {
+        let guard = PACKED_SCENE
+            .lock()
+            .ok()
+            .context("packed scene lock poisoned")?;
+        let scene = guard.as_ref().context("1609AB73 missing packed scene")?;
+        ensure!(
+            wrapper == scene.publication[0]
+                && wrapper == scene.primary.address()
+                && backing == scene.backing.address()
+                && record == scene.backing.sampled_view_address(),
+            "1609AB73 stale packed scene wrapper {wrapper:#x} backing {backing:#x} record {record:#x}"
+        );
+        scene.target.clone()
+    };
+    // resolve takes the registry lock again. Require the exact retained
+    // target even if the publication changed between the two acquisitions.
+    let binding = startup_packed_scene_reader::resolve(record, Field::Descriptor)?
+        .context("1609AB73 missing packed scene descriptor")?;
+    let primary = target.primary();
+    let expected: Lease = target.clone();
+    ensure!(
+        matches!(&binding, NativeBinding::Image {
+            role: ImageRole::Sampled, image, view, format: vk::Format::A1R5G5B5_UNORM_PACK16,
+            lease, ..
+        } if Arc::ptr_eq(lease, &expected) && image == primary.image
+            && view == primary.view && view != target.storage_identity()),
+        "1609AB73 packed scene record {record:#x} does not resolve to the selected primary"
+    );
+    Ok(binding)
+}
+
 pub(super) fn acquire(
     m: &dyn TitleMemory,
     image: usize,
@@ -86,10 +124,7 @@ pub(super) fn acquire(
         return Ok(None);
     };
     let binding = if let Some(wrapper) = wrapper {
-        match sampled_wrapper(image, backing, wrapper, record)? {
-            Some(binding) => binding,
-            None => water_placement::placed_binding(image, backing, record, ViewRole::Sampled, 80)?,
-        }
+        packed_sample(wrapper, backing, record)?
     } else {
         fixed_sampled_as(m, image, backing, record, vk::ImageViewType::TYPE_2D)?
     };
@@ -99,9 +134,8 @@ pub(super) fn acquire(
         } if *image != vk::Image::null() && *view != vk::ImageView::null()
             && usage.contains(vk::ImageUsageFlags::SAMPLED)
             && extent.width > 0 && extent.height > 0 && extent.depth == 1
-            && (range.aspect_mask == vk::ImageAspectFlags::COLOR
-                || (wrapper.is_some() && range.aspect_mask == vk::ImageAspectFlags::DEPTH))
-            && view_comp(*format, range.aspect_mask) == Some(sv_shader::Comp::Float)
+            && range.aspect_mask == vk::ImageAspectFlags::COLOR
+            && (wrapper.is_some() || view_comp(*format, range.aspect_mask) == Some(sv_shader::Comp::Float))
             && range.layer_count == 1 && range.base_array_layer < dimensions.1
             && range.level_count > 0
             && range.base_mip_level.checked_add(range.level_count).is_some_and(|end| end <= dimensions.0)),
@@ -161,6 +195,21 @@ mod tests {
                 })
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn active_bank_reads_the_inline_sample_instead_of_the_storage_companion() -> Result<()> {
+        let mut m = fixture()?;
+        m.put_u8(m.g(0x0BE8_5DDC), 1)?;
+        m.put_u8(m.g(0x0BE8_69C0), 0x20)?;
+        m.put_u64(m.g(0x0BF1_A408), 0x50000)?;
+        m.put_u64(0x50008, 0x30000)?;
+        m.put_u64(m.g(0x0E76_9EE8), 0)?;
+        let selected = source(&m, KEY, |_| ID)?.context("missing sample")?;
+        assert_eq!(selected.wrapper, Some(0x20000));
+        assert_eq!(selected.backing, 0x30000);
+        assert_eq!(selected.record, 0x30060);
         Ok(())
     }
 

@@ -47,8 +47,18 @@ fn source(
         // Never reconstruct an absent water publication from the current bank.
         0xc40 if matches!(value, Bound::Record(_)) => (0xe6e8_2359, FIRST_VIEW, None),
         0xf40 if matches!(value, Bound::Record(_)) => (0xf6ea_1860, SECOND_VIEW, None),
+        // 041FF191 and 041FF0B9 create the two 0050004F water planes.
+        0x9e0 => (0x3dc9_802e, 0x0b9a_aa76, Some(0x0b9a_acf0)),
+        0xd60 => (0xdf57_c74c, 0x0b9a_aa78, Some(0x0b9a_aca0)),
         _ => return Ok(None),
     };
+    // 00928B6A..8C30 leaves both slots untouched when either gate is off.
+    // An inherited record still has to match the current primary below.
+    if matches!(byte, 0x9e0 | 0xd60) && matches!(value, Bound::Null)
+        && (m.u8_at(m.global(0x0c16_711a))? != 1 || m.u8_at(m.global(0x0be7_780c))? & 1 == 0)
+    {
+        return Ok(None);
+    }
     let selects = |id: u16| id != 0 && id >> 2 == key.slot;
     if !selects(semantic(hash)) || !selects(m.u16_at(m.global(word))?) {
         return Ok(None);
@@ -81,8 +91,8 @@ fn source(
 
 fn scene_format(byte: u32, format: vk::Format) -> bool {
     match byte {
-        0xc40 => format == vk::Format::R32_UINT,
-        0xf40 => format == vk::Format::R8_UINT,
+        0xc40 | 0x9e0 => format == vk::Format::R32_UINT,
+        0xf40 | 0xd60 => format == vk::Format::R8_UINT,
         _ => format != vk::Format::UNDEFINED && format_component(format) == sv_shader::Comp::Float,
     }
 }
@@ -90,6 +100,7 @@ fn scene_format(byte: u32, format: vk::Format) -> bool {
 #[test]
 fn indexed_scene_formats_are_distinct_from_each_other_and_float_views() {
     for (offset, selected) in [(0xc40, vk::Format::R32_UINT), (0xf40, vk::Format::R8_UINT),
+        (0x9e0, vk::Format::R32_UINT), (0xd60, vk::Format::R8_UINT),
         (0x1120, vk::Format::R8_UNORM)] {
         for format in [vk::Format::R32_UINT, vk::Format::R8_UINT, vk::Format::R8_UNORM, vk::Format::UNDEFINED] {
             assert_eq!(scene_format(offset, format), format == selected);
@@ -233,6 +244,50 @@ mod tests {
             m.put_u64(wrapper + 8, 0)?;
             assert!(source(&m, key, &published, semantic)?.is_none());
             assert!(source(&m, key, &Bound::Null, |_| unreachable!())?.is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn optional_water_views_only_reconstruct_nulls_when_both_gates_are_active() -> Result<()> {
+        for (byte, slot, hash, word, cell) in [
+            (0x9e0, 495, 0x3dc9_802e, 0x0b9a_aa76, 0x0b9a_acf0),
+            (0xd60, 496, 0xdf57_c74c, 0x0b9a_aa78, 0x0b9a_aca0),
+        ] {
+            let key = SlotKey { stage: 0, table: Table::B, slot, dword: byte / 8 };
+            let id = (slot << 2) | 1;
+            let semantic = |h: u32| {
+                assert_eq!(h, hash);
+                id
+            };
+            let mut m = FakeMemory::default();
+            m.write(m.g(word), &id.to_le_bytes())?;
+            m.put_u64(m.g(cell), 0x1000)?;
+            m.put_u64(0x1008, 0x2000)?;
+            m.put_u64(0x2028, 0x2060)?;
+            for (enabled, mask, active) in [
+                (0, 1, false), (2, 1, false), (1, 0, false), (1, 2, false),
+                (1, 1, true), (1, 3, true),
+            ] {
+                m.put_u8(m.g(0x0c16_711a), enabled)?;
+                m.put_u8(m.g(0x0be7_780c), mask)?;
+                assert_eq!(
+                    source(&m, key, &Bound::Null, semantic)?,
+                    active.then_some(Source::View(0x1000, 0x2000, 0x2060))
+                );
+                assert_eq!(
+                    source(&m, key, &Bound::record(0x2060), semantic)?,
+                    Some(Source::View(0x1000, 0x2000, 0x2060))
+                );
+                assert!(source(&m, key, &Bound::record(0x2068), semantic)?.is_none());
+            }
+            assert!(source(&m, key, &Bound::Null, |_| id + 4)?.is_none());
+            m.write(m.g(word), &(id + 4).to_le_bytes())?;
+            assert!(source(&m, key, &Bound::Null, semantic)?.is_none());
+            m.write(m.g(word), &id.to_le_bytes())?;
+            m.put_u64(0x1008, 0)?;
+            assert!(source(&m, key, &Bound::Null, semantic)?.is_none());
+            assert!(source(&m, key, &Bound::record(0x2060), semantic)?.is_none());
         }
         Ok(())
     }

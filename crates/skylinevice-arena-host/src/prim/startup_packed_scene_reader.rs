@@ -130,8 +130,17 @@ mod tests {
         let published = PublishedPackedScene::new(1, inputs, target, &vtables);
         let (primary, companion) = (published.publication[0], published.publication[1]);
         let sampled = published.backing.sampled_view_address();
+        let backing = published.backing.address();
         *PACKED_SCENE.lock().unwrap() = Some(published);
         crate::startup_sched_reader_hooks::register();
+
+        // MV-14 B492 must select the sampled view, even though its R16_UINT
+        // companion passes through the same shared descriptor resolver.
+        use crate::native_mainview::packed_sample;
+        let tiled = packed_sample(primary, backing, sampled)?;
+        assert!(packed_sample(primary, backing, companion).is_err());
+        assert!(packed_sample(companion, backing, sampled).is_err());
+        assert!(packed_sample(primary, backing + 8, sampled).is_err());
 
         // Identity arms.
         let color = resolve(primary, Field::Body)?.expect("primary resolves");
@@ -184,7 +193,12 @@ mod tests {
         assert!(resolve(primary, Field::Body).is_err());
         assert!(chokes::resolve_attachment(IMAGE, primary).is_none());
         chokes::retire_image(IMAGE)?;
-        drop((color, targets));
+        assert!(packed_sample(primary, backing, sampled).is_err());
+        assert!(matches!((&tiled, &color), (
+            NativeBinding::Image { image, view, lease, .. },
+            NativeBinding::Image { image: other, view: rt, lease: held, .. }
+        ) if image == other && view == rt && std::sync::Arc::ptr_eq(lease, held)));
+        drop((color, targets, tiled));
         unsafe {
             device.destroy_device(None);
             instance.destroy_instance(None);

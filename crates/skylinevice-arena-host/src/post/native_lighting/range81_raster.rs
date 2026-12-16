@@ -79,9 +79,11 @@ fn pixel_reflection(tiled: bool, components: TileComponents) -> sv_shader::refle
         // City94 also binds A490 (+D0 placed) and A163 (+290 misc) as
         // R32_UINT, and B12 (+D00 texfamily) as R16_UINT. B395 (+FE0)
         // samples the active R16_UINT water image also used by CS289.
+        // 00928B84 and 00928BDA publish the R32_UINT and R8_UINT
+        // scene pair at USER2+9E0 and USER2+D60 from 041FF191/041FF0B9.
         // City111 resolved the exact indexed records for E6E82359
         // (R32_UINT) and F6EA1860 (R8_UINT) through 009289C0.
-        for byte in [0x40, 0xc0, 0xd0, 0x290, 0x3a0, 0x4c0, 0xc40, 0xd00, 0xf40, 0xfe0] {
+        for byte in [0x40, 0xc0, 0xd0, 0x290, 0x3a0, 0x4c0, 0x9e0, 0xc40, 0xd00, 0xd60, 0xf40, 0xfe0] {
             views.comp_hints.insert(sv_shader::ResourcePath::user(2, byte).key(), sv_shader::Comp::Uint);
         }
         // 041FD97D creates B95E05A2 as a 13-slice R32_UINT volume.
@@ -197,7 +199,7 @@ pub(crate) fn link_pair(
 fn tiled_pixel_uint_hints_are_scoped_to_the_verified_user2_views() {
     use sv_shader::{Comp, ResourcePath};
     let tiled = pixel_reflection(true, TileComponents::default());
-    for byte in [0x40, 0xc0, 0xd0, 0x290, 0x3a0, 0x4c0, 0xc40, 0xd00, 0xf40, 0xfe0] {
+    for byte in [0x40, 0xc0, 0xd0, 0x290, 0x3a0, 0x4c0, 0x9e0, 0xc40, 0xd00, 0xd60, 0xf40, 0xfe0] {
         assert_eq!(tiled.comp_hints.get(&ResourcePath::user(2, byte).key()), Some(&Comp::Uint));
         assert!(!tiled.comp_hints.contains_key(&ResourcePath::user(0, byte).key()));
     }

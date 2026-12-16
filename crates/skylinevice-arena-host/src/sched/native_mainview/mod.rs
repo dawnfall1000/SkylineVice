@@ -52,6 +52,8 @@ mod tile_diffuse;
 mod tile_common;
 mod tile_aux_sample;
 mod tile_bank_sample;
+#[cfg(test)]
+pub(crate) use tile_bank_sample::packed_sample;
 mod tile_history_sample;
 mod tile_aux_history;
 mod tile_previous;

@@ -400,6 +400,8 @@ fn audit_lighting_pairs(components: TileComponents) -> Result<()> {
                                     0x440 => 0x28f6_c2df,
                                     0xce0 => 0x8128_44e6,
                                     0xde0 => 0x90e2_5369,
+                                    0x9e0 => 0x3dc9_802e,
+                                    0xd60 => 0xdf57_c74c,
                                     0xc40 => 0xe6e8_2359,
                                     0xf40 => 0xf6ea_1860,
                                     _ => continue,
