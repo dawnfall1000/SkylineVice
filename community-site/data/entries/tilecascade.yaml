@@ -1,0 +1,419 @@
+- id: site.lookup-classifier-scene-depth
+  name: LookupClassifierSceneDepth
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x02996430"
+    id: fn.init-cascadeshadows-classify-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02996703"
+  use:
+    role: Looks up the depth sample shared by the tile classifiers.
+    inputs: Class zero and hash 1A24A439.
+    outputs: The returned ID goes to the owner at offset 8Ah.
+  evidence:
+    level: static
+
+- id: site.save-classifier-scene-depth-id
+  name: SaveClassifierSceneDepthId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x02996430"
+    id: fn.init-cascadeshadows-classify-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0299671A"
+  use:
+    role: Keeps the scene depth ID for both binder branches.
+    inputs: AX from the class zero lookup.
+    outputs: Owner word 8Ah identifies the depth slot. Zero leaves the old slot untouched.
+  evidence:
+    level: static
+
+- id: site.test-classifier-scene-depth-gate
+  name: TestClassifierSceneDepthGate
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092F9B0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092FD94"
+  use:
+    role: Checks whether the first binder arm can publish scene depth.
+    inputs: The pointer at BED0A60.
+    outputs: A nonzero pointer enables the depth binding.
+  evidence:
+    level: static
+
+- id: site.load-classifier-scene-depth-id
+  name: LoadClassifierSceneDepthId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092F9B0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092FF32"
+  use:
+    role: Reads the active owner's depth semantic.
+    inputs: Owner pointer BE846A8 and word 8Ah.
+    outputs: The upper bits select a sampled slot.
+  evidence:
+    level: static
+
+- id: site.select-classifier-scene-depth
+  name: SelectClassifierSceneDepth
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092F9B0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092FF3F"
+  use:
+    role: Selects scene 19 for the first depth binder.
+    inputs: The BF1A470 wrapper and its backing at offset 8.
+    outputs: The record at backing offset 28h supplies B529.
+  evidence:
+    level: static
+
+- id: site.select-alternate-classifier-scene-depth
+  name: SelectAlternateClassifierSceneDepth
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092F9B0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x009305C7"
+  use:
+    role: Selects scene 19 for the second depth binder.
+    inputs: The same BF1A470 wrapper after the alternate gate.
+    outputs: The binder publishes the primary sample at 009305E4.
+  evidence:
+    level: static
+
+- id: site.choose-cascade-mask-bank
+  name: ChooseCascadeMaskBank
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x06452780"
+    id: fn.render-phase-type22-render-scene-content
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06452816"
+  use:
+    role: Chooses the mask bank copied into the scene.
+    inputs: The two bank addresses BE85BF8 and BE85CD0.
+    outputs: The selected 216 bytes populate the scene from offset 61C8h.
+  evidence:
+    level: static
+
+- id: site.create-first-cascade-mask-bank
+  name: CreateFirstCascadeMaskBank
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x02F2DB00"
+    id: fn.build-cascade-shadow-targets-and-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02F2F0B3"
+  use:
+    role: Builds the first cascade mask bank.
+    inputs: Bank index zero and destination BE85BF8.
+    outputs: The bank starts with the primary sample wrapper.
+  evidence:
+    level: static
+
+- id: site.create-second-cascade-mask-bank
+  name: CreateSecondCascadeMaskBank
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x02F2DB00"
+    id: fn.build-cascade-shadow-targets-and-geometry
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02F2F0D3"
+  use:
+    role: Builds the second cascade mask bank.
+    inputs: Bank index one and destination BE85CD0.
+    outputs: The bank receives the same view layout as bank zero.
+  evidence:
+    level: static
+
+- id: site.set-cascade-mask-lifetime
+  name: SetCascadeMaskLifetime
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7390"
+    id: fn.build-paired-mip-view-target-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC746E"
+  use:
+    role: Sets the cascade allocation lifetime.
+    inputs: First pass 54 and final pass 123.
+    outputs: Key 007B0036 accompanies the eight-level image request.
+  evidence:
+    level: static
+
+- id: site.publish-cascade-mask-primary
+  name: PublishCascadeMaskPrimary
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7390"
+    id: fn.build-paired-mip-view-target-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC74D1"
+  use:
+    role: Stores the full cascade mask view.
+    inputs: The primary wrapper returned by the keyed factory.
+    outputs: Bank offset zero becomes the scene's B499 source.
+  evidence:
+    level: static
+
+- id: site.select-cascade-mask-short-range
+  name: SelectCascadeMaskShortRange
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7390"
+    id: fn.build-paired-mip-view-target-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC751B"
+  use:
+    role: Selects the short alias range.
+    inputs: The range record at 09ABAB10.
+    outputs: The alias exposes four mip levels.
+  evidence:
+    level: static
+
+- id: site.publish-cascade-mask-short-view
+  name: PublishCascadeMaskShortView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7390"
+    id: fn.build-paired-mip-view-target-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7558"
+  use:
+    role: Stores the shorter cascade view.
+    inputs: The separate alias wrapper from the view factory.
+    outputs: Bank offset 48h becomes scene offset 6210h.
+  evidence:
+    level: static
+
+- id: site.lookup-classifier-aux-sample
+  name: LookupClassifierAuxSample
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x02996430"
+    id: fn.init-cascadeshadows-classify-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02996788"
+  use:
+    role: Looks up the auxiliary sample used by tile classification.
+    inputs: Class one and semantic B6B5539D.
+    outputs: The result identifies slot D122 on this build.
+  evidence:
+    level: static
+
+- id: site.save-classifier-aux-sample-id
+  name: SaveClassifierAuxSampleId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x02996430"
+    id: fn.init-cascadeshadows-classify-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x029967A5"
+  use:
+    role: Keeps the auxiliary semantic on the classifier owner.
+    inputs: AX from the class one lookup.
+    outputs: Word 7Eh supplies the clear pass with its slot ID.
+  evidence:
+    level: static
+
+- id: site.test-classifier-aux-sample-id
+  name: TestClassifierAuxSampleId
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0643AC90"
+    id: fn.dispatch-cascade-shadow-classifier-work
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643AE27"
+  use:
+    role: Checks whether the clear pass can update the auxiliary slot.
+    inputs: The owner word at offset 7Eh.
+    outputs: Zero preserves the slot. A live ID permits the pointer read.
+  evidence:
+    level: static
+
+- id: site.read-classifier-aux-sample
+  name: ReadClassifierAuxSample
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0643AC90"
+    id: fn.dispatch-cascade-shadow-classifier-work
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643AE32"
+  use:
+    role: Reads the auxiliary image selected by the clear pass.
+    inputs: The active auxiliary structure at offset 270h.
+    outputs: The slot comparison receives the pointer including an explicit null.
+  evidence:
+    level: static
+
+- id: site.publish-classifier-aux-sample
+  name: PublishClassifierAuxSample
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0643AC90"
+    id: fn.dispatch-cascade-shadow-classifier-work
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643AE48"
+  use:
+    role: Updates the auxiliary slot when its value changes.
+    inputs: The pointer and the semantic ID shifted right two bits.
+    outputs: The table at context offset 39C0h retains the new value for CS123.
+  evidence:
+    level: static
+
+- id: site.read-class-one-image-record
+  name: ReadClassOneImageRecord
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x085267F0"
+    id: fn.resolve-resource-pointers-with-null-fallback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x085269FA"
+  use:
+    role: Fetches a class one image record during packing.
+    inputs: The slot index and table base at context offset 39C0h.
+    outputs: A null record selects the zero descriptor path.
+  evidence:
+    level: static
+
+- id: site.write-class-one-image-descriptor
+  name: WriteClassOneImageDescriptor
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x085267F0"
+    id: fn.resolve-resource-pointers-with-null-fallback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08526A19"
+  use:
+    role: Writes the class one image descriptor.
+    inputs: A packed record or the cleared vector on the null branch.
+    outputs: The destination receives 32 bytes. CS123 reads D122 as a sampled image.
+  evidence:
+    level: static
