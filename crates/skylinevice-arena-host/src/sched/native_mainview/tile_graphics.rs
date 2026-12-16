@@ -337,15 +337,32 @@ fn mounted_lighting_pairs() -> Result<()> {
                         assert_eq!(pair.program.plan.owner_claims.len(), 4);
                         for row in &pair.program.plan.bindings {
                             let Some(key) = row.slot else { continue };
-                            if key.stage != 1 || key.table != crate::startup_reader_draws::Table::B {
+                            if key.table != crate::startup_reader_draws::Table::B {
                                 continue;
                             }
+                            if key.stage == 0 {
+                                let offset = u32::from(key.dword) * 8;
+                                let hash = match offset {
+                                    0xc40 => 0xe6e8_2359,
+                                    0xf40 => 0xf6ea_1860,
+                                    _ => continue,
+                                };
+                                ensure!(ids.get(&(0, hash)).is_some_and(|id| id >> 2 == key.slot)
+                                    && row.stages == vk::ShaderStageFlags::FRAGMENT
+                                    && matches!(row.kind, sv_shader::DescKind::SampledImage {
+                                        dim: sv_shader::ImageDim::D2, arrayed: false, ms: false,
+                                        comp: sv_shader::Comp::Uint,
+                                    }), "wrong indexed scene view {hash:08X} in {name}/{variant}/{tile}: {row:?}");
+                                continue;
+                            }
+                            if key.stage != 1 { continue; }
                             let (hash, dim) = match u32::from(key.dword) * 8 {
                                 0xa0 => (0x4103_7446u32, sv_shader::ImageDim::D2),
                                 0x100 => (0xB95E_05A2u32, sv_shader::ImageDim::D3),
                                 _ => continue,
                             };
                             ensure!(ids.get(&(0, hash)).is_some_and(|id| id >> 2 == key.slot)
+                                && row.stages == vk::ShaderStageFlags::FRAGMENT
                                 && matches!(row.kind, sv_shader::DescKind::SampledImage {
                                     dim: actual, arrayed: false, ms: false, comp: sv_shader::Comp::Float,
                                 } if actual == dim),

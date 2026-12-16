@@ -1,4 +1,4 @@
-//! MV-14 vertex sample 41037446. 0252BFE3 publishes table entry 26.
+//! MV-14 table 1 fragment sample 41037446. 0252BFE3 publishes table entry 26.
 //! 036B5FB9..036B6034 selects the source used by 036BF732 and 036BF866.
 use super::water_placement;
 use crate::{

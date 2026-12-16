@@ -79,6 +79,24 @@ fn source(
     Ok(Some(Source::View(wrapper, backing, record)))
 }
 
+fn scene_format(byte: u32, format: vk::Format) -> bool {
+    match byte {
+        0xc40 => format == vk::Format::R32_UINT,
+        0xf40 => format == vk::Format::R8_UINT,
+        _ => format != vk::Format::UNDEFINED && format_component(format) == sv_shader::Comp::Float,
+    }
+}
+
+#[test]
+fn indexed_scene_formats_are_distinct_from_each_other_and_float_views() {
+    for (offset, selected) in [(0xc40, vk::Format::R32_UINT), (0xf40, vk::Format::R8_UINT),
+        (0x1120, vk::Format::R8_UNORM)] {
+        for format in [vk::Format::R32_UINT, vk::Format::R8_UINT, vk::Format::R8_UNORM, vk::Format::UNDEFINED] {
+            assert_eq!(scene_format(offset, format), format == selected);
+        }
+    }
+}
+
 pub(super) fn acquire(
     m: &dyn TitleMemory,
     image: usize,
@@ -99,7 +117,7 @@ pub(super) fn acquire(
         matches!(&binding, NativeBinding::Image {
             role: ImageRole::Sampled, image, view, format, usage, extent, range, dimensions, ..
         } if *image != vk::Image::null() && *view != vk::ImageView::null()
-            && *format != vk::Format::UNDEFINED && format_component(*format) == sv_shader::Comp::Float
+            && scene_format(u32::from(key.dword) * 8, *format)
             && usage.contains(vk::ImageUsageFlags::SAMPLED)
             && extent.width > 0 && extent.height > 0 && extent.depth == 1
             && range.aspect_mask == vk::ImageAspectFlags::COLOR

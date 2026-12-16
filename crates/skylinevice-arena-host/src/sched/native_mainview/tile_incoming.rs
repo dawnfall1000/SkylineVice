@@ -271,10 +271,13 @@ pub(super) fn acquire(
                     check(b, &binding)?;
                     return Ok(Some(binding));
                 }
+                let component = match u32::from(k.dword) * 8 {
+                    0xc40 | 0xf40 => sv_shader::Comp::Uint,
+                    _ => sv_shader::Comp::Float,
+                };
                 if matches!(b.kind, sv_shader::DescKind::SampledImage {
-                    dim: sv_shader::ImageDim::D2, arrayed: false, ms: false,
-                    comp: sv_shader::Comp::Float,
-                }) && k.table == Table::B && k.stage == 0 {
+                    dim: sv_shader::ImageDim::D2, arrayed: false, ms: false, comp,
+                } if comp == component) && k.table == Table::B && k.stage == 0 {
                     let selected = match (u32::from(k.dword) * 8, value) {
                         (0xdc0, Bound::Record(p)) =>
                             super::tile_water_grid::acquire(&m, image, k, p.get())?,
