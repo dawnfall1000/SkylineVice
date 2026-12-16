@@ -1,0 +1,9 @@
+[
+  {
+    "va": "0x012DE4A0",
+    "role": "Looks up a texture semantic in the engine dictionary and binds the backing’s sampled view to the matching context slot.",
+    "inputs": "All 34 calls in 03837D00 pass the render context from TLS[-0x28] in RDI, the semantic hash in ESI and the texture backing in RDX.",
+    "outputs": "The engine leaves state unchanged if the context or backing is null, the dictionary phase is not 2, the bucket count is zero, the lookup misses or the handle is zero. A matching class at +0x12 requests access mode 0x83 through 0023F890. When the view at backing +0x28 changes, the engine writes it to context +0x40 + 8 × (handle >> 2), sets dirty bit (handle & 3) at +0x20, clears the slot reference through 0092E0D0 and zeroes the companion entry at +0x6200. Coverage verifies the original CPU guards only. Vulkan binding and execution remain unverified.",
+    "source": "docs/engine/boundary-coverage/live-anykyty/classed182.md"
+  }
+]

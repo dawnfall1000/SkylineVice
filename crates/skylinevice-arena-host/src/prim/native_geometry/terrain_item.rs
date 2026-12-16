@@ -11,6 +11,105 @@ use sv_prim::startup_ctx_inline_buffer::{
 const SEMANTICS: [u32; 3] = [0x0C36_C29A, 0x0C36_C29C, 0x0C36_C29E];
 const PAGE_CONSTANTS: usize = 0xD08;
 
+struct CasterPage {
+    ctx: usize,
+    slot: u16,
+    obj: usize,
+    key: u32,
+    item: usize,
+    bytes: [u8; 0x174],
+}
+
+impl CasterPage {
+    fn observe(&self, event: &'static str) {
+        observe_once(event, u64::from(self.item != 0), || {
+            format!("{} key={:#x} obj={:#x} item={:#x} ctx={:#x} A{}",
+                if self.item == 0 { "miss" } else { "hit" },
+                self.key, self.obj, self.item, self.ctx, self.slot)
+        });
+    }
+}
+
+thread_local! {
+    static CASTER_PAGE: std::cell::RefCell<Option<Box<CasterPage>>> = const { std::cell::RefCell::new(None) };
+}
+
+struct CasterScope {
+    previous: Option<Box<CasterPage>>,
+    // The previous page belongs to this thread even across a nested draw.
+    _thread: std::marker::PhantomData<*mut ()>,
+}
+
+impl Drop for CasterScope {
+    fn drop(&mut self) {
+        CASTER_PAGE.set(self.previous.take());
+    }
+}
+
+/// The native caster loop bypasses the proxy's +80h callback at 0634FD8B,
+/// 0634FFE0 and 063540D3. Keep its page local to this proxy's draws.
+pub(super) fn caster_page(
+    mem: &dyn TitleMemory, obj: usize, bits: u64, job: u32,
+) -> Result<impl Drop> {
+    caster_page_with(mem, obj, bits, job, sv_frame::thread_render_state::current, |key| {
+        // SAFETY: the live caster worker owns title TLS. 00920CA0 is the
+        // original SysV CPU lookup, including its item-selection side effects.
+        let lookup: extern "sysv64" fn(u32) -> usize = unsafe {
+            std::mem::transmute(mem.global(0x0092_0CA0))
+        };
+        lookup(key)
+    })
+}
+
+fn caster_page_with(
+    mem: &dyn TitleMemory, obj: usize, bits: u64, job: u32,
+    current: impl FnOnce() -> Option<usize>, lookup: impl FnOnce(u32) -> usize,
+) -> Result<CasterScope> {
+    // Mask any enclosing proxy even when this invocation inherits ordinary
+    // worker bindings. An early error or unwind restores the enclosing scope.
+    let scope = CasterScope {
+        previous: CASTER_PAGE.take(),
+        _thread: std::marker::PhantomData,
+    };
+    if !(23..=26).contains(&job) || bits & (1 << 48) == 0 {
+        return Ok(scope);
+    }
+    let vptr = mem.u64_at(obj)? as usize;
+    if mem.u64_at(vptr.checked_add(0x80).context("caster vtable overflow")?)? as usize
+        != mem.global(0x028A_C9A0)
+    {
+        return Ok(scope);
+    }
+    // 028ACE00..3E chooses the lookup key before testing the section handle.
+    obj.checked_add(0x139).context("terrain proxy overflow")?;
+    let key = if mem.u8_at(obj + 0x138)? == 0x14 { 0 } else { mem.u32_at(obj + 0x104)? };
+    let item = lookup(key);
+    let handle = mem.u16_at(mem.global(SEMANTICS[1]))?;
+    if handle == 0 {
+        return Ok(scope);
+    }
+    let slot = handle >> 2;
+    ensure!(usize::from(slot) < C0_SLOTS, "caster terrain A{slot} outside C0");
+    let ctx = current().filter(|&ctx| ctx != 0).context("missing caster terrain worker")?;
+    let ptr = if item == 0 {
+        // 0091F31F selects the engine's actual miss buffer.
+        mem.global_ptr(0x0C36_F588)?
+    } else {
+        let mut raw = [0; 8];
+        mem.read_gpu_input(item.checked_add(PAGE_CONSTANTS).context("terrain item overflow")?, &mut raw)?;
+        u64::from_le_bytes(raw) as usize
+    };
+    let mut page = Box::new(CasterPage { ctx, slot, obj, key, item, bytes: [0; 0x174] });
+    page.observe("caster terrain selection");
+    ensure!(ptr != 0 && ptr.checked_add(page.bytes.len()).is_some(),
+        "invalid caster terrain page {ptr:#x} key={key:#x} obj={obj:#x} item={item:#x} ctx={ctx:#x}");
+    mem.read_gpu_input(ptr, &mut page.bytes).with_context(|| format!(
+        "caster terrain A{slot} key={key:#x} obj={obj:#x} item={item:#x} ctx={ctx:#x} ptr={ptr:#x}"
+    ))?;
+    CASTER_PAGE.set(Some(page));
+    Ok(scope)
+}
+
 fn section_word(mem: &dyn TitleMemory, ctx: usize, section: usize, slot: u16) -> Result<usize> {
     ensure!(ctx != 0, "missing terrain page context");
     let id = mem.u16_at(mem.global(SEMANTICS[section]))?;
@@ -45,11 +144,18 @@ fn validate_owner(mem: &dyn TitleMemory, item: usize, source: InlineBuffer) -> R
 }
 
 /// 0091EAA4..0091EB6A publishes section 1 independently of the tile rows.
-/// CS2319 and VS5146 can also follow the 00920CA0 miss path. Require
-/// the actual 0091F338 publication on this worker before reading its default.
+/// CS2319 and VS5146 use the current caster selection first. An inherited
+/// default still requires the actual 0091F338 publication on this worker.
 pub(super) fn shadow_constants(
     mem: &dyn TitleMemory, image: usize, ctx: usize, slot: u16,
 ) -> Result<[u8; 0x174]> {
+    if let Some(bytes) = CASTER_PAGE.with_borrow(|active| {
+        let page = active.as_ref().filter(|page| page.ctx == ctx && page.slot == slot)?;
+        page.observe("caster terrain consumption");
+        Some(page.bytes)
+    }) {
+        return Ok(bytes);
+    }
     let word = section_word(mem, ctx, 1, slot)?;
     let ptr = if let Some(item) = structured_owner(ctx, slot, word) {
         let source = structured_source(ctx, slot, word).context("missing shadow page constants")?;
@@ -200,6 +306,72 @@ mod tests {
     const ITEM: usize = 0x4_0000;
     const SLOT: usize = 0x530;
     const PENDING: usize = CTX + 0x6200 + 2 * SLOT;
+
+    const OBJ: usize = 0x5_0000;
+    const VTABLE: usize = 0x6_0000;
+    const TERRAIN: u64 = 1 << 48;
+
+    #[test]
+    fn caster_page_checks_job_flag_and_method_before_lookup() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.put_u64(OBJ, VTABLE as u64)?;
+        for (job, bits, method) in [
+            (22, TERRAIN, 0x028A_C9A0), (27, TERRAIN, 0x028A_C9A0),
+            (23, 1 << 47, 0x028A_C9A0), (26, TERRAIN, 0x028A_C9B0),
+        ] {
+            mem.put_u64(VTABLE + 0x80, mem.g(method) as u64)?;
+            let _guard = caster_page_with(&mem, OBJ, bits, job,
+                || panic!("unexpected worker"), |_| panic!("unexpected lookup"))?;
+            assert!(CASTER_PAGE.with_borrow(Option::is_none));
+        }
+        mem.put_u64(VTABLE + 0x80, mem.g(0x028A_C9A0) as u64)?;
+        let mut called = false;
+        let _guard = caster_page_with(&mem, OBJ, TERRAIN, 25, || panic!("zero semantic"), |_| {
+            called = true;
+            ITEM
+        })?;
+        assert!(called);
+        assert!(CASTER_PAGE.with_borrow(Option::is_none));
+        Ok(())
+    }
+
+    #[test]
+    fn caster_page_snapshots_hit_and_nested_miss_only_for_matching_worker_slot() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let slot = 1028u16;
+        mem.put_u64(OBJ, VTABLE as u64)?;
+        mem.put_u64(VTABLE + 0x80, mem.g(0x028A_C9A0) as u64)?;
+        mem.put_u32(OBJ + 0x104, 0xABC0_1234)?;
+        mem.write(mem.g(SEMANTICS[1]), &((slot << 2) | 3).to_le_bytes())?;
+        mem.put_u64(ITEM + PAGE_CONSTANTS, 0x7_0000)?;
+        mem.write(0x7_0000, &[7; 0x174])?;
+        let outer = caster_page_with(&mem, OBJ, TERRAIN, 23, || Some(CTX), |key| {
+            assert_eq!(key, 0xABC0_1234);
+            ITEM
+        })?;
+        mem.write(0x7_0000, &[8; 0x174])?;
+        assert_eq!(shadow_constants(&mem, 0, CTX, slot)?, [7; 0x174]);
+        assert!(shadow_constants(&mem, 0, CTX + 0x1000, slot).is_err());
+        assert!(shadow_constants(&mem, 0, CTX, slot + 1).is_err());
+        mem.put_u8(OBJ + 0x138, 0x14)?;
+        let miss = |key| {
+            assert_eq!(key, 0);
+            0
+        };
+        // A missing engine default cannot silently borrow the outer selection.
+        assert!(caster_page_with(&mem, OBJ, TERRAIN, 26, || Some(CTX), miss).is_err());
+        assert_eq!(shadow_constants(&mem, 0, CTX, slot)?, [7; 0x174]);
+        mem.put_u64(mem.g(0x0C36_F588), 0x8_0000)?;
+        mem.write(0x8_0000, &[9; 0x174])?;
+        {
+            let _nested = caster_page_with(&mem, OBJ, TERRAIN, 26, || Some(CTX), miss)?;
+            assert_eq!(shadow_constants(&mem, 0, CTX, slot)?, [9; 0x174]);
+        }
+        assert_eq!(shadow_constants(&mem, 0, CTX, slot)?, [7; 0x174]);
+        drop(outer);
+        assert!(CASTER_PAGE.with_borrow(Option::is_none));
+        Ok(())
+    }
 
     #[test]
     fn terrain_page_owner_requires_current_item_constants_and_slot() -> Result<()> {

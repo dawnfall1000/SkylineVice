@@ -7,6 +7,7 @@ use crate::vk_device::with_startup_device;
 use sv_vkcore::startup_default_textures::DefaultTexture;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::EffectReadiness;
+use crate::startup_output::startup_row180_passtables::{EffectMount, publish_retained};
 use crate::startup_effect_semantics::SemanticId;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_guard_log::effect_bridge_result;
@@ -109,6 +110,7 @@ pub(crate) struct Autofocus {
 
 pub(crate) struct MainPostfx {
     image: usize,
+    mount: EffectMount,
     pub(crate) readiness: Arc<EffectReadiness>,
     pub(crate) semantics: [Option<SemanticId>; MAIN_WORDS.len()],
     pub(crate) warmup: Mutex<Option<Arc<warmup::MainPostfxWarmup>>>,
@@ -443,12 +445,16 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_main_postfx(
                 None
             }
         });
+        // 02995A2F owns effect 222 independently of the row-180 pass tables.
+        // Obtain the publication before committing either title field.
+        let mount = publish_retained(image.addr(), Arc::clone(&readiness))?;
         unsafe {
             image.add(MAIN_SELECTOR).write(selector);
             image.add(MAIN_PHASE).cast::<u32>().write_unaligned(phase);
         }
         *active = Some(Arc::new(MainPostfx {
             image: image.addr(),
+            mount,
             readiness,
             semantics,
             warmup: Mutex::new(None),
@@ -457,6 +463,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_main_postfx(
         Ok(1)
     })
     .unwrap_or(2)
+}
+
+/// Snapshot the same readiness used by warmup only while its registration is live.
+pub(crate) fn effect_mount(image: usize) -> Option<EffectMount> {
+    MAIN_POSTFX.lock().ok()?.as_ref()?.mount.snapshot_for(image)
 }
 
 pub(crate) fn main_postfx(image: usize) -> Option<Arc<MainPostfx>> {
@@ -487,4 +498,51 @@ pub extern "sysv64" fn skylinevice_retire_startup_main_postfx(image: *const u8) 
         Ok(0)
     })
     .unwrap_or(2)
+}
+
+#[cfg(all(test, windows, target_arch = "x86_64"))]
+#[test]
+fn main_postfx_mount_retires_while_recorded_snapshots_keep_their_readiness() -> Result<()> {
+    use crate::native_post::live_env::live_mount;
+    use crate::startup_effect_db::{MountedMember, decode_mode_one};
+
+    // Minimal decoder fixture to exercise publication lifetime without a device.
+    let mut bytes = b"SGD5".to_vec();
+    bytes.extend([0; 16 + 6 * 4]);
+    bytes.extend(1u32.to_le_bytes());
+    bytes.extend(b"\x07postfx\0");
+    bytes.extend([0; 4 + 6 * 4 + 0x50 + 4 * 4]);
+    bytes.extend(1u32.to_le_bytes());
+    bytes.extend((1u32 << 24).to_le_bytes());
+    bytes.extend(1u32.to_le_bytes());
+    bytes.extend([0; 24 + 5 * 4]);
+    bytes.extend(9u32.to_le_bytes());
+    bytes.extend(b"selected\0");
+    let path = "platform:/shaders/v2/fxdb/sga_ps5_final.fxdb";
+    let db = decode_mode_one(MountedMember {
+        expected_path: path, opened_path: path, logical_len: bytes.len(), extended_stages: false,
+    }, bytes)?;
+    let readiness = Arc::new(EffectReadiness::build(Arc::new(db), false)?);
+    let image = 0x7777_0179usize;
+    {
+        let mut active = MAIN_POSTFX.lock().unwrap();
+        assert!(active.is_none());
+        *active = Some(Arc::new(MainPostfx {
+            image,
+            mount: publish_retained(image, Arc::clone(&readiness))?,
+            readiness: Arc::clone(&readiness),
+            semantics: MAIN_WORDS.map(|_| None),
+            warmup: Mutex::new(None),
+        }));
+    }
+    let snapshot = live_mount(image, MAIN_EFFECT);
+    let wrong_image = live_mount(image + 1, MAIN_EFFECT);
+    let warmup_owner = main_postfx(image);
+    skylinevice_retire_startup_main_postfx(image as *const u8);
+    let snapshot = snapshot?;
+    assert!(wrong_image.is_err());
+    assert!(live_mount(image, MAIN_EFFECT).is_err());
+    assert!(crate::startup_output::startup_row180_passtables::effect_mount(image, MAIN_EFFECT).is_none());
+    assert!(Arc::ptr_eq(&snapshot.readiness, &warmup_owner.unwrap().readiness));
+    snapshot.mount.validate(&readiness)
 }

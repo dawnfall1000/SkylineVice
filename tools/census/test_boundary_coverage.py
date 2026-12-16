@@ -127,6 +127,21 @@ class RuleTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     bc.load_rules(path)
 
+    def test_classed_dictionary_guard_and_every_worker_call_are_pinned(self):
+        entry = 0x012DE4A0
+        rule = bc.load_rules(bc.ROOT / "docs/engine/boundary-coverage/covered.tsv")[entry]
+        self.assertEqual(rule.classification, "stock-guard")
+        (start, guard), (end, ret) = rule.stock_spans
+        self.assertEqual((start, guard[:5], ret), (entry, bytes.fromhex("4885ff0f84"), b"\xc3"))
+        self.assertEqual(start + len(guard) + int.from_bytes(guard[5:], "little", signed=True), end)
+        body, *calls = rule.stock_hashes
+        self.assertEqual(body[:2], (start, end - start + 1))
+        snapshot = json.loads((bc.ROOT / "community-site/data/renderer.json").read_bytes())
+        sites = {int(site, 16) for site, caller, target, kind, _ in snapshot["groups"]["binds"]
+                 if caller == "03837D00" and target == "012DE4A0" and kind == "call"}
+        self.assertEqual(len(sites), 34)
+        self.assertEqual({at + size - 5 for at, size, _ in calls}, sites)
+
     def test_checked_in_manifest_is_conservative(self):
         rules = bc.load_rules(bc.ROOT / "docs/engine/boundary-coverage/covered.tsv")
         for callee in (0x011DE090, 0x0633D990):

@@ -483,6 +483,9 @@ pub(crate) fn record(
     target: &(u64, NativeBinding),
 ) -> Result<Outcome> {
     let bits = m.u64_at(obj + 0x123)?;
+    // The proxy's +80h callback runs once before either embedded draw.
+    // Keep its terrain page through both capture and material binding.
+    let _terrain = crate::native_geometry::terrain_item::caster_page(m, obj, bits, p.job)?;
     let pass = m.u64_at(tls - 0xe8)?;
     let scope = if carried && p.kind == 3 {
         kind3_scope(m, tls, obj, p, bits, pass)?

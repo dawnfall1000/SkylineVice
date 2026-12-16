@@ -5,7 +5,7 @@
 //!
 //! | input | owner |
 //! |---|---|
-//! | readiness / mount | the BlurFilters receiver or the row-180 effect registry; [`live_mount`] attests the [`TemporalMount`] from the owner's retained readiness, publication and mounted member |
+//! | readiness / mount | [`live_mount`] attests the [`TemporalMount`] from the BlurFilters receiver, the row-179 main postfx owner or the row-180 effect registry |
 //! | device | the renderer pool (`vk_device::lock_renderer_pool`); one [`ComputeDevice`] per device generation ([`live_device`]) |
 //! | constant ring | the running job's `ContextServices.ring` (`ArenaConstantRing`), entered with the recording's frame generation and retired by it, as for the mainview passes |
 //! | semantic lookup | `startup_native_pass_slots::engine_semantic_id(image, class, hash)` |
@@ -50,6 +50,10 @@ pub(crate) fn live_mount(image: usize, name: &str) -> Result<LiveMount> {
     let m = if name == "BlurFilters" {
         crate::startup_output::startup_blur_effect::effect_mount(image).with_context(|| {
             format!("MissingPublication: no active BlurFilters receiver for image {image:#x}")
+        })?
+    } else if name == "postfx" {
+        crate::startup_row179_postfx::effect_mount(image).with_context(|| {
+            format!("MissingPublication: no active row-179 main postfx owner for image {image:#x}")
         })?
     } else {
         crate::startup_output::startup_row180_passtables::effect_mount(image, name).with_context(|| {
@@ -852,8 +856,13 @@ mod tests {
     }
 
     #[test]
-    fn unretained_effect_names_the_registry() {
-        let error = live_mount(0x7777_0000, "postfx").err().expect("no registry entry in tests");
-        assert!(format!("{error:#}").contains("row-180 effect registry"), "{error:#}");
+    fn only_exact_postfx_uses_the_row179_owner() {
+        let image = 0x7777_0000;
+        let error = live_mount(image, "postfx").err().expect("no main postfx owner for this image");
+        assert!(format!("{error:#}").contains("active row-179 main postfx owner"), "{error:#}");
+        for name in ["PostFX", "postfx_footage", "postfx ", "Autofocus"] {
+            let error = live_mount(image, name).err().expect("no registry entry in tests");
+            assert!(format!("{error:#}").contains("row-180 effect registry"), "{name}: {error:#}");
+        }
     }
 }
