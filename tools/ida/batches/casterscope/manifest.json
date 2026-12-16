@@ -1,0 +1,172 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "f0e4fc232c886abebd3e3a9d9d8c80a4abdecb10",
+  "sources": {
+    "b7bf35f3cce2": [
+      "docs/engine/boundary-coverage/live-anykyty/caster-scope-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "011E66E0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18786016,
+      "stock": "554889e541574156535089f3c0e30280",
+      "requests": [
+        {
+          "name": "SelectCascadeSliceRenderState",
+          "comment": "011E6726 writes lane code 12h + 4*(slice & 3). Even state at BE85B08 + 6*(code & 14). The adjacent odd row is selected for scoped carried draws.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "b7bf35f3cce2:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036DD1C0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57545152,
+      "stock": "554889e5534883ec28488b1dd8cdd006",
+      "requests": [
+        {
+          "name": "SetViewportFromNormalizedRect",
+          "comment": "Scale four normalized components by context extent or configured output when TLS[-0x28] is null. Round and call 036DD280 at 036DD248.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "b7bf35f3cce2:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036DD280",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57545344,
+      "stock": "554889e5415653c5f81006c5d857e4c5",
+      "requests": [
+        {
+          "name": "StoreViewportRectAndDerivedVectors",
+          "comment": "Copy rect and depth to object+718 and derive vectors at +200, +210 and +230. Null TLS[-0x28] branches at 036DD333 to return 036DD38D before context mirrors.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "b7bf35f3cce2:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062F4FA0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103780256,
+      "stock": "554889e54157415641554154535085f6",
+      "requests": [
+        {
+          "name": "BeginModelKindRenderStateOverride",
+          "comment": "0634445B calls with kind 3 and object bit 18 set. For nonzero first argument 062F52AB reads BE85B68 by TLS lane and selects the odd row if bit 4 is set. Other jobs have distinct paths.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "b7bf35f3cce2:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0634445B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104105051,
+      "stock": "e8400bfbff4c89f74889dee8b59ffdf9",
+      "requests": [
+        {
+          "name": "CallBeginCarriedKind3State",
+          "comment": "06344432 tests object+125 bit 2 and draw kind 3. Selector 01914620 in vtable+E8 supplies a nonzero first argument on cascade jobs 23 through 26.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "b7bf35f3cce2:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0634464D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104105549,
+      "stock": "64488b0425000000000fb688bcfeffff",
+      "requests": [
+        {
+          "name": "RestoreCarriedCascadeState",
+          "comment": "Reapply the even row color, depth and raster after 0031E420 when the lane code has bit 4 set. Stencil reference is independent.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "b7bf35f3cce2:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE85B08",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_CascadeSliceStatePairs",
+          "comment": "Six bytes per row. Color id at +0, depth id at +2 and raster id at +4. Even rows are the base state. See 011E6744 and 062F52E4.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "b7bf35f3cce2:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BE85B68",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_CascadeStateByLane",
+          "comment": "Four bytes per TLS lane, low byte set by 011E6726. Bit 4 activates the pair and bits 1 through 3 identify the even row.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "b7bf35f3cce2:9"
+          ]
+        }
+      ]
+    }
+  ]
+}

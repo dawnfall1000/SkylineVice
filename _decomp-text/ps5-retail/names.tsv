@@ -90517,8 +90517,10 @@ va	name	kind
 036DD023	call_memcpy_36dd023	code
 036DD0C0	ConstructRenderPhaseType7	function
 036DD121	call_memcpy_36dd121	code
+036DD1C0	SetViewportFromNormalizedRect	function
 036DD1C9	reference___stack_chk_guard_36dd1c9	code
 036DD25D	call___stack_chk_fail_36dd25d	code
+036DD280	StoreViewportRectAndDerivedVectors	function
 036DD9FE	call___cxa_guard_acquire_36dd9fe	code
 036DDA9B	call___cxa_guard_release_36dda9b	code
 036DDAEC	call___cxa_guard_acquire_36ddaec	code
@@ -168855,6 +168857,7 @@ va	name	kind
 062F4F3E	call_memset_62f4f3e	code
 062F4F51	call_memset_62f4f51	code
 062F4F8A	call___stack_chk_fail_62f4f8a	code
+062F4FA0	BeginModelKindRenderStateOverride	function
 062F59D4	call_memset_62f59d4	code
 062F5A16	call_memcpy_62f5a16	code
 062F5AD0	CreateRetailPostSemaphoreBlendState	code
@@ -169253,6 +169256,8 @@ va	name	kind
 063439B8	reference___stack_chk_guard_63439b8	code
 06343FFE	call___stack_chk_fail_6343ffe	code
 06344070	DrawCompoundProxyDefaultPath	function
+0634445B	CallBeginCarriedKind3State	code
+0634464D	RestoreCarriedCascadeState	code
 06344DDE	call_memcpy_6344dde	code
 06344E03	call_memcpy_6344e03	code
 06344EB0	ProxyDrawSelectEmbeddedOrModelTransform	function
@@ -270495,6 +270500,8 @@ va	name	kind
 0BE8472C	Row181TerrainConsumersPreset	data
 0BE84910	g_PuddleDetectCSEffect	data
 0BE85980	CascadeShadowSceneState	data
+0BE85B08	g_CascadeSliceStatePairs	data
+0BE85B68	g_CascadeStateByLane	data
 0BE85B78	g_CascadeshadowsProcessingEffect	data
 0BE85B80	CascadeShadowComputeMinMaxSelector	data
 0BE85BA8	RetailCascadeDepthWrapperBank	data
