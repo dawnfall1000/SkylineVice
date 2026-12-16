@@ -1,0 +1,272 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "d9021375d25c9729b511b782f7b42582b533843d",
+  "sources": {
+    "f6d93f068d6a": [
+      "docs/engine/boundary-coverage/live-anykyty/tilebank-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "031140A6",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 51478694,
+      "stock": "e825184cff4883c420488b159228b409",
+      "requests": [
+        {
+          "name": "CreateInfiniteRRSeedBuffer",
+          "comment": "025D58D0 creates one 16-byte element, flags 188h and selector 2Dh. The result at CC56960 backs both the inline read and writable alias.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f6d93f068d6a:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "031140D7",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 51478743,
+      "stock": "e8649a24fe448b3d5924b4094889055e",
+      "requests": [
+        {
+          "name": "CreateInfiniteRRWriteAlias",
+          "comment": "0135DB40 receives the root and a full-span request starting at element zero. The result replaces CC56948 for the infiniteRR compute path.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f6d93f068d6a:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B6069",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57385065,
+      "stock": "48833daf9fd30700746a8b05e39dd307",
+      "requests": [
+        {
+          "name": "CheckIndexedTiledSampleBank",
+          "comment": "Test qword B3F0020. Zero selects the direct opaque black texture. Otherwise B3F0030[B3EFE5C] supplies the wrapper, with the same default if its child is null.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f6d93f068d6a:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B60D7",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57385175,
+      "stock": "488b4a28eb170fb705aa492f084885c0",
+      "requests": [
+        {
+          "name": "ReadIndexedTiledSampleRecord",
+          "comment": "Load the selected child +28 for A11AE320. When 0023F890 runs first, 036B60BD reloads the bank index. Fragment USER4+E0 needs an unsigned sample on this path.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f6d93f068d6a:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B60E9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57385193,
+      "stock": "488b0d003e0b0b488b49284189c641c1",
+      "requests": [
+        {
+          "name": "SelectIndexedTiledBlackDefault",
+          "comment": "The disabled bank and null child arms read E769EF0 then texture +28. This default is a float sample, distinct from the indexed R16_UINT image.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f6d93f068d6a:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B6179",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57385337,
+      "stock": "488b4a284189c641c1ee024a394cf340",
+      "requests": [
+        {
+          "name": "ReadInfiniteRRInlineView",
+          "comment": "Use CC56960 root +28 for the read selected by B9AAA90. Native MV-14 consumes the same 16 bytes as the MV-08 write, after its barrier.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f6d93f068d6a:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06300961",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103827809,
+      "stock": "e8da5b8cfb4883c4104889c34c8d255c",
+      "requests": [
+        {
+          "name": "CreateIndexedTiledSampleRoot",
+          "comment": "C07 zero-key root factory 01BC6540, format 39 R16_UINT, single mip 2D and flags 88h. Writable view 063009D9 is separate from the sampled primary.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f6d93f068d6a:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063009F7",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103827959,
+      "stock": "4a891cf841bf01000000b80000000074",
+      "requests": [
+        {
+          "name": "StoreIndexedTiledSampleWrapper",
+          "comment": "Store the C07 factory wrapper into B3F0030 indexed by R15. MainView reads the active lane at 036B6080.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "f6d93f068d6a:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F0030",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_IndexedTiledSampleWrappers",
+          "comment": "Array of C07 R16_UINT wrappers. 036B6073 uses B3EFE5C for the active index. The adjacent writable views begin at B3F0040.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f6d93f068d6a:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAA8E",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_IndexedTiledSampleId",
+          "comment": "0252BFE3 table index 39, A11AE320 at 09E1B16C. Both branches at 036B60CB and 036B60DD test this ID before binding B780.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f6d93f068d6a:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAA90",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_InfiniteRRReadId",
+          "comment": "0252BFE3 table index 40, hash 3697FF0A at 09E1B170. 036B616D tests the word before selecting the A1588 read at table 1 offset 20h.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f6d93f068d6a:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0CC56948",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_InfiniteRRWriteAlias",
+          "comment": "Stored at 031140E3. The 062F8412 and 062F85BA write paths use this alias over CC56960. Teardown loads the alias at 0330C6E7.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f6d93f068d6a:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0CC56960",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_InfiniteRRSeedRoot",
+          "comment": "Stored at 031140CA. 036B612F and 036B6166 select the inline +28 view for 3697FF0A. Teardown reads this root at 0330C70E after the alias.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "f6d93f068d6a:11"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -81785,6 +81785,8 @@ va	name	kind
 03113EC7	CallInitializeStage3SeededConstantBacking	code
 03113ECC	SeededUniformProducerReturn	code
 03113FEB	CallInitializeStage3Unseeded16ByteBacking	code
+031140A6	CreateInfiniteRRSeedBuffer	code
+031140D7	CreateInfiniteRRWriteAlias	code
 031140DC	PostgroupSitesRejoin	code
 03114169	call_memset_3114169	code
 031143C5	call_memcpy_31143c5	code
@@ -90280,6 +90282,10 @@ va	name	kind
 036B440E	SelectReducedAuxiliaryTileStage	code
 036B4578	DispatchReducedAuxiliaryTileMask	code
 036B5FCD	LoadAuxiliaryVertexSampleId	code
+036B6069	CheckIndexedTiledSampleBank	code
+036B60D7	ReadIndexedTiledSampleRecord	code
+036B60E9	SelectIndexedTiledBlackDefault	code
+036B6179	ReadInfiniteRRInlineView	code
 036B6345	BindTiledLightingReducedMaskA	code
 036B639B	BindTiledLightingReducedMaskB	code
 036B63F1	BindTiledLightingAuxiliaryMask	code
@@ -168891,6 +168897,8 @@ va	name	kind
 062FEDB0	BuildIndirectDiffuseLightingResources	function
 062FEDC4	reference___stack_chk_guard_62fedc4	code
 062FFCD5	BuildC07FourMipLaneRoot	code
+06300961	CreateIndexedTiledSampleRoot	code
+063009F7	StoreIndexedTiledSampleWrapper	code
 06301CB3	reference___stack_chk_guard_6301cb3	code
 06301CD5	call_scePthreadSelf_6301cd5	code
 06301CF6	call___stack_chk_fail_6301cf6	code
@@ -270125,6 +270133,7 @@ va	name	kind
 0B3EFDC8	DepthPyramidExtentSemantic	data
 0B3EFDCA	g_DepthPyramidParameterSemantic	data
 0B3EFDD0	g_DepthPyramidParameterSpan	data
+0B3F0030	g_IndexedTiledSampleWrappers	data
 0B3F00D0	C07FourMipLaneRoots	data
 0B3F0110	C07SingleMipLaneViews	data
 0B3F0400	IndirectDiffuseArgumentBufferRoot	data
@@ -270190,6 +270199,8 @@ va	name	kind
 0B5EAB80	g_LodLightsEffect	data
 0B6F59C0	ScheduledComputePipelineTableC	data
 0B6F5A50	ScheduledComputePipelineTableA	data
+0B9AAA8E	g_IndexedTiledSampleId	data
+0B9AAA90	g_InfiniteRRReadId	data
 0B9AAB00	DeferredTiledMaskAlias0	data
 0B9AAB08	DeferredTiledMaskAlias1	data
 0B9AAB10	DeferredTiledMaskAlias2	data
@@ -270826,7 +270837,9 @@ va	name	kind
 0CC360C0	CascadeShadowAuxStateRecordRoot	data
 0CC3610C	WorldRegistryExtensionType1DId	data
 0CC567C8	g_Stage3Unseeded16ByteShell	data
+0CC56948	g_InfiniteRRWriteAlias	data
 0CC56958	g_DeferredLightingEffect_0CC56958	data
+0CC56960	g_InfiniteRRSeedRoot	data
 0CC65234	WorldRegistryExtensionType1BId	data
 0CC65770	g_ContourModeEffect	data
 0CC65B20	BillboardImageDefaultRoot	data
