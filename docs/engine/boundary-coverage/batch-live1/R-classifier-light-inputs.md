@@ -671,3 +671,11 @@ batch still had 122 complete incoming tables on 145 matching draw IDs,
 66 missing bindings and zero of 180 draws recorded. MV-08 recorded ten
 lighting groups through epoch 1309. The submitted epoch 1303 capture
 showed loading art. No device loss was logged.
+
+## City124 classifier samples
+
+The [instruction map](../live-anykyty/tilecascade-names.tsv) follows three slots from their engine producers into the CS123 and CS124 binding tables.
+
+* B529 uses the class-zero ID for 1A24A439 stored at owner+8A. Both arms of 0092F9B0 test BED0A60 and follow BF1A470 through +8 and +28. When the classifier owner and gate agree, CS123 USER0+3A0 and CS124 USER2+3A0 share the scene 19 lease already held for cluster depth. A zero semantic preserves the prior slot and cannot establish this binding.
+* B499 reads 814466D0 at CS123 USER0+3C0. The active branch at 00931024 reads the opposite scene's +61C8. The 216-byte bank copy at 06452826 carries both the primary wrapper and the four-level alias at +6210. Only the former matches the observed inline record 10185FC7E0 on backing 10185FC780. The native lookup checks the eight-level R16G16_UNORM factory request, pass 70 placement, generation, image and range. The image tracker must still establish readable contents.
+* D122 at CS123 USER2+110 is a single float 2D sample. The class-one binder at 0643AE48 can publish a null auxiliary pointer from +270, which packs to 32 zero bytes at 08526A19. The clear captures the exact nonzero owner word for B6B5539D and passes it through the same job. Only a matching word, path, shader and enabled Vulkan nullDescriptor can consume that explicit clear. Skipped publication, lookup failure and non-null records do not authorize a null view. This carries no image transition or producer receipt.

@@ -36069,8 +36069,12 @@ va	kind	text
 0092F779	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0092F7D5	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0092F9E2	line_rpt	waterfeedback [f44a259e891b:2] | Reads BE85DCA for CC183BB5. The nonzero word selects B484 in CS123 at USER0+5A0h. The engine reads the direct texture at C161A38 and compares its +28h record to the context slot at 0092FA06.
+0092FD94	line_rpt	tilecascade [959c7f11bc8c:4] | Test BED0A60 before the primary scene depth binding. The parallel arm tests it at 00930423.
 0092FE51	line_rpt	ReadRetailPackedColorStorageCompanion. Static storage binding uses the writable companion if nonnull. GPU store operand semantics remain unobserved.\nReadRetailPackedColorStorageCompanion. Static active context companion binding. Association to a classification instruction descriptor remains open; alpha and storage conversion are unresolved.
+0092FF32	line_rpt	tilecascade [959c7f11bc8c:5] | Read owner+8A from the BE846A8 owner. Use the upper bits as the sampled slot.
+0092FF3F	line_rpt	tilecascade [959c7f11bc8c:6] | Follow BF1A470 through +8 and +28. Publish the scene 19 sampled record at 0092FF5C for B529.
 009304D9	line_rpt	ReadRetailPackedColorStorageCompanionAlternate. Static alternate binding uses the same writable companion. No GPU write observed by the scene replay.\nReadRetailPackedColorStorageCompanionAlternate. Static parallel active-context writable binding. Mounted full-mask image stores do not by themselves identify descriptor 0x0104.
+009305C7	line_rpt	tilecascade [959c7f11bc8c:7] | Second arm of 0092F9B0 follows the same scene 19 wrapper. Publish at 009305E4.
 009309F9	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00930C2E	line_rpt	tilesources [6f0079b8c008:10] | Reads wrapper at 0BF1A530. Follow +8 to backing and +28 to sampled record. Semantic word 0C0369E2 selects City100 MV-14 B198 for FB389415.
 00930D84	line_rpt	feedbackviews [2fed3fb5a4a2:8] | Wrapper +8 is zero. Clears EAX and rejoins 00930C5E for semantic FB389415. City105 selected this empty B198 input on 19 tiled draws. GPU consumption remains unverified.
@@ -83180,7 +83184,11 @@ va	kind	text
 01BC7381	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 01BC7390	line_rpt	r21-r24: CRenderer mip-chain target builder: descriptor byte10 = mip count (8 for 01BC74B0/74FA 128x512 R16G16_UNORM flags 0x88; 3 for 01BC787C 512x2048 R16_UNORM flags 0x88) [ida-queue-r21-p8.json]
 01BC73A4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01BC746E	line_rpt	tilecascade [959c7f11bc8c:11] | Key 007B0036 spans passes 54 through 123. Request eight levels of format 23 and one layer at the 01BC74B0 root call.
 01BC74B0	line_rpt	r21-r24: G4_keyed_image_R16G16_mip8_site: call 01BC6540 flags 0x88; desc [w,h,1,0,1,0x23,0xff,0,8,0,0,0x10]; evidence: static disasm 01BC7462-01BC74B0 [ida-queue-r21-p8.json]
+01BC74D1	line_rpt	tilecascade [959c7f11bc8c:12] | Write the primary wrapper at bank offset zero. CS123 B499 reads scene+61C8 in the opposite bank when active.
+01BC751B	line_rpt	tilecascade [959c7f11bc8c:13] | Range 09ABAB10 selects four levels for a separate alias of the eight level primary.
+01BC7558	line_rpt	tilecascade [959c7f11bc8c:14] | Save the alias at bank+48. The scene copy puts this at +6210, distinct from B499 at +61C8.
 01BC760E	line_rpt	r21-r24: CallCreateC16FirstStorageMipAlias: r23 p6: 01BC9780 F10 request mip 1/count 1, commits bank+10. Alternating first/second roots, +10..40/+68..98 correspond to levels 1..7. Limits: Static; does not establish a shader dispatch. [ida-queue-r21-p6.json]
 01BC787C	line_rpt	r21-r24: G4_keyed_image_R16_mip3_site: desc fmt 0x38, mips 3, flags 0x88; 01BC7829-01BC787C [ida-queue-r21-p8.json]
 01BC798B	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -113661,6 +113669,10 @@ va	kind	text
 02996441	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02996468	line_rpt	DeclareRow180Effect_02996468. Static ledger, stock/replay: cascadeshadows_classify. Local field reads only +C80/+CF8; 0299646D stores object into [rbx], 02996470 also spills it. Original owner record is passed back to the cascade initializer; no proof for subsequent owner consumers. At 029968E0 RSI is 3, not the effect pointer (the prior linear walk was misleading). Next: Cascaded-shadow classifier recipe/owner at 02996430: cover the owner record and both processing and rendering sides. Source: target/handoff-row180-effects2.md.
 029964A1	line_rpt	close_20261211 [08727746fc1a:6] | Owner+0x10 receives200x4=800-byte allocation; +0x18 raw alias hashD539CE53;25slots32B, clearCS121/122, XupdateCS127, reveal18slot consumers.
+02996703	line_rpt	tilecascade [959c7f11bc8c:2] | Lookup 1A24A439 in class zero. Both classifier stages sample scene 19 through this semantic when BED0A60 is set.
+0299671A	line_rpt	tilecascade [959c7f11bc8c:3] | Save AX at owner+8A. A zero word retains the previous slot.
+02996788	line_rpt	tilecascade [959c7f11bc8c:15] | Class one lookup of B6B5539D. CS123 consumes D122 as a float sampled image at USER2+110.
+029967A5	line_rpt	tilecascade [959c7f11bc8c:16] | Store AX at owner+7E for the auxiliary binding in 0643AC90.
 0299691F	line_rpt	ResolveRetailTintedShadowWritableSemantic. Static class-1 hash 0x99822A87, registry ID 0x0104, populated on cascadeshadows_classify owner.
 02996928	line_rpt	StoreRetailTintedShadowWritableSemantic. Static owner field +0x7A carries the writable semantic.
 02996A1B	line_rpt	feedbackviews [2fed3fb5a4a2:2] | Stores float 1.0 in the initial four-byte span for the classifier feedback ring. The seed does not prove a later GPU write completed.
@@ -125942,6 +125954,8 @@ va	kind	text
 02F2EB89	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/prim/startup_seeded_uniform.rs:24 (CASCADE_RETURN)
 02F2EF9A	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 02F2F059	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+02F2F0B3	line_rpt	tilecascade [959c7f11bc8c:9] | Call 01BC7390 with bank zero at BE85BF8. The first pointer is the primary sample wrapper.
+02F2F0D3	line_rpt	tilecascade [959c7f11bc8c:10] | Call 01BC7390 with bank one at BE85CD0. Both banks share the eight level allocation recipe.
 02F2F29A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02F2F31B	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 02F2F467	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
@@ -236066,6 +236080,9 @@ va	kind	text
 0643AB19	line_rpt	classifierlock [f4b60a4e0310:5] | Loads a float from the locked record. The prior threshold comes from aux+1B4h indexed by byte aux+18Fh. The comparison with 0.25 controls the visibility bit.
 0643AB51	line_rpt	classifierlock [f4b60a4e0310:6] | Stores the successful lock sample in owner+12Ch. The later handle queries gate the mode and visibility bit separately. An unsuccessful lock skips this store.
 0643AC38	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+0643AE27	line_rpt	tilecascade [959c7f11bc8c:17] | When the gated auxiliary path is active read owner+7E. A zero ID leaves the previous slot in place.
+0643AE32	line_rpt	tilecascade [959c7f11bc8c:18] | Read the auxiliary pointer at +270 even when null. City123 selected a null pointer on UnifiedClearRaster.
+0643AE48	line_rpt	tilecascade [959c7f11bc8c:19] | Store the changed pointer in context+39C0 indexed by the semantic word shifted right two. A null value clears the slot.
 0643B3B8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0643B92C	line_rpt	ReadHairTileExtentBackingForState. Static inference from stock code. +30 selection depends on mask/fallback; guards dependent 0643B983, not evidence that a command was sent. Source: target/handoff-hairA2.md.
 0643BA40	line_rpt	planezero [06659c42a4ec:5] | Owner+A4 nonzero selects the slot. Pass BE7EF20, BE846A0 shifted by 6 and stride 16 to 00090C10 for classifier plane semantic 277A0A74. City95 count zero takes the clear arm.
@@ -236221,6 +236238,7 @@ va	kind	text
 064527EF	line_rpt	world66t [17d466869b90:15] | Load a wrapper from 0BE85BA8 plus eight times the bank index. See 02F2DC2D and 02F2DCDE.
 064527F9	line_rpt	world66t [17d466869b90:16] | Row +61B8h receives the factory wrapper. 00930E30 reads its backing for semantic 78262FB4. This CPU store does not establish a GPU write.\nworld72zco [997d0ed2928b:13] Role/alias: PublishCascadeDepthBankWrapper. | Select 0BE85980+228h+8*bank for scene +61B8, +240h for companion +61C0. Copy 216 bytes of bank views at +61C8.
 06452800	line_rpt	world66t [17d466869b90:17] | Load companion from 0BE85BC0 plus eight times the bank index.
+06452816	line_rpt	tilecascade [959c7f11bc8c:8] | Select between BE85BF8 and BE85CD0 for the 216 byte copy to scene+61C8 at 06452826.
 0645281A	line_rpt	world66t [17d466869b90:18] | Row +61C0h receives the companion before the D8h byte copy at +61C8h.
 06452826	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06452E27	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -319500,6 +319518,8 @@ va	kind	text
 085267B2	line_rpt	call libkernel/libkernel sceKernelDeleteSema, NID R1Jvn8bSCW8, target ELF VA 0x8f67610
 085267F0	line_rpt	ResolveResourcePointersWithNullFallback. Writes the binding pointer array. A present record supplies its pointer at offset 0x18. The fallback allocation covers missing records.\nr35-r41: Role alias CopyRetailSlotTablesForShBind: Inference (static r41-h1): table copy reached from 002EC680 (call 002EC861): reads views from DCB-relative -0x125D0 (ctx+0x40) / -0xEC50 (ctx+0x39C0) and copies [view+0x18] words (sites 08526913/08526969/085269BA/08526A0B, guarded by READ-SLOT). [r41-h1; static] [ida-queue-r41-h1.json] [kept existing name ResolveResourcePointersWithNullFallback]
 08526977	line_rpt	tileconstants [fbf81fe5e091:22] | C0 null pointer at context+40+8*slot selects 32 zero bytes from VEX zero at 08526945. Disabled water gates at 00928B6A leave inherited slots untouched.
+085269FA	line_rpt	tilecascade [959c7f11bc8c:20] | Load the class one slot relative to context+12610 minus EC50. A null pointer selects a zero descriptor.
+08526A19	line_rpt	tilecascade [959c7f11bc8c:21] | Write 32 bytes including the all zero value from 085269E7 on the null branch. CS123 D122 reflects a sampled image.
 08526A9B	line_rpt	select_null_resource_fallback_8526A9B. Selects the fallback pointer or the record pointer at offset 0x18 and writes the result in the indexed output slot. The subsequent GPU consumer is unverified.
 08526B5C	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 08526C9B	line_rpt	call libkernel/libkernel sceKernelUsleep, NID 1jfXLRVzisc, target ELF VA 0x8f670e0

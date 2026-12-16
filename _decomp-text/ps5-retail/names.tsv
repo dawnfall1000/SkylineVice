@@ -15536,8 +15536,12 @@ va	name	kind
 0092F7D5	call_sceKernelWaitSema_92f7d5	code
 0092F7E0	BindWaterSurfaceTextureAndState	function
 0092F9E2	LoadDirectFrameSampleId	code
+0092FD94	TestClassifierSceneDepthGate	code
 0092FE51	ReadRetailPackedColorStorageCompanion	code
+0092FF32	LoadClassifierSceneDepthId	code
+0092FF3F	SelectClassifierSceneDepth	code
 009304D9	ReadRetailPackedColorStorageCompanionAlternate	code
+009305C7	SelectAlternateClassifierSceneDepth	code
 00930790	ReleaseAndSetSlotRecordGroupAcbBound	function
 009308D0	ReplaceLegacyConstantSlotRefAndRelease	function
 009309F9	call_sceKernelWaitSema_9309f9	code
@@ -47150,7 +47154,11 @@ va	name	kind
 01BC7318	PrimTexfamilyStandaloneBodyReturn	code
 01BC7390	BuildPairedMipViewTargetBank	function
 01BC73A4	reference___stack_chk_guard_1bc73a4	code
+01BC746E	SetCascadeMaskLifetime	code
 01BC74B0	G4_keyed_image_R16G16_mip8_site	code
+01BC74D1	PublishCascadeMaskPrimary	code
+01BC751B	SelectCascadeMaskShortRange	code
+01BC7558	PublishCascadeMaskShortView	code
 01BC760E	CallCreateC16FirstStorageMipAlias	code
 01BC787C	G4_keyed_image_R16_mip3_site	code
 01BC798B	call___stack_chk_fail_1bc798b	code
@@ -69398,6 +69406,10 @@ va	name	kind
 02996441	reference___stack_chk_guard_2996441	code
 02996468	DeclareRow180Effect_02996468	code
 029964A1	AllocateCascadeClassifierIndirectArguments	code
+02996703	LookupClassifierSceneDepth	code
+0299671A	SaveClassifierSceneDepthId	code
+02996788	LookupClassifierAuxSample	code
+029967A5	SaveClassifierAuxSampleId	code
 0299691F	ResolveRetailTintedShadowWritableSemantic	code
 02996928	StoreRetailTintedShadowWritableSemantic	code
 02996A1B	SeedShadowClassifierFeedbackScalar	code
@@ -78696,6 +78708,8 @@ va	name	kind
 02F2DEE7	CreateCascadePrepassDepthTarget	code
 02F2EB84	CreateCascadeSeededVertexRoot	code
 02F2EB89	SeededUniformCascadeReturn	code
+02F2F0B3	CreateFirstCascadeMaskBank	code
+02F2F0D3	CreateSecondCascadeMaskBank	code
 02F2F29A	reference___stack_chk_guard_2f2f29a	code
 02F2F31B	call_memset_2f2f31b	code
 02F2F467	call_scePthreadSelf_2f2f467	code
@@ -170727,6 +170741,9 @@ va	name	kind
 0643AB51	PublishShadowClassifierFeedbackScalar	code
 0643AC38	call___stack_chk_fail_643ac38	code
 0643AC90	DispatchCascadeShadowClassifierWork	function
+0643AE27	TestClassifierAuxSampleId	code
+0643AE32	ReadClassifierAuxSample	code
+0643AE48	PublishClassifierAuxSample	code
 0643B3A0	DispatchCascadeShadowClassifierLightBounds	function
 0643B3B8	reference___stack_chk_guard_643b3b8	code
 0643B92C	ReadHairTileExtentBackingForState	code
@@ -170895,6 +170912,7 @@ va	name	kind
 064527EF	SelectRetailCascadeDepthBank	code
 064527F9	PublishRetailCascadeSceneRoot	code
 06452800	SelectRetailCascadeDepthCompanion	code
+06452816	ChooseCascadeMaskBank	code
 0645281A	PublishRetailCascadeSceneCompanion	code
 06452826	call_memcpy_6452826	code
 06452E27	call_memcpy_6452e27	code
@@ -233579,6 +233597,8 @@ va	name	kind
 085267B2	call_sceKernelDeleteSema_85267b2	code
 085267F0	ResolveResourcePointersWithNullFallback	function
 08526977	StoreNullSampledImageDescriptor	code
+085269FA	ReadClassOneImageRecord	code
+08526A19	WriteClassOneImageDescriptor	code
 08526A9B	select_null_resource_fallback_8526A9B	code
 08526AE0	EmitDcbCondExecJumpPatch	function
 08526B5C	call_memcpy_8526b5c	code

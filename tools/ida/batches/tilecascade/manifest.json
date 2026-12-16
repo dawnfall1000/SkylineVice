@@ -1,0 +1,412 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "953bf0876c588cfd1fffa7f99823f59eda8845af",
+  "sources": {
+    "959c7f11bc8c": [
+      "docs/engine/boundary-coverage/live-anykyty/tilecascade-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0092FD94",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9649556,
+      "stock": "48833dc40c5a0b004c8d2ddd5b550b0f",
+      "requests": [
+        {
+          "name": "TestClassifierSceneDepthGate",
+          "comment": "Test BED0A60 before the primary scene depth binding. The parallel arm tests it at 00930423.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092FF32",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9649970,
+      "stock": "410fb7878a0000004885c0744a488b0d",
+      "requests": [
+        {
+          "name": "LoadClassifierSceneDepthId",
+          "comment": "Read owner+8A from the BE846A8 owner. Use the upper bits as the sampled slot.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092FF3F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9649983,
+      "stock": "488b0d2aa55e0b4189c641c1ee02488b",
+      "requests": [
+        {
+          "name": "SelectClassifierSceneDepth",
+          "comment": "Follow BF1A470 through +8 and +28. Publish the scene 19 sampled record at 0092FF5C for B529.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "009305C7",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9651655,
+      "stock": "488b0da29e5e0b4189c641c1ee02488b",
+      "requests": [
+        {
+          "name": "SelectAlternateClassifierSceneDepth",
+          "comment": "Second arm of 0092F9B0 follows the same scene 19 wrapper. Publish at 009305E4.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC746E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29144174,
+      "stock": "bf36007b0031f64531c9c1e80341d1ed",
+      "requests": [
+        {
+          "name": "SetCascadeMaskLifetime",
+          "comment": "Key 007B0036 spans passes 54 through 123. Request eight levels of format 23 and one layer at the 01BC74B0 root call.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC74D1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29144273,
+      "stock": "4c89334c8d45b0c5f857c0488d4d82bf",
+      "requests": [
+        {
+          "name": "PublishCascadeMaskPrimary",
+          "comment": "Write the primary wrapper at bank offset zero. CS123 B499 reads scene+61C8 in the opposite bank when active.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC751B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29144347,
+      "stock": "c5f81005ed35ef074c897350c745c0ff",
+      "requests": [
+        {
+          "name": "SelectCascadeMaskShortRange",
+          "comment": "Range 09ABAB10 selects four levels for a separate alias of the eight level primary.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC7558",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29144408,
+      "stock": "48894348488b4350488b93a000000048",
+      "requests": [
+        {
+          "name": "PublishCascadeMaskShortView",
+          "comment": "Save the alias at bank+48. The scene copy puts this at +6210, distinct from B499 at +61C8.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02996703",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 43624195,
+      "stock": "bf39a4241a31f666894376e8cd460000",
+      "requests": [
+        {
+          "name": "LookupClassifierSceneDepth",
+          "comment": "Lookup 1A24A439 in class zero. Both classifier stages sample scene 19 through this semantic when BED0A60 is set.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0299671A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 43624218,
+      "stock": "6689838a000000e8ba460000bf255c86",
+      "requests": [
+        {
+          "name": "SaveClassifierSceneDepthId",
+          "comment": "Save AX at owner+8A. A zero word retains the previous slot.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02996788",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 43624328,
+      "stock": "bf9d53b5b6be010000006689437ce845",
+      "requests": [
+        {
+          "name": "LookupClassifierAuxSample",
+          "comment": "Class one lookup of B6B5539D. CS123 consumes D122 as a float sampled image at USER2+110.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:15"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "029967A5",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 43624357,
+      "stock": "6689437ee832460000bf4ef4b1f1be01",
+      "requests": [
+        {
+          "name": "SaveClassifierAuxSampleId",
+          "comment": "Store AX at owner+7E for the auxiliary binding in 0643AC90.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:16"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02F2F0B3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 49492147,
+      "stock": "e8d882c9fe8b7b4c8bb334010000488d",
+      "requests": [
+        {
+          "name": "CreateFirstCascadeMaskBank",
+          "comment": "Call 01BC7390 with bank zero at BE85BF8. The first pointer is the primary sample wrapper.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02F2F0D3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 49492179,
+      "stock": "e8b882c9fe8bb340010000448b83f801",
+      "requests": [
+        {
+          "name": "CreateSecondCascadeMaskBank",
+          "comment": "Call 01BC7390 with bank one at BE85CD0. Both banks share the eight level allocation recipe.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643AE27",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105115175,
+      "stock": "410fb754247e4885d2742f488bb07002",
+      "requests": [
+        {
+          "name": "TestClassifierAuxSampleId",
+          "comment": "When the gated auxiliary path is active read owner+7E. A zero ID leaves the previous slot in place.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:17"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643AE32",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105115186,
+      "stock": "488bb07002000089d7c1ef024839b4fb",
+      "requests": [
+        {
+          "name": "ReadClassifierAuxSample",
+          "comment": "Read the auxiliary pointer at +270 even when null. City123 selected a null pointer on UnifiedClearRaster.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:18"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643AE48",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105115208,
+      "stock": "4889b4fbc039000080e203be10000000",
+      "requests": [
+        {
+          "name": "PublishClassifierAuxSample",
+          "comment": "Store the changed pointer in context+39C0 indexed by the semantic word shifted right two. A null value clears the slot.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:19"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06452816",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105211926,
+      "stock": "480f45f048898a70320000bad8000000",
+      "requests": [
+        {
+          "name": "ChooseCascadeMaskBank",
+          "comment": "Select between BE85BF8 and BE85CD0 for the 216 byte copy to scene+61C8 at 06452826.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "085269FA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139635194,
+      "stock": "4d8b84d6b013ffff498d14ff4d85c074",
+      "requests": [
+        {
+          "name": "ReadClassOneImageRecord",
+          "comment": "Load the class one slot relative to context+12610 minus EC50. A null pointer selects a zero descriptor.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:20"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08526A19",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139635225,
+      "stock": "c5fc11020fb6560dffc04983c50439d0",
+      "requests": [
+        {
+          "name": "WriteClassOneImageDescriptor",
+          "comment": "Write 32 bytes including the all zero value from 085269E7 on the null branch. CS123 D122 reflects a sampled image.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "959c7f11bc8c:21"
+          ]
+        }
+      ]
+    }
+  ]
+}
