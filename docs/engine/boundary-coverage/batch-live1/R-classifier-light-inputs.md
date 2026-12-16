@@ -950,3 +950,11 @@ City137 reached all six classifier dispatches. Reveal still lacked nine inputs. 
 Mounted tiled_lighting CS2702 computes group*64+lane, compares against s2 and stores zero for each selected word. The equivalent Vulkan fill spans exactly count*4 bytes. The recording retains the allocation and writer, orders prior uses before transfer and exposes transfer writes to shader use. The weak receipt alone cannot establish completion. The deferred G-buffer pass 2 and AF2A0 lists remain separate.
 
 City138 stopped at the first job 74 identity check. The census key 349bd8bfbfd3d872 identifies the program. The independently hashed 272 code bytes give dc58ddd3c7230a6b. City139 checks length and code hash and tests rejection of the program key.
+
+## City140 and City141 transform order
+
+City139 recorded 115,200 eye flags and reached the reveal descriptor checks. The two remaining lookup failures were distinct. 0299A98D stores 78262FB4 into C0369E8 and 00931162 loads it for B261. The adjacent C0369EA selects B498 for another texture. The sampled skin record is the child+28 alias, separate from the direct writer registry. Use the sampled binding's suballocation offset, range and lease.
+
+City140 stopped earlier. Object 10350a31e0 in slices 0 and 3 had +374 flags 9452. Missing embedded draws for views 201 and 208 prevented the CS131 receipt. The classifier then found 814466D0 mips 1 through 7 unwritten. The [callback sites](../live-anykyty/pose141-names.tsv) select proxy vtable+B8 and +C0 with bit 7 clear. A38C768 resolves 028A9980 and 0634FF60. Both decode the packed XY and Z scales before composing the model pose. Bit 7 set keeps the inline matrices. A rotated-pose fixture distinguishes the orders.
+
+City141 recorded 139, 52, 259 and 229 caster draws. The first +1A8 witness used the inline path with 32 poses and two draws. It does not prove a live virtual pair. At epoch 1323 all six classifier dispatches recorded and the reveal audit reported no missing inputs. The first CS137 packet still failed. USER2+50 defaulted to Float for the R32_UINT flags and push fields 7 and 8 lacked their byte strides. Seed Uint only for A-table 72161051 at that path. The validated flag and skin allocations supply strides 4 and 32. The sampled presentation still showed loading art. Caster exclusions 1-6423 remained enabled.

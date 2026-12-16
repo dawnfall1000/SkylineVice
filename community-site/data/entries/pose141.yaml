@@ -1,0 +1,63 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/pose141-names.tsv
+- id: site.read-embedded-caster-current-transform
+  name: ReadEmbeddedCasterCurrentTransform
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063433C0"
+    id: fn.draw-compound-proxy-embedded-block
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06343871"
+  use:
+    role: Reads the current transform for an embedded caster.
+    inputs: With bit 7 clear at proxy+374, the B8 callback reads the packed matrix at proxy+40.
+    outputs: The decoded 64-byte matrix feeds current pose composition.
+  evidence:
+    level: static
+
+- id: site.read-embedded-caster-previous-transform
+  name: ReadEmbeddedCasterPreviousTransform
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063433C0"
+    id: fn.draw-compound-proxy-embedded-block
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0634392B"
+  use:
+    role: Reads the previous transform for an embedded caster.
+    inputs: With bit 7 clear at proxy+374, the C0 callback reads the packed matrix at proxy+80.
+    outputs: The decoded 64-byte matrix feeds previous pose composition.
+  evidence:
+    level: static
+
+- id: site.create-rotating-skin-scene-table
+  name: CreateRotatingSkinSceneTable
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x02992300"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02992389"
+  use:
+    role: Allocates the rotating skin table used by shadow reveal.
+    inputs: Two rows, each with 2047 records of 32 bytes, and semantic B2D1C3BC.
+    outputs: The C37C600 owner supplies the selected child and its sampled view at +28.
+  evidence:
+    level: static

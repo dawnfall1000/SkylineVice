@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+02992389	CreateRotatingSkinSceneTable	02992389	ELF_BYTES_MATCH	PASS
+06343871	ReadEmbeddedCasterCurrentTransform	06343871	ELF_BYTES_MATCH	PASS
+0634392B	ReadEmbeddedCasterPreviousTransform	0634392B	ELF_BYTES_MATCH	PASS

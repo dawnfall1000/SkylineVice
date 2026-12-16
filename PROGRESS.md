@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-16 — City140–141 [Embedded pose order and reveal packet](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city140-and-city141-transform-order)
+- Corrected B261 and sampled skin lookup. City140 missed two embedded views. Added pre-pose decoding for the two verified transform methods. 495 tests passed, 9 ignored.
+- City141 recorded 679 caster draws and six classifier dispatches. Reveal resolved all inputs but rejected CS137 numeric type and strides. Sampled present at 1323 still showed loading art.
+- Three canonical sites and community use records added. 14,792 entries, 244 reviewed, 3,320/5,116 isolated. Caster exclusions 1–6423 enabled.
+
 ### 2026-12-16 — City138–139 [Reveal inputs](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city138-reveal-inputs)
 - Corrected the CS2702 program-key mismatch after City138. City139 recorded a 460,800-byte Job 74 clear in frame 1259. The sampled world route presented that generation. Visible gameplay remains unverified.
 - Reveal reported two outstanding inputs, the B261 cascade semantic and the sampled skin record. No reveal dispatch or PO-13 evaluation claimed. Caster exclusions 1–6423 remained enabled.

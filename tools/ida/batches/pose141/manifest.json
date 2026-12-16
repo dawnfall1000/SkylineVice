@@ -1,0 +1,72 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "9964222d6ccaacfbe9bac99eaae66f77409f4b6f",
+  "sources": {
+    "247c4a50e9c5": [
+      "docs/engine/boundary-coverage/live-anykyty/pose141-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "02992389",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 43606921,
+      "stock": "e8d2d75a004883c42084c0752a64488b",
+      "requests": [
+        {
+          "name": "CreateRotatingSkinSceneTable",
+          "comment": "02992334 stores B2D1C3BC at C37C5EA. C37C600 owns two rows with 2047 records of 32 bytes each passed to 02F3FB60. 00933B32 selects the child and reads its sampled alias at +28.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "247c4a50e9c5:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06343871",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104102001,
+      "stock": "ff90b8000000e996000000488b8538ff",
+      "requests": [
+        {
+          "name": "ReadEmbeddedCasterCurrentTransform",
+          "comment": "0634385E bit 7 clear at proxy+374 selects vtable+B8. A38C768 resolves 028A9980. Decode packed scale of proxy+40 into the first 64 bytes before applying the model pose. City140 selected flags 9452.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "247c4a50e9c5:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0634392B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104102187,
+      "stock": "ff90c0000000eb20c5fe6f8380000000",
+      "requests": [
+        {
+          "name": "ReadEmbeddedCasterPreviousTransform",
+          "comment": "06343915 bit 7 clear at proxy+374 selects vtable+C0. A38C768 resolves 0634FF60. Decode proxy+80 before previous pose composition. Bit 7 set copies inline rows at 06343933.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "247c4a50e9c5:3"
+          ]
+        }
+      ]
+    }
+  ]
+}

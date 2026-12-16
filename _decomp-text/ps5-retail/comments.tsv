@@ -113583,6 +113583,7 @@ va	kind	text
 02992180	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 029922E0	line_rpt	r108 [symtab] symtab: sv-prim/src/startup_prim_misc.rs: CountStorePedConstant3SecondaryReturn
 029922F7	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+02992389	line_rpt	pose141 [247c4a50e9c5:4] | 02992334 stores B2D1C3BC at C37C5EA. C37C600 owns two rows with 2047 records of 32 bytes each passed to 02F3FB60. 00933B32 selects the child and reads its sampled alias at +28.
 029923BE	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 029923C7	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
 02992514	line_rpt	r53: r50-r3: native owner (skylinevice_prepare_startup_ped_skin_processing) resumes here; 02992519 stores AX (result of the skipped 029AADE0 lookup 240D4738) into the eighth semantic cell PE 0C38AB10. Thunk now returns that cell in EAX. Inference from thunk+Rust PROCESSING_PARAMS. | [ida-queue-r50-r3.json]
@@ -234520,6 +234521,8 @@ va	kind	text
 063433B4	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 063433D4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0634368A	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+06343871	line_rpt	pose141 [247c4a50e9c5:2] | 0634385E bit 7 clear at proxy+374 selects vtable+B8. A38C768 resolves 028A9980. Decode packed scale of proxy+40 into the first 64 bytes before applying the model pose. City140 selected flags 9452.
+0634392B	line_rpt	pose141 [247c4a50e9c5:3] | 06343915 bit 7 clear at proxy+374 selects vtable+C0. A38C768 resolves 0634FF60. Decode proxy+80 before previous pose composition. Bit 7 set copies inline rows at 06343933.
 0634398F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 063439B8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06343FFE	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00

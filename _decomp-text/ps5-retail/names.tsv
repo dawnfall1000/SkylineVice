@@ -69299,6 +69299,7 @@ va	name	kind
 02992180	reference___stack_chk_guard_2992180	code
 029922E0	CountStorePedConstant3SecondaryReturn	code
 029922F7	call___stack_chk_fail_29922f7	code
+02992389	CreateRotatingSkinSceneTable	code
 029923C7	call_scePthreadSelf_29923c7	code
 029923F0	InitPedSkinProcessingEffect	function
 02992514	ped_skin_processing_lookup_resume_stores_ax	code
@@ -169257,6 +169258,8 @@ va	name	kind
 063433B4	call___stack_chk_fail_63433b4	code
 063433C0	DrawCompoundProxyEmbeddedBlock	function
 063433D4	reference___stack_chk_guard_63433d4	code
+06343871	ReadEmbeddedCasterCurrentTransform	code
+0634392B	ReadEmbeddedCasterPreviousTransform	code
 0634398F	reference___stack_chk_guard_634398f	code
 063439B8	reference___stack_chk_guard_63439b8	code
 06343FFE	call___stack_chk_fail_6343ffe	code
