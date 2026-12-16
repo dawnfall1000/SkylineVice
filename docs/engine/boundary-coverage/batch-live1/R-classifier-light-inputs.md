@@ -837,3 +837,37 @@ the E3D1C30 default in classifier_shared.rs. The failing log does not
 distinguish those routes. The named stop precedes proof of submission,
 GPU completion or correct base contents. Caster stages 1-6423 stayed
 disabled for this diagnostic boot.
+
+## City134 carried casters
+
+City133 recorded 104 draws on slice 3. Two requests on the same carried
+object kept the atlas incomplete (mask 7). The kind 0 draw selected
+trunk_wind pass 33. Its direct VS6680 has USER[10] bit 28 clear, no
+queue descriptors, samplers 30/31/32/34, ripple fields 14/26, plane 25,
+and image bank/count 9/35. The [direct binder](../../../../crates/skylinevice-arena-host/src/prim/native_geometry/ordinary_storage.rs)
+keeps the existing model transform and resolves wind resources with the
+original proxy key. The indirect variant keeps its separate relocations.
+
+On kind 3 the same object's 0x152310851850 has bit 18 set. At 06344139
+the +E8 selector 01914620 takes the nonzero arm. The [state pair](../../../../tools/ida/batches/casterscope/README.md)
+selected by 011E66E0 provides row 15 during the fourth slice draw at
+06344466 and row 14 after it, including on an omitted draw. The stencil
+reference is separate. This applies to input 1, jobs 23 through 26 with
+no pass override. The input 64 path stays separate.
+
+City134 reached a different list population at epoch 1424. Kind 3 went
+through to trees_standard_wind technique 18, variation zero, pass 22,
+VS6470 and PS6422. Its missing direct wind resources and proxy 063540A0
+on slices 0 and 3 left a mask of 6. The slice counts cannot be compared
+as a speed measurement. The test did not establish a completed trunk
+draw. CS131 still requires all four depth slices. Both the CS132 loop
+and CS136 mip tail depend on earlier writes.
+
+The aggregate preflight identified only one missing external scene
+input. CS123 USER[0]+3C0 selected the active +61C8 wrapper 10185A9CC0
+with backing 10185BD800, record 10185BD860, R16G16_UNORM, eight levels.
+Its mips 1 through 7 lacked tracked contents. The same backing appears
+in the cascade processing views. At PC 1A50 CS123 queries dimensions,
+then computes a footprint LOD at 1A70..1AA8. The four explicit samples
+at 1AD4..1AF4 consume it. Preserve all levels and require the complete
+producer before dispatching.

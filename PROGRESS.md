@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Density shadow](tools/ida/batches/densitybank/README.md) verified all 20 items on reopen and refreshed eight query copies. Zword revision 126.
-- **Latest native boot** City133 skipped caster stages 1-6423 with report-only heartbeat. Job 36 recorded three dispatches. MainView cleared C6F8AAEE and stopped at 814466D0 mip 1 layer 0. No GPU completion or visible world frame established.
+- **Canonical IDA** [Carried caster scope](tools/ida/batches/casterscope/README.md) verified all eight entries on reopen and refreshed eight query copies. Zword revision 127.
+- **Latest native boot** City134 with caster stages 1-6423 skipped and report-only heartbeat. CS123 selected the active +61C8 cascade mask. Only 814466D0 missed scene contents, at mips 1 through 7. CS131 depth receipt mask 6.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,304/5,116 (64.58%) PE isolation on the reviewed City133 pair, 1,812 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,776 anchored entries.
+- **Coverage** 3,308/5,116 (64.66%) PE isolation on the reviewed City134 pair, 1,808 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,783 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Trace the CS123 cascade bank at +61C8 or its E3D1C30 fallback to the writer for 814466D0. Preserve explicit LOD. Recover CS1290 and preceding density passes, CS2707 reveal, A446 and F8, CS131 slice 3 and the PO-13 working tuple.
+- **Next** Finish range 54 compound 063540A0 and carried tree VS6470/PS6422 inputs, then verify CS131 through CS136 on the +61C8 backing. Recover CS1290 and preceding density passes, CS2707 reveal, A446 and F8, and the PO-13 working tuple.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City134 [Carried casters](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city134-carried-casters) and [configured extent](docs/design/renderer-coverage.md#city134-configured-dimensions)
+- Direct VS6680 wind inputs and scoped kind 3 state landed. The new list population reached trees_standard_wind pass 22. Compound 063540A0 appeared on slices 0 and 3. Classifier scene preflight isolated one incomplete eight-level mask.
+- 365 host and 42 census tests passed. Stage gates passed. Four verified CPU calls raised isolation to 3,308/5,116. Public renderer and index hashes matched the rebuilt site at 77135c1e0.
 
 ### 2026-12-16 — City133 [Density recording](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city131-density-shadow-mips) and [viewport guards](docs/design/renderer-coverage.md#city133-viewport-guards)
 - Enabled optional linear compute derivatives. Job 36 recorded CS1288 and CS1291 twice at epoch 1156. Six classifier stages prepared. Next stop at USER[0]+3C0, semantic 814466D0, mip 1 layer 0.
