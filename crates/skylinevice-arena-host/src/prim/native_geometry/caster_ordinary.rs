@@ -7,7 +7,7 @@ mod carried_pass;
 use super::*;
 use crate::{
     native_geometry::{
-        mesh_route, meshlet_capture, world_material::FixedState,
+        mesh_route, meshlet_capture, world_material::{FixedChanges, FixedState},
         world_select::{AdmittedProfileKeys, OwnedEffect},
     },
     native_mainview::{job, services},
@@ -60,6 +60,66 @@ fn needs_pose(m: &dyn TitleMemory, outer: usize) -> Result<bool> {
         }
     }
     Ok(false)
+}
+
+// 06344139..063441D5 saves the +E8 selector for the carried kind-3 path.
+// For this method the selector is one even when the member list is empty.
+fn kind3_scope(
+    m: &dyn TitleMemory,
+    tls: usize,
+    obj: usize,
+    p: DrawParams,
+    bits: u64,
+    pass: u64,
+) -> Result<Option<[FixedChanges; 2]>> {
+    ensure!(
+        p.input == 1 && (23..=26).contains(&p.job) && pass == 0,
+        cascade_draw::MissingDraw(format!(
+            "carried kind 3 input={} job={} pass={pass:x}", p.input, p.job
+        ))
+    );
+    let vtable = m.u64_at(obj)? as usize;
+    ensure!(
+        vtable != 0 && m.u64_at(vtable.checked_add(0xe8).context("carried selector")?)? as usize
+            == m.global(0x0191_4620),
+        cascade_draw::MissingDraw("carried kind 3 selector".into())
+    );
+    // 06344432..06344466 invokes 062F4FA0 only for object+125 bit 2.
+    if bits & (1 << 18) == 0 {
+        return Ok(None);
+    }
+    let lane = usize::from(m.u8_at(tls.checked_sub(0x144).context("carried TLS lane")?)?);
+    let code = m.u32_at(m.global(0x0be8_5b68) + 4 * lane)?;
+    if code & 16 == 0 {
+        return Ok(None);
+    }
+    let row = |index: usize| -> Result<FixedChanges> {
+        let at = m.global(0x0be8_5b08) + 6 * index;
+        Ok(FixedChanges {
+            color: Some(m.u16_at(at)?),
+            depth: Some(m.u16_at(at + 2)?),
+            raster: Some(m.u8_at(at + 4)?),
+            stencil: None,
+        })
+    };
+    let even = (code & 14) as usize;
+    // Read both rows before mutating fixed state. 0634464D..063446F9
+    // reapplies the even row and leaves the current stencil untouched.
+    Ok(Some([row(even + 1)?, row(even)?]))
+}
+
+fn with_carried_state<T>(
+    fixed: &mut FixedState,
+    scope: Option<[FixedChanges; 2]>,
+    draw: impl FnOnce(&mut FixedState) -> Result<T>,
+) -> Result<T> {
+    let Some([enter, restore]) = scope else {
+        return draw(fixed);
+    };
+    depth_fixed::advance(fixed, &enter);
+    let result = draw(fixed);
+    depth_fixed::advance(fixed, &restore);
+    result
 }
 
 // 06344070 -> 0031E420. The outer proxy tests its own mask, then
@@ -119,8 +179,7 @@ fn carried_draw(
             && hook == 0
             && bits & ((1 << 36) | 0x200) == 0
             && mode != 5
-            && matches!(p.input, 1 | 64)
-            && p.kind == 0
+            && matches!((p.input, p.kind), (1, 0 | 3) | (64, 0))
             && p.flags & 32 == 0
             && bits & 0x44000 != 0x44000,
         cascade_draw::MissingDraw(format!(
@@ -302,6 +361,34 @@ pub(crate) fn record(
     fixed: &mut FixedState,
     target: &(u64, NativeBinding),
 ) -> Result<Outcome> {
+    let bits = m.u64_at(obj + 0x123)?;
+    let pass = m.u64_at(tls - 0xe8)?;
+    let scope = if carried && p.kind == 3 {
+        kind3_scope(m, tls, obj, p, bits, pass)?
+    } else {
+        None
+    };
+    with_carried_state(fixed, scope, |fixed| {
+        record_inner(ctx, projection, raw, m, tls, obj, p, carried, stage, capture, fixed, target, bits, pass)
+    })
+}
+
+fn record_inner(
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+    projection: Option<&job::DepthProjection>,
+    raw: [f32; 6],
+    m: &dyn TitleMemory,
+    tls: usize,
+    obj: usize,
+    p: DrawParams,
+    carried: bool,
+    stage: ListStage,
+    capture: &mut ListCapture,
+    fixed: &mut FixedState,
+    target: &(u64, NativeBinding),
+    bits: u64,
+    pass: u64,
+) -> Result<Outcome> {
     let image = services::job_env()?.image;
     let state = sv_frame::thread_render_state::current().context("missing model state")?;
     let current_profile = m.u8_at(state + 0x125d2)?;
@@ -309,9 +396,7 @@ pub(crate) fn record(
     ensure!(drawable != 0, "missing drawable");
     let lane = (p.flags as u32 & 31).trailing_zeros();
     let selector = m.u32_at(tls - 0x12d0)?;
-    let bits = m.u64_at(obj + 0x123)?;
     let callback = m.u64_at(tls - 0x12c8)?;
-    let pass = m.u64_at(tls - 0xe8)?;
     if p.input == 32 && caster_pass::skinned_lane(m, obj, drawable, lane)? {
         return Ok(Outcome::Empty);
     }
@@ -703,6 +788,69 @@ pub(super) fn record_prepared(
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    const CARRIED_BITS: u64 = 0x1523_1085_1850;
+    const OBJ: usize = 0x10000;
+    const TLS: usize = 0x30000;
+    const CODE: u32 = 0x0be8_5b68 + 4 * 3;
+
+    fn carried_fixture() -> Result<(FakeMemory, DrawParams)> {
+        let mut m = FakeMemory::default();
+        m.put_u64(OBJ, 0x20000)?;
+        m.put_u64(0x200e8, m.g(0x0191_4620) as u64)?;
+        m.put_u8(TLS - 0x144, 3)?;
+        m.put_u32(m.g(CODE), 0x12 + 4 * 3)?;
+        let at = m.g(0x0be8_5b08) + 6 * 14;
+        m.write(at, &[1, 2, 3, 4, 5, 0xff, 6, 7, 8, 9, 10, 0xff])?;
+        let p = DrawParams {
+            job: 26, slice: 3, lod: 0, flags: 2, lane: u16::MAX, input: 1, kind: 3,
+            view: 0, view_kind: 0x208, queue_view: 0, key_low: 0, key_high: 0,
+            preserved: [0, 1, 1], batch_bit10: 0, batch_bit11: 0, batch_any_c: 0,
+        };
+        Ok((m, p))
+    }
+
+    #[test]
+    fn carried_slice_three_restores_even_row_and_keeps_stencil_on_failure() -> Result<()> {
+        let (m, p) = carried_fixture()?;
+        for fail in [false, true] {
+            let scope = kind3_scope(&m, TLS, OBJ, p, CARRIED_BITS, 0)?;
+            let mut fixed = FixedState { stencil: Some(11), ..Default::default() };
+            let result = with_carried_state(&mut fixed, scope, |s| {
+                assert_eq!(*s, FixedState {
+                    color: Some(0x0706), depth: Some(0x0908), raster: Some(10), stencil: Some(11),
+                });
+                s.stencil = Some(12);
+                s.color = None;
+                anyhow::ensure!(!fail, "draw failed");
+                Ok(())
+            });
+            assert_eq!(result.is_err(), fail);
+            assert_eq!(fixed, FixedState {
+                color: Some(0x0201), depth: Some(0x0403), raster: Some(5), stencil: Some(12),
+            });
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn carried_kind_three_requires_shadow_selector_without_override() -> Result<()> {
+        let (mut m, p) = carried_fixture()?;
+        for job in 23..=26 {
+            assert!(kind3_scope(&m, TLS, OBJ, DrawParams { job, ..p }, CARRIED_BITS, 0)?.is_some());
+        }
+        for other in [DrawParams { job: 22, ..p }, DrawParams { job: 27, ..p }, DrawParams { input: 64, ..p }] {
+            assert!(kind3_scope(&m, TLS, OBJ, other, CARRIED_BITS, 0).is_err());
+        }
+        assert!(kind3_scope(&m, TLS, OBJ, p, CARRIED_BITS, 1).is_err());
+        assert!(kind3_scope(&m, 0, OBJ, p, CARRIED_BITS & !(1 << 18), 0)?.is_none());
+        m.put_u32(m.g(CODE), 14)?;
+        assert!(kind3_scope(&m, TLS, OBJ, p, CARRIED_BITS, 0)?.is_none());
+        m.put_u64(0x200e8, m.g(0x0191_4621) as u64)?;
+        assert!(kind3_scope(&m, TLS, OBJ, p, CARRIED_BITS, 0).is_err());
+        Ok(())
+    }
+
     #[test]
     fn execution_requires_a_flushed_nonfailed_list() {
         let mut list = ListCapture::default();
