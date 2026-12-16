@@ -448,3 +448,38 @@ digests and showed loading artwork. The first MV-14 batch still omitted all
 180 draws. Its repeated group of 145 draws reported 1,461 missing bindings
 across 24 slots. Follow the B628 volume producer and inspect the scene output
 through the post chain before attributing the artwork to a fade.
+
+## City117 tiled light volume
+
+The [canonical queue](../live-anykyty/tilevolume-names.tsv) matches the
+041FD97D call to 01BC6540 with the 041FD982 return, key 00500046,
+dimension 3, 13 slices, format 2A (R32_UINT), one mip and flags 88h.
+The planner registers a bare backing before 041FD9F9 publishes the
+wrapper at B9AAB60. The two readers verify the slot, wrapper +8 and
+child +28. The keyed owner requires the primary record at child +60,
+the creating site, key, actual 3D view and live generation. A null
+token at record +18 is valid on this path. Acquisition retains the
+lease and requires tracked contents for mip zero and layer zero.
+
+The separate writable view from 041FD9ED goes to B9AAB68. The main
+view declares access 85h at 036A72AE and updates the +39C0 table at
+036A7459 before 036A7605. The auxiliary path binds at 0091C95D before
+0091CB2D. Both dispatch grids round X and Y up in groups of eight
+with Z equal to one. Teardown releases the writable view first.
+A tracked layout can also follow first initialization. These static
+sites and the live sample resolution do not prove a dispatch wrote
+this frame's volume.
+
+Tiled fragment USER[4]+100h and CS124 USER[4]+150h both need unsigned
+components. CS124 uses light_live::balance_hints version 2 on its
+selected pipeline, including the textureless variant. The mounted
+graphics check verified the fragment route in all 199 linked pairs.
+The other 41 pairs still failed shader lowering.
+
+City117 reached MV-14 at epoch 1236. Comparing its first complete
+report to City116 with tools/census/tile_binding_delta.py matched
+145 draw occurrences. All 145 explicitly resolved B628, with no new
+or increased misses. The remaining 1,316 misses span 23 slots. The
+full first batch omitted 180 draws. CS124 no longer reported the B628
+failure but still rejected streamed light textures on the immutable
+sample route. The submitted capture at 1247 showed loading artwork.
