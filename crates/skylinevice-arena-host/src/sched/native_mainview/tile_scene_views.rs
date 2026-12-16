@@ -52,16 +52,17 @@ fn source(
         0xd60 => (0xdf57_c74c, 0x0b9a_aa78, Some(0x0b9a_aca0)),
         _ => return Ok(None),
     };
+    let selects = |id: u16| id != 0 && id >> 2 == key.slot;
+    if !selects(semantic(hash)) || !selects(m.u16_at(m.global(word))?) {
+        return Ok(None);
+    }
     // 00928B6A..8C30 leaves both slots untouched when either gate is off.
+    // For a null C0 slot, 08526945..08526977 writes 32 zero bytes.
     // An inherited record still has to match the current primary below.
     if matches!(byte, 0x9e0 | 0xd60) && matches!(value, Bound::Null)
         && (m.u8_at(m.global(0x0c16_711a))? != 1 || m.u8_at(m.global(0x0be7_780c))? & 1 == 0)
     {
-        return Ok(None);
-    }
-    let selects = |id: u16| id != 0 && id >> 2 == key.slot;
-    if !selects(semantic(hash)) || !selects(m.u16_at(m.global(word))?) {
-        return Ok(None);
+        return Ok(Some(Source::Empty));
     }
     // A missing chain cannot establish identity for an inherited record.
     // Leave it available to the regular record resolver.
@@ -249,7 +250,7 @@ mod tests {
     }
 
     #[test]
-    fn optional_water_views_only_reconstruct_nulls_when_both_gates_are_active() -> Result<()> {
+    fn optional_water_views_bind_empty_only_for_verified_disabled_nulls() -> Result<()> {
         for (byte, slot, hash, word, cell) in [
             (0x9e0, 495, 0x3dc9_802e, 0x0b9a_aa76, 0x0b9a_acf0),
             (0xd60, 496, 0xdf57_c74c, 0x0b9a_aa78, 0x0b9a_aca0),
@@ -273,20 +274,23 @@ mod tests {
                 m.put_u8(m.g(0x0be7_780c), mask)?;
                 assert_eq!(
                     source(&m, key, &Bound::Null, semantic)?,
-                    active.then_some(Source::View(0x1000, 0x2000, 0x2060))
+                    Some(if active { Source::View(0x1000, 0x2000, 0x2060) } else { Source::Empty })
                 );
                 assert_eq!(
                     source(&m, key, &Bound::record(0x2060), semantic)?,
                     Some(Source::View(0x1000, 0x2000, 0x2060))
                 );
                 assert!(source(&m, key, &Bound::record(0x2068), semantic)?.is_none());
+                assert!(source(&m, key, &Bound::Null, |_| id + 4)?.is_none());
+                m.write(m.g(word), &(id + 4).to_le_bytes())?;
+                assert!(source(&m, key, &Bound::Null, semantic)?.is_none());
+                m.write(m.g(word), &id.to_le_bytes())?;
             }
-            assert!(source(&m, key, &Bound::Null, |_| id + 4)?.is_none());
-            m.write(m.g(word), &(id + 4).to_le_bytes())?;
-            assert!(source(&m, key, &Bound::Null, semantic)?.is_none());
-            m.write(m.g(word), &id.to_le_bytes())?;
             m.put_u64(0x1008, 0)?;
             assert!(source(&m, key, &Bound::Null, semantic)?.is_none());
+            assert!(source(&m, key, &Bound::record(0x2060), semantic)?.is_none());
+            m.put_u8(m.g(0x0c16_711a), 0)?;
+            assert_eq!(source(&m, key, &Bound::Null, semantic)?, Some(Source::Empty));
             assert!(source(&m, key, &Bound::record(0x2060), semantic)?.is_none());
         }
         Ok(())

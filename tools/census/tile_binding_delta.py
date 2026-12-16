@@ -4,10 +4,12 @@
 
 Only explicit incoming-table resolutions count. A slot disappearing from the
 error list alone gives no evidence of a resolved binding or a recorded draw.
+The empty_scene counts describe the subset of resolved demands that the
+engine explicitly marked empty. Older reports have no such annotation.
 """
 import argparse
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 from pathlib import Path
 import re
@@ -20,7 +22,8 @@ DRAW = re.compile(r"t\d+g\d+v\d+@[0-9A-F]{8}/r\d+/PS(?:\d+|\?)")
 SUMMARY = re.compile(r"groups [03],1,2 recorded (\d+) indirect draws, omitted (\d+)\b")
 SLOT = r"Some\(SlotKey \{ stage: \d+, table: ([A-F]), slot: (\d+), dword: \d+ \}\)"
 ERROR = re.compile(r"\d+ \w+ " + SLOT + r": .+")
-RESOLVED = re.compile(r"\(\d+, \w+, " + SLOT + r"\)")
+RESOLVED = re.compile(r"\((\d+), \w+, " + SLOT + r"\)")
+EMPTY_SCENE = re.compile(r" empty_scene=\{([0-9]+(?:, [0-9]+)*)?\}")
 
 
 @dataclass
@@ -29,6 +32,8 @@ class Report:
     draws: set[tuple[str, int]]
     missing: Counter
     resolved: Counter
+    empty_scene: Counter = field(default_factory=Counter)
+    empty_scene_reported_draws: int = 0
 
 
 def bindings(payload):
@@ -37,7 +42,7 @@ def bindings(payload):
     errors, end = json.JSONDecoder().raw_decode(payload)
     if not isinstance(errors, list) or not errors:
         raise ValueError("empty or malformed incoming list")
-    missing, resolved = [], []
+    missing, resolved = [], {}
     for error in errors:
         match = isinstance(error, str) and ERROR.fullmatch(error)
         if not match:
@@ -52,14 +57,31 @@ def bindings(payload):
             match = RESOLVED.match(payload, pos)
             if not match:
                 raise ValueError("malformed resolved slot")
-            resolved.append((match[1], int(match[2])))
+            binding = int(match[1])
+            if binding in resolved:
+                raise ValueError(f"duplicate resolved binding {binding}")
+            resolved[binding] = (match[2], int(match[3]))
             pos = match.end()
             if payload.startswith("])", pos):
                 break
             if not payload.startswith(", ", pos):
                 raise ValueError("unterminated resolved list")
             pos += 2
-    return missing, resolved
+    # The outer Err(...) can be followed by unrelated scene diagnostics.
+    # Vulkan binding numbers are local to this draw, not logical table slots.
+    suffix = payload[pos + 2:].partition(")")[0]
+    empty = None
+    if suffix:
+        match = EMPTY_SCENE.fullmatch(suffix)
+        if not match:
+            raise ValueError("malformed empty_scene suffix")
+        indices = [int(x) for x in match[1].split(", ")] if match[1] else []
+        if len(set(indices)) != len(indices):
+            raise ValueError("duplicate empty_scene binding")
+        if any(index not in resolved for index in indices):
+            raise ValueError("empty_scene binding absent from resolved list")
+        empty = [resolved[index] for index in indices]
+    return missing, list(resolved.values()), empty
 
 
 def first_report(path):
@@ -94,7 +116,7 @@ def first_report(path):
                     raise ValueError(f"{where}: malformed binding diagnostic")
                 continue
             try:
-                missing, resolved = bindings(payload)
+                missing, resolved, empty = bindings(payload)
             except ValueError as exc:
                 raise ValueError(f"{where}: {exc}") from exc
             report.lines += 1
@@ -104,6 +126,9 @@ def first_report(path):
                 report.draws.add(key)
                 report.missing.update((key, slot) for slot in missing)
                 report.resolved.update((key, slot) for slot in resolved)
+                if empty is not None:
+                    report.empty_scene_reported_draws += 1
+                    report.empty_scene.update(empty)
     raise ValueError(f"{path}: missing row 234 summary")
 
 
@@ -114,6 +139,10 @@ def totals(report):
         "unique_draws": len({draw for draw, _ in report.draws}),
         "missing_unique": len({slot for _, slot in report.missing}),
         "missing_occurrences": sum(report.missing.values()),
+        "empty_scene_reported_draws": report.empty_scene_reported_draws,
+        "empty_scene_occurrences": sum(report.empty_scene.values()),
+        "empty_scene_by_slot": {f"{table}{slot}": count
+                                for (table, slot), count in sorted(report.empty_scene.items())},
     }
 
 

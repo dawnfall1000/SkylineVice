@@ -22,13 +22,13 @@ def slot(name):
     return f"Some(SlotKey {{ stage: 0, table: {name[0]}, slot: {name[1:]}, dword: 44 }})"
 
 
-def row(draws, missing, resolved=()):
+def row(draws, missing, resolved=(), suffix=""):
     errors = [f"{i} STORAGE_BUFFER {slot(s)}: refusal at {slot(s)}" for i, s in enumerate(missing)]
     ready = ", ".join(f"({i}, STORAGE_BUFFER, {slot(s)})"
                       for i, s in enumerate(resolved, len(errors)))
     return (f"mainview: MV-14 row 234 omitted {len(draws)} draws [{' '.join(draws)}] "
             f"because inputs: tiled pixel tables Err(MV-14 incoming bindings {json.dumps(errors)} "
-            f"(resolved [{ready}])), scene Ok([])\n")
+            f"(resolved [{ready}]){suffix}), scene Ok([])\n")
 
 
 def end(omitted):
@@ -53,8 +53,41 @@ class TileBindingTests(unittest.TestCase):
         self.assertEqual(delta.totals(report), {
             "binding_lines": 1, "draw_occurrences": 2, "unique_draws": 2,
             "missing_unique": 1, "missing_occurrences": 2,
+            "empty_scene_reported_draws": 0, "empty_scene_occurrences": 0,
+            "empty_scene_by_slot": {},
         })
         self.assertEqual(report.resolved[(B, 1), ("F", 9)], 1)
+
+    def test_empty_scene_maps_draw_local_indices_and_counts_each_demand(self):
+        grouped = row([A, B], ["B1"], ["B7", "F2", "B7"], " empty_scene={41, 56}")
+        grouped = grouped.replace("(1, STORAGE", "(41, STORAGE").replace("(3, STORAGE", "(56, STORAGE")
+        repeated = row([A], ["B1"], ["A9"], " empty_scene={41}").replace("(1, STORAGE", "(41, STORAGE")
+        report = self.read(grouped + repeated + end(3))
+        totals = delta.totals(report)
+        self.assertEqual(totals["empty_scene_reported_draws"], 3)
+        self.assertEqual(totals["empty_scene_occurrences"], 5)
+        self.assertEqual(totals["empty_scene_by_slot"], {"B7": 4, "A9": 1})
+        self.assertEqual(report.resolved[(A, 1), ("B", 7)], 2)
+
+    def test_empty_scene_keeps_gain_rules_and_distinguishes_legacy_reports(self):
+        before = self.read(row([A, B], ["A3", "B4"]) + end(2))
+        after = self.read(row([A], ["B4"], ["A3"], " empty_scene={1}")
+                          + row([B], ["B4"], ["A3"], " empty_scene={}") + end(2))
+        result = delta.compare(before, after)
+        self.assertEqual(result["before"]["empty_scene_reported_draws"], 0)
+        self.assertEqual(result["after"]["empty_scene_reported_draws"], 2)
+        self.assertEqual(result["after"]["empty_scene_by_slot"], {"A3": 1})
+        self.assertEqual(result["fully_proved_gains"], ["A3"])
+
+    def test_rejects_malformed_or_unmatched_empty_scene_indices(self):
+        for suffix in (" empty_scene=", " empty_scene=[]", " empty_scene={1",
+                       " empty_scene={1, }", " empty_scene={1} junk", " empty_scene={x}",
+                       " empty_scene={1, 1}", " empty_scene={0}", " empty_scene={1, 8}"):
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "empty_scene"):
+                self.read(row([A], ["B4"], ["A3"], suffix) + end(1))
+        duplicate = row([A], ["B4"], ["A3", "B5"], " empty_scene={1}")
+        with self.assertRaisesRegex(ValueError, "duplicate resolved binding"):
+            self.read(duplicate.replace("(2, STORAGE", "(1, STORAGE") + end(1))
 
     def test_group_order_can_change_and_gains_need_all_explicit_resolutions(self):
         before = self.read(row([A, B], ["B2", "F1", "A8"], ["B7"]) + end(2))
