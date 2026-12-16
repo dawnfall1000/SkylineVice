@@ -1,0 +1,7 @@
+va	name	kind	comment
+0092F9E2	LoadDirectFrameSampleId	code	Reads BE85DCA for CC183BB5. The nonzero word selects B484 in CS123 at USER0+5A0h. The engine reads the direct texture at C161A38 and compares its +28h record to the context slot at 0092FA06.
+00931024	LoadBankedCascadeSampleId	code	Reads C0369EC for 814466D0 at CS123 USER0+3C0h. Opposite bank flags at +61B0h select wrapper +61C8h and child +8. Disabled bank or absent child selects E3D1C30 before the +28h record read.
+00931FC7	SelectLastWaterGridSample	code	D7911B6E uses BF69328 child +8 only when BF5F4DC equals one, bit zero of BF5F4DE is set and float 09C7A2DC exceeds BF5F4F0. Otherwise E3D1C40. Word BF68FE6 selects B201 in MV14.
+00932834	LoadWaterPhaseSampleId	code	BF695F0 selects C1D103A8 B202. The common gate combines BF5F4DE and BF5F4DC with the low byte of EDI xor one. Cleared gate selects E769EF0 instead of the BF63DB8 wrapper child.
+00932897	LoadWaterCountSampleId	code	BF695F2 selects 71E7A83B B203. Even with the phase gate enabled a zero wrapping sum of the indexed BF63C78 and BF63C80 counts selects E769EF0. Active wrapper BF63DC0.
+00932981	LoadWaterSecondaryPhaseSampleId	code	BF695F6 selects 9C1B87D4 B469. The caller phase and shared flags at 0093280D choose BF63DD0 child or E769EF0. Do not infer the caller phase from global flags alone.
