@@ -111,7 +111,7 @@ pub(in crate::native_geometry) fn component(
     pack_fields(plan, strides, 11, |_, _| None)
 }
 
-/// Pass 54 VS1392 / PS908. The direct mesh has no list selector.
+/// Pass 54 VS1392 or pass 76 VS879 with PS908. The direct mesh has no list selector.
 /// Fragment USER[10] selects direct drawing and USER[11] the material origin.
 pub(in crate::native_geometry) fn ped_cutout(
     plan: &mut BindPlan,

@@ -15,6 +15,12 @@ struct Layout {
     count: u32,
 }
 
+// VS878 and VS879 place the array length one binding earlier.
+const ANIMAL: Layout = Layout {
+    count: 30,
+    ..COMPONENT
+};
+
 const COMPONENT: Layout = Layout {
     constants: 12,
     records: 21,
@@ -120,7 +126,10 @@ pub(super) fn prepare(
         &mut out.plan,
         &mut out.writes,
         limits,
-        COMPONENT,
+        match (packet.plan.name, packet.plan.pass_ordinal) {
+            ("ped_standard_animal", 73 | 76) => ANIMAL,
+            _ => COMPONENT,
+        },
     )
 }
 
@@ -128,7 +137,10 @@ fn wind_layout(packet: &Packet) -> Layout {
     match (packet.plan.name, packet.plan.pass_ordinal) {
         ("trees_standard", 22) => TREE_LIST,
         ("trees_standard", 26)
-            if packet.mesh.as_ref().is_some_and(|mesh| mesh.vertex_stage.ordinal == 6442) =>
+            if packet
+                .mesh
+                .as_ref()
+                .is_some_and(|mesh| mesh.vertex_stage.ordinal == 6442) =>
         {
             TREE_DIRECT
         }
@@ -282,7 +294,10 @@ mod tests {
     #[test]
     fn direct_wind_leaves_the_shared_plane_and_list_bindings_to_their_owners() {
         for binding in 0..=38 {
-            assert_eq!(direct_wind_private(binding), matches!(binding, 9 | 14 | 26 | 35));
+            assert_eq!(
+                direct_wind_private(binding),
+                matches!(binding, 9 | 14 | 26 | 35)
+            );
         }
     }
 
@@ -290,6 +305,7 @@ mod tests {
     fn cascade_ripple_count_tracks_the_stage_local_image_array() {
         for (layout, rows, plane, array, count) in [
             (COMPONENT, [12, 21], 20, 22, 31),
+            (ANIMAL, [12, 21], 20, 22, 30),
             (WIND, [18, 30], 29, 13, 39),
             (GRASS, [14, 25], 24, 26, 39),
             (PROP_DIRT_WIND, [9, 17], 16, 18, 25),

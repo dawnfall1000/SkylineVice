@@ -1164,6 +1164,43 @@ impl BindPlan {
     /// must come from the caller's typed buffer owner: absent or zero is a refusal, never a default.
     /// Every other non-user push field still refuses.
     pub(crate) fn push(&self, values: impl Fn(vk::ShaderStageFlags, u16) -> Option<u32>) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
+        self.pack_push(values, &[])
+    }
+
+    /// 063487D0 publishes a null V# for an absent billboard stream. The stream
+    /// owner checks nullDescriptor and supplies the matching write and zero stride.
+    pub(crate) fn push_billboard(
+        &self,
+        writes: &[DescriptorWrite],
+        values: impl Fn(vk::ShaderStageFlags, u16) -> Option<u32>,
+    ) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
+        self.pack_push(values, writes)
+    }
+
+    fn null_billboard_stream(&self, stage: &StagePlan, name: &str, writes: &[DescriptorWrite]) -> bool {
+        if writes.is_empty() || stage.flags != vk::ShaderStageFlags::VERTEX {
+            return false;
+        }
+        let Ok(binding) = range81_stride_binding(stage, name) else { return false };
+        let Some(b) = self.bindings.get(binding as usize) else { return false };
+        if b.binding != binding || !b.stages.contains(stage.flags) || b.ty != vk::DescriptorType::STORAGE_BUFFER
+            || b.kind != DescKind::StorageBuffer || b.detail != BindingDetail::Single
+            || !b.slot.is_some_and(|key| key.table == Table::A)
+        {
+            return false;
+        }
+        let mut matching = writes.iter().filter(|w| w.set == 0 && w.binding == binding);
+        let Some(write) = matching.next() else { return false };
+        matching.next().is_none() && write.ty == b.ty
+            && matches!(&write.resource, DescriptorResource::Buffer(slice)
+                if slice.buffer == vk::Buffer::null() && slice.offset == 0 && slice.range == vk::WHOLE_SIZE)
+    }
+
+    fn pack_push(
+        &self,
+        values: impl Fn(vk::ShaderStageFlags, u16) -> Option<u32>,
+        billboard_writes: &[DescriptorWrite],
+    ) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
         ensure!(self.owner_claims.iter().all(|(_, w)| !w.starts_with("push field")), "push fields without owner: {:?}", self.owner_claims);
         let mut out = vec![];
         if let Some(rows) = &self.ui_vertex_rows {
@@ -1184,7 +1221,8 @@ impl BindPlan {
             for (name, at) in &stage.strides {
                 let value = values(stage.flags, *at as u16)
                     .with_context(|| format!("{:?} push field {name} (dword {at}) has no typed buffer owner in this pass", stage.flags))?;
-                ensure!(value != 0, "{:?} push field {name} (dword {at}): owner supplied a zero stride", stage.flags);
+                ensure!(value != 0 || self.null_billboard_stream(stage, name, billboard_writes),
+                    "{:?} push field {name} (dword {at}): owner supplied a zero stride", stage.flags);
                 words[*at as usize] = value;
             }
             out.push((stage.flags, stage.push_offset, words.iter().flat_map(|w| w.to_le_bytes()).collect()));
@@ -3492,6 +3530,65 @@ mod tests {
         assert!(range81_stride(Ty::STORAGE_BUFFER, None, format).is_err());
         assert!(range81_stride(Ty::STORAGE_BUFFER, Some(0), None).is_err());
         assert_eq!(range81_stride(Ty::STORAGE_BUFFER, Some(60), None)?, 60);
+        Ok(())
+    }
+
+    #[test]
+    fn billboard_zero_stride_requires_its_relocated_null_storage_write() -> Result<()> {
+        use ash::vk::Handle;
+        use sv_shader::PushField;
+        use vk::ShaderStageFlags as Flags;
+        let user = PassUserData { tables: [Some(0), None, None, None], ..Default::default() };
+        let slot = SlotKey { stage: 0, table: Table::A, slot: 733, dword: 10 };
+        let mut vs = sampler_bank_stage();
+        vs.stage = sv_shader::Stage::Vertex;
+        vs.descriptors = vec![desc(4, DescKind::StorageBuffer, 0, vec![], 0x50)];
+        vs.push.dwords = 10;
+        vs.push.fields = vec![
+            PushField { name: "user".into(), at: 0, dwords: 9 },
+            PushField { name: "buffer_stride_4".into(), at: 9, dwords: 1 },
+        ];
+        let mut plan = plan_with_inline(&user, &[slot], &[StageProgram {
+            flags: Flags::VERTEX, lowered: &vs, vertex_tables: vec![], user_end: 2,
+        }])?;
+        assert_eq!(plan.stages[0].remap, [(4, 0)]);
+        let write = DescriptorWrite {
+            set: 0, binding: 0, ty: vk::DescriptorType::STORAGE_BUFFER, sampler: vk::Sampler::null(),
+            resource: DescriptorResource::Buffer(BufferSlice {
+                buffer: vk::Buffer::null(), offset: 0, range: vk::WHOLE_SIZE, lease: Arc::new(()),
+            }),
+        };
+        let zero = |_: Flags, at: u16| (at == 9).then_some(0u32);
+        let writes = std::slice::from_ref(&write);
+        assert!(plan.push(zero).is_err());
+        assert!(plan.push_billboard(&[], zero).is_err());
+        assert!(plan.push_billboard(writes, |_, _| None).is_err());
+        let push = plan.push_billboard(writes, zero)?;
+        assert_eq!(&push[0].2[36..40], &0u32.to_le_bytes());
+        assert!(plan.push_billboard(&[write.clone(), write.clone()], zero).is_err());
+        for wrong in [
+            DescriptorWrite { binding: 4, ..write.clone() },
+            DescriptorWrite { set: 1, ..write.clone() },
+            DescriptorWrite { ty: vk::DescriptorType::UNIFORM_BUFFER, ..write.clone() },
+        ] {
+            assert!(plan.push_billboard(&[wrong], zero).is_err());
+        }
+        for (buffer, offset, range) in [(1, 0, vk::WHOLE_SIZE), (0, 4, vk::WHOLE_SIZE), (0, 0, 64)] {
+            let mut wrong = write.clone();
+            let DescriptorResource::Buffer(slice) = &mut wrong.resource else { unreachable!() };
+            slice.buffer = vk::Buffer::from_raw(buffer);
+            slice.offset = offset;
+            slice.range = range;
+            assert!(plan.push_billboard(&[wrong], zero).is_err());
+        }
+        plan.stages[0].remap.push((4, 0));
+        assert!(plan.push_billboard(writes, zero).is_err());
+        plan.stages[0].remap.clear();
+        assert!(plan.push_billboard(writes, zero).is_err());
+        plan.stages[0].remap.push((4, 0));
+        plan.stages[0].flags = Flags::FRAGMENT;
+        plan.bindings[0].stages = Flags::FRAGMENT;
+        assert!(plan.push_billboard(writes, zero).is_err());
         Ok(())
     }
 

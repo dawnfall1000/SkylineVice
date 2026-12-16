@@ -206,7 +206,7 @@ pub(crate) fn prepare(
         Err(e) => errors.push(format!("banks {e:#}")),
     }
     ensure!(errors.is_empty(), "billboard bindings {errors:?}");
-    let push = plan.push(|flags, at| values.get(&(flags, at)).copied())?;
+    let push = plan.push_billboard(&writes, |flags, at| values.get(&(flags, at)).copied())?;
     for claim in claims {
         let n = plan
             .owner_claims

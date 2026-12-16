@@ -132,6 +132,25 @@ impl std::fmt::Debug for Inputs {
     }
 }
 
+fn component_matches(name: &str, pass: usize, ordinal: u32, hash: u64) -> bool {
+    match (name, pass) {
+        ("ped_standard_animal", 73) => ordinal == 878 && hash == 0x863c_0db3_d226_82f8,
+        (_, 67) => component_hash(ordinal) == Some(hash),
+        _ => false,
+    }
+}
+
+#[test]
+fn animal_component_requires_mounted_mesh() {
+    let name = "ped_standard_animal";
+    let hash = 0x863c_0db3_d226_82f8;
+    assert!(component_matches(name, 73, 878, hash));
+    assert!(!component_matches(name, 76, 878, hash));
+    assert!(!component_matches(name, 73, 879, hash));
+    assert!(!component_matches(name, 73, 878, hash ^ 1));
+    assert!(!component_matches("ped_standard_lod_cutout", 73, 878, hash));
+}
+
 fn component_hash(ordinal: u32) -> Option<u64> {
     Some(match ordinal {
         1423 => 0x2bfe_595e_eb23_acb7,
@@ -171,9 +190,13 @@ fn verify(packet: &Packet) -> Result<CascadeVariant> {
     {
         let input = sv_shader::fxdb::pass_stage_input(ready, &pass.stages, *vertex)?;
         ensure!(
-            pass.ordinal == 67
-                && vertex.family == 0
-                && component_hash(vertex.ordinal) == Some(sv_shader::fnv1a64(input.code)),
+            vertex.family == 0
+                && component_matches(
+                    plan.name,
+                    pass.ordinal,
+                    vertex.ordinal,
+                    sv_shader::fnv1a64(input.code)
+                ),
             "unserved mesh-only component {vertex:?}"
         );
         return Ok(CascadeVariant::MeshOnly);
@@ -186,7 +209,10 @@ fn verify(packet: &Packet) -> Result<CascadeVariant> {
     else {
         bail!("cascade needs mesh and pixel stages")
     };
-    if plan.name == "ped_standard_lod_cutout" && pass.ordinal == 54 {
+    if matches!(
+        (plan.name, pass.ordinal),
+        ("ped_standard_lod_cutout", 54) | ("ped_standard_animal", 76)
+    ) {
         // prepare_ped_cutout validates both mounted hashes and the exact
         // scalar, image and immutable sampler bindings before publication.
         return Ok(CascadeVariant::PedCutout);
@@ -293,8 +319,12 @@ impl bind_tables::SlotResolver for CascadeSlots<'_> {
             // SAFETY: the active draw owns this frame, and the linked stages
             // prove read-only storage access for every alias of this key.
             unsafe {
-                sv_prim::startup_ctx_inline_buffer::bind_cpu_read_only(self.native.image, buffer, self.frame)
-                    .map(Some)
+                sv_prim::startup_ctx_inline_buffer::bind_cpu_read_only(
+                    self.native.image,
+                    buffer,
+                    self.frame,
+                )
+                .map(Some)
             }
         } else {
             self.native.inline(key, buffer)
@@ -318,14 +348,19 @@ pub(super) fn shared_bound(
 ) -> Result<DescriptorWrite> {
     let (binds, _) = job::services(ctx).context("missing cascade graphics services")?;
     let entry = binds.tables.gfx.entry(key);
-    let slots = CascadeSlots { native: NativeSlots { image }, frame, read_only: &read_only };
+    let slots = CascadeSlots {
+        native: NativeSlots { image },
+        frame,
+        read_only: &read_only,
+    };
     let native = match bind_tables::resolve(&slots, key, entry.as_ref()) {
         Resolution::Native(n) => n,
         // 00938B10 can already have published a mounted dictionary record.
         // The generic resolver does not own it. Recover its exact current
         // backing only, never replace an override with the latest global.
         Resolution::Stock if key.table == Table::B && b.ty == vk::DescriptorType::SAMPLED_IMAGE => {
-            let Some(bind_tables::Bound::Record(selected)) = entry.as_ref().map(|e| &e.bound) else {
+            let Some(bind_tables::Bound::Record(selected)) = entry.as_ref().map(|e| &e.bound)
+            else {
                 bail!("graphics table Stock")
             };
             let record = selected.get();
@@ -341,12 +376,21 @@ pub(super) fn shared_bound(
                 };
                 view
             } else {
-                let object = crate::native_mainview::selected_ripple_texture(mem, key.slot, record)?
-                    .with_context(|| format!("graphics table Stock B{} selected={record:#x}", key.slot))?;
+                let object =
+                    crate::native_mainview::selected_ripple_texture(mem, key.slot, record)?
+                        .with_context(|| {
+                            format!("graphics table Stock B{} selected={record:#x}", key.slot)
+                        })?;
                 let view = cascade_roots::ripple_image(mem, image, b, object, record)?;
                 sv_core::startup_guard_log::observe_once(
-                    "cascade selected ripple", u64::from(key.slot),
-                    || format!("B{} texture={object:#x} record={record:#x} {view:?}", key.slot),
+                    "cascade selected ripple",
+                    u64::from(key.slot),
+                    || {
+                        format!(
+                            "B{} texture={object:#x} record={record:#x} {view:?}",
+                            key.slot
+                        )
+                    },
                 );
                 view
             }
@@ -599,7 +643,8 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     requested_lod: u8,
 ) -> Result<Inputs> {
     let variant = verify(packet)?;
-    let mesh_only = variant == CascadeVariant::MeshOnly;
+    let component_inputs = variant == CascadeVariant::MeshOnly
+        || (variant == CascadeVariant::PedCutout && packet.plan.name == "ped_standard_animal");
     let camera = projection.context("missing cascade projection")?;
     let linked = packet
         .linked
@@ -671,7 +716,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         }
     }
     let rows = depth_frame_rows::Snapshot::capture(mem).and_then(|s| s.upload(ctx, camera.frame));
-    let ripple = mesh_only
+    let ripple = component_inputs
         && matches!(
             packet
                 .program
@@ -682,7 +727,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                 .lowered
                 .key
                 .ordinal,
-            1631 | 1228
+            1631 | 1228 | 878 | 879
         );
     let mut pair = None;
     for b in &out.plan.bindings {
@@ -710,7 +755,10 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                     .context("missing selected frame row")?;
                 return buffer(b, slice.clone(), &limits);
             }
-            if mesh_only && key.table == Table::A && b.ty == vk::DescriptorType::STORAGE_BUFFER {
+            if component_inputs
+                && key.table == Table::A
+                && b.ty == vk::DescriptorType::STORAGE_BUFFER
+            {
                 let mut row = None;
                 crate::native_mainview::services::with_job_recording(&mut |rec| {
                     ensure!(
@@ -729,7 +777,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                     return buffer(b, slice, &limits);
                 }
             }
-            if mesh_only
+            if component_inputs
                 && matches!(
                     (key.table, key.slot),
                     (Table::A, 832 | 833) | (Table::F, 130)

@@ -155,11 +155,13 @@ fn fixed_sampler(claims: &[(u32, u32, bool)]) -> Result<()> {
 
 const PED_SAMPLER: [u32; 4] = [0, 16773120, 173015040, 0];
 const PED_MESH: (u8, u32, u64) = (0, 1392, 0xcd3c_4949_9b58_aa03);
+const ANIMAL_MESH: (u8, u32, u64) = (0, 879, 0x6cf1_5c2a_9c4b_52c1);
 const PED_PIXEL: (u8, u32, u64) = (1, 908, 0xca28_5adb_a613_8f65);
 
 fn ped_pair(name: &str, pass: usize, mesh: (u8, u32, u64), pixel: (u8, u32, u64)) -> Result<()> {
     ensure!(
-        name == "ped_standard_lod_cutout" && pass == 54 && mesh == PED_MESH && pixel == PED_PIXEL,
+        pixel == PED_PIXEL && matches!((name, pass, mesh),
+            ("ped_standard_lod_cutout", 54, PED_MESH) | ("ped_standard_animal", 76, ANIMAL_MESH)),
         "unexpected pedestrian alpha pair {name} pass {pass} mesh {mesh:?} pixel {pixel:?}"
     );
     Ok(())
@@ -466,6 +468,14 @@ mod tests {
         use sv_shader::{BindingDetail, DescKind, Descriptor, ResourcePath};
         let name = "ped_standard_lod_cutout";
         ped_pair(name, 54, PED_MESH, PED_PIXEL)?;
+        let animal = "ped_standard_animal";
+        ped_pair(animal, 76, ANIMAL_MESH, PED_PIXEL)?;
+        assert!(ped_pair(animal, 76, PED_MESH, PED_PIXEL).is_err());
+        assert!(ped_pair(name, 54, ANIMAL_MESH, PED_PIXEL).is_err());
+        assert!(ped_pair(animal, 54, ANIMAL_MESH, PED_PIXEL).is_err());
+        assert!(ped_pair(name, 76, ANIMAL_MESH, PED_PIXEL).is_err());
+        assert!(ped_pair(animal, 76, (0, 879, 0), PED_PIXEL).is_err());
+        assert!(ped_pair(animal, 76, ANIMAL_MESH, (1, 908, 0)).is_err());
         assert!(ped_pair(name, 53, PED_MESH, PED_PIXEL).is_err());
         assert!(ped_pair("standard", 54, PED_MESH, PED_PIXEL).is_err());
         assert!(ped_pair(name, 54, (0, 1392, 0), PED_PIXEL).is_err());
@@ -652,6 +662,7 @@ mod tests {
             ("prop_batch", 35, 1984, 3),
             ("standard_vehicle_2lyr_cutout", 90, 4246, 3),
             ("ped_standard_lod_cutout", 54, 908, 3),
+            ("ped_standard_animal", 76, 908, 3),
         ];
         let mut seen = Vec::new();
         for &(name, ordinal, pixel_ordinal, first) in rows {
