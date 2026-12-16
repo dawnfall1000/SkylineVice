@@ -403,6 +403,7 @@ impl<const N: usize> ConstantPublication<N> {
 }
 
 pub(crate) struct PostState {
+    pub(super) composite: super::po19::Flags,
     pub scene: PostTuple,
     pub pending_scene_pair: Option<[usize; 2]>,
     pub staging: Option<PostTuple>,
@@ -438,6 +439,7 @@ impl PostState {
     /// Empty state around the selected output lease (the only target W0 resolves).
     pub fn new(selected_primary: TargetRef) -> Self {
         Self {
+            composite: Default::default(),
             scene: PostTuple::default(),
             pending_scene_pair: None,
             staging: None,

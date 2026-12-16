@@ -916,6 +916,7 @@ pub(crate) struct PreparedPostfx {
     destination: TargetRef,
     draw: NativeDraw,
     scope: Scope,
+    attachment: AttachmentDecision,
     color_format: vk::Format,
     accesses: Vec<ResourceAccess>,
     /// Buffers whose host write must be ordered before the draw (records, rectangle vertices):
@@ -1031,7 +1032,7 @@ pub(super) unsafe fn prepare(request: Request, env: PrepareEnv<'_>) -> Result<Pr
         .map(|(stages, offset, bytes)| raster::PushConstants { stages, offset, bytes })
         .collect();
 
-    let (scope, mut accesses) = scope_for(&request, device)?;
+    let (scope, attachment, mut accesses) = scope_for(&request, device)?;
     let mut ordered = Vec::new();
     let mut published: Vec<Option<Published>> = vec![None; request.records.len()];
     let mut samplers: BTreeMap<[u32; 4], Arc<SamplerOwner>> = BTreeMap::new();
@@ -1213,6 +1214,7 @@ pub(super) unsafe fn prepare(request: Request, env: PrepareEnv<'_>) -> Result<Pr
         destination: request.destination.clone(),
         draw,
         scope,
+        attachment,
         color_format,
         accesses,
         ordered,
@@ -1328,7 +1330,10 @@ impl PreparedPostfx {
                     && p.access.contains(access_flags)
             });
             if !ok {
-                misses.push(format!("{:?} {image:?} {:?}", access.role, access.original_path));
+                misses.push(format!(
+                    "{:?} {image:?} {:?} requires_initialized={}",
+                    access.role, access.original_path, access.requires_initialized
+                ));
             }
         }
         for &(buffer, generation, offset, size, stage, access) in &self.ordered {
@@ -1347,10 +1352,11 @@ impl PreparedPostfx {
         }
         ensure!(
             misses.is_empty(),
-            "UninitializedRead: postfx {:08X} {:?} owner dependencies missing: {}",
+            "UninitializedRead: postfx {:08X} {:?} owner dependencies missing: {} | {}",
             self.identity.site,
             self.identity.program.program,
-            misses.join("; ")
+            misses.join("; "),
+            self.attachment.describe(self.scope.extent, self.draw.viewport, self.draw.scissor)
         );
         Ok(())
     }
@@ -1529,7 +1535,24 @@ fn sampled(t: &TargetRef, kind: &DescKind, device: &ComputeDevice, linear: bool)
     Ok(())
 }
 
-fn scope_for(request: &Request, device: &ComputeDevice) -> Result<(Scope, Vec<ResourceAccess>)> {
+// Keep the actual LOAD decision with the prepared draw. Only format it on refusal.
+struct AttachmentDecision {
+    blend_enabled: bool,
+    write_mask: vk::ColorComponentFlags,
+    reads: bool,
+}
+
+impl AttachmentDecision {
+    fn describe(&self, extent: vk::Extent2D, viewport: vk::Viewport, scissor: vk::Rect2D) -> String {
+        format!(
+            "destination={}x{} viewport={viewport:?} scissor={scissor:?} blend_enabled={} \
+             write_mask={:#x} requires_read={} overwrites={}",
+            extent.width, extent.height, self.blend_enabled, self.write_mask.as_raw(), self.reads, !self.reads
+        )
+    }
+}
+
+fn scope_for(request: &Request, device: &ComputeDevice) -> Result<(Scope, AttachmentDecision, Vec<ResourceAccess>)> {
     let dest = &request.destination;
     dest.validate(device.epoch)?;
     let f = dest.facts.fact();
@@ -1569,12 +1592,16 @@ fn scope_for(request: &Request, device: &ComputeDevice) -> Result<(Scope, Vec<Re
     };
     scope.validate(&[f.view_format], None)?;
     let stage = vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT;
-    let reads = !state.overwrites(dest);
+    let attachment = AttachmentDecision {
+        blend_enabled: state.blend.blend_enable != vk::FALSE,
+        write_mask: state.blend.color_write_mask,
+        reads: !state.overwrites(dest),
+    };
     let access = vec![
-        image_access(dest, stage, AccessRole::AttachmentLoad, None, None, None, reads),
+        image_access(dest, stage, AccessRole::AttachmentLoad, None, None, None, attachment.reads),
         image_access(dest, stage, AccessRole::AttachmentStore, None, None, None, false),
     ];
-    Ok((scope, access))
+    Ok((scope, attachment, access))
 }
 
 fn log_once(program: PostfxProgram, line: impl FnOnce() -> String) {
@@ -1594,6 +1621,24 @@ fn log_once(program: PostfxProgram, line: impl FnOnce() -> String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attachment_diagnostic_distinguishes_content_reads_from_ordering_only() {
+        let extent = vk::Extent2D { width: 2560, height: 1440 };
+        let viewport = vk::Viewport::default().width(2560.).height(1440.);
+        let scissor = vk::Rect2D::default().extent(extent);
+        for reads in [true, false] {
+            let decision = AttachmentDecision {
+                blend_enabled: reads,
+                write_mask: vk::ColorComponentFlags::RGBA,
+                reads,
+            };
+            let line = decision.describe(extent, viewport, scissor);
+            assert!(line.contains(&format!("destination=2560x1440 viewport={viewport:?} scissor={scissor:?}")));
+            assert!(line.contains(&format!("blend_enabled={reads} write_mask=0xf")));
+            assert!(line.contains(&format!("requires_read={reads} overwrites={}", !reads)));
+        }
+    }
 
     #[test]
     fn blur_request_selects_only_the_records_and_taps_consumed_by_the_technique() -> Result<()> {

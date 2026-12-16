@@ -562,6 +562,9 @@ impl PostChain {
         let mut report = PostRunReport::default();
         for segment in segments() {
             let def = &PASSES[segment.pass];
+            if let Ok(frame) = record.as_mut() {
+                super::po19::capture(frame, segment.first);
+            }
             if def.gate(ctx.gates) == Gate::Skip {
                 if report.gated_off.last() != Some(&def.id) {
                     report.gated_off.push(def.id);

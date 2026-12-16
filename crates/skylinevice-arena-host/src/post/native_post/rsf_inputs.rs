@@ -47,7 +47,7 @@ const DIMENSIONS: [(u32, &str); 4] = [
 
 // 038386AC..F2 saves the phase byte in rsp+D0. If TLS has not yet
 // cached a thread ID, do not emulate the lazy thread-ID call or mutate TLS.
-fn phase(mem: &dyn TitleMemory, tls: Option<usize>) -> Result<u8> {
+pub(super) fn phase(mem: &dyn TitleMemory, tls: Option<usize>) -> Result<u8> {
     let scheduler = mem.global_ptr(0x0AFA_B5B0)?;
     ensure!(scheduler != 0, "missing scheduler");
     let a = mem.u8_at(scheduler + 0x10)?;

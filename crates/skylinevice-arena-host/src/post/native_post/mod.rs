@@ -39,6 +39,8 @@ pub(crate) mod live_env;
 pub(crate) mod lut_bake;
 pub(crate) mod ordered_hdr;
 pub(crate) mod output_select;
+mod composite_select;
+mod po19;
 pub(crate) mod po16;
 pub(crate) mod po25;
 pub(crate) mod po20_27;
@@ -88,6 +90,7 @@ mod po16_tests;
 pub(crate) fn register_output_sites() -> anyhow::Result<()> {
     po16::register_sites()?;
     po17::register_sites()?;
+    po19::register()?;
     po25::register_po25_sites()?;
     po20_27::register_sites()?;
     Ok(())

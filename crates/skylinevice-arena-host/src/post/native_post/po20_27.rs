@@ -280,7 +280,7 @@ fn bank_field(flags: u32) -> usize {
 /// The shared bank pre-route (`03849CC4..03849D2C` for 117/118, `0384B7EF..0384B857` and
 /// `0384C165..C185` for 122): `fs:-F0 & 6` -> bank row (`+5C`) byte `+0x10 != 0`; else any of
 /// `BED1F81/80/82/83/84/85 != 0` or `BED1F86 == 1`.
-fn bank_pre_route(mem: &dyn TitleMemory, flags: u32) -> Result<bool> {
+pub(super) fn bank_pre_route(mem: &dyn TitleMemory, flags: u32) -> Result<bool> {
     if flags & 6 != 0 {
         return Ok(mem.u8_at(bank_row(mem, 0x5C)? + 0x10)? != 0);
     }
