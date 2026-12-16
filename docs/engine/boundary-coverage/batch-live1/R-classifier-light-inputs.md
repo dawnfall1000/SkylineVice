@@ -1190,3 +1190,15 @@ A separate row 170 path selected the 062B3627 copy. The failed sampled read 0xff
 Stage city174d passed with 996 imports. The staged PE hash remained 63266225c98ac2550907093e897a50105c55b0508a42e8878634eaef19b89bb7. The census preceded the normal boot with native post and the diagnostic 1-6423 caster skip. The weathering generator recorded. The [bank selector](../../../../tools/ida/batches/tile175/README.md) selected 64 upper-bank pairs. Graphics attachment and state ownership remain open. No weathering indirect draw is claimed.
 
 At epoch 1204, range 54 slice 2 list 10 recorded 468 draws and skipped proxy 10a0041bdb0. A150 at USER[2]+3A0 was shared by mesh and fragment. The missing slice left mask 0xB. CS131 refused, then CS123 rejected mips 1–7 of 814466D0 at USER[0]+3C0. Exit 321. See target/ps5-kyty-city174.log.err. Both dirt passes select meshes through USER10 and use the private pixel scalar offset at USER11. PS2313 and PS2240 load that record at PC04/10 and use sampler +430h. The mounted pairs are VS1955/PS2313 and VS2076/PS2240. Only the latter needs the ripple row at PC10D4/10F4, with constants, records, plane, array and count at bindings 9, 17, 16, 18 and 25.
+
+## City175 dirt shadow
+
+City175 tested 180 cases with one ignored and passed the mounted alpha check separately. The staged census saw 996 imports. Both pass 39 dirt variants selected the recovered pairs (banks 3/5 and 4/6). At epoch 1208 CS131 recorded. The model and water motion writes matched the RSF command and view. History and provider dispatch remain unverified. At 1214 slice 2 omitted list 10 pedestrian pass 54. The loading artwork remained visible. Reaching epoch 1226 took about six minutes.
+
+Exit 321 came from job 15, PO25 row 171 config 5 PS32 at 03853104. AttachmentLoad 0xff2dc3f0d0 mapped to scene 18 (PE RVA 04248C19), SampledRead 0xff2dc3ead0 to scene 17 (04248B38). Both lacked initialization. See target/ps5-kyty-city175.log.err. No substitute clears were issued.
+
+## City176 pedestrian cutout
+
+City176 tested 402 cases with three ignored and passed the separate mounted alpha test. The 996-import staged PE retained SHA-256 63266225c98ac2550907093e897a50105c55b0508a42e8878634eaef19b89bb7. Selection of the pedestrian pair preceded exit 321 at 011EEE70. Range 54 slice 2 omitted animal passes 73/76 and encountered billboard A733 with a native null descriptor and a rejected zero stride. List 7 CS2319 at 003133A2 failed on binding 5 A1028. See target/ps5-kyty-city176.log.err.
+
+The [composite map](../live-anykyty/scene176-names.tsv) follows scene 17 from 038490F8 to the candidate writer 0384AD23. The index at 038499B0 looks up 09E1ED40 and selects a 16-byte row at 0B3D1540. The 96 and 1392 byte records go to 012DE850, with target selection through 012DE8C5 before 0197AF70. Execution and output still need verification. The live site matched both generated bundle hashes and validated 1,631 installed hook entries. This adds five anchors and six reviews without changing direct boundary coverage.
