@@ -44134,9 +44134,11 @@ va	name	kind
 01A1AB13	call_scePthreadMutexUnlock_1a1ab13	code
 01A1AB30	QueueScaleformTextureShell	function
 01A1AB6C	call_scePthreadMutexLock_1a1ab6c	code
+01A1ABCF	MaterializeQueuedScaleformPlaneBacking	code
 01A1AC78	call_scePthreadSelf_1a1ac78	code
 01A1AE10	call_scePthreadSelf_1a1ae10	code
 01A1AE40	EnsureRetailScaleformTextureMaterialized	function
+01A1AEDC	MaterializeRequestedScaleformPlaneBacking	code
 01A1AFBD	tail_jump_sceKernelSignalSema_1a1afbd	code
 01A1AFD0	MaterializeRetailScaleformTextureBacking	function
 01A1AFE4	reference___stack_chk_guard_1a1afe4	code
@@ -233428,6 +233430,7 @@ va	name	kind
 08519F2A	call_sceKernelCreateEventFlag_8519f2a	code
 08519F7A	call_sceKernelCreateEventFlag_8519f7a	code
 08519FCA	call_sceKernelCreateEventFlag_8519fca	code
+0851A121	PublishStockDeviceGpuLabelBase	code
 0851A128	call_memset_851a128	code
 0851A162	PublishLegacyRendererContextDescriptorBank	code
 0851A169	call_memset_851a169	code

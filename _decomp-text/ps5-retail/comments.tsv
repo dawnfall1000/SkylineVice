@@ -76270,14 +76270,16 @@ va	kind	text
 01A1AB13	line_rpt	call libkernel/libkernel scePthreadMutexUnlock, NID tn3VlD0hG60, target ELF VA 0x8f67650
 01A1AB30	line_rpt	QueueScaleformTextureShell. Source: target/handoff-prim-menugaps.md.
 01A1AB6C	line_rpt	call libkernel/libkernel scePthreadMutexLock, NID 9UK1vLZQft4, target ELF VA 0x8f67630
+01A1ABCF	line_rpt	sf171 [e8bb597a158e:2] | Queued texture shell calls 01A1AFD0. AL controls registration versus failure. Native image backing and upload cuts remain inside the shared producer.
 01A1AC78	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
 01A1AE10	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
+01A1AEDC	line_rpt	sf171 [e8bb597a158e:3] | Ensure path calls 01A1AFD0 and tests AL before updating the registration. Shares the texture and color plane factories with 01A1ABCF.
 01A1AFBD	line_rpt	tail_jump libkernel/libkernel sceKernelSignalSema, NID 4czppHBiriw, target ELF VA 0x8f67600
 01A1AFE4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01A1B079	line_rpt	r53: R52-u6 static: 01A1B0A5 clears format ptr, resolves against source or existing +0x3F; 01A1B4B2 copies +0x38/+0x3A to plane extent, marks ready. Reuses engine object; no new renderer write in this branch. Need resolve actual owner, not a heuristic on nonzero +0x28. | [ida-queue-r52-u6.json]
 01A1B233	line_rpt	test_recording_ready_before_later_image_producer. Reads original frame-ready byte before creating later image work.
 01A1B271	line_rpt	r53: R52-u6 static: zero cfg; R9=0x108 or 0x128, clear points to stack-zero data; optional sync 01A1B2B7 checks backing+0x28. Shared color constructor accepts return 01A1B276; stock sync arm 01A1B2B7 has its own existing native hook. | [ida-queue-r52-u6.json]
-01A1B2B7	line_rpt	call libSceAgc/libSceAgc sceAgcDcbAcquireMem, NID 57labkp+rSQ, target ELF VA 0x8f69070
+01A1B2B7	line_rpt	call libSceAgc/libSceAgc sceAgcDcbAcquireMem, NID 57labkp+rSQ, target ELF VA 0x8f69070\nsf171 [e8bb597a158e:4] | Conditional acquire for Scaleform color backing. Staged sync_site kind 1 with site 01A1B2B7 resumes at 01A1B2BC on native success. Packet replay depends on GPU label publication.
 01A1B2F9	line_rpt	r53: R52-u6 static: RCX=0, flags built at 01A1B183 (0x108 or 0x128), initial CPU pixels from later 01A1B475; returns 01A1B2FE then stores plane+0. Shared constructor admission includes return 01A1B2FE; unsupported actual formats still refuse. No observer receipt in r49. | [ida-queue-r52-u6.json]
 01A1B2FE	line_rpt	r108 [symtab] symtab: sv-prim/src/startup_prim_texfamily.rs: r78 sf-tex: return of 01A1B2F9 call 01BCBCD0 in MaterializeRetailScaleformTextureBacking 01A1AFD0 (stock probes: 0x41 out
 01A1B334	line_rpt	r53: R52-u6 static: calls 01BC71C0 and stores plane+0x18; failure path 01A1B364. Exact alias shape/format when menu takes this arm; shared native owner may refuse a mismatched native backing; do not rely on stock replay. | [ida-queue-r52-u6.json]
@@ -319256,6 +319258,7 @@ va	kind	text
 08519F2A	line_rpt	call libkernel/libkernel sceKernelCreateEventFlag, NID BpFoboUJoZU, target ELF VA 0x8f677f0
 08519F7A	line_rpt	call libkernel/libkernel sceKernelCreateEventFlag, NID BpFoboUJoZU, target ELF VA 0x8f677f0
 08519FCA	line_rpt	call libkernel/libkernel sceKernelCreateEventFlag, NID BpFoboUJoZU, target ELF VA 0x8f677f0
+0851A121	line_rpt	sf171 [e8bb597a158e:5] | Store RAX to 0E3BF118 inside 08517CA0. The native device stage replaces the direct call at 0854399C. Discovery runs with synthetic labels are outside this conclusion.
 0851A128	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0851A162	line_rpt	r108 [wk-r77-agccells/ida-queue.tsv] Publishes RendererCommandStorageAllocator 0x180 bytes aligned to 0x80; 12 records of 0x20 bytes, zeroed by the next call.
 0851A169	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
@@ -320319,7 +320322,7 @@ va	kind	text
 08543649	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 08543667	line_rpt	ValidateRetailCopiedAdapterIndexBeforeUse. Earlier stock path bounds the copied adapter index against selected bank count and can reset it to zero. This logic did not supply the native Vulkan sample policy.
 085436C2	line_rpt	ValidateRetailDisplayModeSeparatelyFromAdapter. Checks display mode against caps+0x14C; not the auxiliary sample capability field.
-0854399C	line	r108 [wk-r77-sampler/ida-queue-r77-sampler.json] Only direct caller of InitializeAgcDeviceState 08517CA0 (no relocation/LEA refs). Retargeted in the stage to the native device stage; that stage is the explicit owner of the retired S# table [0E3BECD0] (r77). Also the only path to the 0E3BF128 writer 0851A1...
+0854399C	line	r108 [wk-r77-sampler/ida-queue-r77-sampler.json] Only direct caller of InitializeAgcDeviceState 08517CA0 (no relocation/LEA refs). Retargeted in the stage to the native device stage; that stage is the explicit owner of the retired S# table [0E3BECD0] (r77). Also the only path to the 0E3BF128 writer 0851A1...\nsf171 [e8bb597a158e:6] | Pinned native stage redirects this call via 0417C103 to initialize_device_stage. Bypasses the stock GPU label publication at 0851A121 used to select synchronous packet replay.
 0854399C	line_rpt	renderer_call_agc_device_setup. Calls 0x08517CA0 without arguments. The outer caller tests AL at 0x085439A1 and traps on false. Candidate engine handoff using validated config and worker context. The pinned boot reached the original call.\nrenderer_call_agc_device_setup. The original outer call owns device and worker context setup. The pinned native path completed device output but skipped the retail TLS publisher at 0x0851BF03.\nrenderer_call_agc_device_setup. Pinned normal startup completed the native replacement with two 3840 x 2160 R8G8B8A8_UNORM swapchain images and two same-backing storage companion views. The trace reached the post-device descriptor guard with no title GPU command using the views. See target/ps5-primary-companion-coordinator.log.\nr21-r24: Role alias CallRetailAgcDeviceInitFromRenderer (full evidence text in target/ida-batch-r21-r24.tsv; existing comment left no room)
 085439A1	line_rpt	renderer_check_agc_device_setup_result. Tests AL from 0x08517CA0. False traps via int 0x41 at 0x085439A5. The success path publishes renderer state and builds resources.
 085439A5	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)

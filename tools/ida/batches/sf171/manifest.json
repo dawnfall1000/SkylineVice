@@ -1,0 +1,112 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "6196c8b3377c9d028d2cc48dcfd648e20f630459",
+  "sources": {
+    "e8bb597a158e": [
+      "docs/engine/boundary-coverage/live-anykyty/sf171-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "01A1ABCF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 27388879,
+      "stock": "e8fc03000084c0744e488b4310488b4b",
+      "requests": [
+        {
+          "name": "MaterializeQueuedScaleformPlaneBacking",
+          "comment": "Queued texture shell calls 01A1AFD0. AL controls registration versus failure. Native image backing and upload cuts remain inside the shared producer.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e8bb597a158e:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01A1AEDC",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 27389660,
+      "stock": "e8ef00000084c07454488b4310488b4b",
+      "requests": [
+        {
+          "name": "MaterializeRequestedScaleformPlaneBacking",
+          "comment": "Ensure path calls 01A1AFD0 and tests AL before updating the registration. Shares the texture and color plane factories with 01A1ABCF.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e8bb597a158e:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01A1B2B7",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 27390647,
+      "stock": "e8b4dd5407488b8570ffffff41c68508",
+      "requests": [
+        {
+          "name": "call_sceAgcDcbAcquireMem_1a1b2b7",
+          "comment": "Conditional acquire for Scaleform color backing. Staged sync_site kind 1 with site 01A1B2B7 resumes at 01A1B2BC on native success. Packet replay depends on GPU label publication.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e8bb597a158e:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0851A121",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139583777,
+      "stock": "488905f04fea05e803d7a4004c8b358c",
+      "requests": [
+        {
+          "name": "PublishStockDeviceGpuLabelBase",
+          "comment": "Store RAX to 0E3BF118 inside 08517CA0. The native device stage replaces the direct call at 0854399C. Discovery runs with synthetic labels are outside this conclusion.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e8bb597a158e:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0854399C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139753884,
+      "stock": "e8ff42fdff84c07502cd41488b0d2281",
+      "requests": [
+        {
+          "name": "renderer_call_agc_device_setup",
+          "comment": "Pinned native stage redirects this call via 0417C103 to initialize_device_stage. Bypasses the stock GPU label publication at 0851A121 used to select synchronous packet replay.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "e8bb597a158e:6"
+          ]
+        }
+      ]
+    }
+  ]
+}

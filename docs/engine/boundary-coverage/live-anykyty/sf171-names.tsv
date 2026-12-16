@@ -1,0 +1,6 @@
+va	name	kind	comment
+01A1ABCF	MaterializeQueuedScaleformPlaneBacking	code	Queued texture shell calls 01A1AFD0. AL controls registration versus failure. Native image backing and upload cuts remain inside the shared producer.
+01A1AEDC	MaterializeRequestedScaleformPlaneBacking	code	Ensure path calls 01A1AFD0 and tests AL before updating the registration. Shares the texture and color plane factories with 01A1ABCF.
+01A1B2B7	call_sceAgcDcbAcquireMem_1a1b2b7	code	Conditional acquire for Scaleform color backing. Staged sync_site kind 1 with site 01A1B2B7 resumes at 01A1B2BC on native success. Packet replay depends on GPU label publication.
+0851A121	PublishStockDeviceGpuLabelBase	code	Store RAX to 0E3BF118 inside 08517CA0. The native device stage replaces the direct call at 0854399C. Discovery runs with synthetic labels are outside this conclusion.
+0854399C	renderer_call_agc_device_setup	code	Pinned native stage redirects this call via 0417C103 to initialize_device_stage. Bypasses the stock GPU label publication at 0851A121 used to select synchronous packet replay.

@@ -8,7 +8,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Worker retirement](tools/ida/batches/worker170/README.md) and [water intervals](tools/ida/batches/water169/README.md) verified 15 sites on reopen, eight query copies and five pseudo-C bodies.
+- **Canonical IDA** [Scaleform and device](tools/ida/batches/sf171/README.md) verified five sites on reopen, eight query copies and five pseudo-C bodies.
 - **Latest native boot** City169 reached lighting epoch 2436 and resolved the worker state. Job 15 refused the first private copy because live_mount looked for BlurFilters in the row-180 table registry. The blur owner retained 49 passes. No world image verified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,535/5,116 (69.10%) PE isolation on City171, 1,581 uncovered. Resource access 747/747 and lifetime 1,612/1,612. State and targets 299/371.

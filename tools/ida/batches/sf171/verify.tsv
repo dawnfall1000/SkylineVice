@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+01A1ABCF	MaterializeQueuedScaleformPlaneBacking	01A1ABCF	ELF_BYTES_MATCH	PASS
+01A1AEDC	MaterializeRequestedScaleformPlaneBacking	01A1AEDC	ELF_BYTES_MATCH	PASS
+01A1B2B7	call_sceAgcDcbAcquireMem_1a1b2b7	01A1B2B7	ELF_BYTES_MATCH	PASS
+0851A121	PublishStockDeviceGpuLabelBase	0851A121	ELF_BYTES_MATCH	PASS
+0854399C	renderer_call_agc_device_setup	0854399C	ELF_BYTES_MATCH	PASS

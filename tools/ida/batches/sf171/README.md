@@ -1,0 +1,3 @@
+# Scaleform planes and the GPU label publication
+
+All five [sites](../../../../docs/engine/boundary-coverage/live-anykyty/sf171-names.tsv) passed trial and fresh reopen. A short copy interrupted publication into the canonical directory. The old database matched its pre-batch backup. The writer reverified the private copy and checked both hashes under the lock before replacing the canonical database. The intermediate pre-reopen hash is unavailable. Export verified three renames and five comments. Eight query copies and five pseudo-C bodies were refreshed. Zword sync verified 16,456 names at revision 131.
