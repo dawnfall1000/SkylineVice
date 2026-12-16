@@ -1,0 +1,18 @@
+va	name	kind	comment
+0091B310	PrepareMainViewTiledSceneBindings	function	Both calls in MainView at 036B50F0 and 036B5142 follow classifier row 99 at 036A7BC9. Two branches call 02E39BA0 which can publish the scene tail through 063D34F0.
+0091B330	PrepareTiledSceneModeZero	code	When the dword at B3EFB14 is nonzero pass EDI zero to 02E39BA0.
+0091CC1D	PrepareTiledSceneModeOne	code	After 064389C0 returns nonzero pass EDI one to 02E39BA0 and return to 0091B34B.
+02E39BA0	PrepareTiledSceneDepthAndAuxiliaryInputs	function	Save the incoming mode in R14D. The path through 02E3A31C selects B9AAB60 and calls 063D34F0 before testing the auxiliary record at +248.
+02E3A49D	BindTiledSceneBeforeAuxiliaryTest	code	Call 063D34F0 before the auxiliary record test at 02E3A4A9. This route follows the MainView classifier.
+036B50F0	PrepareLateMainViewTiledInputs	code	Call 0091B310 after row 99. A publication on this path cannot establish the earlier classifier input in the same execution.
+036B5142	PrepareAlternateLateMainViewTiledInputs	code	Alternate call to 0091B310 also follows row 99 in MainView.
+063D34F0	BindTiledDepthAndSceneTailViews	function	Use the TLS rendering context to publish sampled scene views including B619. Calls 02F46AF0 to bind the opposite bank. Reached from 02E3A49D or the ray path through 063D453D.
+063D365B	ReadTiledSceneTailWrapper	code	Load BF1A4C0 and follow +8. The access declaration is conditional on the backing and age comparison.
+063D3699	DeclareTiledSceneTailRead	code	Call 0023F890 with usage 83h then reload the backing before the B619 publication.
+063D36A9	ReadTiledSceneTailSampleId	code	Class zero table index 35 is CCDE6F6C. Test the B9AAA86 word before reading backing+28.
+063D36C7	PublishTiledSceneTailSample	code	If changed store the sampled record at context+40+8 times slot. Update the lane mask then release the old slot reference at 063D36E4.
+063D390A	BindOppositeBankAfterSceneTail	code	Call 02F46AF0 after the scene samples. Opposite bank inputs include A623 A624 and B627.
+063D453D	TailBindRaySceneViews	code	After restoring the frame jump to 063D34F0. The earlier classifier calls require a populated auxiliary record and count of at least five.
+0643BDC4	BindRayViewsBeforeTileClassification	code	Call 063D3C80 only when auxiliary+248 is populated and signed count at +8 is at least five. City124 selected raster with count two.
+0643C527	BindRayViewsBeforeTileBalance	code	The second pre-dispatch path has the same auxiliary record and count gate before 063D3C80.
+0B9AAA86	g_TiledSceneTailSampleId	data	Word 35 of B9AAA40 receives the ID for CCDE6F6C from 09E1B15C. CS123 and CS124 both request sampled slot B619.
