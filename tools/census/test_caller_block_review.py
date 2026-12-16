@@ -76,6 +76,24 @@ class CallerBlockReview(unittest.TestCase):
             todo.append(pc + ins.size)
         return seen
 
+    def test_null_viewport_branches_and_converter_tls_are_pinned(self):
+        rules = census.load_rules(ROOT / "docs/engine/boundary-coverage/covered.tsv")
+        for entry in (0x036DD1C0, 0x036DD280):
+            rule = rules[entry]
+            self.assertEqual(census.rule_status(rule, self.rb, self.rs), "callee-stock-guard")
+            sites = [0x036DD333, 0x036DD38D, 0x0F863911]
+            if entry == 0x036DD1C0:
+                sites.extend((0x036DD1EA, 0x036DD248, 0x0F8638E3))
+            for site in sites:
+                def corrupt(rva, size):
+                    data = bytearray(self.rs(rva, size))
+                    if rva <= site + SHIFT < rva + len(data):
+                        data[site + SHIFT - rva] ^= 1
+                    return bytes(data)
+                with self.subTest(entry=hex(entry), site=hex(site)):
+                    self.assertIsNone(census.rule_status(rule, self.rb, corrupt))
+                    self.assertIsNone(census.rule_status(rule, corrupt, corrupt))
+
     def test_isolated_detours_and_installed_routes(self):
         for owner, entry, end, jumps in (
             (frame_compute_copies, 0x0318C870, 0x0318E000, {0x0318D69C: 0x0318D894}),
