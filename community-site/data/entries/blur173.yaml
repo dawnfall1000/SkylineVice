@@ -1,0 +1,105 @@
+# Evidence in live-anykyty/blur173-names.tsv
+- id: site.load-fade-pyramid-color-levels
+  name: LoadFadePyramidColorLevels
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03853074"
+  use:
+    role: Loads the five color targets for the fade blur.
+    inputs: The engine reads four wrappers at 0BF0F2E0 and the fifth at 0BF0F300.
+    outputs: The local bank supplies the analysis destinations and synthesis sources at 03853104.
+  evidence:
+    level: static
+
+- id: site.build-blur-analysis-level-record
+  name: BuildBlurAnalysisLevelRecord
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062A1300"
+    id: fn.record-blur-filters-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062A3170"
+  use:
+    role: Builds the 64-byte record for one downsampling step.
+    inputs: The source wrapper supplies the mip dimensions. The blur parameters supply the level count, strength and filter values.
+    outputs: The first two floats hold two divided by the source width and height. The remaining fields describe the level and the filter.
+  evidence:
+    level: static
+
+- id: site.publish-blur-analysis-level-record
+  name: PublishBlurAnalysisLevelRecord
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062A1300"
+    id: fn.record-blur-filters-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062A324A"
+  use:
+    role: Binds the analysis record before drawing a smaller image.
+    inputs: The receiver supplies semantic 39C1323B at offset 1B4h. The record starts 80h bytes below RBP.
+    outputs: The next draw at 062A32E0 consumes the level constants for the selected target.
+  evidence:
+    level: static
+
+- id: site.build-blur-synthesis-level-record
+  name: BuildBlurSynthesisLevelRecord
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062A1300"
+    id: fn.record-blur-filters-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062A357C"
+  use:
+    role: Updates the level record during blur reconstruction.
+    inputs: The source is the smaller level selected by the descending loop.
+    outputs: The first 24 bytes carry reciprocal dimensions and the current level data. The last 40 bytes retain the analysis parameters.
+  evidence:
+    level: static
+
+- id: site.publish-blur-synthesis-level-record
+  name: PublishBlurSynthesisLevelRecord
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062A1300"
+    id: fn.record-blur-filters-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062A360A"
+  use:
+    role: Binds the reconstruction record before the next larger draw.
+    inputs: The engine passes the 64-byte record and the semantic selected at receiver offset 1B4h.
+    outputs: The draw at 062A365D uses this level. The last draw writes to the original wrapper or the alternate target according to the write-back flag.
+  evidence:
+    level: static
