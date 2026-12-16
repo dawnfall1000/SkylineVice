@@ -270,6 +270,62 @@ CONSOLE_STORAGE_ANCHORS = (
     (sym("TypedGridDefaultRegistrationRejoin"), "4889dfe8da190000"),
 )
 
+# Keep selector 14 separate: its thunk is appended after the established
+# scene code so that none of the earlier .svtext RVAs move.
+COLOR_BACKING_PRIOR = (
+    sym("ColorBackingPriorStorageBranch"), 14, "4889f0482b05886e7f0c", "4889d9", (6, 10),
+    sym("ColorBackingPriorStorageRejoin"),
+)
+COLOR_BACKING_ANCHORS = (
+    # 01BC7EE4 loads RSI from RBX+18. Null storage and a clear ownership
+    # bit both jump directly to the registration gate at 01BC811E.
+    (COLOR_BACKING_PRIOR[0] - 0x1A, "488b73184885f60f842d0200000fb74b10f6c1040f8420020000"),
+    # Unsigned pool comparison, test cl,2, first bucket and jump to 01BC8118.
+    (COLOR_BACKING_PRIOR[0] + 10, "483b05996e7f0c0f82f4040000f6c1020f85f3010000488b3d9b92bc0ce9ee010000"),
+    # Other bucket and shared vtable call at 01BC811B.
+    (COLOR_BACKING_PRIOR[5] - 13, "488b3d9890bc0c488b07ff5010"),
+    (COLOR_BACKING_PRIOR[5], "0fb74312ffc8663b05253bbf0c732d"),
+    # 01BC8409 segment arm decrements the reference and can append to
+    # owner+12180/12188 before resuming the same registration gate.
+    (COLOR_BACKING_PRIOR[5] + 0x2EB,
+     "8b0d95697f0c31d248f7f1488b0d7d697f0c89c0488d148048c1e204488b441140ff4c11200f85eafcffff"
+     "4801d148c7414000000000488b908021010048890a4883c13848898880210100ff8088210100e9bffcffff"),
+)
+
+
+def _storage_thunk(branch, entry, iats):
+    elf, which, window, ptr_move, relocation, rejoin = branch
+    thunk = _Thunk(entry, _pe(elf), window, iats)
+    thunk.emit(ptr_move)                 # RCX = object before image() overwrites RDI
+    thunk.image()
+    thunk.emit("488bb42400020000")
+    thunk.emit(b"\xba" + which.to_bytes(4, "little"))
+    thunk.call("free")
+    thunk.emit("85c0")
+    thunk.rel("0f84", "stock")           # 0 = replay the console branch
+    thunk.emit("83f801")
+    thunk.rel("0f85", "reject")          # 2 = named refusal: focused UD2
+    thunk.restore()
+    thunk.resume(rejoin)                 # 1 = native object: skip both console arms
+    thunk.at("stock")
+    thunk.restore()
+    thunk.replay(*relocation)
+    return thunk.finish()
+
+
+def install_color_backing_prior_storage(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
+    """Append the 01BC7E10 prior-storage bridge after all earlier scene thunks."""
+    site, _, window, _, _, _ = COLOR_BACKING_PRIOR
+    for elf, stock in ((site, window), *COLOR_BACKING_ANCHORS):
+        expected = bytes.fromhex(stock)
+        if read_instructions(_pe(elf), len(expected)) != expected:
+            raise ValueError(f"Unexpected color backing prior storage bytes at ELF {elf:#010x}")
+    entry = scene_code_rva + len(scene_code)
+    fragment = _storage_thunk(COLOR_BACKING_PRIOR, entry, {"free": export_iat_rva(EXPORT_FREE)})
+    app_retarget(_pe(site), window, entry, b"\xe9")
+    scene_code.extend(fragment)
+
+
 # All five pixel planes go through the same Bink-specific CPU mapping contract.
 BINK_PLANE_MAPS = (
     (sym("RetailBinkMapLumaPlane"), "e8c364e400"),
@@ -410,25 +466,10 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
         thunk.replay(*relocation)            # RIP-relative read, relocated
         fragment.extend(thunk.finish())
     # S1 1.3.5: shared console storage bridge (which 6..13 of `free`).
-    for elf, which, window, ptr_move, relocation, rejoin in CONSOLE_STORAGE_BRANCHES:
-        site, entry = _pe(elf), base + len(fragment)
-        thunk = _Thunk(entry, site, window, iats)
-        patches.append((site, window, entry, b"\xe9"))
-        thunk.emit(ptr_move)                 # RCX = object before image() overwrites RDI
-        thunk.image()
-        thunk.emit("488bb42400020000")
-        thunk.emit(b"\xba" + which.to_bytes(4, "little"))
-        thunk.call("free")
-        thunk.emit("85c0")
-        thunk.rel("0f84", "stock")           # 0 = replay the console branch
-        thunk.emit("83f801")
-        thunk.rel("0f85", "reject")          # 2 = named refusal: focused UD2
-        thunk.restore()
-        thunk.resume(rejoin)                 # 1 = native object: skip both console arms
-        thunk.at("stock")
-        thunk.restore()
-        thunk.replay(*relocation)            # relocate the pool-base read only when inside the window
-        fragment.extend(thunk.finish())
+    for branch in CONSOLE_STORAGE_BRANCHES:
+        entry = base + len(fragment)
+        patches.append((_pe(branch[0]), branch[2], entry, b"\xe9"))
+        fragment.extend(_storage_thunk(branch, entry, iats))
     # r225: CPU lock at the 0133E600 texture arm (which 5 of `free`, always replays stock).
     for elf, which, window, ptr_move, _ in CPU_LOCKS:
         site, entry = _pe(elf), base + len(fragment)

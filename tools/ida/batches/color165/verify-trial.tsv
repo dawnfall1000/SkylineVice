@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+01BC7EE4	LoadColorBackingPriorStorage	01BC7EE4	ELF_BYTES_MATCH	PASS
+01BC7EFE	ColorBackingPriorStorageBranch	01BC7EFE	ELF_BYTES_MATCH	PASS
+01BC7F15	SelectColorBackingPriorAllocator	01BC7F15	ELF_BYTES_MATCH	PASS
+01BC811B	FreeColorBackingPriorBucket	01BC811B	ELF_BYTES_MATCH	PASS
+01BC811E	ColorBackingPriorStorageRejoin	01BC811E	ELF_BYTES_MATCH	PASS
+01BC8409	ReleaseColorBackingPriorSegment	01BC8409	ELF_BYTES_MATCH	PASS
+01BC843F	LinkColorBackingPriorSegmentToOwner	01BC843F	ELF_BYTES_MATCH	PASS

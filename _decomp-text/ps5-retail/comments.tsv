@@ -83263,14 +83263,21 @@ va	kind	text
 01BC7E10	line_rpt	CreateColorTargetBacking. Propagates the caller's logical color pointer to the registry constructor at 0x01BCC370. The auxiliary caller supplies white.\nCreateTextureBackingAndEmbeddedView. Shared image backing/view producer. The atlas route takes a logical description and data source, then calls backing setup and creates the embedded view. The transfer and first sampling use remain unobserved.\nCreateColorTargetBacking. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.\nCreateOrReinitRetailTargetBackingExistingArm. Candidate role (inference). Candidate role: backing creation with an existing-backing arm (a11 != 0). Texfamily reinit_backing mirrors the arm for native backings: remember +70, release inline descriptor via 01BCBAB0(+40), zero +0x18, skip console storage/registry release, re-run Init CPU part 01BCC370, restore +70, re-describe inline view when flag 8 set. Source: target/handoff-survey-stop-r3b-4a.md.
 01BC7E21	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01BC7EE2	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+01BC7EE4	line_rpt	color165 [3aa24b772c7b:2] | Existing color backing in RBX. Load +18 storage into RSI. Null or flags +10 mask 4 clear bypasses release and resumes at 01BC811E.
+01BC7EFE	line_rpt	color165 [3aa24b772c7b:3] | Subtract legacy base 0E3BED90 from RSI. 01BC7F08 compares unsigned offset against 0E3BEDA8. Owned storage only. Selector 14 preserves guest bucket releases and isolates the absent segment context.
+01BC7F15	line_rpt	color165 [3aa24b772c7b:4] | Outside the legacy pool, CL mask 2 chooses 0E7911B0 when set and 0E7911C0 when clear.
 01BC80F9	line_rpt	reconcile_20261211 [6e139089ccd8] | Store *a10 at backing+0x48; TAA integer target passes0x43000000, setting alternate sampled format byte+0x4B=0x43, not initializing texels. Preserve existing name; evidence FORMAT-PROOF.md.
 01BC8108	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01BC811B	line_rpt	color165 [3aa24b772c7b:5] | Virtual slot +10 on the selected allocator, RSI holds the previous allocation. Rejoin registration even when no storage was owned.
+01BC811E	line_rpt	color165 [3aa24b772c7b:6] | Validate prior ID +12 against 0E7BBC50 before 01BC8130 releases the old registration. Preserve constructor and descriptor initialization.
 01BC818F	line_rpt	create_texture_backing_from_source_record. Passes the supplied source record into setup at 0x01BCC4E0 before embedded-view creation.
 01BC8254	line_rpt	CallCreateInlineSampledViewForColorTargetBacking. Static inference from stock code. Inline-view call inside CreateColorTargetBacking (+0x449; survey chain return 01BC8259). Source: target/handoff-survey-stop-r3b-4a.md.
 01BC8259	line_rpt	publish_created_texture_view_backing. Stores the result of 0x01BCADB0 into the embedded view at +0x18.
 01BC8262	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 01BC83CD	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 01BC83E0	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+01BC8409	line_rpt	color165 [3aa24b772c7b:7] | Pool offset divided by segment size 0E3BEDA4 selects an 80-byte entry from 0E3BED98. Decrement +20. Only the last reference relinks the owner list.
+01BC843F	line_rpt	color165 [3aa24b772c7b:8] | After clearing entry +40, write through the former owner tail +12180, advance tail to entry +38 and increment owner +12188. Requires the console segment context.
 01BC8481	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 01BC84A0	line_rpt	r27: r27-t9 inference: called from 01BC6FD0@01BC712A with rdi=view-set+0x20, rsi=backing; loops mips x slices calling 01BCA490 and stores records into a vector. Evidence: static disasm, observed ret 01BC86A9 which=1 (r26 witness). [ida-queue-r27-t9.json]
 01BC84B4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

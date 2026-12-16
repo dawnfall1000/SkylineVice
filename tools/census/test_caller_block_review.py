@@ -250,6 +250,22 @@ class CallerBlockReview(unittest.TestCase):
                 return bytes(data)
             self.assertFalse(check(self.base_hash, self.stage_hash, self.rb, mutated, self.section), hex(point))
 
+    def test_color_backing_prior_storage(self):
+        rule = census.load_rules(ROOT / "docs/engine/boundary-coverage/covered.tsv")[0x01BC7E10]
+        self.assertEqual(census.rule_status(rule, self.rb, self.rs), "callee-covered-inside")
+        call = 0x100F22AC
+        self.assertEqual(self.rs(call, 2), bytes.fromhex("ff15"))
+        iat = call + 6 + struct.unpack("<i", self.rs(call + 2, 4))[0]
+        self.assertEqual(self.imports[iat], b"skylinevice_prim_texfamily_free")
+        for point in (call, 0x100F2379, 0x100F243E, 0x100F24F9,
+                      *(site + SHIFT for site in rule.patched_sites)):
+            def changed(at, size):
+                data = bytearray(self.rs(at, size))
+                if at <= point < at + len(data):
+                    data[point - at] ^= 1
+                return bytes(data)
+            self.assertIsNone(census.rule_status(rule, self.rb, changed), hex(point))
+
     def test_mainview_rt_access_owner(self):
         site = 0x0369F89D + SHIFT
         self.assertEqual(self.rb(site, 5), bytes.fromhex("e82e3fd702"))

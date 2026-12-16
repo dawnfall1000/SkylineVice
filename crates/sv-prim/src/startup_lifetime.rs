@@ -21,6 +21,8 @@
 //!   2 named refusal (focused UD2).
 //!   The default typed grid arm at 002F0C1C rejoins at 002F0C4E.
 //!   Its owned storage must follow the bucket release or refuse.
+//!   The prior color backing at 01BC7EFE uses the texture reuse decision.
+//!   Skipping native release rejoins registration at 01BC811E.
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -124,6 +126,8 @@ pub enum ConsoleSite {
     KeyedBufferPrior,
     /// 002F0C1C in `DestroyRetailTypedGridRootDefault` after entry retirement.
     TypedGridDefault,
+    /// 01BC7EFE in 01BC7E10, after the +0x18 null and +0x10 mask 4 checks.
+    ColorBackingPrior,
 }
 
 pub const STOCK: u32 = 0;
@@ -185,7 +189,7 @@ pub fn console_storage_status(site: ConsoleSite, obj: usize, mut inputs: Console
     }
 }
 
-/// `skylinevice_prim_texfamily_free` selectors 6 through 13 handle releases and storage replacement.
+/// `skylinevice_prim_texfamily_free` selectors 6 through 14 handle releases and storage replacement.
 ///
 /// # Safety
 /// As [`read_console_storage_inputs`].
@@ -242,6 +246,29 @@ mod tests {
                 assert_eq!(console_storage_status(site, 1, pool), REFUSE);
                 assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { flags: flags & !4, ..pool }), STOCK);
                 assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { storage: 0, ..pool }), STOCK);
+            }
+        }
+    }
+
+    #[test]
+    fn color_prior_matches_texture_reuse_for_both_bucket_choices() {
+        for flags in [4, 6] {
+            let bucket = ConsoleStorageInputs {
+                flags, storage: 0x9000, allocator: 1, ..Default::default()
+            };
+            let pool = ConsoleStorageInputs { pool_base: 0x8000, pool_len: 0x2000, ..bucket };
+            for (inputs, expected) in [
+                (bucket, STOCK),
+                (ConsoleStorageInputs { allocator: 0, ..bucket }, REFUSE),
+                (pool, REFUSE),
+                (ConsoleStorageInputs { native: true, ..bucket }, SKIP),
+                (ConsoleStorageInputs { native: true, ..pool }, SKIP),
+                (ConsoleStorageInputs { storage: 0, native: true, ..bucket }, STOCK),
+                (ConsoleStorageInputs { flags: flags & !4, native: true, ..pool }, STOCK),
+            ] {
+                for site in [ConsoleSite::ColorBackingPrior, ConsoleSite::TextureBackingReuse] {
+                    assert_eq!(console_storage_status(site, 1, inputs), expected, "{site:?} flags={flags}");
+                }
             }
         }
     }

@@ -1,0 +1,9 @@
+[
+  {
+    "va": "0x01BC7EFE",
+    "role": "Release previously owned color-target storage before the engine rebuilds the backing.",
+    "inputs": "RBX holds the existing backing. RSI holds its allocation at +0x18. Bit 2 at +0x10 establishes ownership and bit 1 selects the guest allocator.",
+    "outputs": "Native storage skips the guest free. An ordinary guest allocation follows its allocator callback. A legacy segment or missing allocator stops before the invalid release. Registration cleanup resumes at 0x01BC811E.",
+    "source": "crates/sv-prim/src/startup_lifetime.rs"
+  }
+]

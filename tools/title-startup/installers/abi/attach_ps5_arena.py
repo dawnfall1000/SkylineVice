@@ -222,7 +222,7 @@ from installers.sched.attach_ps5_postgroup_p6_rows import EXPORTS as POSTGROUP_P
 from installers.prim.attach_ps5_prim_keyedtarget import EXPORTS as PRIM_KEYEDTARGET, install_prim_keyedtarget
 from installers.prim.attach_ps5_prim_keyedextra import EXPORTS as PRIM_KEYEDEXTRA, install_prim_keyedextra
 from installers.prim.attach_ps5_prim_keyedroot import EXPORTS as PRIM_KEYEDROOT, install_prim_keyedroot
-from installers.prim.attach_ps5_prim_texfamily import EXPORTS as PRIM_TEXFAMILY, install_prim_texfamily
+from installers.prim.attach_ps5_prim_texfamily import EXPORTS as PRIM_TEXFAMILY, install_prim_texfamily, install_color_backing_prior_storage
 from installers.prim.attach_ps5_streamed_texture_view import EXPORT as STREAMED_TEXTURE_VIEW, install_streamed_texture_view
 from installers.sched.attach_ps5_row180_c06c09 import install_row180_c06c09
 from installers.sched.attach_ps5_row180_c06c09_readers import install_row180_c06c09_readers
@@ -5068,6 +5068,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Append after relocated calls to preserve every existing thunk RVA.
     install_weathering_tile_access(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_mainview_rt_access(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+
+    install_color_backing_prior_storage(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
     raw_size = align_up(len(payload), file_align)
     data.extend(bytes(raw - len(data)))

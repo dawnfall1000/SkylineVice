@@ -158,6 +158,15 @@ def rule_status(rule, rb, rs):
         if (len(original) != 5 or len(staged) != 5 or original == staged
                 or original[0] == 0xE9 or staged[0] != 0xE9):
             return None
+    if 0x01BC7EFE in rule.patched_sites:
+        # Selector 14 must restore the displaced subtraction on replay, rejoin
+        # at the ID test on native storage, and stop on unsupported storage.
+        branch = 0x01BC7EFE + SHIFT
+        if (rb(branch, 10) != bytes.fromhex("4889f0482b05886e7f0c")
+                or rs(branch, 10) != bytes.fromhex("e9cea2510e9090909090")
+                or hashlib.sha256(rs(0x100F21D1, 810)).hexdigest() !=
+                "8698e5904754041f97380c80adb6d4f86383859f7331da11be08e0d031c4d2ea"):
+            return None
     # Pin complete reviewed bodies without copying executable code into the map.
     for site, size, digest in rule.stock_hashes:
         original = rb(site + SHIFT, size)

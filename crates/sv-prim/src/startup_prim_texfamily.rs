@@ -2085,11 +2085,13 @@ mod console_storage_flag_tests {
     use super::*;
 
     #[test]
-    fn typed_grid_default_free_dispatches_to_storage_bridge() {
+    fn typed_grid_default_and_color_prior_dispatch_to_storage_bridge() {
         // A null object is refused before reading guest memory. An unhandled
         // selector would instead replay the stock window.
-        let status = unsafe { skylinevice_prim_texfamily_free(0, std::ptr::null_mut(), 13, 0) };
-        assert_eq!(status, crate::startup_lifetime::REFUSE);
+        for selector in [13, 14] {
+            let status = unsafe { skylinevice_prim_texfamily_free(0, std::ptr::null_mut(), selector, 0) };
+            assert_eq!(status, crate::startup_lifetime::REFUSE, "selector {selector}");
+        }
     }
 
     #[test]
@@ -5564,15 +5566,18 @@ pub fn release_guard(image: usize, record: usize, token: usize) -> bool {
 /// checks the keyed prior in RBX at 0386BC5A before loading its guest storage.
 /// Selector 13 checks the owned typed grid storage at 002F0C1C after
 /// 002F0BE0 retires the native root. Stock bucket release rejoins at 002F0C4E.
+/// Selector 14 checks the prior color backing in RBX at 01BC7EFE. Like
+/// selector 9, native ownership skips release and rejoins registration
+/// (01BC811E here). A valid guest bucket replays the call at 01BC811B.
 /// which 3 (w2-10):
 /// 04167006 in `04166FA0`, `ptr` = the backing whose state block 01BCB3A0 just produced; see
 /// `promote_states` (0 stock read, 1 native fill + epilogue, 2 UD2). All others return 0
 /// (replay the stock window).
 ///
 /// # Safety
-/// `image` is the mapped retail image. For selector 2 and selectors 6 through 13,
+/// `image` is the mapped retail image. For selector 2 and selectors 6 through 14,
 /// a nonzero `ptr` must point to a readable guest record. Selectors 6 through
-/// 13 refuse a null record without accessing the image.
+/// 14 refuse a null record without accessing the image.
 pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _frame: *mut u64, which: u32, ptr: usize) -> u32 {
     std::panic::catch_unwind(|| match which {
         0 => {
@@ -5610,6 +5615,9 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _fra
         },
         13 => unsafe {
             crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::TypedGridDefault, ptr)
+        },
+        14 => unsafe {
+            crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::ColorBackingPrior, ptr)
         },
         2 if ptr != 0 => release_guard(image, ptr, unsafe { rd::<usize>(ptr + 0x18) }) as u32,
         3 if ptr != 0 => promote_states(image, ptr),

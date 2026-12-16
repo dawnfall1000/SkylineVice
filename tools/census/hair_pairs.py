@@ -10,7 +10,7 @@ else:
 # These pins cover the reviewed control flow into the windows and the IAT
 # identities. Changing another census proof must not silently move these pins.
 BASE = "f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4"
-STAGE = "b8d397b2dfea03bf53ffe7121da258da1db41e687a26c176eb8a683a492b9efe"
+STAGE = "dbf8733e9d196c56a4eecdd77b31b89238101f887cebd0722392518600b8b3a5"
 
 # ELF entry, image-base LEA, native item export IAT RVA (bind then dispatch).
 CALLEES = (

@@ -1,0 +1,152 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "12caa5b070e682040cea0217da3c8e8f636d44dc",
+  "sources": {
+    "3aa24b772c7b": [
+      "docs/engine/boundary-coverage/live-anykyty/color165-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "01BC7EE4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29146852,
+      "stock": "488b73184885f60f842d0200000fb74b",
+      "requests": [
+        {
+          "name": "LoadColorBackingPriorStorage",
+          "comment": "Existing color backing in RBX. Load +18 storage into RSI. Null or flags +10 mask 4 clear bypasses release and resumes at 01BC811E.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3aa24b772c7b:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC7EFE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29146878,
+      "stock": "4889f0482b05886e7f0c483b05996e7f",
+      "requests": [
+        {
+          "name": "ColorBackingPriorStorageBranch",
+          "comment": "Subtract legacy base 0E3BED90 from RSI. 01BC7F08 compares unsigned offset against 0E3BEDA8. Owned storage only. Selector 14 preserves guest bucket releases and isolates the absent segment context.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3aa24b772c7b:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC7F15",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29146901,
+      "stock": "f6c1020f85f3010000488b3d9b92bc0c",
+      "requests": [
+        {
+          "name": "SelectColorBackingPriorAllocator",
+          "comment": "Outside the legacy pool, CL mask 2 chooses 0E7911B0 when set and 0E7911C0 when clear.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3aa24b772c7b:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC811B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29147419,
+      "stock": "ff50100fb74312ffc8663b05253bbf0c",
+      "requests": [
+        {
+          "name": "FreeColorBackingPriorBucket",
+          "comment": "Virtual slot +10 on the selected allocator, RSI holds the previous allocation. Rejoin registration even when no storage was owned.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3aa24b772c7b:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC811E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29147422,
+      "stock": "0fb74312ffc8663b05253bbf0c732d48",
+      "requests": [
+        {
+          "name": "ColorBackingPriorStorageRejoin",
+          "comment": "Validate prior ID +12 against 0E7BBC50 before 01BC8130 releases the old registration. Preserve constructor and descriptor initialization.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3aa24b772c7b:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC8409",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29148169,
+      "stock": "8b0d95697f0c31d248f7f1488b0d7d69",
+      "requests": [
+        {
+          "name": "ReleaseColorBackingPriorSegment",
+          "comment": "Pool offset divided by segment size 0E3BEDA4 selects an 80-byte entry from 0E3BED98. Decrement +20. Only the last reference relinks the owner list.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3aa24b772c7b:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BC843F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29148223,
+      "stock": "488b908021010048890a4883c1384889",
+      "requests": [
+        {
+          "name": "LinkColorBackingPriorSegmentToOwner",
+          "comment": "After clearing entry +40, write through the former owner tail +12180, advance tail to entry +38 and increment owner +12188. Requires the console segment context.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "3aa24b772c7b:8"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-"""S1 1.3.5 console storage branch cuts of release and constructor arms (texfamily `free` which 6..13).
+"""S1 1.3.5 console storage branch cuts of release and constructor arms (texfamily `free` which 6..14).
 
 GPU-free and boot-free: checks every window and anchor against the retail ELF, runs the texfamily
 installer on a synthetic reader over the ELF, and decodes the emitted thunks (selector, export
@@ -92,6 +92,31 @@ def check_typed_grid_corruption(read):
             raise AssertionError(f"unguarded typed-grid byte at {corrupt:#x}")
 
 
+def check_color_backing_corruption(read):
+    """Every selected color release window must be intact before appending."""
+    for anchor, size in ((0x01BC7EE4, 26), (0x01BC7EFE, 10), (0x01BC7F08, 34),
+                         (0x01BC8111, 13), (0x01BC811E, 15), (0x01BC8409, 86)):
+        for corrupt in range(anchor, anchor + size):
+            def altered(rva, length):
+                data = bytearray(read(rva, length))
+                offset = PE + corrupt - rva
+                if 0 <= offset < length:
+                    data[offset] ^= 1
+                return bytes(data)
+
+            def unexpected(*args):
+                raise AssertionError(f"output changed after corruption at {corrupt:#x}")
+
+            scene = bytearray(b"prior scene")
+            try:
+                edge.install_color_backing_prior_storage(scene, SCENE, unexpected, unexpected, altered)
+            except ValueError as exc:
+                assert str(exc) == f"Unexpected color backing prior storage bytes at ELF {anchor:#010x}"
+                assert scene == b"prior scene"
+            else:
+                raise AssertionError(f"unguarded color backing byte at {corrupt:#x}")
+
+
 def main():
     default = _SV_ROOT / "_decomp/ps5-retail/eboot.elf"
     if not default.is_file():
@@ -109,9 +134,11 @@ def main():
         sym("ReleaseCameraConstantConsoleStorageBranch"): (0x0330C5BA, 11, 0x0330C5EE),
         sym("KeyedBufferPriorStorageBranch"): (0x0386BC5A, 12, 0x0386BDA3),
         sym("TypedGridDefaultConsoleStorageBranch"): (0x002F0C1C, 13, 0x002F0C4E),
+        sym("ColorBackingPriorStorageBranch"): (0x01BC7EFE, 14, 0x01BC811E),
     }
-    assert len(edge.CONSOLE_STORAGE_BRANCHES) == len(expected)
-    for elf, which, window, ptr_move, relocation, rejoin in edge.CONSOLE_STORAGE_BRANCHES:
+    branches = (*edge.CONSOLE_STORAGE_BRANCHES, edge.COLOR_BACKING_PRIOR)
+    assert len(branches) == len(expected)
+    for elf, which, window, ptr_move, relocation, rejoin in branches:
         va, want_which, want_rejoin = expected[elf]
         assert (elf, which, rejoin) == (va, want_which, want_rejoin), hex(elf)
         assert ptr_move == {10: "4c89e1", 11: "4889f9"}.get(which, "4889d9")
@@ -125,6 +152,12 @@ def main():
             assert rejoin == sym("TypedGridDefaultRegistrationRejoin")
             assert find_rel(read(rejoin + PE, 8), rejoin, "4889dfe8", 0x002F2630) == [0]
             check_typed_grid_corruption(read)
+        if which == 14:
+            assert window == "4889f0482b05886e7f0c"
+            assert rejoin == sym("ColorBackingPriorStorageRejoin")
+            assert find_rel(read(0x01BC7EE4 + PE, 26), 0x01BC7EE4, "0f84", rejoin) == [7, 20]
+            assert find_rel(read(0x01BC7F08 + PE, 13), 0x01BC7F08, "0f82", 0x01BC8409) == [7]
+            check_color_backing_corruption(read)
         assert read(elf + PE, len(window) // 2) == bytes.fromhex(window), hex(elf)
         # Selector 12 resumes just before the pool-base read. Its RBX copy
         # must precede _SAVE, which borrows R11 as a spill pointer.
@@ -133,11 +166,12 @@ def main():
             assert window == "498b73184889f0"
         sub = elf + (7 if which == 12 else 3)
         assert find_rel(read(sub + PE, 7), sub, "482b05", sym("RendererLegacyStorageBaseInput")) == [0]
-    for elf, window in edge.CONSOLE_STORAGE_ANCHORS:
+    anchors = edge.CONSOLE_STORAGE_ANCHORS + edge.COLOR_BACKING_ANCHORS
+    for elf, window in anchors:
         assert read(elf + PE, len(window) // 2) == bytes.fromhex(window), hex(elf)
     # The segment-arm compare reads base + 0x18 (RendererLegacyStorageOffsetInput), as the native
     # decision does; the bucket arm loads [0E7911C0] / [0E7911B0].
-    for elf, which, _, _, _, _ in edge.CONSOLE_STORAGE_BRANCHES:
+    for elf, which, _, _, _, _ in branches:
         cmp_at = elf + (14 if which == 12 else 10)
         cmp = read(cmp_at + PE, 7)
         disp, = struct.unpack_from("<i", cmp, 3)
@@ -147,6 +181,8 @@ def main():
         # 0330C590 uses a short pool jump and saves RDI in RBX after the jump.
         first = 0x1B if elf == 0x0330C5BA else 0x1C
         offsets = (0x34, 0x125) if which == 12 else (first, first + 9)
+        if which == 14:
+            offsets = (0x01BC7F1E - elf, 0x01BC8111 - elf)
         for off, cell in zip(offsets, (0x10, 0x0)):
             mov = read(elf + off + PE, 7)
             assert mov[:3] == bytes.fromhex("488b3d"), (hex(elf), mov.hex())
@@ -158,7 +194,7 @@ def main():
                    + [(e, e + len(w) // 2) for e, _, w, _, _, _ in edge.RETIRES]
                    + [(e, e + len(w) // 2) for e, _, w, _, _ in edge.CPU_LOCKS]
                    + [(e, e + len(w) // 2) for e, _, w, _, _, _ in edge.STATE_PROMOTIONS]
-                   + [(e, e + len(w) // 2) for e, _, w, _, _, _ in edge.CONSOLE_STORAGE_BRANCHES])
+                   + [(e, e + len(w) // 2) for e, _, w, _, _, _ in branches])
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping windows"
 
     # Install on the stock bytes and decode each thunk.
@@ -170,8 +206,15 @@ def main():
 
     edge.install_prim_texfamily(scene, SCENE, lambda n: iats.setdefault(n, IAT + 8 * len(iats)), patch, read)
     free_iat = iats[edge.EXPORT_FREE]
+    prior = bytes(scene)
+    existing = patches.copy()
+    site = 0x01BC7EFE + PE
+    assert site not in existing
+    edge.install_color_backing_prior_storage(scene, SCENE, iats.__getitem__, patch, read)
+    assert scene[:len(prior)] == prior and patches.keys() - existing.keys() == {site}
+    assert patches[site][0] == SCENE + len(prior)
     entries = sorted(entry for entry, _, _ in patches.values())
-    for elf, which, window, ptr_move, _, rejoin in edge.CONSOLE_STORAGE_BRANCHES:
+    for elf, which, window, ptr_move, _, rejoin in branches:
         entry, opcode, stock = patches[elf + PE]
         assert opcode == b"\xe9" and stock == window
         nxt = next((e for e in entries if e > entry), SCENE + len(scene))
@@ -191,13 +234,13 @@ def main():
             replay = find_rel(code, entry, "4889f0482b05", sym("RendererLegacyStorageBaseInput") + PE)
             assert len(replay) == 1, "relocated replay"
             assert len(find_rel(code, entry, "e9", elf + 10 + PE)) == 1, "stock resume"
-            if which == 13:
+            if which in (13, 14):
                 restored = "415b415a415941585f5e5a59589d488da42480000000"
-                assert len(find_rel(code, entry, restored + "e9", 0x002F0C4E + PE)) == 1
+                assert len(find_rel(code, entry, restored + "e9", rejoin + PE)) == 1
                 assert code[:replay[0]].endswith(bytes.fromhex(restored))
-                assert find_rel(code, entry, "e9", 0x002F0C26 + PE) == [replay[0] + 10]
+                assert find_rel(code, entry, "e9", elf + 10 + PE) == [replay[0] + 10]
         assert code.endswith(bytes.fromhex("0f0b")), "refusal ends in the focused UD2"
-    print(f"console storage branches: {len(expected)} cuts, {len(edge.CONSOLE_STORAGE_ANCHORS)} anchors match {elf_path.name}; "
+    print(f"console storage branches: {len(expected)} cuts, {len(anchors)} anchors match {elf_path.name}; "
           f"{len(patches)} texfamily windows installed without overlap")
 
 

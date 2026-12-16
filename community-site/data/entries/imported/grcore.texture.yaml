@@ -2335,6 +2335,54 @@
         va: "0x01BC7E10"
   evidence:
     level: unreviewed
+- id: site.load-color-backing-prior-storage
+  name: LoadColorBackingPriorStorage
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7E10"
+    id: fn.create-color-target-backing-01-bc7-e10
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7EE4"
+  evidence:
+    level: unreviewed
+- id: site.color-backing-prior-storage-branch
+  name: ColorBackingPriorStorageBranch
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7E10"
+    id: fn.create-color-target-backing-01-bc7-e10
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7EFE"
+  evidence:
+    level: unreviewed
+- id: site.select-color-backing-prior-allocator
+  name: SelectColorBackingPriorAllocator
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7E10"
+    id: fn.create-color-target-backing-01-bc7-e10
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC7F15"
+  evidence:
+    level: unreviewed
 - id: site.store-texture-alternate-sampled-format-word
   name: StoreTextureAlternateSampledFormatWord
   kind: site
@@ -2349,6 +2397,38 @@
     addresses:
       ps5-1.00:
         va: "0x01BC80F9"
+  evidence:
+    level: unreviewed
+- id: site.free-color-backing-prior-bucket
+  name: FreeColorBackingPriorBucket
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7E10"
+    id: fn.create-color-target-backing-01-bc7-e10
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC811B"
+  evidence:
+    level: unreviewed
+- id: site.color-backing-prior-storage-rejoin
+  name: ColorBackingPriorStorageRejoin
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7E10"
+    id: fn.create-color-target-backing-01-bc7-e10
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC811E"
   evidence:
     level: unreviewed
 - id: site.create-texture-backing-from-source-record
@@ -2397,6 +2477,38 @@
     addresses:
       ps5-1.00:
         va: "0x01BC8259"
+  evidence:
+    level: unreviewed
+- id: site.release-color-backing-prior-segment
+  name: ReleaseColorBackingPriorSegment
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7E10"
+    id: fn.create-color-target-backing-01-bc7-e10
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC8409"
+  evidence:
+    level: unreviewed
+- id: site.link-color-backing-prior-segment-to-owner
+  name: LinkColorBackingPriorSegmentToOwner
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.texture
+  parent:
+    va: "0x01BC7E10"
+    id: fn.create-color-target-backing-01-bc7-e10
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01BC843F"
   evidence:
     level: unreviewed
 - id: fn.build-texture-view-set-sampled-views
