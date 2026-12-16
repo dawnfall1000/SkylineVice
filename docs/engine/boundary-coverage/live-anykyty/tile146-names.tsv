@@ -1,0 +1,19 @@
+va	name	kind	comment
+0092B060	BindRetailTiledLightingTextureBank	function	Publishes four backing+28 sampled records for tiled lighting. At 0092B06B..1C5 each null backing selects E3D1C50 except the third, which selects E77D1F8. Mounted standard, wetness and underwater VS6348 pairs share the links.
+00932736	SelectRetailTiledSubsurfaceTable	code	CE94CDE4 at BF1FEA8 selects A446, dword 90. Reads BF1FEA0+28. Native row 180 retains the 128 x 48 byte table after the 0406A3F5 copy.
+00932788	SelectRetailTiledSubsurfaceImage	code	A8B3F448 at BF1FEAA selects B439, dword 464. BF1FEB8 supplies backing+28 or a null record. Distinct from the table at BF1FEA0.
+00933BFE	SelectRetailTiledBuffer8311FF80	code	8311FF80 registered at 029926A9 and stored to C37AD80. Tiled lighting A213 dword 30 reads C37AD70+28 or null. 02BC009A writes the root. Payload role unresolved.
+0C37AD70	g_RetailTiledBuffer8311FF80	data	02BC009A publishes this root. 00933C05 selects its sampled record at +28. 05B9DCED loads it at retirement.
+0C37AD80	g_RetailTiledSlot8311FF80	data	02992701 saves the semantic ID for 8311FF80 consumed at 00933BFE. Shift right by two for the table slot.
+0BF1FEA8	g_RetailTiledSubsurfaceTableSlot	data	029976E9 saves the CE94CDE4 ID. 00932736 selects the sampled table at BF1FEA0+28.
+0BF1FEAA	g_RetailTiledSubsurfaceImageSlot	data	A8B3F448 registered at 029976E2. 00932788 selects the image at BF1FEB8+28.
+0BF1FEB8	g_RetailTiledSubsurfaceImage	data	02997812 publishes the backing used at 0093278F. A null pointer binds a null record.
+0BE85BB8	g_RetailAuxiliaryCascadeDepthWrapper	data	0092F9B0 selects wrapper+8 or White2d at E769EE8. All 18 mounted selector 11 reveal variants link 36D8D85F at USER2+460. CS144 uses depth comparison there.
+0BDB0454	g_RetailTiledTextureSlot89725666	data	0092B060 selects 89725666 for tiled lighting B dword 336. Null backing selects E3D1C50 transparent black 3D.
+0BDB0460	g_RetailTiledTextureBacking89725666	data	0092B060 selects 89725666 for tiled lighting B dword 336. Null backing selects E3D1C50 transparent black 3D.
+0BDB0456	g_RetailTiledTextureSlot97BCF2FB	data	0092B060 selects 97BCF2FB for tiled lighting B dword 144. Null backing selects E3D1C50 transparent black 3D.
+0BDB0468	g_RetailTiledTextureBacking97BCF2FB	data	0092B060 selects 97BCF2FB for tiled lighting B dword 144. Null backing selects E3D1C50 transparent black 3D.
+0BDB0458	g_RetailTiledTextureSlot4E50E024	data	0092B060 selects 4E50E024 for tiled lighting B dword 208. Null backing selects E77D1F8 transparent black 2D.
+0BDB0470	g_RetailTiledTextureBacking4E50E024	data	0092B060 selects 4E50E024 for tiled lighting B dword 208. Null backing selects E77D1F8 transparent black 2D.
+0BDB045A	g_RetailTiledTextureSlot17C3730A	data	0092B060 selects 17C3730A for tiled lighting B dword 220. Null backing selects E3D1C50 transparent black 3D.
+0BDB0478	g_RetailTiledTextureBacking17C3730A	data	0092B060 selects 17C3730A for tiled lighting B dword 220. Null backing selects E3D1C50 transparent black 3D.
