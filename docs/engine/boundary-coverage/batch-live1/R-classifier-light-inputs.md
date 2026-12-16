@@ -494,3 +494,20 @@ The [tilebank evidence](../live-anykyty/tilebank-names.tsv) ties two MV-14 input
 City118 recorded CS273 21 times. Comparing the same 145 draws with City117 using tools/census/tile_binding_delta.py resolves B780 145 times and A1588 eight times, with no new misses. Missing slots fell from 23 to 21 and occurrences from 1,316 to 1,163. All 180 first-batch draws were still omitted. Recording and descriptor resolution do not establish completed lighting or presentation.
 
 CS124 now retains the streamed image generation, lease and uploaded mip range. The run rejected a CUBE during N1 upload. The shader queries at 22B4 and samples at 2330..235C require 2D views. The follow-up carries the view type through deduplication to descriptor validation so errors name the element and other inputs can be checked. It does not choose a cube face. Verify the selected light and remap against stock before changing this sampling contract. The follow-up has yet to run in the title.
+
+## City119 history reads
+
+The [C07 map](../live-anykyty/tilehistory-names.tsv) records the paired setup and the selection sites. The [mounted relocation correction](../live-anykyty/tileuser-names.tsv) supersedes the first two USER labels in that queue. Fragment table 0 starts at USER2 in these draws. The table index and the stage user-data register are separate coordinates.
+
+| Input | Selection | Native contract |
+| --- | --- | --- |
+| B423, 812844E6, USER2+CE0 | 0092D11C, 009372B2 and 036B5B22 read B3EFE0C and B3EFEC0. Unless both bytes equal one, read E769EF0 primary. | Fixed 2D float view on the disabled path. When enabled the shader needs an unsigned view. |
+| B423 enabled | Index B3EFF10 by one minus B3EFE5C. A present wrapper selects B3EFF30 at the same index, created at 063002AF on its child. | Lease the exact R32_UINT view from the texture bank with the current backing generation. Never substitute the primary for a missing explicit view. |
+| B423 enabled with empty previous bank | 0092E0A1 and 036B8F25 use B3EFEE8 child +28. | C07 return 063018AD, key 004A004A, sampled R32_UINT. |
+| B427, 90E25369, USER2+DE0 | Only when the low bit of B3EFE0C is set, 0092D241 and 009373D7 use the B3EFFF0 child primary, or E769EE8 direct if the wrapper is null. | C07 return 062FF19D, key 00510046, sampled A2B10G10R10_UNORM_PACK32, or a fixed float view. |
+| B426, FC3BDE55, USER2+360 | The same low bit gates this update. 0092D2FA selects B3EFF80 at the opposite index if both mode bytes equal one. A null record or inactive mode selects E769EF0 primary. | 063003E4 creates the R32_UINT sample from the B3EFF60 child. B426 tests the record itself. B423 tests a wrapper. |
+| B425, 28F6C2DF, USER2+440 | 0092AE99 and 0092D656 require B3F3DD4 equal to one. Zero B3F3E90 selects E769EF0. Nonzero mode indexes B3F45A0 by signed B3F3E60. | 06328498 and 063287A9 create R32_UINT views for the matching B3F4540 children. |
+
+For a keyed primary the caller checks wrapper +8 and backing +28. The registry checks the bare root, primary record at backing +60, creation format, extent and generation lease. This proves which view is selected. Writer completion must still be established by the actual producer and tracked image accesses. The [adjacent publications](../live-anykyty/tileadjacent-names.tsv) preserve inherited state when a bind is skipped. The tiled pipeline cache and warmup distinguish B423, B425, B426 and B780 component choices for each recipe.
+
+The first mounted test rejected the float reflection at binding 57 of tiled_lighting_standard variant 0 tile 0. Its source block starts at dword 2 with field 412. Moving the hint to USER2+CE0 targets the actual fragment resource.

@@ -1,0 +1,7 @@
+{
+  "pre": "fcf6c3fd03119cfd8d20dabd004273274f914f67cee604f4a1d9091751a03530",
+  "post_apply": "b772fb9ad93e28e66e44cbea68aa6dcb3809441a61e6d1929cb9172d1404f709",
+  "post_verify": "a033c2528ba4e5f3bca03ea6a17346c434aff7a50b3d469edcb48e33d0938aa1",
+  "backup": "G:/sv-target-workers/ida-batches/SkylineVice-tileadjacent/retail.i64.bak-20261216-pre-tileadjacent",
+  "same_as_trial": false
+}

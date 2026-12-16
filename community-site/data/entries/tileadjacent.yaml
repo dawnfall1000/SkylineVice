@@ -1,0 +1,494 @@
+- id: site.check-tiled-history-publication-bit
+  name: CheckTiledHistoryPublicationBit
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092D0E0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092D1BF"
+  use:
+    role: Controls publication of the packed and secondary history samples.
+    inputs: The test reads the low bit of B3EFE0C after the first history selection.
+    outputs: A clear bit leaves the existing slots untouched. A set bit continues through both bindings.
+  evidence:
+    level: static
+
+- id: site.store-secondary-tile-history-id
+  name: StoreSecondaryTileHistoryId
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x062FE5C0"
+    id: fn.init-indirect-diffuse-lighting-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062FE85B"
+  use:
+    role: Publishes the slot ID for secondary history.
+    inputs: The class zero lookup uses FC3BDE55.
+    outputs: The returned ID is stored at B3F049C.
+  evidence:
+    level: static
+
+- id: data.g-secondary-tile-history-id
+  name: g_SecondaryTileHistoryId
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F049C"
+  use:
+    role: Identifies the second sample from the opposite bank.
+    inputs: Registration supplies the 16-bit class zero ID.
+    outputs: The shader reads this texture through USER2 at offset 360h.
+  evidence:
+    level: static
+
+- id: site.select-secondary-tile-history
+  name: SelectSecondaryTileHistory
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092D0E0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092D301"
+  use:
+    role: Chooses the second texture from the opposite bank.
+    inputs: The enabled path checks B3EFEC0 and the record at B3EFF80 indexed by one minus the current bank.
+    outputs: An existing record supplies the integer sample. A null record selects the float default.
+  evidence:
+    level: static
+
+- id: site.create-secondary-tile-history-view
+  name: CreateSecondaryTileHistoryView
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x062FEDB0"
+    id: fn.build-indirect-diffuse-lighting-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063003E4"
+  use:
+    role: Creates the explicit sample for secondary history.
+    inputs: The view uses the R32_UINT child allocated at 06300328 and the previous record for this lane.
+    outputs: The returned view is stored in B3EFF80.
+  evidence:
+    level: static
+
+- id: data.g-secondary-tile-history-views
+  name: g_SecondaryTileHistoryViews
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3EFF80"
+  use:
+    role: Holds the explicit views for the second history input.
+    inputs: The C07 factory publishes records over the children of B3EFF60.
+    outputs: The main view and the fragment binder both select the opposite bank.
+  evidence:
+    level: static
+
+- id: site.store-auxiliary-tile-history-id
+  name: StoreAuxiliaryTileHistoryId
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x06325480"
+    id: fn.declare-sr-denoising-effects
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06325886"
+  use:
+    role: Publishes the slot ID for auxiliary history.
+    inputs: The engine looks up 28F6C2DF in class zero.
+    outputs: The returned ID is stored at B3F46E4.
+  evidence:
+    level: static
+
+- id: data.g-auxiliary-tile-history-id
+  name: g_AuxiliaryTileHistoryId
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F46E4"
+  use:
+    role: Identifies the auxiliary history input.
+    inputs: Registration supplies the class zero ID for 28F6C2DF.
+    outputs: The fragment shader reads this sample through USER2 at offset 440h.
+  evidence:
+    level: static
+
+- id: site.check-auxiliary-tile-history-gate
+  name: CheckAuxiliaryTileHistoryGate
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092D0E0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092D656"
+  use:
+    role: Chooses whether to update the auxiliary history slot.
+    inputs: The enable byte at B3F3DD4 must equal one. The mode byte is B3F3E90.
+    outputs: When enabled a zero mode selects the float default. Other modes select an explicit record by signed index.
+  evidence:
+    level: static
+
+- id: site.create-auxiliary-tile-history-view
+  name: CreateAuxiliaryTileHistoryView
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x063263F0"
+    id: fn.allocate-sr-pass-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06328498"
+  use:
+    role: Creates a sampled view for auxiliary history.
+    inputs: The wrapper child supplies an R32_UINT backing. The view factory receives the previous record.
+    outputs: The result is stored in the matching slot of B3F45A0.
+  evidence:
+    level: static
+
+- id: data.g-auxiliary-tile-history-views
+  name: g_AuxiliaryTileHistoryViews
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F45A0"
+  use:
+    role: Holds the auxiliary history records.
+    inputs: The texture factory pairs each record with a wrapper in B3F4540.
+    outputs: The selected record supplies the sampled view when auxiliary history is active.
+  evidence:
+    level: static
+
+- id: site.store-previous-tile-history-id
+  name: StorePreviousTileHistoryId
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x062FE5C0"
+    id: fn.init-indirect-diffuse-lighting-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062FEA49"
+  use:
+    role: Registers the previous-history texture for tiled lighting.
+    inputs: The engine looks up 812844E6 in semantic class zero.
+    outputs: Stores the returned 16-bit ID at B3F04D0.
+  evidence:
+    level: static
+
+- id: site.store-packed-tile-history-id
+  name: StorePackedTileHistoryId
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x062FE5C0"
+    id: fn.init-indirect-diffuse-lighting-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062FEA6F"
+  use:
+    role: Registers the packed history texture for tiled lighting.
+    inputs: The engine looks up 90E25369 in semantic class zero.
+    outputs: Stores the returned 16-bit ID at B3F04D4.
+  evidence:
+    level: static
+
+- id: data.g-previous-tile-history-id
+  name: g_PreviousTileHistoryId
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F04D0"
+  use:
+    role: Identifies the previous-history sample in the fragment table.
+    inputs: Registration writes the lookup result for 812844E6.
+    outputs: The upper 14 bits select the slot for the read at offset CE0h.
+  evidence:
+    level: static
+
+- id: data.g-packed-tile-history-id
+  name: g_PackedTileHistoryId
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F04D4"
+  use:
+    role: Identifies the packed history sample in the fragment table.
+    inputs: Registration writes the lookup result for 90E25369.
+    outputs: The upper 14 bits select the slot for the read at offset DE0h.
+  evidence:
+    level: static
+
+- id: site.select-previous-tile-history
+  name: SelectPreviousTileHistory
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092D0E0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092D11C"
+  use:
+    role: Chooses the texture and component type for the previous frame.
+    inputs: The two mode bytes are B3EFE0C and B3EFEC0.
+    outputs: When both equal one the shader reads unsigned history. Otherwise it reads the float default at E769EF0.
+  evidence:
+    level: static
+
+- id: site.select-previous-tile-explicit-view
+  name: SelectPreviousTileExplicitView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092D0E0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092D157"
+  use:
+    role: Selects the sampled view of the opposite bank.
+    inputs: The index is one minus B3EFE5C. A nonzero wrapper selects this path.
+    outputs: Reads the matching entry of B3EFF30 for the fragment shader.
+  evidence:
+    level: static
+
+- id: site.select-previous-tile-primary
+  name: SelectPreviousTilePrimary
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092D0E0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092E0A1"
+  use:
+    role: Handles an empty previous bank while history is enabled.
+    inputs: The previous wrapper is null and B3EFEE8 supplies the shared wrapper.
+    outputs: Reads the child at offset 8 and its primary sample at offset 28h.
+  evidence:
+    level: static
+
+- id: site.select-packed-tile-history
+  name: SelectPackedTileHistory
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092D0E0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092D241"
+  use:
+    role: Chooses the packed lighting input when the low bit of B3EFE0C is set.
+    inputs: B3EFFF0 holds the optional target wrapper. E769EE8 holds the direct texture.
+    outputs: Selects the primary sampled record from the wrapper child or the direct texture.
+  evidence:
+    level: static
+
+- id: site.check-previous-tile-history-gates
+  name: CheckPreviousTileHistoryGates
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B5B22"
+  use:
+    role: Selects the history dependency during main-view preparation.
+    inputs: The two mode bytes and the current bank index control the choice.
+    outputs: Selects the explicit previous view, shared primary or disabled default.
+  evidence:
+    level: static
+
+- id: data.g-previous-tile-wrappers
+  name: g_PreviousTileWrappers
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3EFF10"
+  use:
+    role: Stores the two history targets.
+    inputs: The texture factory publishes a wrapper for each R32_UINT bank.
+    outputs: A nonzero opposite bank selects its matching explicit sample.
+  evidence:
+    level: static
+
+- id: data.g-previous-tile-sampled-views
+  name: g_PreviousTileSampledViews
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3EFF30"
+  use:
+    role: Pairs history targets with their sampled views.
+    inputs: The factory builds each view over the child of the corresponding wrapper.
+    outputs: The opposite bank supplies the sampled record at fragment offset CE0h.
+  evidence:
+    level: static
+
+- id: site.create-previous-tile-sampled-view
+  name: CreatePreviousTileSampledView
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x062FEDB0"
+    id: fn.build-indirect-diffuse-lighting-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063002AF"
+  use:
+    role: Builds a shader-visible history view.
+    inputs: The input is the R32_UINT backing from the zero-key factory and the existing view for this lane.
+    outputs: The returned record replaces the sampled entry for this lane.
+  evidence:
+    level: static
+
+- id: data.g-previous-tile-primary-wrapper
+  name: g_PreviousTilePrimaryWrapper
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3EFEE8"
+  use:
+    role: Provides a shared primary sample when the opposite bank is empty.
+    inputs: The factory publishes a single-mip R32_UINT target with key 004A004A.
+    outputs: The child supplies the primary sampled view when history is enabled.
+  evidence:
+    level: static
+
+- id: data.g-packed-tile-history-wrapper
+  name: g_PackedTileHistoryWrapper
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3EFFF0"
+  use:
+    role: Provides the packed history input for tiled lighting.
+    inputs: The factory publishes the target with key 00510046 and format 18h.
+    outputs: The shader reads its primary view when available. Range 70 also checks this wrapper.
+  evidence:
+    level: static

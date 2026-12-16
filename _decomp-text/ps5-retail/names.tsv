@@ -15509,7 +15509,10 @@ va	name	kind
 0092D0F1	reference___stack_chk_guard_92d0f1	code
 0092D11C	SelectPreviousTileHistory	code
 0092D157	SelectPreviousTileExplicitView	code
+0092D1BF	CheckTiledHistoryPublicationBit	code
 0092D241	SelectPackedTileHistory	code
+0092D301	SelectSecondaryTileHistory	code
+0092D656	CheckAuxiliaryTileHistoryGate	code
 0092E04C	reference___stack_chk_guard_92e04c	code
 0092E0A1	SelectPreviousTilePrimary	code
 0092E0B1	call___stack_chk_fail_92e0b1	code
@@ -168898,6 +168901,7 @@ va	name	kind
 062FE5C0	InitIndirectDiffuseLightingEffect	function
 062FE5D2	reference___stack_chk_guard_62fe5d2	code
 062FE632	RetailTrinityRtEffectVariant_G03	code
+062FE85B	StoreSecondaryTileHistoryId	code
 062FEA49	StorePreviousTileHistoryId	code
 062FEA6F	StorePackedTileHistoryId	code
 062FED95	call___stack_chk_fail_62fed95	code
@@ -168905,6 +168909,7 @@ va	name	kind
 062FEDC4	reference___stack_chk_guard_62fedc4	code
 062FFCD5	BuildC07FourMipLaneRoot	code
 063002AF	CreatePreviousTileSampledView	code
+063003E4	CreateSecondaryTileHistoryView	code
 06300961	CreateIndexedTiledSampleRoot	code
 063009F7	StoreIndexedTiledSampleWrapper	code
 06301CB3	reference___stack_chk_guard_6301cb3	code
@@ -169014,6 +169019,7 @@ va	name	kind
 06325547	SelectSrTracingTrinityEffectName	code
 06325562	DeclareRow180Effect_06325562	code
 06325567	Row180RecipeEffectsDeclaration	code
+06325886	StoreAuxiliaryTileHistoryId	code
 06325D30	call_strlen_6325d30	code
 06325D67	call_memcpy_6325d67	code
 06325DEB	call_strlen_6325deb	code
@@ -169024,6 +169030,7 @@ va	name	kind
 06326337	call___stack_chk_fail_6326337	code
 063263F0	AllocateRetailSrPassResources	function
 0632640B	reference___stack_chk_guard_632640b	code
+06328498	CreateAuxiliaryTileHistoryView	code
 06329355	reference___stack_chk_guard_6329355	code
 0632942D	call_memset_632942d	code
 06329558	call_scePthreadSelf_6329558	code
@@ -270144,6 +270151,7 @@ va	name	kind
 0B3EFEE8	g_PreviousTilePrimaryWrapper	data
 0B3EFF10	g_PreviousTileWrappers	data
 0B3EFF30	g_PreviousTileSampledViews	data
+0B3EFF80	g_SecondaryTileHistoryViews	data
 0B3EFFF0	g_PackedTileHistoryWrapper	data
 0B3F0030	g_IndexedTiledSampleWrappers	data
 0B3F00D0	C07FourMipLaneRoots	data
@@ -270155,6 +270163,7 @@ va	name	kind
 0B3F0430	g_IndirectDiffuseLightingEffect	data
 0B3F0438	IndirectDiffuseLightingTechniqueSelector	data
 0B3F0439	IndirectDiffuseFinalGatherTechniqueSelector	data
+0B3F049C	g_SecondaryTileHistoryId	data
 0B3F04D0	g_PreviousTileHistoryId	data
 0B3F04D4	g_PackedTileHistoryId	data
 0B3F04FE	IndirectDiffuseSetupArgumentSemantic	data
@@ -270174,8 +270183,10 @@ va	name	kind
 0B3F2F53	IndirectProbeComputeEnabled	data
 0B3F3DD4	g_retailSrMasterEnable	data
 0B3F3E90	RetailSrRuntimeEnable	data
+0B3F45A0	g_AuxiliaryTileHistoryViews	data
 0B3F4648	g_SrTracingEffect	data
 0B3F4650	g_SrDenoisingEffect	data
+0B3F46E4	g_AuxiliaryTileHistoryId	data
 0B3F4EB8	g_postDrainWeatheringEffect	data
 0B3F4EC0	g_weatheringSelector0	data
 0B3F4EC1	g_weatheringSelector1	data

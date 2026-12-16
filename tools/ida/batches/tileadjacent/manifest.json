@@ -1,0 +1,232 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "6683298de0a34567be65b33d6821fe90d7409498",
+  "sources": {
+    "a1cbdfb891df": [
+      "docs/engine/boundary-coverage/live-anykyty/tileadjacent-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0092D1BF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9638335,
+      "stock": "f6c1010f847f040000b9010000002b0d",
+      "requests": [
+        {
+          "name": "CheckTiledHistoryPublicationBit",
+          "comment": "B3EFE0C low bit clear skips the packed and secondary history publications. Same test at 00937355. The 812844E6 publication precedes this test.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a1cbdfb891df:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092D301",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9638657,
+      "stock": "0fb7059431ac0a7527803daf2bac0a01",
+      "requests": [
+        {
+          "name": "SelectSecondaryTileHistory",
+          "comment": "When enabled and both bytes are one, take B3EFF80 indexed by one minus B3EFE5C. A null record selects E769EF0 primary, unlike the B3EFF30 bank.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a1cbdfb891df:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092D656",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9639510,
+      "stock": "8a0d7867ac0a80f9010f85a501000048",
+      "requests": [
+        {
+          "name": "CheckAuxiliaryTileHistoryGate",
+          "comment": "B3F3DD4 must equal one. Nonzero B3F3E90 uses the signed B3F3E60 index into B3F45A0. Otherwise select E769EF0 primary. See also 0092AE99.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a1cbdfb891df:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062FE85B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103819355,
+      "stock": "6689053a1c0f05e879c569fcbf8f8887",
+      "requests": [
+        {
+          "name": "StoreSecondaryTileHistoryId",
+          "comment": "Store class zero lookup FC3BDE55 from 062FE84F to B3F049C. Fragment USER2+360 selects this read.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a1cbdfb891df:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063003E4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103826404,
+      "stock": "e8a7a08cfb4a8904fb488b8540ffffff",
+      "requests": [
+        {
+          "name": "CreateSecondaryTileHistoryView",
+          "comment": "01BCA490 takes the child of the R32_UINT wrapper from 06300328. Store its explicit sampled view at 063003E9.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a1cbdfb891df:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06325886",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103979142,
+      "stock": "66890557ee0c05e84e5567fcbff4ad19",
+      "requests": [
+        {
+          "name": "StoreAuxiliaryTileHistoryId",
+          "comment": "Store class zero lookup 28F6C2DF from 0632587A into B3F46E4. Fragment USER2+440 selects the sample.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a1cbdfb891df:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06328498",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103990424,
+      "stock": "e8f31f8afb4c8dabb00000004b89047e",
+      "requests": [
+        {
+          "name": "CreateAuxiliaryTileHistoryView",
+          "comment": "01BCA490 on the B3F4540 wrapper child. Format 2A at 063282D9. 063287A9 creates the adjacent sampled record using the format at 063285F5.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a1cbdfb891df:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3EFF80",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_SecondaryTileHistoryViews",
+          "comment": "Sampled records paired with B3EFF60 wrappers. 036B5BCB checks the opposite bank for MainView.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "a1cbdfb891df:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F049C",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_SecondaryTileHistoryId",
+          "comment": "FC3BDE55 sampled ID read at 0092D301 and 00937497. Independent of B3F04D0 even though both use the same opposite index.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "a1cbdfb891df:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F45A0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_AuxiliaryTileHistoryViews",
+          "comment": "Explicit sampled view array for 28F6C2DF. The corresponding wrappers begin at B3F4540. MainView reads the selected entry at 036B5CC1.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "a1cbdfb891df:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F46E4",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_AuxiliaryTileHistoryId",
+          "comment": "28F6C2DF sampled slot word at 0092AED8 and 0092D695. Only published with B3F3DD4 equal to one.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "a1cbdfb891df:9"
+          ]
+        }
+      ]
+    }
+  ]
+}
