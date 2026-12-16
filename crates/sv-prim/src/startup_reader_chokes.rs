@@ -1999,6 +1999,31 @@ pub fn tracked_runs(image_base: usize, vk_image: vk::Image) -> Result<Vec<(u32, 
     })
 }
 
+/// Read layout runs using the leased image's full (mips, layers) counts.
+/// Before the first ranged access, the tracker's single cell describes the
+/// entire image. Project it as `set_dims` would, without committing dimensions
+/// or allocating cells. An absent tracker supplies no layout evidence.
+pub fn tracked_image_runs(
+    image_base: usize,
+    vk_image: vk::Image,
+    dimensions: (u32, u32),
+) -> Result<Vec<(u32, u32, u32, u32, Option<vk::ImageLayout>)>> {
+    let (mips, layers) = dimensions;
+    ensure!(mips != 0 && layers != 0, "empty image dimensions {dimensions:?} for {vk_image:?}");
+    with_state(|s| {
+        let Some(tracker) = s.images.get(&(image_base, vk::Handle::as_raw(vk_image))) else {
+            return Ok(Vec::new());
+        };
+        let Some(known) = tracker.dims() else {
+            return Ok(vec![(0, mips, 0, layers, tracker.uniform().map(|v| v.layout))]);
+        };
+        ensure!(known == dimensions, "image {vk_image:?} tracked dimensions {known:?} differ from {dimensions:?}");
+        Ok(tracker.runs().into_iter()
+            .map(|r| (r.mip0, r.mips, r.layer0, r.layers, r.value.map(|v| v.layout)))
+            .collect())
+    })?
+}
+
 /// Any subresource of the image has a tracked state.
 pub fn image_tracked(image_base: usize, vk_image: vk::Image) -> Result<bool> {
     with_state(|s| s.images.get(&(image_base, vk::Handle::as_raw(vk_image))).is_some_and(|t| t.is_tracked()))
@@ -2718,6 +2743,65 @@ mod lease_tracker_tests {
         assert!(with_state(|s| s.partial_uploads.contains(&key) && !s.images.contains_key(&key))?);
         retire_image(base)?;
         Ok(())
+    }
+
+    #[test]
+    fn image_runs_project_whole_adoption_without_fixing_dimensions() -> Result<()> {
+        let base = BASE + 0x4100;
+        let image: vk::Image = vk::Handle::from_raw(0x64b0_4101);
+        let layout = vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL;
+        adopt_layout(base, image, layout, vk::PipelineStageFlags2::ALL_COMMANDS, vk::AccessFlags2::SHADER_SAMPLED_READ)?;
+        for dims in [(7, 3), (2, 1)] {
+            assert_eq!(tracked_image_runs(base, image, dims)?, [(0, dims.0, 0, dims.1, Some(layout))]);
+        }
+        assert_eq!(tracked_runs(base, image)?, [(0, 1, 0, 1, Some(layout))]);
+        let key = (base, vk::Handle::as_raw(image));
+        assert_eq!(with_state(|s| s.images[&key].dims())?, None);
+        forget_vk_image(base, image)
+    }
+
+    #[test]
+    fn image_runs_preserve_absent_unknown_and_partial_upload_states() -> Result<()> {
+        let base = BASE + 0x4200;
+        let image: vk::Image = vk::Handle::from_raw(0x64b0_4201);
+        let key = (base, vk::Handle::as_raw(image));
+        assert!(tracked_image_runs(base, image, (0, 1)).is_err());
+        assert!(tracked_image_runs(base, image, (1, 0)).is_err());
+        assert!(tracked_image_runs(base, image, (5, 2))?.is_empty());
+        assert!(!with_state(|s| s.images.contains_key(&key))?);
+        with_state(|s| s.images.entry(key).or_default().set_all(None))?;
+        assert_eq!(tracked_image_runs(base, image, (5, 2))?, [(0, 5, 0, 2, None)]);
+        assert!(!image_tracked(base, image)?);
+        adopt_partial_upload(base, image)?;
+        assert!(tracked_image_runs(base, image, (5, 2))?.is_empty());
+        assert_eq!(partial_compute_views(base, [image])?, [true]);
+        forget_vk_image(base, image)
+    }
+
+    #[test]
+    fn image_runs_keep_known_ranges_and_reject_mismatched_backings() -> Result<()> {
+        let base = BASE + 0x4300;
+        let image: vk::Image = vk::Handle::from_raw(0x64b0_4301);
+        let state = sv_frame::resource_access::NativeAccess::Sampled.state();
+        with_state(|s| -> Result<()> {
+            let tracker = s.images.entry((base, vk::Handle::as_raw(image))).or_default();
+            tracker.set_dims(4, 2)?;
+            let range = SubRange {
+                mip0: 1, mips: 2, layer0: 1, layers: 1,
+                aspect: sv_frame::resource_access::AspectClass::Color,
+            };
+            tracker.plan(Some(range), Want::State(state), false, vk::ImageAspectFlags::COLOR)?;
+            Ok(())
+        })??;
+        let before = tracked_runs(base, image)?;
+        assert!(before.contains(&(1, 2, 1, 1, Some(state.layout))));
+        assert!(before.iter().any(|r| r.4.is_none()));
+        assert_eq!(tracked_image_runs(base, image, (4, 2))?, before);
+        for dims in [(3, 2), (4, 1)] {
+            assert!(tracked_image_runs(base, image, dims).is_err());
+        }
+        assert_eq!(tracked_runs(base, image)?, before);
+        forget_vk_image(base, image)
     }
 
     #[test]

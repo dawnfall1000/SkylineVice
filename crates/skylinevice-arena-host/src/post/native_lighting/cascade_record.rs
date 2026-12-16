@@ -3832,7 +3832,8 @@ fn preflight_dependencies<'a>(
                     "uninitialized buffer is not owned by this classifier invocation"
                 );
             }
-            InputUse::StreamedSample { sample, .. } => sample.preflight(image_base, queue_family)?,
+            InputUse::StreamedSample { path, sample } => sample.preflight(image_base, queue_family)
+                .with_context(|| format!("CS124 streamed sample {:?}", path.key()))?,
             InputUse::MountedSample { sample, .. } => {
                 validate_mounted_access(&sample.access)?;
                 ensure!(

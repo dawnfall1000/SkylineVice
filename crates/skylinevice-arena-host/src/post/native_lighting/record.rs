@@ -465,6 +465,7 @@ impl Access {
                     image,
                     range,
                     owner,
+                    dimensions,
                     ..
                 },
             reads_old: true,
@@ -475,7 +476,7 @@ impl Access {
                 return Ok(());
             }
             // Do not let the generic reader initialise a required producer with a clear.
-            let runs = chokes::tracked_runs(image_key, *image)?;
+            let runs = chokes::tracked_image_runs(image_key, *image, *dimensions)?;
             let planned = |mip: u32, layer: u32| {
                 earlier.iter().any(|a| {
                     matches!(a,
@@ -496,7 +497,7 @@ impl Access {
                                     && layer < *l + *lc
                                     && state.is_some_and(|s| s != vk::ImageLayout::UNDEFINED)
                             }),
-                        "selected image read has no produced contents at mip {mip}, layer {layer}"
+                        "selected image read has no produced contents at mip {mip}, layer {layer} owner={owner} image={image:?} dimensions={dimensions:?} range={range:?} tracked={runs:?}"
                     );
                 }
             }
@@ -1947,6 +1948,27 @@ mod streamed_light_tests {
             }
             assert!(StreamedLightSample::new(FRAME, &a, 0).is_err(), "case {case}");
         }
+    }
+
+    #[test]
+    fn adopted_whole_image_covers_a_resident_suffix_before_first_barrier() -> Result<()> {
+        let key = 0x1240_1171;
+        let handle = vk::Image::from_raw(0x1240_1171_0517);
+        let mut a = resident_suffix();
+        let Access::Image { binding: NativeBinding::Image { image, .. }, .. } = &mut a
+        else { unreachable!() };
+        *image = handle;
+        let sample = StreamedLightSample::new(FRAME, &a, 3)?;
+        assert!(sample.preflight(key, 3).is_err());
+        chokes::adopt_layout(
+            key, handle, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            vk::PipelineStageFlags2::ALL_COMMANDS, vk::AccessFlags2::SHADER_SAMPLED_READ,
+        )?;
+        let admitted = sample.preflight(key, 3);
+        chokes::forget_vk_image(key, handle)?;
+        admitted?;
+        assert!(sample.preflight(key, 3).is_err());
+        Ok(())
     }
 
     #[test]

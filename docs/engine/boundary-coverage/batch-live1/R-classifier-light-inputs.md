@@ -871,3 +871,43 @@ in the cascade processing views. At PC 1A50 CS123 queries dimensions,
 then computes a footprint LOD at 1A70..1AA8. The four explicit samples
 at 1AD4..1AF4 consume it. Preserve all levels and require the complete
 producer before dispatching.
+
+## City135 compound and direct tree routes
+
+The A38C768 vtable at +30 routes to 063540A0. In 063424C0, jobs
+23 through 26 select 06342505 for all counts via mask 100001FE40000h.
+R12 stays zero and the 06342640 member loop is inactive. The supported
+path runs the title's 02603D00 invalidation and uses the existing
+06344070 carried renderer. The +148 callback 063DFAD0 returns immediately
+when bit 2 of +126 is clear. The native route refuses the active technique
+case, the +318 child at 06343260 and the +374 bit 6 route at 063433C0.
+The +80 and +88 methods are the same as the existing carried path.
+Their full stock effects have not been independently verified here.
+
+In the mounted main member, effect 806 technique 18 variation zero pairs
+VS6470 (code 22514ee097c57391) with PS6422 (b04382281719a5fa). City134
+showed the same direct sampler and ripple relocations as VS6680. B612
+moves to field 16 in the texture variant. The mesh and fragment selector
+use word 10. The fragment also reads word 11 for its private material.
+Keep the direct selection separate from queue variants and validate the
+stage identities before claiming the sampler array.
+
+City135 recorded 137, 52, 250 and 225 draws in the four slices. No lists
+were pending. CS131 recorded [32,128,1] and CS136 [1,4,1] at epoch 1258,
+slot 1, generation 419. The active +61C8 backing 101862c900 passed scene
+preflight. A subsequent selected image read failed at mip 1, layer 0.
+The log did not identify that image. Recording alone gives no submission
+or completion evidence.
+
+City136 projects a whole upload across the leased mip and layer counts
+before a first ranged barrier. Missing and partial state stay distinct.
+A failed read now includes the owner, image, range and tracked layouts.
+This boot stopped earlier at epoch 1340. Slices 0 and 3 had pending
+views 201 and 208 of object 10347fe5b0. +374 was D2. At 0634252F bit 6
+selects 063433C0 with object+1A8 instead of 06344070. Bit 5 is clear,
+so the +1D0 second block is inactive. The first block checks the +100
+handle against the occupancy bitmap and entry before resolving its model.
+Preserve the early exit at 06343F9C. Never count the default body as
+the embedded draw. CS131 lacked a complete depth receipt and 814466D0
+lacked mips 1 through 7. The earlier selected image read remains unverified.
+Both runs used the diagnostic 1-6423 caster skip and report-only heartbeat.
