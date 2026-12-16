@@ -817,3 +817,12 @@ and retains the batch before recording, then prepares access per dispatch
 so the final pass reads the rewritten mip 2. A preparation failure logs
 the omission. The routing change alone establishes neither GPU completion
 nor usable explicit LOD samples in CS123 and CS124.
+
+City132 reached the preparation path through 03180370. Both CS1291
+passes prepared. The only program error was CS1288 at 064261B6,
+`unadmitted tiled SPIR-V capability 5350`. The original sample at PC
+007C uses implicit LOD. The lowered module requests linear groups for
+derivatives. The local adapter advertises both KHR and NV compute shader
+derivatives with computeDerivativeGroupLinear true. The old logical
+device enabled neither. The whole batch stayed unrecorded and CS123
+stopped at the same mip. See the [verified names](../../../../tools/ida/batches/densitybank/README.md).

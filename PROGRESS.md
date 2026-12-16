@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [scene tail and opposite bank](tools/ida/batches/tiletail/README.md) pin e25a50f2. Verified 17 names and comments on reopen and refreshed eight query copies. Zword revision 125.
-- **Latest native boot** City130 with caster stages 1-6423 skipped and report-only heartbeat. All six classifier stages prepared. MainView stopped before recording on C6F8AAEE mip 1 layer 0. Job 36 was skipped. No new frame capture.
+- **Canonical IDA** [Density shadow](tools/ida/batches/densitybank/README.md) verified all 20 items on reopen and refreshed eight query copies. Zword revision 126.
+- **Latest native boot** City132 with caster stages 1-6423 skipped and report-only heartbeat. CS1288 reached pipeline validation and was omitted on capability 5350. CS123 still stopped on C6F8AAEE mip 1.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,296/5,116 (64.43%) PE isolation on the reviewed City130 pair, 1,820 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,759 anchored entries.
+- **Coverage** 3,296/5,116 (64.43%) PE isolation on the reviewed City132 pair, 1,820 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,776 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Recover the job 36 particle ambient bank producer at 064252B0, including the three dispatches queued for IDA. Preserve CS123 and CS124 explicit LOD. Continue CS2707 reveal, A446 and F8, CS131 slice 3 and the PO-13 working tuple.
+- **Next** Enable linear compute derivatives on supporting Vulkan devices and verify the mip chain. Recover CS1290 and the earlier density passes. Continue CS2707 reveal, A446 and F8, CS131 slice 3 and the PO-13 working tuple.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City131–132 [Density shadow mips](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city131-density-shadow-mips)
+- Job 36 now prepares CS1288 and two CS1291 dispatches for range 26. City131 missed the 03180370 thunk. City132 handles the thunk and direct entry. CS1288 reached pipeline validation and was omitted on capability 5350. CS123 still stopped on C6F8AAEE mip 1.
+- 338 focused host tests and 16 scheduler tests passed. Both stage gates passed. The PE pair is unchanged at 3,296 isolated sites. The live Engine Map gained 17 anchors and both public JavaScript hashes matched.
 
 ### 2026-12-16 — City129–130 [Light type selection and ambient bank](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city130-classification-and-volume-bank)
 - CS124 selected ten views across 99 sorted lights. All 13 cube rows were outside the texture branch. AAB0CCB1 resolved to the D32S8 stencil sibling. Six classifier stages prepared and zero recorded before the missing mip stopped MainView.
