@@ -9,11 +9,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [Scene 17 composite](tools/ida/batches/scene176/README.md) verified five sites and refreshed eight query copies. One pseudo-C body and one header-only fallback. Zword revision 131.
-- **Latest native boot** City176 admitted the pedestrian cutout, then stopped at slice 2 list 7 on CS2319 A1028. City175 reached PO25 at epoch 1226 with unwritten scene 17 and 18 inputs.
+- **Latest native boot** City177 reached epoch 1273, generation 424. Slice 2 list 7 stopped at CS2319 A1028 with no current worker terrain item. City175 reached PO25 at epoch 1226 with unwritten scene 17 and 18 inputs.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,715/5,116 (72.62%) on the City176 PE after the device context review. Access 747/747, lifetime 1,612/1,612, state/targets 301/371, render jobs 121/370, draws 17/351, bindings 19/199 and techniques 2/155. The public map has 14,992 entries and 369 reviewed.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Verify the animal mesh variants, billboard null stream and CS2319 terrain input. Confirm atlas completion and trace scene 17 before PO25. PO13 and weathering graphics state remain open.
+- **Next** Compare the 0091E8E0 section 1 publication and active worker at 003133A2 with the successful r54binsc list 7 path. Verify animal and billboard selection, scene 17 before PO25 and weathering graphics state.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City177 [Terrain capture](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city177-terrain-capture)
+The native device setup review closed two lifecycle sites. The live map now reports 3,715/5,116. CS2319 still lacks a current terrain item.
 
 ### 2026-12-16 — City176 [Pedestrian cutout](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city176-pedestrian-cutout)
 Pass 54 selected VS1392 and PS908. The next slice exposed animal mesh, billboard and terrain inputs.
