@@ -2123,6 +2123,13 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_color(
             attachment.image == companion.image && attachment.view != companion.view,
             "scene color and companion must be distinct views of one image"
         );
+        // 04236DAA publishes the primary MV-14 attachment. Queue its creation
+        // clear once, before the first LOAD can open a rendering scope.
+        let lease: crate::startup_reader_chokes::Lease = owner.lease();
+        crate::startup_reader_chokes::register_fresh_target(
+            fresh_scene_attachment(image, "scene-color", &attachment, owner.image_usage())?,
+            &lease,
+        )?;
         eprintln!(
             "SkylineVice scene color {}x{} usage {usage_flags:#x}, image {:?}, attachment {:?}, companion {:?}",
             width, height, attachment.image, attachment.view, companion.view
@@ -2279,6 +2286,20 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_target(
         let published = Box::new(PublishedSceneTarget::new(
             output_generation, inputs, publication, Arc::new(target),
         )?);
+        if index == 10 {
+            // 042382E9 publishes the second MV-14 attachment. SceneTarget::describe
+            // gives its primary COLOR_ATTACHMENT | SAMPLED and adds STORAGE to
+            // the shared image for the companion. Neither requires TRANSFER_DST.
+            let primary = published.target.targets()[0].primary();
+            let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
+                | vk::ImageUsageFlags::SAMPLED
+                | vk::ImageUsageFlags::STORAGE;
+            let lease: crate::startup_reader_chokes::Lease = published.target.clone();
+            crate::startup_reader_chokes::register_fresh_target(
+                fresh_scene_attachment(image.addr(), "scene-10", &primary, usage)?,
+                &lease,
+            )?;
+        }
         let address = std::ptr::from_ref(&published.publication).addr();
         *owner = Some(published);
         Ok(address)
@@ -2286,6 +2307,31 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_target(
     .unwrap_or(usize::MAX)
 }
 
+
+fn fresh_scene_attachment(
+    image_base: usize,
+    owner: &'static str,
+    primary: &crate::startup_targets::AttachmentBinding<'_>,
+    usage: vk::ImageUsageFlags,
+) -> Result<crate::startup_reader_chokes::FreshTarget> {
+    let clear = match (primary.format, primary.clear) {
+        (vk::Format::R16G16B16A16_SFLOAT, StartupClear::Color(value)) => value,
+        // fresh_clear_value can represent only zero on an integer attachment.
+        (vk::Format::R32_UINT, StartupClear::UintColor([0, 0, 0, 0])) => [0.0; 4],
+        (format, value) => bail!("{owner}: unsupported creation clear {value:?} for {format:?}"),
+    };
+    Ok(crate::startup_reader_chokes::FreshTarget {
+        owner,
+        image_base,
+        image: *primary.image,
+        image_type: vk::ImageType::TYPE_2D,
+        format: primary.format,
+        extent: vk::Extent3D { width: primary.extent.width, height: primary.extent.height, depth: 1 },
+        range: primary.range,
+        usage,
+        clear: Some(clear),
+    })
+}
 
 /// r306: the packed scene image receives no initial data. Queue its first initialisation to the
 /// engine's creation clear (flags & 0x60, white for this producer) for the next frame begin, so a
@@ -7077,6 +7123,44 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_frame_timer(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fresh_scene_attachments_preserve_creation_clears_and_load_ranges() -> Result<()> {
+        use crate::startup_reader_chokes::{InitClear, InitMethod, fresh_clear_value, init_method};
+        let image = vk::Image::from_raw(101);
+        let view = vk::ImageView::from_raw(102);
+        let rgba = [0.25, 0.125, 0.0, 1.0];
+        let mut primary = crate::startup_targets::AttachmentBinding {
+            image: &image,
+            view: &view,
+            title: 103,
+            extent: vk::Extent2D { width: 1280, height: 720 },
+            format: vk::Format::R16G16B16A16_SFLOAT,
+            samples: vk::SampleCountFlags::TYPE_1,
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+            clear: StartupClear::Color(rgba),
+        };
+        let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT
+            | vk::ImageUsageFlags::STORAGE;
+        let color_usage = usage | vk::ImageUsageFlags::TRANSFER_SRC;
+        let color = fresh_scene_attachment(104, "scene-color", &primary, color_usage)?;
+        assert_eq!((color.image_base, color.image, color.usage), (104, image, color_usage));
+        assert_eq!(color.extent, vk::Extent3D { width: 1280, height: 720, depth: 1 });
+        assert_eq!(color.range.aspect_mask, vk::ImageAspectFlags::COLOR);
+        assert_eq!((color.range.level_count, color.range.layer_count), (1, 1));
+        assert_eq!(init_method(color.format, color.usage)?, InitMethod::RenderPass);
+        assert_eq!(fresh_clear_value(color.format, color.clear)?, InitClear::ColorFloat(rgba));
+
+        primary.format = vk::Format::R32_UINT;
+        primary.clear = StartupClear::UintColor([0; 4]);
+        let second = fresh_scene_attachment(104, "scene-10", &primary, usage)?;
+        assert_eq!(init_method(second.format, second.usage)?, InitMethod::RenderPass);
+        assert_eq!(fresh_clear_value(second.format, second.clear)?, InitClear::ColorZeroUint);
+        primary.clear = StartupClear::UintColor([0, 0, 0, 1]);
+        assert!(fresh_scene_attachment(104, "scene-10", &primary, usage).is_err());
+        Ok(())
+    }
+
     #[test]
     fn frame_predecessor_waits_only_for_a_required_pending_receipt() -> Result<()> {
         assert!(!PredecessorPolicy::Poll.resolve(Ok(false), || panic!("poll blocked"))?);

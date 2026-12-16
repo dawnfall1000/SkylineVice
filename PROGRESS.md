@@ -9,11 +9,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [Diffuse grid inputs](tools/ida/batches/grid150/README.md) verified eight addresses on reopen. Eight query copies and seven pseudo-C functions refreshed. Zword revision 131.
-- **Latest native boot** City152 stopped at frame 1279 on the first MV-14 scene color LOAD (exit 321). City151 reached a spinner after 14 minutes. Caster skip 1–6423, report-only heartbeat.
+- **Latest native boot** City153 passed scene LOAD checks and stopped at frame 1279 on light texture 0 (exit 321). City151 reached a spinner after 14 minutes. Caster skip 1–6423, report-only heartbeat.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,320/5,116 (64.89%) PE isolation on the City151 pair, 1,796 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,819 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Register the scene color and scene 10 creation clears and verify MV-14 across the loading transition. Resolve A472/A747, populated hair tiles and PO-13.
+- **Next** Verify streamed mip suffix validation and the first MV-14 indirect draws, then follow the loading transition. Resolve A472/A747, populated hair tiles and PO-13.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City153 [Scene initialization](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city153-scene-initialization)
+Both tiled color attachments passed the first LOAD checks. PS6175 reached light texture 0, mips 3–7.
+581 focused tests passed including first-use clear values and ranges.
 
 ### 2026-12-16 — City152 [First tiled attachment use](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city152-first-tiled-attachment-use)
 PS6175 reached attachment validation with 91 textures in 128 slots. Scene color had no initialized base subresource.
