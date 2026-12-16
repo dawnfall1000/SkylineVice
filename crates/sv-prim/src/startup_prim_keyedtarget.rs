@@ -1299,26 +1299,54 @@ pub fn sampled_wrapper(title: usize, backing: usize, wrapper: usize, record: usi
 pub fn sampled_tile_volume(title: usize, backing: usize, record: usize)
     -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
 {
+    let caller = sv_core::sym!("PrimTexfamilySite041FD982") as u32;
+    sampled_tile_root(title, backing, record, caller, 0x0050_0046, vk::Format::R32_UINT, |info, creation| {
+        creation.image_type == vk::ImageType::TYPE_3D && creation.view_type == vk::ImageViewType::TYPE_3D
+            && info.extent.depth == 13 && info.usage.contains(vk::ImageUsageFlags::STORAGE)
+    })
+}
+
+/// C07 publishes B427 and the B423 history fallback through 01BC6540.
+/// The caller checks the selected wrapper's +8 backing and its +28 record.
+/// The lease establishes view identity only, independent of producer completion.
+pub fn sampled_tile_history(title: usize, backing: usize, record: usize, previous: bool)
+    -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
+{
+    let (caller, key, format) = if previous {
+        (sv_core::sym!("PrimKeyedtargetAddress063018AD") as u32, 0x004a_004a, vk::Format::R32_UINT)
+    } else {
+        (sv_core::sym!("PrimKeyedtargetAddress062FF19D") as u32, 0x0051_0046, vk::Format::A2B10G10R10_UNORM_PACK32)
+    };
+    sampled_tile_root(title, backing, record, caller, key, format, |info, creation| {
+        creation.image_type == vk::ImageType::TYPE_2D && creation.view_type == vk::ImageViewType::TYPE_2D
+            && info.extent.depth == 1
+    })
+}
+
+fn sampled_tile_root(
+    title: usize, backing: usize, record: usize, caller: u32, key: u32, format: vk::Format,
+    matches_shape: impl FnOnce(&KeyedImageInfo, &KeyedViewCreation) -> bool,
+) -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
+{
     if title == 0 || backing == 0 || backing.checked_add(0x60) != Some(record) {
         return Ok(None);
     }
-    let caller = sv_core::sym!("PrimTexfamilySite041FD982") as u32;
     let owned = TEXTURES.lock().ok().context("keyed texture registry poisoned")?;
     let Some(g) = owned.get(&(title, backing)) else { return Ok(None) };
     let info = g.info;
     let Some(creation) = g.creation else { return Ok(None) };
-    if g.wrapper.is_some() || g.caller != caller || info.caller != caller || info.key != 0x0050_0046
-        || creation.image_type != vk::ImageType::TYPE_3D || creation.view_type != vk::ImageViewType::TYPE_3D
-        || creation.sampled != (vk::Format::R32_UINT, vk::ImageUsageFlags::SAMPLED)
-        || info.format != vk::Format::R32_UINT || info.sampled_aspect != vk::ImageAspectFlags::COLOR
-        || !info.usage.contains(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE)
-        || info.mips != 1 || info.layers != 1 || info.extent.depth != 13
+    if g.wrapper.is_some() || g.caller != caller || info.caller != caller || info.key != key
+        || !matches_shape(&info, &creation)
+        || creation.sampled != (format, vk::ImageUsageFlags::SAMPLED)
+        || info.format != format || info.sampled_aspect != vk::ImageAspectFlags::COLOR
+        || !info.usage.contains(vk::ImageUsageFlags::SAMPLED)
+        || info.mips != 1 || info.layers != 1
         || info.extent.width == 0 || info.extent.height == 0
     {
         return Ok(None);
     }
     leased_sampled_view(g, || format!(
-        "keyed tile volume backing={backing:#x} record={record:#x} generation={}", g.generation
+        "keyed tile root caller={caller:08X} backing={backing:#x} record={record:#x} generation={}", g.generation
     )).map(Some)
 }
 
@@ -2157,6 +2185,76 @@ mod tests {
                 sampled_aspect: vk::ImageAspectFlags::DEPTH,
             },
         }
+    }
+
+    #[test]
+    fn tile_history_leases_only_the_selected_c07_primary_view() -> Result<()> {
+        use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+        let (title, backing) = (0xff01_062f_f19d, 0xff02_062f_f19d);
+        let record = backing + 0x60;
+        for (previous, caller, key, format) in [
+            (false, 0x062f_f19d, 0x0051_0046, vk::Format::A2B10G10R10_UNORM_PACK32),
+            (true, 0x0630_18ad, 0x004a_004a, vk::Format::R32_UINT),
+        ] {
+            assert_eq!(unsafe { route(title, root_entry_site(), title + PE + caller as usize, 0) },
+                Caller::Title(caller));
+            let lease: Arc<dyn Send + Sync> = Arc::new(());
+            let weak = Arc::downgrade(&lease);
+            let mut g = depth_generation(0, &lease);
+            g.caller = caller;
+            g.wrapper = None;
+            g.attachment = None;
+            g.info = KeyedImageInfo {
+                caller, key, format, sampled_aspect: vk::ImageAspectFlags::COLOR,
+                usage: vk::ImageUsageFlags::SAMPLED, ..g.info
+            };
+            g.creation = Some(KeyedViewCreation {
+                image_type: vk::ImageType::TYPE_2D, view_type: vk::ImageViewType::TYPE_2D,
+                sampled: (format, vk::ImageUsageFlags::SAMPLED), attachment: None,
+            });
+            let lookup = || sampled_tile_history(title, backing, record, previous);
+            let wrong: &[fn(&mut Generation)] = &[
+                |g| g.caller += 1,
+                |g| g.info.caller += 1,
+                |g| g.info.key += 1,
+                |g| g.info.format = vk::Format::R32_SFLOAT,
+                |g| g.creation.as_mut().unwrap().sampled.0 = vk::Format::R32_SFLOAT,
+                |g| g.creation.as_mut().unwrap().image_type = vk::ImageType::TYPE_3D,
+                |g| g.creation.as_mut().unwrap().view_type = vk::ImageViewType::TYPE_2D_ARRAY,
+                |g| g.info.extent.depth = 13,
+                |g| g.info.mips = 2,
+                |g| g.info.layers = 2,
+                |g| g.info.sampled_aspect = vk::ImageAspectFlags::DEPTH,
+                |g| g.info.usage = vk::ImageUsageFlags::STORAGE,
+                |g| g.wrapper = Some(0x1234),
+            ];
+            for (i, change) in wrong.iter().enumerate() {
+                let mut other = Generation { lease: g.lease.clone(), ..g };
+                change(&mut other);
+                TEXTURES.lock().unwrap().insert((title, backing), other);
+                assert!(lookup()?.is_none(), "accepted case {i} previous={previous}");
+            }
+            let expected = (g.image, g.sampled.unwrap());
+            TEXTURES.lock().unwrap().insert((title, backing), g);
+            assert!(sampled_tile_history(title, backing, record, !previous)?.is_none());
+            assert!(sampled_tile_history(title, backing, record + 8, previous)?.is_none());
+            assert!(sampled_tile_volume(title, backing, record)?.is_none());
+            let Some(NativeBinding::Image { image, view, role: ImageRole::Sampled,
+                format: actual, dimensions, range, lease: retained, .. }) = lookup()?
+            else { panic!("missing C07 primary view") };
+            assert_eq!((image, view), expected);
+            assert_eq!(actual, format);
+            assert_eq!(dimensions, (1, 1));
+            assert_eq!(range.aspect_mask, vk::ImageAspectFlags::COLOR);
+            assert!(Arc::ptr_eq(&lease, &retained));
+            drop(lease);
+            retire(title, backing, |_, _| Ok(()))?;
+            assert!(lookup()?.is_none());
+            assert!(weak.upgrade().is_some());
+            drop(retained);
+            assert!(weak.upgrade().is_none());
+        }
+        Ok(())
     }
 
     fn tile_volume_generation(lease: &Arc<dyn Send + Sync>) -> Generation {

@@ -1,10 +1,12 @@
-//! One linked pair per mounted MV-14 recipe and indexed volume-mask component.
+//! One linked pair per mounted MV-14 recipe and selected B780, B423, B426
+//! and B425 component types.
 //! Hold no descriptor contents or frame allocations across recordings.
 use super::{
     tile_fixed,
     tile_graphics::{Linked, Selection},
 };
 use crate::{
+    native_geometry::title_mem::TitleMemory,
     startup_deferred_cpu_recipes::DeferredRecipe,
     startup_native_pass_slots::engine_semantic_id,
     startup_output::with_lighting,
@@ -14,7 +16,7 @@ use crate::{
 use anyhow::{Context, Result};
 use ash::vk;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex},
 };
 use sv_frame::FrameGeneration;
@@ -25,8 +27,17 @@ use crate::startup_effect_readiness::PassStages;
 
 #[derive(Default)]
 pub(crate) struct Cache {
-    entries: BTreeMap<(u32, bool), Arc<Entry>>,
-    warmed: [bool; 2],
+    entries: BTreeMap<(u32, range81_raster::TileComponents), Arc<Entry>>,
+    warmed: BTreeSet<range81_raster::TileComponents>,
+}
+
+fn components(mem: &dyn TitleMemory) -> Result<range81_raster::TileComponents> {
+    Ok(range81_raster::TileComponents {
+        indexed_uint: super::tile_aux_sample::indexed_uint(mem)?,
+        history_uint: super::tile_previous::history_uint(mem)?,
+        secondary_uint: super::tile_previous::secondary_uint(mem)?,
+        aux_uint: super::tile_aux_history::aux_uint(mem)?,
+    })
 }
 
 /// Only immutable mounted code goes to the workers. Keep title reads,
@@ -35,21 +46,21 @@ pub(crate) struct Cache {
 pub(super) fn warm(
     image: usize,
     key: FrameGeneration,
-    mem: &dyn crate::native_geometry::title_mem::TitleMemory,
+    mem: &dyn TitleMemory,
     draws: impl Iterator<Item = Draw>,
 ) {
     let Some((device, enabled)) = crate::vk_device::try_shader_device() else {
         return;
     };
-    let Ok(indexed_uint) = super::tile_aux_sample::indexed_uint(mem) else { return };
+    let Ok(components) = components(mem) else { return };
     let Ok(Some(existing)) = with_lighting(key, |owner| {
         let cache = &owner.tiled;
-        Ok((!cache.warmed[usize::from(indexed_uint)]).then(|| {
+        Ok((!cache.warmed.contains(&components)).then(|| {
             cache
                 .entries
                 .keys()
                 .copied()
-                .collect::<std::collections::BTreeSet<_>>()
+                .collect::<BTreeSet<_>>()
         }))
     }) else {
         return;
@@ -57,7 +68,7 @@ pub(super) fn warm(
     let start = std::time::Instant::now();
     let mut tasks = Vec::new();
     for draw in draws {
-        if existing.contains(&(draw.recipe, indexed_uint)) {
+        if existing.contains(&(draw.recipe, components)) {
             continue;
         }
         let Ok(recipe) = tile_graphics::recipe(image, mem, draw) else {
@@ -104,9 +115,9 @@ pub(super) fn warm(
                         continue;
                     };
                     let name = tile_graphics::GROUPS[draw.group as usize].1;
-                    if let Ok(stages) =
-                        range81_raster::lower_pair(db, name, pass.ordinal, enabled, true, indexed_uint)
-                    {
+                    if let Ok(stages) = range81_raster::lower_pair(
+                        db, name, pass.ordinal, enabled, true, components,
+                    ) {
                         let _ = slots[i].set(stages);
                     }
                 }
@@ -142,7 +153,7 @@ pub(super) fn warm(
             });
         if let Ok(link) = program.and_then(|p| tile_graphics::validated(name, pass.ordinal, p)) {
             ready.insert(
-                (draw.recipe, indexed_uint),
+                (draw.recipe, components),
                 Arc::new(Entry {
                     link,
                     image,
@@ -159,7 +170,7 @@ pub(super) fn warm(
         for (id, entry) in ready {
             owner.tiled.entries.entry(id).or_insert(entry);
         }
-        owner.tiled.warmed[usize::from(indexed_uint)] = true;
+        owner.tiled.warmed.insert(components);
         Ok(())
     })
     .is_ok()
@@ -188,8 +199,8 @@ pub(super) fn acquire(
     enabled: EnabledShaderFeatures,
 ) -> Result<Arc<Entry>> {
     let mem = crate::native_geometry::title_mem::ImageMemory::live()?;
-    let indexed_uint = super::tile_aux_sample::indexed_uint(&mem)?;
-    let id = (selection.draw.recipe, indexed_uint);
+    let components = components(&mem)?;
+    let id = (selection.draw.recipe, components);
     let (_, pass) = selection.recipe.pass().context("missing MV-14 pass")?;
     // Drop the worker context borrow before resolving semantics or lowering.
     // The retained recipe keeps its original mounted declarations alive.
@@ -209,7 +220,7 @@ pub(super) fn acquire(
         return Ok(entry);
     }
     let mut probes = Vec::new();
-    let link = selection.program(image, enabled, indexed_uint, &mut probes)?;
+    let link = selection.program(image, enabled, components, &mut probes)?;
     let entry = Arc::new(Entry {
         link,
         image,

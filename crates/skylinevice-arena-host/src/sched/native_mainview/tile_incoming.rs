@@ -274,6 +274,9 @@ pub(super) fn acquire(
                 }
                 let component = match u32::from(k.dword) * 8 {
                     0xc40 | 0xf40 => sv_shader::Comp::Uint,
+                    0xce0 if super::tile_previous::history_uint(&m)? => sv_shader::Comp::Uint,
+                    0x360 if super::tile_previous::secondary_uint(&m)? => sv_shader::Comp::Uint,
+                    0x440 if super::tile_aux_history::aux_uint(&m)? => sv_shader::Comp::Uint,
                     _ => sv_shader::Comp::Float,
                 };
                 if matches!(b.kind, sv_shader::DescKind::SampledImage {
@@ -285,6 +288,9 @@ pub(super) fn acquire(
                         (0x11a0 | 0x780 | 0xb80, Bound::Null) =>
                             super::tile_water_samples::acquire(&m, image, k)?,
                         (0x9c0, Bound::Null) => super::tile_bank_sample::acquire(&m, image, k)?,
+                        (0xce0 | 0x360, Bound::Null) => super::tile_previous::acquire(&m, image, k)?,
+                        (0x440, Bound::Null) => super::tile_aux_history::acquire(&m, image, k)?,
+                        (0xde0, Bound::Null) => super::tile_history_sample::acquire(&m, image, k)?,
                         (0x2e0 | 0x7a0 | 0x8c0, Bound::Null) =>
                             crate::native_geometry::mesh_route::tiled_direct_image(&m, image, k)?,
                         (0xda0 | 0x1020 | 0x9a0 | 0xe00, Bound::Null)

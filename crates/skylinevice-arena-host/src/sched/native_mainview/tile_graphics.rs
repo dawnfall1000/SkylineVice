@@ -3,7 +3,7 @@
 use super::{tile_indirect::Arguments, tile_plan::Draw};
 use crate::{
     native_geometry::title_mem::TitleMemory,
-    native_lighting::range81_raster::{Program, linked_program},
+    native_lighting::range81_raster::{Program, TileComponents, linked_program},
     startup_deferred_cpu_recipes::{DeferredRecipe, deferred_recipe},
     startup_deferred_declarations::DeferredEffect::{self, *},
     startup_effect_readiness::{EffectReadiness, PassStages},
@@ -93,7 +93,7 @@ impl Selection {
         &self,
         image: usize,
         enabled: EnabledShaderFeatures,
-        indexed_uint: bool,
+        components: TileComponents,
         probes: &mut Vec<(u8, u32, u16)>,
     ) -> Result<Linked> {
         let (db, p) = self.recipe.pass().context("missing mounted pair")?;
@@ -103,7 +103,7 @@ impl Selection {
             probes.push((class, hash, id));
             id
         };
-        link(db, name, p.ordinal, enabled, indexed_uint, &mut semantic)
+        link(db, name, p.ordinal, enabled, components, &mut semantic)
     }
 }
 
@@ -148,10 +148,10 @@ fn link(
     name: &'static str,
     index: usize,
     enabled: EnabledShaderFeatures,
-    indexed_uint: bool,
+    components: TileComponents,
     semantic: &mut dyn FnMut(u8, u32) -> u16,
 ) -> Result<Linked> {
-    let program = linked_program(db, name, index, enabled, true, indexed_uint, semantic)?;
+    let program = linked_program(db, name, index, enabled, true, components, semantic)?;
     validated(name, index, program)
 }
 
@@ -283,20 +283,50 @@ fn bank_slots(program: &Program) -> Result<[Bank; 2]> {
 #[test]
 #[ignore = "reads the mounted PS5 FXDB and lowers 240 lighting pairs"]
 fn mounted_lighting_pairs() -> Result<()> {
-    audit_lighting_pairs(false)
+    audit_lighting_pairs(TileComponents::default())
 }
 
 #[test]
 #[ignore = "reads the mounted PS5 FXDB and checks the R16_UINT bank"]
 fn mounted_indexed_lighting_pairs() -> Result<()> {
-    audit_lighting_pairs(true)
+    audit_lighting_pairs(TileComponents { indexed_uint: true, ..Default::default() })
 }
 
 #[cfg(test)]
-fn audit_lighting_pairs(indexed_uint: bool) -> Result<()> {
+#[test]
+#[ignore = "reads the mounted PS5 FXDB and checks both banks with R32_UINT history"]
+fn mounted_history_lighting_pairs() -> Result<()> {
+    for indexed_uint in [false, true] {
+        audit_lighting_pairs(TileComponents { indexed_uint, history_uint: true, ..Default::default() })?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "reads the mounted PS5 FXDB and checks the auxiliary and secondary history banks"]
+fn mounted_auxiliary_lighting_pairs() -> Result<()> {
+    audit_lighting_pairs(TileComponents { aux_uint: true, ..Default::default() })?;
+    audit_lighting_pairs(TileComponents {
+        indexed_uint: true, history_uint: true, secondary_uint: true, aux_uint: true,
+    })
+}
+
+#[cfg(test)]
+fn audit_lighting_pairs(components: TileComponents) -> Result<()> {
     use std::io::Write;
     let mut table_one_reads = std::collections::BTreeMap::new();
-    let mut routes = std::env::var_os(if indexed_uint { "SV_TILE_INDEXED_ROUTES" } else { "SV_TILE_ROUTES" })
+    let TileComponents { indexed_uint, history_uint, secondary_uint, aux_uint } = components;
+    let mut routes = std::env::var_os(if secondary_uint {
+        "SV_TILE_ALL_ROUTES"
+    } else if aux_uint {
+        "SV_TILE_AUX_ROUTES"
+    } else { match (indexed_uint, history_uint) {
+        (false, false) => "SV_TILE_ROUTES",
+        (true, false) => "SV_TILE_INDEXED_ROUTES",
+        (false, true) => "SV_TILE_HISTORY_ROUTES",
+        (true, true) => "SV_TILE_BOTH_ROUTES",
+    }})
         .map(std::fs::File::create)
         .transpose()?
         .map(std::io::BufWriter::new);
@@ -328,7 +358,7 @@ fn audit_lighting_pairs(indexed_uint: bool) -> Result<()> {
                     *ids.entry((class, hash)).or_insert(next)
                 };
                 let result = pass_index(&db, name, variant, variant, tile)
-                    .and_then(|i| link(&db, name, i, Default::default(), indexed_uint, &mut semantic));
+                    .and_then(|i| link(&db, name, i, Default::default(), components, &mut semantic));
                 match result {
                     Ok(pair) => {
                         use crate::native_geometry::title_mem::FakeMemory;
@@ -366,6 +396,10 @@ fn audit_lighting_pairs(indexed_uint: bool) -> Result<()> {
                             if key.stage == 0 {
                                 let offset = u32::from(key.dword) * 8;
                                 let hash = match offset {
+                                    0x360 => 0xfc3b_de55,
+                                    0x440 => 0x28f6_c2df,
+                                    0xce0 => 0x8128_44e6,
+                                    0xde0 => 0x90e2_5369,
                                     0xc40 => 0xe6e8_2359,
                                     0xf40 => 0xf6ea_1860,
                                     _ => continue,
@@ -374,7 +408,13 @@ fn audit_lighting_pairs(indexed_uint: bool) -> Result<()> {
                                     && row.stages == vk::ShaderStageFlags::FRAGMENT
                                     && matches!(row.kind, sv_shader::DescKind::SampledImage {
                                         dim: sv_shader::ImageDim::D2, arrayed: false, ms: false,
-                                        comp: sv_shader::Comp::Uint,
+                                        comp,
+                                    } if comp == match offset {
+                                        0xde0 => sv_shader::Comp::Float,
+                                        0xce0 if !history_uint => sv_shader::Comp::Float,
+                                        0x360 if !secondary_uint => sv_shader::Comp::Float,
+                                        0x440 if !aux_uint => sv_shader::Comp::Float,
+                                        _ => sv_shader::Comp::Uint,
                                     }), "wrong indexed scene view {hash:08X} in {name}/{variant}/{tile}: {row:?}");
                                 continue;
                             }
