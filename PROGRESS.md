@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [tiled scene inputs](tools/ida/batches/tileconstants/README.md) pin 9aa8c183. Verified 21 names and comments on reopen and refreshed eight query copies. Zword revision 123.
-- **Latest boot** City122 ran 110 seconds with caster stages 1-6423 skipped and heartbeat off. MV-08 recorded through epoch 1339. Complete MV-14 input tables rose from 0 to 122 of 145 inspected draws. All 180 draws remained omitted. Capture showed loading art.
+- **Canonical IDA** [classifier inputs](tools/ida/batches/tilebalance/README.md) pin ef205e3b. Verified 18 names and comments on reopen and refreshed eight query copies. Zword revision 124.
+- **Latest boot** City123 ran 110 seconds with caster stages 1-6423 skipped and report-only heartbeat. MV-08 recorded through epoch 1309. Two CS124 inputs passed binding checks after moving row 99 behind material reduction. Shadow reveal is still missing, all 180 MV-14 draws were omitted and the capture showed loading art.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,272/5,116 (63.96%) PE isolation on the reviewed City122 pair, 1,844 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,704 anchored entries.
+- **Coverage** 3,272/5,116 (63.96%) PE isolation on the reviewed City123 pair, 1,844 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,722 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Trace the missing CS2708 mask producer shared by all 145 inspected draws, CS2707 shadow reveal and the light and projection inputs. Resolve A446 and F8, CS124 cube selection, CS131 slice 3 and the PO-13 working tuple before RSF evaluation.
+- **Next** Trace the shared 1A24A439 input and opposite-bank publications into CS123/124 and compare the selected light remap with stock. CS2708 depends on CS2707, blocked by the missing 754943FC shadow reveal. Continue A446 and F8, CS131 slice 3 and PO-13 working tuple recovery.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — [City123 classifier order](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city123-runtime-check)
+- Kept the early CPU capture and moved row 99 after CS2706. The full material mask and scene 19 depth passed CS124 binding checks. Errors dropped from 14 to 12. Classification did not record.
+- Corrected the City122 interpretation of projection and lights. Both lookups succeeded. The missing shadow reveal prevents the CS2707/2708 mask pair. MV-14 still has 122 complete input tables across 145 inspected draws.
+- Passed 302 release tests with eight ignored. Verified both public bundles for 14,722 anchored entries and 1,620 documented installed hooks.
 
 ### 2026-12-16 — [City121 and City122 tiled inputs](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city121-and-city122-verification)
 - Published persistent F9 scatter updates and preserved disabled water slots. The first 145 matching draw tables had 66 missing bindings across 11 slots, down from 386 across 14.

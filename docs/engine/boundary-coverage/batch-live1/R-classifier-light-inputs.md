@@ -606,10 +606,68 @@ F9 refresh logged slot 9, ID 24h, generation 443. A446 accounts for 11
 remaining misses and F8 for eight. The mounted F8 read uses 124C2194 at
 USER2+1268h.
 
-All 145 inspected draws lacked the CS2708 mask and reported no projection
-or lights. Of those, 73 also lacked the CS2707 shadow reveal sample.
+All 145 inspected draws lacked the CS2708 mask. Projection and lights
+succeeded. The old diagnostic printed the error option for each, so None
+meant success. Of these draws, 73 also lacked the CS2707 shadow reveal sample.
 The other 35 draws still have an unverified light reader. No complete
 pass receipt was published. Ten MV-08 groups recorded through epoch 1339.
 The epoch 1332 capture showed loading art. No device loss was logged.
 The release suite passed 283 tests with seven ignored. Eleven diagnostic
 parser tests passed.
+
+## City123 classifier input order
+
+The [class zero table and publication map](../live-anykyty/tilebalance-names.tsv)
+connects two more CS124 inputs to their earlier writers. City122 reached
+the row 99 checks before the material dispatches. On the retail path,
+036A51C6 and 036A51D5 capture the light rows and publish the constants
+before the material work. The native job now keeps these inputs in its own
+bind tables, consumes them once after CS2706 in range 70 and checks the
+frame generation before using them. Reset drops any abandoned capture.
+CS123 and CS124 still share one classification recording and one clear
+receipt. The CPU inputs for CS123 are captured early. Its GPU dispatch
+remains grouped with CS124, so the intervening work must not rely on its
+outputs. Preparation failure leaves the classification unpublished.
+Recording errors propagate to the job.
+
+| Read | Engine choice | Native lifetime |
+| --- | --- | --- |
+| CS124 USER4+90, C98A8B9B | 036A7729 selects B9AAA4C and 036A7735 reads BF6DFC0. The full R32_UINT mask passes from CS2705 to CS2706. The graphics rebind at 036B6339 uses a different, reduced image. | The material batch checks the writer and sampled image, extent, format and subresource, then returns the selected view and lease only after both dispatches and receipt publication. |
+| CS124 USER4+D0, 512C3DD2 | 062F7FD1 selects B9AAA48 and 062F7FDD reads BF1A470 for CS2712. Scene 19 uses R32G32_SFLOAT. | Pending lighting keeps the exact cluster input. Row 99 checks the same frame and compares the current scene primary image and view. |
+
+Both paths check the engine ID, mounted semantic, stage, class, descriptor
+shape and component type. The CS124 reflection cache version is three.
+
+02F46AF0 also publishes 1138CD9D, 6F7DC6B0 and 8C2628F3 from the
+opposite bank. The direct calls at 0091B9D9 and 063D390A alone cannot
+prove what the earlier classifier inherits. A current row 180 buffer
+cannot be substituted for an opposite-bank input on this evidence.
+
+### City123 runtime check
+
+The two release selections passed 284 and 18 distinct tests, including the
+material storage and sampled subresource comparison and CS124 path tests.
+Eight tests were ignored. The stage gate resolved all 994 PE imports.
+A fresh census measured 3,272 of 5,116 isolated sites, unchanged.
+
+City123 ran for 110 seconds with the caster diagnostic skip 1–6423.
+The six-second witness logged the warmup stall without writing a dump
+(`SKYLINEVICE_HEARTBEAT_DUMP=0`). Epoch 1300 recorded CS2712, CS2705
+and CS2706 before checking the classifier. Both City122 and City123
+reported 23 CS124 semantic joins, including C98A8B9B at USER4+90 and
+512C3DD2 at USER4+D0. The complete binding error list shrank from 14 to
+12. Neither of those paths failed its binding checks in City123. This
+proves descriptor preparation only. Four classifier steps prepared and
+the incomplete sequence did not record.
+
+The remaining CS124 errors comprise six unresolved static bindings, two
+missing buffer strides and four cube views at indices 9, 10, 12 and 14.
+These indices changed from City122. Compare the selected light identities
+and remap with stock before changing texture handling. CS123 also still
+lacks the 1A24A439 input. Row 212 reported no projection or F11 error.
+It failed because CS2707 requires the missing 754943FC shadow reveal.
+Without that dispatch CS2708 cannot reduce its result. The first MV-14
+batch still had 122 complete incoming tables on 145 matching draw IDs,
+66 missing bindings and zero of 180 draws recorded. MV-08 recorded ten
+lighting groups through epoch 1309. The submitted epoch 1303 capture
+showed loading art. No device loss was logged.
