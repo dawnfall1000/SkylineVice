@@ -1,0 +1,4 @@
+va	name	kind	comment
+064261B6	DispatchParticleAmbientBankBase	code	RunParticleAmbientShellCompute uses wrapper BE45AE0 for the active extent. This call through +168 follows four writable selections BE45B18 to BE45B30 and a BE45B40 input. Verify the selected effect and actual writes.
+064262AF	DispatchParticleAmbientBankQuarter	code	The +168 dispatch follows BE45B58 and BE45B20 binds. Each active dimension shifts right two before rounding up to groups of eight. C6F8AAEE needs a populated mip chain.
+064263A6	DispatchParticleAmbientBankHalf	code	The +168 dispatch follows BE45B50 and BE45B18 binds. Each active dimension shifts right one before rounding up to groups of eight. The next branch checks the async flag.

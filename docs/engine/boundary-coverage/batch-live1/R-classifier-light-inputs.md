@@ -752,3 +752,35 @@ The census now verifies camera activation at 019593C4, restoration at
 images, validates the replacement and follows the original continuation
 or return. These three existing redirects explain the isolation increase.
 No credit was added for preparation of the classifier programs.
+
+### City130 classification and volume bank
+
+The pinned CS124 program uses v74 for both the numeric load at 1684 and
+the sidecar lookup replacing the mixed word at 1B60. At 16A4 the top two
+bits of v21 (numeric +18) become v28. Only type 1 reaches the texture
+query and five samples after 1BD4. Both transformed variants preserve the
+branch to 23FC. Keep the sorted rows and full resources for other readers.
+
+In City130 selector 2 saw 99 lights. Texture-bearing rows by type were
+11, 51, 2 and 0. All 13 cube rows were types 0 and 2. Ten distinct active
+views remained and the remap occupied 1,188 bytes. The AAB0CCB1 resolver
+also returned the Uint stencil sibling. Six classifier stages prepared
+with no failures. MainView stopped before recording during the tracked
+contents check for CS123 USER[0]+380 C6F8AAEE mip 1 layer 0. No classifier
+publication, new image capture, or completed reveal is established.
+
+The sampled wrapper at BE45AE0 is published at 06419385. CS123 loads the
+descriptor at 2F4, queries extent at 318 and samples with explicit LOD
+at 6EC and 7C4 using v62 converted from v36. CS124 uses USER[2]+380 at
+294, queries at 2B8 and samples at 644 and 71C using v68 converted from
+v5. A base-only view cannot stand in for these consumers.
+
+Job 36 was logged as unowned and skipped. Its stock calls at 031826DF
+and 03187B3D reach 064252B0. The producer uses the texture dimensions at
++38 and +3A after the wrapper's mip shift from byte +12. The dispatches
+at 064261B6, 064262AF and 064263A6 use the active extent, quarter and
+half respectively, in groups of eight with Z equal to one. The latter
+two use the pass selection at +215. The first uses +1CD. Map the exact
+views created at 06419544 through 06419733, selected stages, conditions
+and earlier producers before implementing the batch. The static dispatch
+sites are [queued for canonical review](../live-anykyty/ambient-bank-names.tsv).
