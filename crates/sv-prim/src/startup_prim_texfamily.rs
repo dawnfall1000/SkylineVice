@@ -3012,6 +3012,12 @@ impl TargetArm {
     fn enter() -> Self {
         TargetArm(TARGET_ARM.with(|c| c.replace(true)))
     }
+
+    // 01BC5120 builds the GPU-only ambient array via the generic texture
+    // constructor. 01BC5203 creates its storage alias, 01651AEE reads +28.
+    fn texback(ret: usize) -> Option<Self> {
+        (ret == sv_core::sym!("PrimTexfamilySite01BC5125")).then(Self::enter)
+    }
 }
 impl Drop for TargetArm {
     fn drop(&mut self) {
@@ -3975,8 +3981,9 @@ mod w2_08_tests {
 // 03C62844 calls AmbientTypedGridRootsCreate 01BC4E90 (preset dword 0D0B548C). Its
 // stock-free order, observed through 01BC553C in the r60ambient / r61grid / r61wind boots:
 //   01BC6540 key 0 roots 0D0B54E8 / 0D0B54F0 (WxW, 7 layers, fmt 0B, flags 0x88) and
-//   0D0B5500 (fmt 1B, 5 mips) -> `root_record`; 01BCBCD0 0D0B54F8 (W/2, 7 layers, fmt 0B,
-//   cfg 0 = Seed::Empty) -> generic empty image; 01BC6540 key 0x270025 0D0B5508 -> transient
+//   0D0B5500 (fmt 1B, 5 mips) -> `root_record`; 01BCBCD0 0D0B54F8 (W/2, 7 layers, fmt 0A,
+//   1 mip, flags 0x88, cfg 0 = Seed::Empty) -> fresh target initialisation through TEXBACK;
+//   01BC6540 key 0x270025 0D0B5508 -> transient
 //   STOCK here, native storage from keyedtarget `root_publish_bridge` at 01BC6691
 //   ("keyedroot_publish ... published" at 01BC51C5).
 //   01BC9780 views: on the native 0D0B54F8 / 0D0B5500 backings -> textureview entry ->
@@ -4024,6 +4031,22 @@ static S62AMB_SERVED: std::sync::LazyLock<Vec<(u32, u32, &str)>> =
 #[cfg(test)]
 mod s62amb_tests {
     use super::*;
+
+    #[test]
+    fn only_ambient_texback_arms_first_use_for_the_same_array() {
+        let d = Desc {
+            w: 128, h: 128, cnt: 7, kind: 1, fmt: 0x0a, tile: 0,
+            samples: 0, mips: 1, f11: 0, f13: 0,
+        };
+        let ambient = sv_core::sym!("PrimTexfamilySite01BC5125");
+        for ret in [ambient - 1, ambient, ambient + 1, sv_core::sym!("PrimTexfamilySite01BC3EC9")] {
+            {
+                let _target = TargetArm::texback(ret);
+                assert_eq!(fresh_target_class(&d), ret == ambient);
+            }
+            assert!(!fresh_target_class(&d));
+        }
+    }
 
     #[test]
     fn return_admitted_callers_are_not_existing_arms() {
@@ -5276,7 +5299,11 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     Seed::Pixels(p) => Some(p),
                     Seed::Refused(check) => return Ok(texture_backing_stock(image, ret, &a, check)),
                 };
-                match build_backing(image, &a, pixels) {
+                let built = {
+                    let _target = TargetArm::texback(ret);
+                    build_backing(image, &a, pixels)
+                };
+                match built {
                     Ok((DONE, p)) => {
                         rax(p);
                         Ok(DONE)
