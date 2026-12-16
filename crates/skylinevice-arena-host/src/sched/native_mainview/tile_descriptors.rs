@@ -346,6 +346,33 @@ pub(super) struct Prepared {
     scalar: [u32; 2],
 }
 
+// Successful views change handles and upload offsets every frame. Keep the
+// omission key stable without discarding the context of any failed input.
+fn input_failure(
+    slots: Result<[u32; 3]>,
+    masks: Result<[NativeBinding; 2]>,
+    aux: Result<NativeBinding>,
+    incoming: Result<super::tile_incoming::Incoming>,
+    scene: Result<Vec<NativeBinding>>,
+    projection_error: Option<anyhow::Error>,
+    lights_error: Option<anyhow::Error>,
+) -> String {
+    let masks = masks.map(|v| v.len());
+    let aux = aux.map(|_| ());
+    let scene = scene.map(|v| v.len());
+    let tables = match incoming {
+        Ok(n) => format!(
+            "resolved {:?} empty_scene {:?}",
+            n.native.into_keys().collect::<Vec<_>>(),
+            n.empty_scene
+        ),
+        Err(e) => format!("Err({e:?})"),
+    };
+    format!(
+        "VS6348 slots {slots:?}, CS2706 masks {masks:?}, CS2708 mask {aux:?}, tiled pixel tables {tables}, scene {scene:?}, projection_error {projection_error:?}, lights_error {lights_error:?}"
+    )
+}
+
 impl Selection {
     pub(super) fn prepare_lights(
         &self,
@@ -413,11 +440,7 @@ impl Selection {
             (Ok(s), Ok([a, b]), Ok(c), Ok(n), Ok(scene), Ok(p), Ok(row)) => {
                 (s, [a, b, c], n, scene, p, row)
             }
-            (s, v, c, n, r, p, l) => bail!(
-                "VS6348 slots {s:?}, CS2706 masks {v:?}, CS2708 mask {c:?}, tiled pixel tables {n:?}, scene {r:?}, projection_error {:?}, lights_error {:?}",
-                p.err(),
-                l.err()
-            ),
+            (s, v, c, n, r, p, l) => bail!(input_failure(s, v, c, n, r, p.err(), l.err())),
         };
         ensure!(
             pixel.len() == scene.len() + 1,
@@ -643,6 +666,49 @@ mod tests {
             dimensions: (1, layers),
             clear: None,
             lease: std::sync::Arc::new(()),
+        }
+    }
+
+    #[test]
+    fn omission_keeps_input_errors_and_indices_without_successful_resource_debug() {
+        let failure = |id| {
+            let view = || sample(id, 1);
+            input_failure(
+                Ok([5, 6, 8]),
+                Ok([view(), view()]),
+                Ok(view()),
+                Ok(super::super::tile_incoming::Incoming {
+                    native: BTreeMap::from([(23, view()), (10, view())]),
+                    empty_scene: [17].into_iter().collect(),
+                }),
+                Ok(vec![view()]),
+                Some(anyhow::anyhow!("TLS unavailable").context("projection")),
+                Some(anyhow::anyhow!("light receipt missing")),
+            )
+        };
+        let message = failure(101);
+        assert_eq!(message, failure(202));
+        assert!(!message.contains("light test"));
+        for detail in [
+            "slots Ok([5, 6, 8])", "resolved [10, 23]", "empty_scene {17}",
+            "projection_error Some(projection", "TLS unavailable", "light receipt missing",
+        ] {
+            assert!(message.contains(detail), "{message}");
+        }
+        let errors = input_failure(
+            Err(anyhow::anyhow!("missing slots")),
+            Err(anyhow::anyhow!("missing masks")),
+            Err(anyhow::anyhow!("missing auxiliary")),
+            Err(anyhow::anyhow!("missing publication").context("scene table")),
+            Err(anyhow::anyhow!("missing shadow")),
+            None,
+            None,
+        );
+        for detail in [
+            "missing slots", "missing masks", "missing auxiliary", "scene table",
+            "missing publication", "missing shadow",
+        ] {
+            assert!(errors.contains(detail), "{errors}");
         }
     }
 
