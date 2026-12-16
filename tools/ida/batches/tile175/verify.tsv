@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0633CC7B	LoadWeatheringTiledBankFlags	0633CC7B	ELF_BYTES_MATCH	PASS
+0633D9C3	SelectWeatheringBinRecipeHalf	0633D9C3	ELF_BYTES_MATCH	PASS
+0B3F55D1		0B3F55D0	PT_LOAD_BSS_ZERO_OR_UNLOADED	PASS

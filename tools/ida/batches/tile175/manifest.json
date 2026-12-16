@@ -1,0 +1,72 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "1caa2fbbf824a1ad1a40fe7fc94a1001808eca92",
+  "sources": {
+    "1b4e1bce9047": [
+      "docs/engine/boundary-coverage/live-anykyty/tile175-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0633CC7B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104074363,
+      "stock": "440fb6354e890b054c89fe4584f6490f",
+      "requests": [
+        {
+          "name": "LoadWeatheringTiledBankFlags",
+          "comment": "Load 0B3F55D1 into R14D once before the 64 bin calls. Each call forwards this byte in ESI. Only bit zero selects the recipe bank.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "1b4e1bce9047:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0633D9C3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104077763,
+      "stock": "450f44ce4a8b0cc9488bb8680c000048",
+      "requests": [
+        {
+          "name": "SelectWeatheringBinRecipeHalf",
+          "comment": "Use bin EDX+ECX when SIL bit zero is clear, else bin+64. The configuration table starts at 0B3F4FA0. Both halves use bin times 16 at 0633D9EF.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "1b4e1bce9047:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F55D1",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_weatheringTiledBankFlags",
+          "comment": "0633CC7B loads this byte. Bit zero selects the upper 64 linked graphics passes at 0633D9C3. It does not change the indirect argument offset.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "1b4e1bce9047:3"
+          ]
+        }
+      ]
+    }
+  ]
+}

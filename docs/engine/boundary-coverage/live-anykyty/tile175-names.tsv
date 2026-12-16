@@ -1,0 +1,4 @@
+va	name	kind	comment
+0633CC7B	LoadWeatheringTiledBankFlags	code	Load 0B3F55D1 into R14D once before the 64 bin calls. Each call forwards this byte in ESI. Only bit zero selects the recipe bank.
+0B3F55D1	g_weatheringTiledBankFlags	data	0633CC7B loads this byte. Bit zero selects the upper 64 linked graphics passes at 0633D9C3. It does not change the indirect argument offset.
+0633D9C3	SelectWeatheringBinRecipeHalf	code	Use bin EDX+ECX when SIL bit zero is clear, else bin+64. The configuration table starts at 0B3F4FA0. Both halves use bin times 16 at 0633D9EF.
