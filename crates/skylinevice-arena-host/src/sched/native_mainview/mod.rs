@@ -50,6 +50,8 @@ mod tile_depth;
 mod tile_depth_stage;
 mod tile_diffuse;
 mod tile_common;
+mod tile_aux_sample;
+mod tile_bank_sample;
 mod tile_gated_sample;
 mod tile_water_grid;
 mod tile_water_samples;

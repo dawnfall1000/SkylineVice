@@ -38,7 +38,7 @@ pub(crate) use mesh_shared_buffer::{resolve_bound_temporal, resolve_classifier_g
 #[path = "mesh_shared_texture.rs"]
 mod mesh_shared_texture;
 pub(crate) use mesh_shared_texture::publish_top_down_frame;
-pub(crate) use mesh_shared_texture::tiled_direct_image;
+pub(crate) use mesh_shared_texture::{tiled_direct_image, tiled_volume};
 pub(super) use mesh_shared_texture::{ShadowPair, resolve as shared_sampled_image};
 pub(super) use mesh_shared_texture::resolve_bound as selected_sampled_image;
 #[path = "mesh_ripple.rs"]

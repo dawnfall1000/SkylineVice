@@ -243,6 +243,24 @@ pub(super) fn acquire(
                 .gfx
                 .get(class, slot)
                 .context("outside graphics table")?;
+            if b.stages == vk::ShaderStageFlags::VERTEX && k.stage == 1
+                && k.table == Table::B && b.ty == Ty::SAMPLED_IMAGE && matches!(value, Bound::Null)
+            {
+                use sv_shader::{Comp, DescKind, ImageDim};
+                if let DescKind::SampledImage { dim, arrayed: false, ms: false, comp: Comp::Float } = b.kind {
+                    let mem = crate::native_geometry::title_mem::ImageMemory::live()?;
+                    let selected = match (u32::from(k.dword) * 8, dim) {
+                        (0xa0, ImageDim::D2) => super::tile_aux_sample::acquire(&mem, image, k)?,
+                        (0x100, ImageDim::D3) =>
+                            Some(crate::native_geometry::mesh_route::tiled_volume(&mem, image, k.slot)?.1),
+                        _ => None,
+                    };
+                    if let Some(binding) = selected {
+                        check(b, &binding)?;
+                        return Ok(Some(binding));
+                    }
+                }
+            }
             if b.stages == vk::ShaderStageFlags::FRAGMENT
                 && matches!((k.table, b.ty), (Table::B, Ty::SAMPLED_IMAGE) | (Table::F, Ty::STORAGE_BUFFER))
             {
@@ -260,10 +278,11 @@ pub(super) fn acquire(
                             super::tile_water_grid::acquire(&m, image, k, p.get())?,
                         (0x11a0 | 0x780 | 0xb80, Bound::Null) =>
                             super::tile_water_samples::acquire(&m, image, k)?,
-                        (0x7a0 | 0x8c0, Bound::Null) =>
+                        (0x9c0, Bound::Null) => super::tile_bank_sample::acquire(&m, image, k)?,
+                        (0x2e0 | 0x7a0 | 0x8c0, Bound::Null) =>
                             crate::native_geometry::mesh_route::tiled_direct_image(&m, image, k)?,
                         (0xda0 | 0x1020 | 0x9a0 | 0xe00, Bound::Null)
-                        | (0x1120, Bound::Record(_)) => {
+                        | (0xc40 | 0xf40 | 0x1120, Bound::Record(_)) => {
                             use super::tile_scene_views::Selection;
                             match super::tile_scene_views::acquire(&m, image, k, value)? {
                                 Some(Selection::Image(binding)) => Some(binding),

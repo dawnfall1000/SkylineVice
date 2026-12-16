@@ -27,6 +27,7 @@ fn tiled_direct_source(
         return Ok(None);
     }
     let (hash, word, cell) = match u32::from(key.dword) * 8 {
+        0x2e0 => (0x64cd_cf0b, 0x0c37_ab0c, 0x0c37_ab28), // 029924D8
         0x7a0 => (0x861c_93f6, 0x0c03_6ace, 0x0c03_6b58),
         0x8c0 => (0x3e80_38db, 0x0c03_6b04, 0x0c03_6b08),
         _ => return Ok(None),
@@ -35,7 +36,11 @@ fn tiled_direct_source(
     if !matches(semantic(hash)) || !matches(mem.u16_at(mem.global(word))?) {
         return Ok(None);
     }
-    let texture = mem.global_ptr(cell)?;
+    let mut texture = mem.global_ptr(cell)?;
+    // 00933CE9..00933D08 chooses the fallback before reading texture+28.
+    if hash == 0x64cd_cf0b && texture == 0 {
+        texture = mem.global_ptr(0x0e54_01e0)?;
+    }
     let record = cascade_record(mem, texture)?;
     Ok((record != 0).then_some((texture, record)))
 }
@@ -53,6 +58,50 @@ pub(crate) fn tiled_direct_image(
         mem, image, texture, record, vk::ImageViewType::TYPE_2D,
     ).map(Some)
 }
+
+// 0252BFE3 table index 32 selects B95E05A2. The mesh USER+100 and CS124
+// USER4+150 reads share the wrapper at 02E3A31C, 036B5EBB and 063D4175.
+fn tiled_volume_source(
+    mem: &dyn TitleMemory,
+    slot: u16,
+    semantic: impl FnOnce(u32) -> u16,
+) -> Result<(usize, usize, usize)> {
+    let id = semantic(0xb95e_05a2);
+    let word = mem.u16_at(mem.global(0x0b9a_aa80))?;
+    anyhow::ensure!(
+        id != 0 && id >> 2 == slot && word != 0 && word >> 2 == slot,
+        "B95E05A2 id={id:#x} B9AAA80={word:#x} expected B{slot}"
+    );
+    let wrapper = mem.global_ptr(0x0b9a_ab60)?;
+    anyhow::ensure!(wrapper != 0, "missing B{slot} volume wrapper at B9AAB60");
+    let backing = mem.u64_at(wrapper.checked_add(8).context("volume wrapper overflow")?)
+        .with_context(|| format!("B{slot} volume wrapper={wrapper:#x}"))? as usize;
+    anyhow::ensure!(backing != 0, "B{slot} volume wrapper={wrapper:#x} missing backing");
+    let record = mem.u64_at(backing.checked_add(0x28).context("volume backing overflow")?)
+        .with_context(|| format!("B{slot} volume wrapper={wrapper:#x} backing={backing:#x}"))? as usize;
+    anyhow::ensure!(
+        record != 0,
+        "B{slot} volume wrapper={wrapper:#x} backing={backing:#x} missing sampled record"
+    );
+    Ok((wrapper, backing, record))
+}
+
+pub(crate) fn tiled_volume(
+    mem: &dyn TitleMemory,
+    image: usize,
+    slot: u16,
+) -> Result<(usize, NativeBinding)> {
+    let (wrapper, backing, record) = tiled_volume_source(mem, slot, |hash| {
+        crate::startup_native_pass_slots::engine_semantic_id(image, 0, hash)
+    })?;
+    let binding = super::super::depth_lists::fixed_sampled_as(
+        mem, image, backing, record, vk::ImageViewType::TYPE_3D,
+    ).with_context(|| format!(
+        "B{slot} B95E05A2 volume wrapper={wrapper:#x} backing={backing:#x} record={record:#x}"
+    ))?;
+    Ok((backing, binding))
+}
+
 const PARTICLE_ID: u32 = 0x0C03_6AB2;
 const PARTICLE_ROOT: u32 = 0x0D51_BC18;
 const RDP_ID: u32 = 0x0C03_6AC4;
@@ -636,8 +685,57 @@ mod tests {
     }
 
     #[test]
+    fn tiled_volume_follows_the_selected_wrapper_and_both_semantics() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.put_u64(mem.g(0x0b9a_ab60), 0x30000)?;
+        mem.put_u64(0x30028, 0xdead0)?;
+        mem.put_u64(0x30008, 0x40000)?;
+        mem.put_u64(0x40028, 0x50000)?;
+        for slot in [628u16, 79] {
+            let id = slot << 2;
+            mem.write(mem.g(0x0b9a_aa80), &(id | 1).to_le_bytes())?;
+            let semantic = |hash: u32| {
+                assert_eq!(hash, 0xb95e_05a2);
+                id
+            };
+            assert_eq!(tiled_volume_source(&mem, slot, semantic)?, (0x30000, 0x40000, 0x50000));
+            assert!(tiled_volume_source(&mem, slot, |_| id + 4).is_err());
+            mem.write(mem.g(0x0b9a_aa80), &(id + 4).to_le_bytes())?;
+            assert!(tiled_volume_source(&mem, slot, semantic).is_err());
+        }
+        mem.write(mem.g(0x0b9a_aa80), &0u16.to_le_bytes())?;
+        assert!(tiled_volume_source(&mem, 0, |_| 1).is_err());
+        mem.write(mem.g(0x0b9a_aa80), &1u16.to_le_bytes())?;
+        assert!(tiled_volume_source(&mem, 0, |_| 0).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn tiled_volume_rejects_missing_or_overflowing_links() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let id = 628u16 << 2;
+        mem.write(mem.g(0x0b9a_aa80), &id.to_le_bytes())?;
+        mem.put_u64(8, 0x40000)?;
+        mem.put_u64(0x28, 0x50000)?;
+        for (wrapper, backing, record) in [
+            (0, 0x40000, 0x50000),
+            (u64::MAX, 0x40000, 0x50000),
+            (0x30000, 0, 0x50000),
+            (0x30000, u64::MAX, 0x50000),
+            (0x30000, 0x40000, 0),
+        ] {
+            mem.put_u64(mem.g(0x0b9a_ab60), wrapper)?;
+            mem.put_u64(0x30008, backing)?;
+            mem.put_u64(0x40028, record)?;
+            assert!(tiled_volume_source(&mem, 628, |_| id).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn tiled_direct_views_need_both_semantics_and_the_primary_record() -> Result<()> {
         for (slot, byte, hash, word, cell) in [
+            (212u16, 0x2e0, 0x64cd_cf0b, 0x0c37_ab0c, 0x0c37_ab28),
             (173u16, 0x7a0, 0x861c_93f6, 0x0c03_6ace, 0x0c03_6b58),
             (195u16, 0x8c0, 0x3e80_38db, 0x0c03_6b04, 0x0c03_6b08),
         ] {
@@ -656,6 +754,30 @@ mod tests {
             mem.write(mem.g(word), &(id + 4).to_le_bytes())?;
             assert_eq!(tiled_direct_source(&mem, key, semantic)?, None);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn tiled_b212_falls_back_only_when_the_primary_texture_is_null() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let key = draws::SlotKey { stage: 0, table: draws::Table::B, slot: 212, dword: 0x2e0 / 8 };
+        let id = (key.slot << 2) | 1;
+        let semantic = |_| id;
+        mem.write(mem.g(0x0c37_ab0c), &id.to_le_bytes())?;
+        mem.put_u64(mem.g(0x0c37_ab28), 0x40000)?;
+        mem.put_u64(mem.g(0x0e54_01e0), 0x41000)?;
+        mem.put_u64(0x40028, 0x50000)?;
+        mem.put_u64(0x41028, 0x51000)?;
+        assert_eq!(tiled_direct_source(&mem, key, semantic)?, Some((0x40000, 0x50000)));
+        mem.put_u64(0x40028, 0)?;
+        assert_eq!(tiled_direct_source(&mem, key, semantic)?, None);
+        mem.put_u64(mem.g(0x0c37_ab28), 0)?;
+        assert_eq!(tiled_direct_source(&mem, key, semantic)?, Some((0x41000, 0x51000)));
+        mem.put_u64(0x41028, 0)?;
+        assert_eq!(tiled_direct_source(&mem, key, semantic)?, None);
+        mem.put_u64(mem.g(0x0e54_01e0), 0)?;
+        mem.put_u64(0x28, 0x52000)?;
+        assert_eq!(tiled_direct_source(&mem, key, semantic)?, None);
         Ok(())
     }
 

@@ -1,6 +1,7 @@
 //! MV-14 scene reads at 00928100/0092842E, 0092A980, 00930C20 and
 //! 0164E77E. Follow the active wrapper through +8 to the texture's +28 view.
 use super::water_placement;
+use super::water_scene_rows::{FIRST_VIEW, SECOND_VIEW, SceneBank};
 use crate::{
     native_geometry::title_mem::TitleMemory,
     sched::row252_placement::ViewRole,
@@ -36,12 +37,16 @@ fn source(
     // City100's B192/193/194/198/428 are live slot numbers. The mounted
     // offsets identify the routes, and both semantic publications select the slot.
     let byte = u32::from(key.dword) * 8;
-    let (hash, word, cell) = match byte {
-        0xda0 => (0x410a_2fc7, 0x0c03_69dc, 0x0bf1_a518),
-        0x1020 => (0x38dc_0f51, 0x0c03_69e0, 0x0bf1_a528),
-        0x9a0 => (0xf10e_2d76, 0x0c03_69e4, 0x0bf1_a538),
-        0xe00 => (0xfb38_9415, 0x0c03_69e2, 0x0bf1_a530),
-        0x1120 => (0xbb02_fef2, 0x0c03_6aae, 0x0c04_2d10),
+    let (hash, word, fixed_cell) = match byte {
+        0xda0 => (0x410a_2fc7, 0x0c03_69dc, Some(0x0bf1_a518)),
+        0x1020 => (0x38dc_0f51, 0x0c03_69e0, Some(0x0bf1_a528)),
+        0x9a0 => (0xf10e_2d76, 0x0c03_69e4, Some(0x0bf1_a538)),
+        0xe00 => (0xfb38_9415, 0x0c03_69e2, Some(0x0bf1_a530)),
+        0x1120 => (0xbb02_fef2, 0x0c03_6aae, Some(0x0c04_2d10)),
+        // City110 B493/B494 have real records with no guest +18 owner.
+        // Never reconstruct an absent water publication from the current bank.
+        0xc40 if matches!(value, Bound::Record(_)) => (0xe6e8_2359, FIRST_VIEW, None),
+        0xf40 if matches!(value, Bound::Record(_)) => (0xf6ea_1860, SECOND_VIEW, None),
         _ => return Ok(None),
     };
     let selects = |id: u16| id != 0 && id >> 2 == key.slot;
@@ -50,6 +55,10 @@ fn source(
     }
     // A missing chain cannot establish identity for an inherited record.
     // Leave it available to the regular record resolver.
+    let cell = match fixed_cell {
+        Some(cell) => cell,
+        None => SceneBank::read(m)?.wrapper_cell(m, word)?,
+    };
     let wrapper = m.global_ptr(cell)?;
     if wrapper == 0 {
         return Ok(None);
@@ -165,6 +174,47 @@ mod tests {
             m.write(m.g(word), &id.to_le_bytes())?;
             m.put_u64(m.g(cell), 0)?;
             assert!(source(&m, key, &Bound::Null, semantic)?.is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn city110_water_requires_the_published_record_in_the_selected_bank() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.put_u32(m.g(0x0b9a_ae58), 1)?;
+        for (byte, slot, hash, word, flag, cell) in [
+            (0xc40, 493, 0xe6e8_2359, 0x0b9a_aa52, 0, 0x0b9a_acd8),
+            (0xf40, 494, 0xf6ea_1860, 0x0b9a_aa56, 0x100, 0x0b9a_acb8),
+            (0xf40, 494, 0xf6ea_1860, 0x0b9a_aa56, 0, 0x0b9a_ac10),
+        ] {
+            let key = SlotKey { stage: 0, table: Table::B, slot, dword: byte / 8 };
+            let id = (slot << 2) | 1;
+            let semantic = |h: u32| {
+                assert_eq!(h, hash);
+                id
+            };
+            let wrapper = 0x1000 + (cell as usize & 0xff) * 0x100;
+            let backing = wrapper + 0x40;
+            let record = backing + 0x60;
+            let published = Bound::record(record);
+            m.put_u32(m.g(0x0b9a_aea4), flag)?;
+            m.write(m.g(word), &id.to_le_bytes())?;
+            m.put_u64(m.g(cell), wrapper as u64)?;
+            m.put_u64(wrapper + 8, backing as u64)?;
+            m.put_u64(backing + 0x28, record as u64)?;
+            assert_eq!(
+                source(&m, key, &published, semantic)?,
+                Some(Source::View(wrapper, backing, record))
+            );
+            assert!(source(&m, key, &Bound::Null, |_| unreachable!())?.is_none());
+            assert!(source(&m, key, &Bound::record(record + 8), semantic)?.is_none());
+            assert!(source(&m, key, &published, |_| id + 4)?.is_none());
+            m.write(m.g(word), &(id + 4).to_le_bytes())?;
+            assert!(source(&m, key, &published, semantic)?.is_none());
+            m.write(m.g(word), &id.to_le_bytes())?;
+            m.put_u64(wrapper + 8, 0)?;
+            assert!(source(&m, key, &published, semantic)?.is_none());
+            assert!(source(&m, key, &Bound::Null, |_| unreachable!())?.is_none());
         }
         Ok(())
     }

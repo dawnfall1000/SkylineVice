@@ -21,6 +21,33 @@ fn wrapped(mem: &dyn TitleMemory, cell: u32) -> Result<Bound> {
     Ok(Bound::record(field(mem, texture, 0x28)?))
 }
 
+pub(super) const FIRST_VIEW: u32 = 0x0B9A_AA52;
+pub(super) const SECOND_VIEW: u32 = 0x0B9A_AA56;
+
+// 00928A80/00928ACF share the graphics publication's bank index. Only
+// the second wrapper switches to a fixed cell when B9AAEA4 is zero.
+pub(super) struct SceneBank(u32);
+
+impl SceneBank {
+    pub(super) fn read(mem: &dyn TitleMemory) -> Result<Self> {
+        let index = mem.u32_at(mem.global(0x0B9A_AE58))?;
+        Ok(Self(index.checked_mul(8).context("water scene bank offset")?))
+    }
+
+    fn indexed(&self, base: u32) -> Result<u32> {
+        base.checked_add(self.0).context("water scene bank address")
+    }
+
+    pub(super) fn wrapper_cell(&self, mem: &dyn TitleMemory, word: u32) -> Result<u32> {
+        match word {
+            FIRST_VIEW => self.indexed(0x0B9A_ACD0),
+            SECOND_VIEW if mem.u32_at(mem.global(0x0B9A_AEA4))? != 0 => self.indexed(0x0B9A_ACB0),
+            SECOND_VIEW => Ok(0x0B9A_AC10),
+            _ => anyhow::bail!("unknown water scene semantic word {word:#x}"),
+        }
+    }
+}
+
 pub(super) fn scene_buffer(mem: &dyn TitleMemory, cell: u32) -> Result<Bound> {
     let texture = mem.global_ptr(cell)?;
     if texture == 0 && matches!(cell, 0x0B9A_AD40 | 0x0B9A_AD50 | 0x0D6F_F308 | 0x0D6F_F2E8) {
@@ -61,17 +88,11 @@ pub(super) fn publish(mem: &dyn TitleMemory, tables: &mut BindTables) -> Result<
         tables.bind(Route::GraphicsOnly, SlotClass::C0, id, bound)?;
         Ok(())
     };
-    let index = mem.u32_at(mem.global(0x0B9A_AE58))?;
-    let delta = index.checked_mul(8).context("water scene bank offset")?;
-    let cell = |base: u32| base.checked_add(delta).context("water scene bank address");
-    bind(0x0B9A_AA52, wrapped(mem, cell(0x0B9A_ACD0)?)?)?;
-    let second = if mem.u32_at(mem.global(0x0B9A_AEA4))? != 0 {
-        cell(0x0B9A_ACB0)?
-    } else {
-        0x0B9A_AC10
-    };
-    bind(0x0B9A_AA56, wrapped(mem, second)?)?;
-    bind(0x0B9A_AA5A, scene_buffer(mem, cell(0x0B9A_AD40)?)?)?;
+    let bank = SceneBank::read(mem)?;
+    for word in [FIRST_VIEW, SECOND_VIEW] {
+        bind(word, wrapped(mem, bank.wrapper_cell(mem, word)?)?)?;
+    }
+    bind(0x0B9A_AA5A, scene_buffer(mem, bank.indexed(0x0B9A_AD40)?)?)?;
     if mem.u8_at(mem.global(0x0C16_711A))? == 1 && mem.u8_at(mem.global(0x0BE7_780C))? & 1 != 0 {
         bind(0x0B9A_AA76, wrapped(mem, 0x0B9A_ACF0)?)?;
         bind(0x0B9A_AA78, wrapped(mem, 0x0B9A_ACA0)?)?;

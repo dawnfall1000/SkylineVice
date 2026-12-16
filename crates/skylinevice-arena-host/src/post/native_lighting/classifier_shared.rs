@@ -120,6 +120,13 @@ pub(super) fn classify(
     hash: u32,
     path: &ResourcePath,
 ) -> Result<Option<Shared>> {
+    if stage == 124 && hash == 0xB95E_05A2 {
+        ensure!(
+            table == Table::B && *path == ResourcePath::user(4, 0x150),
+            "CS124 {hash:08x} expected B USER[4]+0x150"
+        );
+        return Ok(Some(Shared::Texture(ImageDim::D3)));
+    }
     if stage == 123 {
         let offset = match hash {
             CASCADE => 0x3c0,
@@ -152,6 +159,10 @@ pub(super) fn classify(
 
 #[test]
 fn shared_paths_follow_each_classifier_root() -> Result<()> {
+    let volume = ResourcePath::user(4, 0x150);
+    assert!(matches!(classify(124, Table::B, 0xB95E_05A2, &volume)?, Some(Shared::Texture(ImageDim::D3))));
+    assert!(classify(124, Table::B, 0xB95E_05A2, &ResourcePath::user(0, 0x150)).is_err());
+    assert!(classify(130, Table::B, 0xB95E_05A2, &volume)?.is_none());
     for (hash, offset) in [(CASCADE, 0x3c0), (DIRECT, 0x5a0)] {
         let path = ResourcePath::user(0, offset);
         assert!(classify(123, Table::B, hash, &path)?.is_some());
