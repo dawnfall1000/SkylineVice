@@ -1,0 +1,126 @@
+# Retail water and classifier sample selections, see waterfeedback-names.tsv.
+- id: site.load-direct-frame-sample-id
+  name: LoadDirectFrameSampleId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092F9B0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092F9E2"
+  use:
+    role: Looks up the direct frame texture used by classifier stage 123.
+    inputs: The semantic word at BE85DCA and the texture pointer at C161A38.
+    outputs: When the word is nonzero the engine compares the sampled record at texture offset 0x28 with the current slot and replaces a changed entry. The mounted shader uses B484.
+  evidence:
+    level: static
+
+- id: site.load-banked-cascade-sample-id
+  name: LoadBankedCascadeSampleId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00930E30"
+    id: fn.bind-cascade-scene-textures
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00931024"
+  use:
+    role: Looks up the cascade sample for classifier stage 123.
+    inputs: The semantic word at C0369EC and the opposite bank selected by BED0A50. The low two flag bits at bank offset 0x61B0 must both be set to use the wrapper.
+    outputs: The child texture supplies B499. Disabled banks and missing children select the default at E3D1C30.
+  evidence:
+    level: static
+
+- id: site.select-last-water-grid-sample
+  name: SelectLastWaterGridSample
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00931B10"
+    id: fn.publish-render-phase-scene-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00931FC7"
+  use:
+    role: Selects the last water grid for the tiled lighting pass.
+    inputs: Two water flags and the ordered comparison of floats at 09C7A2DC and BF5F4F0.
+    outputs: B201 receives the sampled record of the BF69328 child when enabled and above threshold. Otherwise the engine uses E3D1C40.
+  evidence:
+    level: static
+
+- id: site.load-water-phase-sample-id
+  name: LoadWaterPhaseSampleId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009327F0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00932834"
+  use:
+    role: Looks up the first phase-dependent water sample.
+    inputs: The caller phase in EDI and shared flags at BF5F4DE and BF5F4DC.
+    outputs: The engine selects the BF63DB8 child or the default at E769EF0 for B202.
+  evidence:
+    level: static
+
+- id: site.load-water-count-sample-id
+  name: LoadWaterCountSampleId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009327F0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00932897"
+  use:
+    role: Selects the count-dependent water sample.
+    inputs: The caller phase, shared water flags and the indexed counts at BF63C78 and BF63C80.
+    outputs: B203 uses the BF63DC0 child when enabled and the 32-bit sum is nonzero. Otherwise it uses E769EF0.
+  evidence:
+    level: static
+
+- id: site.load-water-secondary-phase-sample-id
+  name: LoadWaterSecondaryPhaseSampleId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009327F0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00932981"
+  use:
+    role: Looks up the secondary phase-dependent water sample.
+    inputs: The semantic word at BF695F6, the caller phase and both shared water flags.
+    outputs: The engine selects the BF63DD0 child or the default at E769EF0 for B469.
+  evidence:
+    level: static
