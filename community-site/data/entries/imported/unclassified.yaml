@@ -31524,6 +31524,19 @@
         va: "0x0BE45370"
   evidence:
     level: unreviewed
+- id: data.g-scattering-transmittance-technique
+  name: g_ScatteringTransmittanceTechnique
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE45378"
+  evidence:
+    level: unreviewed
 - id: data.g-volume-grid-root-06415823
   name: g_volumeGridRoot_06415823
   kind: data
@@ -31849,6 +31862,136 @@
     addresses:
       ps5-1.00:
         va: "0x0BE45AE0"
+  evidence:
+    level: unreviewed
+- id: data.g-density-shadow-storage-mip0
+  name: g_DensityShadowStorageMip0
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE45B10"
+  evidence:
+    level: unreviewed
+- id: data.g-density-shadow-storage-mip1
+  name: g_DensityShadowStorageMip1
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE45B18"
+  evidence:
+    level: unreviewed
+- id: data.g-density-shadow-storage-mip2
+  name: g_DensityShadowStorageMip2
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE45B20"
+  evidence:
+    level: unreviewed
+- id: data.g-density-shadow-storage-mip3
+  name: g_DensityShadowStorageMip3
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE45B28"
+  evidence:
+    level: unreviewed
+- id: data.g-density-shadow-storage-mip4
+  name: g_DensityShadowStorageMip4
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE45B30"
+  evidence:
+    level: unreviewed
+- id: data.g-density-shadow-sample-mip0
+  name: g_DensityShadowSampleMip0
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE45B40"
+  evidence:
+    level: unreviewed
+- id: data.g-density-shadow-sample-mip1
+  name: g_DensityShadowSampleMip1
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE45B48"
+  evidence:
+    level: unreviewed
+- id: data.g-density-shadow-sample-mip2
+  name: g_DensityShadowSampleMip2
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE45B50"
+  evidence:
+    level: unreviewed
+- id: data.g-density-shadow-sample-mip3
+  name: g_DensityShadowSampleMip3
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE45B58"
+  evidence:
+    level: unreviewed
+- id: data.g-density-shadow-sample-mip4
+  name: g_DensityShadowSampleMip4
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BE45B60"
   evidence:
     level: unreviewed
 - id: data.weathering-frame-texture-index

@@ -35469,6 +35469,70 @@
         va: "0x064252B0"
   evidence:
     level: unreviewed
+- id: site.dispatch-density-shadow-horizontal-blur
+  name: DispatchDensityShadowHorizontalBlur
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064252B0"
+    id: fn.run-particle-ambient-shell-compute
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06425F2F"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-density-shadow-mip-chain
+  name: DispatchDensityShadowMipChain
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064252B0"
+    id: fn.run-particle-ambient-shell-compute
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064261B6"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-density-shadow-quarter-upscale
+  name: DispatchDensityShadowQuarterUpscale
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064252B0"
+    id: fn.run-particle-ambient-shell-compute
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064262AF"
+  evidence:
+    level: unreviewed
+- id: site.dispatch-density-shadow-half-upscale
+  name: DispatchDensityShadowHalfUpscale
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064252B0"
+    id: fn.run-particle-ambient-shell-compute
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064263A6"
+  evidence:
+    level: unreviewed
 - id: site.read-scene-second-r8-writable-view
   name: ReadSceneSecondR8WritableView
   aliases:

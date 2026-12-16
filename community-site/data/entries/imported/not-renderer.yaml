@@ -6777,6 +6777,22 @@
         va: "0x03180380"
   evidence:
     level: unreviewed
+- id: site.run-density-shadow-on-graphics
+  name: RunDensityShadowOnGraphics
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x03180380"
+    id: fn.process-decal-hit-detection-pass-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x031826DF"
+  evidence:
+    level: unreviewed
 - id: site.read-pending-hit-detection-item-count
   name: ReadPendingHitDetectionItemCount
   kind: site
@@ -6935,6 +6951,22 @@
     addresses:
       ps5-1.00:
         va: "0x03184C03"
+  evidence:
+    level: unreviewed
+- id: site.run-density-shadow-on-async
+  name: RunDensityShadowOnAsync
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x03180380"
+    id: fn.process-decal-hit-detection-pass-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03187B3D"
   evidence:
     level: unreviewed
 - id: site.read-vfx-visibility-for-access-c
