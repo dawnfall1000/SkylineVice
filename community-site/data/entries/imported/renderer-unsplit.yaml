@@ -49194,6 +49194,22 @@
         va: "0x08519920"
   evidence:
     level: unreviewed
+- id: site.publish-stock-device-gpu-label-base
+  name: PublishStockDeviceGpuLabelBase
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851A121"
+  evidence:
+    level: unreviewed
 - id: site.publish-legacy-renderer-context-descriptor-bank
   name: PublishLegacyRendererContextDescriptorBank
   kind: site

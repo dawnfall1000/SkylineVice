@@ -560,9 +560,13 @@ def main():
         if coverage.get(callee) and not inside_console_storage_cut(callee, rb, rs, section_at):
             coverage[callee] = None
     if __package__:
-        from . import scaleform_materialization
+        from . import native_rollover, scaleform_materialization
     else:
-        import scaleform_materialization
+        import native_rollover, scaleform_materialization
+    # The generic entry stays partial. Only the pinned native device excludes
+    # the stock span branch. Closed spans have no corresponding native owner.
+    if native_rollover.reviewed(base_hash, stage_hash, rb, rs, section_at):
+        coverage[0x011F7180] = "callee-covered-inside"
     if not (coverage.get(0x01BC7E10) and coverage.get(0x01BCBCD0)
             and scaleform_materialization.reviewed(base_hash, stage_hash, rb, rs, section_at)):
         coverage[0x01A1AFD0] = None

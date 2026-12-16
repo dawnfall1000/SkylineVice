@@ -2,8 +2,10 @@
 import struct
 
 if __package__:
+    from .native_rollover import native_device
     from .terrain_indirection import BASE, STAGE, SHIFT
 else:
+    from native_rollover import native_device
     from terrain_indirection import BASE, STAGE, SHIFT
 
 # ELF VA -> original first five bytes and audited PE thunk RVA.
@@ -34,9 +36,6 @@ def reviewed(base_hash, stage_hash, rb, rs, section_at):
             return False
     # The sole stock device initializer call is replaced. Its GPU-label
     # publication would enable packet replay in the shared sync bridge.
-    device = 0x0854399C + SHIFT
-    return (rb(device, 5) == bytes.fromhex("e8ff42fdff")
-            and rs(device, 5) == bytes.fromhex("e86287c3fb")
-            and rs(0x0417C103 + SHIFT, 17) == bytes.fromhex("488d3d66f8630a488b75d8ff25645ed70b")
+    return (native_device(rb, rs)
             and rs(0x10069D35, 26) == bytes.fromhex(
                 "488d3dc462f9efba01000000b9b7b2a101c5f877ff155999e9ff"))

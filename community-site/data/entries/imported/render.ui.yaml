@@ -2283,6 +2283,22 @@
         va: "0x01A1AB30"
   evidence:
     level: unreviewed
+- id: site.materialize-queued-scaleform-plane-backing
+  name: MaterializeQueuedScaleformPlaneBacking
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1AB30"
+    id: fn.queue-scaleform-texture-shell
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1ABCF"
+  evidence:
+    level: unreviewed
 - id: fn.ensure-scaleform-texture-materialized
   name: EnsureScaleformTextureMaterialized
   aliases:
@@ -2296,6 +2312,22 @@
     addresses:
       ps5-1.00:
         va: "0x01A1AE40"
+  evidence:
+    level: unreviewed
+- id: site.materialize-requested-scaleform-plane-backing
+  name: MaterializeRequestedScaleformPlaneBacking
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1AE40"
+    id: fn.ensure-scaleform-texture-materialized
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1AEDC"
   evidence:
     level: unreviewed
 - id: fn.materialize-scaleform-texture-backing

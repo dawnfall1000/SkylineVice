@@ -1148,3 +1148,7 @@ City170 stage SHA-256 63266225c98ac2550907093e897a50105c55b0508a42e8878634eaef19
 ## City171 scaleform lifetime
 
 See [F16 section 1.4](../live-anykyty/specs/F16-ui-scaleform.md) for the conditional acquire and device route. The staged PE retains the City170 hash. The two additional sites count static isolation only. Job 15 now reads the retained BlurFilters publication from its receiver with a shared catalog generation. The normal boot uses the existing diagnostic caster exclusion and an 1800 second window.
+
+## City171 native rollover
+
+The [rollover review](../live-anykyty/rollover-replay.md) separates native-device eligibility from a successful prefix submission. 184 of 191 calls now use the shared proof, including eight previously isolated at the caller block. Seven remain covered by a caller entry cut. Closed spans stay separate.

@@ -6,11 +6,11 @@ import unittest
 
 if __package__:
     from . import boundary_coverage as census
-    from . import scaleform_materialization
+    from . import native_rollover, scaleform_materialization
     from . import scene_targets, font_atlas, keyed_buffer, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
 else:
     import boundary_coverage as census
-    import scaleform_materialization
+    import native_rollover, scaleform_materialization
     import scene_targets, font_atlas, keyed_buffer, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -362,6 +362,41 @@ class CallerBlockReview(unittest.TestCase):
                     data[point - at] ^= 1
                 return bytes(data)
             self.assertFalse(covered(changed), hex(point))
+
+    def test_native_rollover_requires_command_span_and_replaced_label_writer(self):
+        reviewed = native_rollover.reviewed
+        self.assertTrue(reviewed(self.base_hash, self.stage_hash, self.rb, self.rs, self.section))
+        self.assertFalse(reviewed("other", self.stage_hash, self.rb, self.rs, self.section))
+        self.assertFalse(reviewed(self.base_hash, "other", self.rb, self.rs, self.section))
+
+        call = 0x0FF6386D
+        data = self.rs(call, 6)
+        self.assertEqual(data[:2], b"\xff\x15")
+        iat = call + 6 + struct.unpack("<i", data[2:])[0]
+        self.assertEqual(self.imports[iat], b"skylinevice_command_span")
+
+        # Device setup replaces the only stock GPU label writer. The review
+        # covers only the native command span route, excluding discovery.
+        for site in (0x011F7180 + SHIFT, 0x0854399C + SHIFT, 0x0417C103 + SHIFT,
+                     0x0FF6385E, call, 0x0FF63873, 0x0FF63949, 0x0FF63A06, 0x0FF63AC1):
+            def changed(at, size):
+                data = bytearray(self.rs(at, size))
+                if at <= site < at + len(data):
+                    data[site - at] ^= 1
+                return bytes(data)
+
+            with self.subTest(rva=hex(site)):
+                self.assertFalse(reviewed(self.base_hash, self.stage_hash, self.rb, changed, self.section))
+
+        # BSS normally has no file bytes to mutate.
+        label = 0x0E3BF118 + SHIFT
+
+        def nonzero_label(at, size):
+            if label <= at and at + size <= label + 8:
+                return struct.pack("<Q", 1)[at - label:at - label + size]
+            return self.rs(at, size)
+
+        self.assertFalse(reviewed(self.base_hash, self.stage_hash, self.rb, nonzero_label, self.section))
 
     def test_scaleform_materialization_requires_device_and_all_detours(self):
         reviewed = scaleform_materialization.reviewed

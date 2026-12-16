@@ -5,6 +5,25 @@ entry cut and 184 remain open. The staged entry is hooked. The hook allows
 device-owned replay, so the entry-cuts classification remains partial.
 This is a static path audit. It does not show how often a branch executed.
 
+## City171 native device
+
+The generic detour remains partial. On the pinned normal native stage,
+the label pointer is in the zero-filled portion of .elf5. An ELF reference
+scan found one direct store at 0851A121 in 08517CA0. Its sole direct
+call at 0854399C redirects through 0417C103 to the native device stage,
+which does not publish stock labels. See the [five checked sites](sf171-names.tsv).
+This excludes discovery configurations with synthetic labels.
+
+The [census check](../../../../tools/census/native_rollover.py) requires
+both PE hashes, that device route, the original prologue, the command-span
+thunk, its site argument, status branches and exits. The import test checks
+the arena symbol. A native lane-zero stamp cannot equal either reserved
+sentinel. A native refusal stops before replay. The ordinary rollover
+operation can submit through the primary owner described below. Closed
+span submission at 000B44E0 has no such owner and gains no credit.
+The proof isolates 176 additional sites. It does not establish that each
+caller supplies a valid primary, child receipt or retirement list.
+
 ## Installed split
 
 [emit_span](../../../../tools/title-startup/installers/frame/attach_ps5_cmd_recorders.py)
