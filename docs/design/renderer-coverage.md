@@ -2,6 +2,18 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## City136 frame constant writer
+
+Five calls to 038B01D0 retain the CPU constant and dirty-mask stores described in
+[binds-2](../engine/boundary-coverage/chunks/binds-2.tsv). Indexed writes to
+context +20 at 038B0236 and 038B025D require non-null TLS pointers at -28
+and -3F0. The broadcast loop tests the same pointers at 038B0547 and
+038B0565 before branching back to 038B0397 and 038B03D6. The four weak
+callback cells are zero on this pair. The manifest checks them, the complete
+body and all 28 contiguous converter TLS shims. Mutations of either pointer
+path, weak cells or a shim revoke the rule. This brings isolation to
+3,313/5,116 (64.76%). Consumption by a GPU shader remains a separate check.
+
 ## City134 configured dimensions
 
 The converted and staged images both use the zero weak callback cell at 0A3E9CC0. The [manifest](../engine/boundary-coverage/covered.tsv) pins it alongside both complete helper bodies and the converter TLS shims. When TLS[-0x28] is null, 05E78239 branches to 05E7825F and takes both configured dimensions. In 06527AB0 the width branch at 06527B37 clears RAX at 06527B4B. The height check at 06527BC1 therefore keeps the configured height. The [tests](../../tools/census/test_caller_block_review.py) corrupt these decisions independently.
