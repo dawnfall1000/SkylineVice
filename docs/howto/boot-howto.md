@@ -107,6 +107,7 @@ Logs: `target/<prefix>-gate.txt`, `target/<prefix>-plan.log`, `target/<prefix>-r
 | `SKYLINEVICE_WINDOW_SIZE=WxH` | Window size override. Default: largest 16:9 rectangle with each side at most half the work area. |
 | `SKYLINEVICE_STDERR_RELAY=0` | Disable the stderr relay (`abi/startup_stderr_relay.rs`): by default stderr goes into a pipe drained in memory (cap 256 MiB, drops reported in-band) so a slow console cannot stall the frame-end clock and trip the title's 30 s watchdog (`0847C55A`). |
 | `SKYLINEVICE_HEARTBEAT_WITNESS=<seconds>` | Off by default (12 s if set empty-valued). If the frame-end clock `0E0E75D0` has not advanced for that long, log the last native frame end, world CPU epochs, frame command milestones and cached completion ledger and write one minidump with all thread stacks. `SKYLINEVICE_HEARTBEAT_DUMP_DIR` selects the directory. |
+| `SKYLINEVICE_HEARTBEAT_STACKS=1` | On a plain Kyty launch with the witness enabled, run CDB in noninvasive, nonsuspending mode after a dump. Up to four local captures per launch. |
 | `SKYLINEVICE_DEBUG_VIEW=scene` | Diagnostic only. Blit the raw BF1A3A0 scene colour onto the primary before presentation. The window and title PNG show the result without tone mapping. Check the log for `debug view scene` and the matching PNG submission. An absent, untracked or unsupported source leaves the primary unchanged. This bypasses normal composition and cannot verify gameplay presentation. Unset the variable for the normal path. |
 | `SKYLINEVICE_CAPTURE_TITLE_PNG`, `_TRIGGER_FILE` | Title-extent frame capture (`SHOT_AT` seconds after the script starts). Both must be fresh absolute paths. The frame thread only waits for the frame fence; readback, encoding and the file write run on the `sv-title-png` thread, so the `saved title PNG` line can follow the `recorded` line by a second or two and a capture in the last moments of a boot may be lost. |
 | `SKYLINEVICE_NULL_SINK`, `SKYLINEVICE_AGC_SINK` | Discovery only, see [discovery boots](discovery-boots.md). |
@@ -156,3 +157,14 @@ The one-time world present log only identifies the first present per route.
 The three samples are independent. Compare repeated reports with thread
 stacks before attributing the stall to a specific wait. Minidumps may contain
 private process data and stay local.
+
+Kyty runs guest threads on custom stacks. A normal minidump can contain
+their register contexts with a zero-length stack. In this case enable
+`SKYLINEVICE_HEARTBEAT_STACKS=1` before the plain launch and include the
+matching PDB directory in `_NT_SYMBOL_PATH`. The runner invokes CDB with
+`-pvr` against its own child and writes
+`target/ps5-kyty-<prefix>.log.heartbeat-<n>.txt` and a separate error log.
+The launch timeout still applies. These stacks are sampled after the dump
+while the title runs. Correlate thread IDs, CPU epochs and repeated reports.
+A sample can race recovery or process exit. Wait for debugger output to
+finish before reading the result. Keep stack logs and dumps local.

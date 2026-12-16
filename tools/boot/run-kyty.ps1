@@ -280,7 +280,12 @@ if ($Stock) {
     Write-Host "plan $Plan; arena $Arena; logs $log(.err)$(if ($DryRun) { '; DRY RUN' })"
 }
 
-if ($Survey -or $CdbScript) {
+# Only the plain runner can observe its own Kyty child after launch.
+$heartbeatStacks = $env:SKYLINEVICE_HEARTBEAT_STACKS -eq '1' -and !$Survey -and !$CdbScript
+if ($heartbeatStacks) {
+    . (Join-Path $PSScriptRoot 'heartbeat-stacks.ps1')
+}
+if ($Survey -or $CdbScript -or $heartbeatStacks) {
     if (-not $Cdb) {
         $Cdb = @("${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe", "$env:ProgramFiles\Windows Kits\10\Debuggers\x64\cdb.exe") |
             Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -346,7 +351,14 @@ if ($env:SV_DRAW_BREAK) {
 }
 $process = Start-Process @drawLaunch -FilePath $Kyty -ArgumentList $arguments -WorkingDirectory $RunDir -PassThru -NoNewWindow `
     -RedirectStandardOutput $log -RedirectStandardError "$log.err"
-$exited = if ($TimeoutSeconds -gt 0) { $process.WaitForExit($TimeoutSeconds * 1000) } else { $process.WaitForExit(); $true }
+$exited = if ($heartbeatStacks) {
+    Wait-KytyHeartbeatStacks -Process $process -Log $log -Cdb $Cdb -TimeoutSeconds $TimeoutSeconds
+} elseif ($TimeoutSeconds -gt 0) {
+    $process.WaitForExit($TimeoutSeconds * 1000)
+} else {
+    $process.WaitForExit()
+    $true
+}
 if (-not $exited) {
     Write-Host "timeout after $TimeoutSeconds s; stopping Kyty"
     Stop-Process -Id $process.Id -Force
