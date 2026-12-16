@@ -1295,6 +1295,14 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 vk_record::execute(rec.device, Some(&loader), rec.command, &calls)
             };
             rec.device.cmd_end_rendering(rec.command);
+            if result.is_ok() && crate::native_post::rsf_evidence::enabled() {
+                use crate::native_post::rsf_evidence;
+                for (_, target) in targets.color.iter().flatten() {
+                    if let NativeBinding::Image { image, view, .. } = target {
+                        rsf_evidence::attachment(rec.key, rec.command, *image, *view, scissor, rsf_evidence::MODEL);
+                    }
+                }
+            }
             if result.is_ok() && payload.is_some() && command.is_none()
                 && calls.iter().any(|call| matches!(call, vk_record::VkCall::DrawMeshTasks([x, y, z])
                     if *x != 0 && *y != 0 && *z != 0))

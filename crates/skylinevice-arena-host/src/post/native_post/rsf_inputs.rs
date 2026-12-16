@@ -215,13 +215,13 @@ pub(super) fn observe(frame: &PostFrame) {
     );
     let mut key = DefaultHasher::new();
     observation_key(frame.view, &s).hash(&mut key);
-    draws.map(|d| d.map(|r| r.label)).hash(&mut key);
+    draws.map(|d| d.map(|r| (r.label, r.model.is_some()))).hash(&mut key);
     sv_core::startup_guard_log::observe_once(
         "RSF outer input sources",
         key.finish(),
         || {
             format!(
-                "SkylineVice RSF PO13 {:?} view={} mode={} owner={} branch-byte={:?} render/output=[{}] seed=[{}] native-G/A=[{}] tracked-colour-depth-motion={:?} depth=[{}] motion=[{}] camera={:?} TAA2-render/reconstruction={:?} (vertical-fov-radians,projection-inverted,normalized-jitter)={:?} recorded attachments (colour,depth,motion)={:?} writes, output and history pending, no provider call",
+                "SkylineVice RSF PO13 {:?} view={} mode={} owner={} branch-byte={:?} render/output=[{}] seed=[{}] native-G/A=[{}] tracked-colour-depth-motion={:?} depth=[{}] motion=[{}] camera={:?} TAA2-render/reconstruction={:?} (vertical-fov-radians,projection-inverted,normalized-jitter)={:?} recorded attachments (colour,depth,motion; final field is model command/view)={:?} writes, output and history pending, no provider call",
                 frame.frame.segment,
                 frame.view,
                 display(&s.mode),
@@ -242,7 +242,7 @@ pub(super) fn observe(frame: &PostFrame) {
                     t.depth_inverted,
                     t.normalized_jitter
                 )),
-                draws.map(|d| d.map(|r| (r.label, r.command, r.view, r.scissor)))
+                draws.map(|d| d.map(|r| (r.label, r.command, r.view, r.scissor, r.model)))
             )
         },
     );

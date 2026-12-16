@@ -17,6 +17,8 @@ pub(crate) fn enabled() -> bool {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Draw {
     pub label: &'static str,
+    /// Retain the model attachment even when a later water pass uses the same image.
+    pub model: Option<(vk::CommandBuffer, vk::ImageView)>,
     pub command: vk::CommandBuffer,
     pub view: vk::ImageView,
     pub scissor: vk::Rect2D,
@@ -26,13 +28,16 @@ pub(super) struct Draw {
 struct Recent(VecDeque<(FrameGeneration, vk::Image, Draw)>);
 
 impl Recent {
-    fn record(&mut self, frame: FrameGeneration, image: vk::Image, draw: Draw) {
+    fn record(&mut self, frame: FrameGeneration, image: vk::Image, mut draw: Draw) {
         if let Some(i) = self
             .0
             .iter()
             .position(|(f, h, _)| (*f, *h) == (frame, image))
         {
-            self.0.remove(i);
+            let previous = self.0.remove(i);
+            if draw.model.is_none() {
+                draw.model = previous.and_then(|(_, _, last)| last.model);
+            }
         }
         // Keep only the most recent observation per frame and image, never a lease.
         if self.0.len() >= 256 {
@@ -51,6 +56,8 @@ impl Recent {
 }
 
 static RECENT: Mutex<Recent> = Mutex::new(Recent(VecDeque::new()));
+
+pub(crate) const MODEL: &str = "model mesh color";
 
 pub(crate) fn attachment(
     frame: Option<FrameGeneration>,
@@ -71,6 +78,7 @@ pub(crate) fn attachment(
             image,
             Draw {
                 label,
+                model: (label == MODEL).then_some((command, view)),
                 command,
                 view,
                 scissor,
@@ -101,11 +109,13 @@ mod tests {
         let image = vk::Image::from_raw(1);
         let draw = Draw {
             label: "first",
+            model: None,
             command: vk::CommandBuffer::from_raw(2),
             view: vk::ImageView::from_raw(3),
             scissor: vk::Rect2D::default(),
         };
-        recent.record(f, image, draw);
+        let model = Some((draw.command, draw.view));
+        recent.record(f, image, Draw { model, ..draw });
         recent.record(
             f,
             image,
@@ -115,6 +125,7 @@ mod tests {
             },
         );
         assert_eq!(recent.lookup(f, image).unwrap().label, "second");
+        assert_eq!(recent.lookup(f, image).unwrap().model, model);
         assert!(
             recent
                 .lookup(FrameGeneration::synthetic(2, 4), image)
