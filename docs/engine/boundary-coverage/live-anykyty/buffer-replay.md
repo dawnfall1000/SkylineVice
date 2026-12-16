@@ -1,5 +1,15 @@
 # Keyed transient buffer replay on PS5 1.00
 
+## City167 forwarded keys
+
+Five more calls have nonzero keys in the pinned direct call graph. Lifetime now covers 1,593 of 1,612 sites. The executable pair remains fixed and both caller windows and shared routes must match. These are static isolation results. They establish neither runtime selection nor successful Vulkan work.
+
+* Water helper 0386E620 receives ESI equal to 0042003F or 00430042 at the three calls and tail jump from 0386E5A0. RSI reaches 0386E670. R14 preserves it for 0386E6C9 when the second count is nonzero.
+* Hair helper 040B98F0 receives ECX equal to 003D or 0020 at 040B98D4, 0647E376 and 0647E963. Both installed extent wrappers preserve arguments on replay. The first key at 040B9A21 uses R8D shifted by 16 and ECX. The second uses saved R9D and saved ECX at 040B9AEF before reloading R13 for 040B9BD7. The zero flag arm returns before these calls. Neither helper had an additional RIP address reference or absolute pointer in the checked images.
+* Tiled lighting at 041FE603 clears R15D and 041FE633 sets its low byte from equality. Both staged wrappers preserve R15. The LEA at 041FE6C5 selects 004F0046 or 004F004F for 041FE703. The later memory reload at 041FE883 remains open.
+
+Thirteen dynamic keys still need proof or native coverage of the zero-key path. The other six lifetime edges are two Scaleform materialization calls, two legacy AA calls, camera and destruction. The 289 census tests include mutations of the forwarded-key arguments, replay thunks and shared owner.
+
 ## City164 static proof
 
 **84 of the 102 previously open direct calls are covered.** This supersedes

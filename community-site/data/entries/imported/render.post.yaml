@@ -4542,6 +4542,22 @@
         va: "0x03848F56"
   evidence:
     level: unreviewed
+- id: site.save-working-colour-for-staging
+  name: SaveWorkingColourForStaging
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03849114"
+  evidence:
+    level: unreviewed
 - id: site.post-depth-select-scene-source-backing
   name: PostDepthSelectSceneSourceBacking
   kind: site
@@ -4670,6 +4686,70 @@
         va: "0x0384C2DA"
   evidence:
     level: unreviewed
+- id: site.seed-post-staging-colour-a
+  name: SeedPostStagingColourA
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384C305"
+  evidence:
+    level: unreviewed
+- id: site.seed-post-staging-destination-d
+  name: SeedPostStagingDestinationD
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384C316"
+  evidence:
+    level: unreviewed
+- id: site.install-resized-staging-companion-b
+  name: InstallResizedStagingCompanionB
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384C367"
+  evidence:
+    level: unreviewed
+- id: site.save-pre-resize-destination
+  name: SavePreResizeDestination
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384C37E"
+  evidence:
+    level: unreviewed
 - id: site.temporal-mode-inline-copy4-branch
   name: TemporalModeInlineCopy4_Branch
   kind: site
@@ -4684,6 +4764,22 @@
     addresses:
       ps5-1.00:
         va: "0x0384C386"
+  evidence:
+    level: unreviewed
+- id: site.publish-saved-working-colour-g
+  name: PublishSavedWorkingColourG
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.post
+  parent:
+    va: "0x03837D00"
+    id: fn.render-frame-with-temporal-reconstruction
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0384C3AB"
   evidence:
     level: unreviewed
 - id: site.temporal-mode-inline-copy5-branch
@@ -6711,6 +6807,38 @@
         va: "0x062A16DB"
   evidence:
     level: unreviewed
+- id: site.test-pyramid-first-pass-parity
+  name: TestPyramidFirstPassParity
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062A1300"
+    id: fn.record-blur-filters-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062A1A91"
+  evidence:
+    level: unreviewed
+- id: site.select-blur-kernel-multiplier-group
+  name: SelectBlurKernelMultiplierGroup
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062A1300"
+    id: fn.record-blur-filters-pass
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062A1AC3"
+  evidence:
+    level: unreviewed
 - id: site.read-startup-easing-curve-for-first-consumer
   name: ReadStartupEasingCurveForFirstConsumer
   aliases:
@@ -7437,6 +7565,22 @@
     addresses:
       ps5-1.00:
         va: "0x062B3542"
+  evidence:
+    level: unreviewed
+- id: site.test-first-private-blur-layer
+  name: TestFirstPrivateBlurLayer
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062B3420"
+    id: fn.record-blur-filters-pyramid
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062B35CA"
   evidence:
     level: unreviewed
 - id: site.seed-private-blur-tuple-for-layer-zero

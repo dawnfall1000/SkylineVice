@@ -180,7 +180,19 @@ class CallerBlockReview(unittest.TestCase):
 
         sites = reviewed(self.rs)
         self.assertIsInstance(sites, frozenset)
-        self.assertEqual(len(sites), 84)
+        self.assertEqual(len(sites), 89)
+        self.assertEqual(sites, {site for _, site in keyed_buffer.caller_sites()})
+        for group, points in (
+            ({0x041FE703}, [0x041FE633, 0x041FE6C5]),
+            ({0x0386E670, 0x0386E6C9}, [0x0386E5AB, 0x0386E618, 0x0386E638, 0x0386E6B0]),
+            ({0x040B9A21, 0x040B9BD7}, [0x040B98BC, 0x040B9959, 0x040B9AEF,
+                                        0x0647E357, 0x0647E94B, 0x0FF557CE, 0x0FF55B19]),
+        ):
+            self.assertTrue(group <= sites)
+            for point in points:
+                with self.subTest(point=hex(point)):
+                    self.assertEqual(reviewed(changed(point + SHIFT)), sites - group)
+        self.assertNotIn(0x041FE8A3, sites)
         self.assertIn(0x02994039, sites)
         self.assertIn(0x0386C8DF, sites)
         self.assertNotIn(0x0386EB9B, sites)

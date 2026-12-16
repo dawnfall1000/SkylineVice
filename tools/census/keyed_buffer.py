@@ -100,6 +100,13 @@ WINDOWS = (
     (0x0643E0C0, 0x0643E250, 0x0643E22F, 0x00230022),
 )
 
+# XOR R15D and SETE R15B select 0 or 1. Both row 180 calls preserve R15,
+# so the LEA at 041FE6C5 supplies 004F0046 or 004F004F to this call only.
+COMPUTED_START = 0x041FE603
+COMPUTED_SITE = 0x041FE703
+COMPUTED_BASE = "d5b46d58c725bf1e3424f160cbd9591063fcdb1d2fbf59c59537680dc2d14bfc"
+COMPUTED_STAGE = "4d6b606bb166032b63e9292265e3bed87e59a2c4afc60d6404954409856ea67f"
+
 # PE RVAs. Include both returns into stock, the prior storage selector,
 # registry allocation and all three refusal paths through their UD2.
 BRIDGES = (
@@ -131,4 +138,54 @@ def reviewed_sites(base_hash, stage_hash, rb, rs, section_at):
                 and window[:5] == struct.pack("<BI", 0xBF, key)
                 and window[-5:] == struct.pack("<Bi", 0xE8, 0x0386BC10 - site - 5)):
             sites.add(site)
+    size = COMPUTED_SITE + 5 - COMPUTED_START
+    if (hashlib.sha256(rb(COMPUTED_START + SHIFT, size)).hexdigest() == COMPUTED_BASE
+            and hashlib.sha256(rs(COMPUTED_START + SHIFT, size)).hexdigest() == COMPUTED_STAGE):
+        sites.add(COMPUTED_SITE)
+    sites.update(forwarded_keys(rb, rs))
     return frozenset(sites)
+
+
+def caller_sites():
+    for caller, site, _, _ in WINDOWS:
+        yield caller, site
+    yield 0x041FD000, COMPUTED_SITE
+    yield 0x0386E620, 0x0386E670
+    yield 0x0386E620, 0x0386E6C9
+    yield 0x040B98F0, 0x040B9A21
+    yield 0x040B98F0, 0x040B9BD7
+
+
+def forwarded_keys(rb, rs):
+    """Pinned direct caller sets and preserved arguments, see buffer-replay.md."""
+    def matches(read, start, end, digest):
+        return hashlib.sha256(read(start + SHIFT, end - start)).hexdigest() == digest
+
+    # All four callers of 0386E620 load ESI before the call or tail jump.
+    # The helper forwards RSI directly, then the saved R14 on the optional arm.
+    if all(matches(read, 0x0386E5A0, 0x0386E6CE,
+                   "6756b8dbc9f25c643848fbee30139a2d5247991eb0ea3d4d4ab946e8f446584e")
+           for read in (rb, rs)):
+        yield 0x0386E670
+        yield 0x0386E6C9
+
+    # Both hair keys have ECX as their low half. Include both installed
+    # extent-bank wrappers because they can tail back into the original helper.
+    if not all(matches(read, 0x040B98BC, 0x040B9CDE,
+                       "b3dce43c67827d4ca7622250cf77e1c3191fe29407198e5fd18448db9f8fab05")
+               for read in (rb, rs)):
+        return
+    for start, end, base, installed in (
+        (0x0647E357, 0x0647E37B,
+         "b44c3bf1d5baa6ece6a67b8bb8d8679f130850879a48691585e447389a5fdfcd",
+         "d06f30db56be80f96dedf47b7f4d61d10b58b262bf13c774464d42be9c4218ad"),
+        (0x0647E94B, 0x0647E968,
+         "3d7fc5f50af836dc4cf085d88b640ee8c915350a84ae051b6c28782e1ed716e4",
+         "afc6f46b19a6290bab7be614c2060c124f37057c721474ad14c643b172339297"),
+    ):
+        if not matches(rb, start, end, base) or not matches(rs, start, end, installed):
+            return
+    if matches(rs, 0x0FF5553D, 0x0FF55BD6,
+               "edce7892e17b5717e60ae7cb671bab8a04b3a7476f5f2b29c20c7861fe1b1857"):
+        yield 0x040B9A21
+        yield 0x040B9BD7

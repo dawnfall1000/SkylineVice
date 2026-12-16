@@ -600,7 +600,7 @@ def main():
     block_sites.update(release_blocks.reviewed_blocks(
         *pair, inside_console_storage_cut(0x00C95770, rb, rs, section_at)))
     keyed_sites = keyed_buffer.reviewed_sites(*pair)
-    for caller, site, _, _ in keyed_buffer.WINDOWS:
+    for caller, site in keyed_buffer.caller_sites():
         if site in keyed_sites:
             block_sites[caller] = block_sites.get(caller, frozenset()) | {site}
     classified = []
