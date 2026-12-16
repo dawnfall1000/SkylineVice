@@ -366,12 +366,14 @@ pub enum Role {
     RotatingConstants { word: u32 },
     /// 00933B9E binds the active slot table child's read-only view.
     SkinTable { word: u32 },
-    /// Named refusal: the engine resource is not recovered (contract Q open items).
-    Refused(&'static str),
+    Directional { offset: u64 },
+    EyeFlags { word: u32 },
 }
 
-const RT_DIRECTIONAL: &str = "rtdirectionalshadows owner input (0299DE70:151-155): binder not \
-     located (Q open 6)";
+#[path = "reveal_directional.rs"]
+mod reveal_directional;
+#[path = "reveal_eye.rs"]
+mod reveal_eye;
 
 /// BC56297B `common+0x218` (scene13) is intercepted by `reveal_adapter`, never joined here.
 pub const ROLES: [(u32, Role); 46] = [
@@ -404,13 +406,7 @@ pub const ROLES: [(u32, Role); 46] = [
     (0x0048_742C, Role::FrameBuffer { word: 0x0C03_6A96 }),
     (0xE9DA_8713, Role::Geometry { word: 0x0E63_9EB8 }),
     (0x598E_AD6B, Role::Geometry { word: 0x0BF8_F622 }),
-    (
-        0x7216_1051,
-        Role::Refused(
-            "R32_UINT G-buffer fill count [0BF6DFA0]: job 74 count dispatch (012059F0) is \
-             logged-and-skipped natively, no GPU producer (Q open 7)",
-        ),
-    ),
+    (0x7216_1051, Role::EyeFlags { word: 0x0B9A_AA82 }),
     (0xB2D1_C3BC, Role::SkinTable { word: 0x0C37_C5EA }),
     (0x124C_2194, Role::RotatingConstants { word: 0x0C37_AB04 }),
     (0xADED_FF3F, Role::RotatingConstants { word: 0x0BF6_9600 }),
@@ -428,8 +424,8 @@ pub const ROLES: [(u32, Role); 46] = [
     (0x47EC_835D, Role::Water { semantic: 0x47EC_835D }),
     (0x9E85_79C5, Role::Water { semantic: 0x9E85_79C5 }),
     (0xBB02_FEF2, Role::Wrapper { cell: 0x0C04_2D10, word: 0x0C03_6AAE }),
-    (0x0165_AF8A, Role::Refused(RT_DIRECTIONAL)),
-    (0x42B2_34AF, Role::Refused(RT_DIRECTIONAL)),
+    (0x0165_AF8A, Role::Directional { offset: 0x31e }),
+    (0x42B2_34AF, Role::Directional { offset: 0x30e }),
 ];
 
 /// BE3CE20 bytes ring-written for B78C557C: the reveal reads dwords +0xADC, +0xAE0 and
@@ -455,6 +451,7 @@ fn word_cell(role: Role) -> Option<u32> {
         | Role::FrameBuffer { word }
         | Role::Geometry { word }
         | Role::CpuBlock { word, .. }
+        | Role::EyeFlags { word }
         | Role::SkinTable { word }
         | Role::RotatingConstants { word }
         | Role::SceneBank { word } => Some(word),
@@ -733,6 +730,7 @@ pub(super) enum Source {
     Scene(ImageInput),
     /// Read-only bytes of another native owner.
     Buffer(crate::startup_reader_draws::BufferSlice),
+    Eye(crate::startup_reader_draws::BufferSlice, vk::BufferView),
     /// Immutable mounted TXD sample.
     Mounted {
         sample: MountedSample,
@@ -1147,6 +1145,16 @@ pub(super) fn semantic_words(t: &dyn TitleRead) -> BTreeMap<u32, Result<u16, Str
     ROLES
         .iter()
         .filter_map(|(hash, role)| {
+            if let Role::Directional { offset } = *role {
+                let read = || -> Result<u16> {
+                    let aux = t.u64(Addr::Global(0x0C16_7830))?;
+                    ensure!(aux != 0, "directional shadow owner missing");
+                    let mut b = [0; 2];
+                    t.bytes(Addr::Ptr(aux.checked_add(offset).context("directional word overflow")?), &mut b)?;
+                    Ok(u16::from_le_bytes(b))
+                };
+                return Some((*hash, read().map_err(|e| format!("{e:#}"))));
+            }
             let cell = word_cell(*role)?;
             let mut b = [0; 2];
             Some((
@@ -1319,7 +1327,24 @@ pub(super) fn sources(
                     }))
                 })
                 .unwrap_or_else(|e| Source::Refused(format!("B2D1C3BC: {e:#}"))),
-            Role::Refused(why) => Source::Refused(why.to_owned()),
+            Role::Directional { .. } => word(hash).and_then(|id| {
+                let (wrapper, texture) = reveal_directional::select(&m, hash, id >> 2)?;
+                let record = m.u64_at(texture.checked_add(0x28).context("directional record overflow")?)? as usize;
+                let binding = if let Some(b) = crate::startup_reader_chokes::resolve_binding(image, record)? {
+                    b
+                } else if wrapper != 0 && let Some(b) = keyed::sampled_wrapper(image, texture, wrapper, record)? {
+                    b
+                } else {
+                    crate::native_geometry::depth_lists::fixed_sampled_as(
+                        &m, image, texture, record, vk::ImageViewType::TYPE_2D,
+                    )?
+                };
+                native_image(&binding, texture as u64, publication)
+            }).map(Source::Scene).unwrap_or_else(|e| Source::Refused(format!("{hash:08x}: {e:#}"))),
+            Role::EyeFlags { .. } => word(hash)
+                .and_then(|id| reveal_eye::acquire(&m, image, key, id >> 2))
+                .map(|(b, view)| Source::Eye(b, view))
+                .unwrap_or_else(|e| Source::Refused(format!("eye flags: {e:#}"))),
             _ => continue,
         };
         out.insert(hash, source);
@@ -1566,6 +1591,19 @@ fn packet(
                             storage: false,
                             write: false,
                         });
+                    }
+                    Source::Eye(buffer, view) => {
+                        ensure!(hash == 0x7216_1051 && d.source == sv_shader::ResourcePath::user(2, 0x50)
+                            && matches!(d.kind, DescKind::TexelBuffer { storage: false, comp: sv_shader::Comp::Uint }) && !d.writable,
+                            "unexpected eye flag descriptor {d:?}");
+                        bindings.push(Binding {
+                            resource: Resource::Texel {
+                                view: *view, format: vk::Format::R32_UINT, comp: sv_shader::Comp::Uint,
+                                components: 1, storage: false,
+                            },
+                            lease: buffer.lease.clone(), binding: d.binding, source: d.source.clone(),
+                        });
+                        uses.push(InputUse::Eye { path: d.source.clone(), buffer: buffer.clone(), view: *view });
                     }
                     Source::Buffer(buffer) => {
                         ensure!(

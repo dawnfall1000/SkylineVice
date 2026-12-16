@@ -427,6 +427,7 @@ impl From<RevealSource> for Src {
         match s {
             RevealSource::Image { input, dependency } => Src::Image { input, dependency },
             RevealSource::Scene(input) => Src::Scene(input),
+            RevealSource::Eye(..) => Src::Refused("eye flags belong to reveal only".into()),
             RevealSource::Buffer(b) => Src::Buffer(b),
             RevealSource::Mounted { sample, binding } => Src::Mounted { sample, binding },
             RevealSource::Ring(r) => Src::Ring(r),

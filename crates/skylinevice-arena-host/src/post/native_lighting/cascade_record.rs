@@ -1281,6 +1281,11 @@ pub enum InputUse {
     /// Read-only bytes of another native owner (the A146 rotating root, the
     /// scene tail buffer, frame rows) behind a conservative all-prior-writes
     /// to compute-read barrier. Classifier (CS121..CS130) and reveal only.
+    Eye {
+        path: ResourcePath,
+        buffer: crate::startup_reader_draws::BufferSlice,
+        view: vk::BufferView,
+    },
     SceneBuffer {
         path: ResourcePath,
         buffer: crate::startup_reader_draws::BufferSlice,
@@ -1341,6 +1346,8 @@ pub(super) fn scene_input_admitted(program: ShadowProgram, usage: &InputUse) -> 
             ShadowProgram::Classifier(_) | ShadowProgram::Reveal(_) => !*write,
             _ => false,
         },
+        InputUse::Eye { path, .. } => matches!(program, ShadowProgram::Reveal(_))
+            && *path == ResourcePath::user(2, 0x50),
         InputUse::SceneBuffer { .. } => {
             matches!(program, ShadowProgram::Classifier(_) | ShadowProgram::Reveal(_))
         }
@@ -1358,6 +1365,7 @@ impl InputUse {
             | Self::Image { path, .. }
             | Self::Tracked { path, .. }
             | Self::SceneImage { path, .. }
+            | Self::Eye { path, .. }
             | Self::SceneBuffer { path, .. }
             | Self::Feedback { path, .. }
             | Self::MountedSample { path, .. }
@@ -2357,6 +2365,10 @@ fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> 
                 "CS130 feedback storage texel view/lease mismatch"
             );
         }
+        (InputUse::Eye { buffer, view, .. }, Resource::Texel {
+            view: bound, format: vk::Format::R32_UINT, comp: Comp::Uint, components: 1, storage: false,
+        }) => ensure!(*view == bound && Arc::ptr_eq(&buffer.lease, &binding.lease),
+            "eye flag texel view/lease mismatch"),
         (InputUse::SceneBuffer { buffer, hash, .. }, Resource::Buffer(info)) => {
             ensure!(
                 buffer.buffer == info.buffer
@@ -3934,6 +3946,10 @@ fn preflight_dependencies<'a>(
                     .with_context(|| format!("{path:?} scene semantic {hash:08x}"))?;
             }
             InputUse::Feedback { path, buffer, view, .. } => validate_feedback_slice(path, buffer, *view)?,
+            InputUse::Eye { buffer, view, .. } => ensure!(
+                buffer.buffer != vk::Buffer::null() && buffer.range != 0 && buffer.range % 4 == 0
+                    && *view != vk::BufferView::null(), "invalid eye flag allocation"
+            ),
             InputUse::SceneBuffer { buffer, hash, .. } => ensure!(
                 buffer.buffer != vk::Buffer::null() && buffer.range != 0,
                 "scene buffer {hash:08x} has no native allocation"
@@ -4342,7 +4358,7 @@ fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
             InputUse::Image { image, .. }
             | InputUse::Tracked { image, .. }
             | InputUse::SceneImage { image, .. } => &image.lease,
-            InputUse::SceneBuffer { buffer, .. } | InputUse::Feedback { buffer, .. } => &buffer.lease,
+            InputUse::Eye { buffer, .. } | InputUse::SceneBuffer { buffer, .. } | InputUse::Feedback { buffer, .. } => &buffer.lease,
             InputUse::MountedSample { sample, .. } => sample.lease(),
             InputUse::StreamedSample { sample, .. } => sample.lease(),
             InputUse::Ring { slice, .. } => &slice.lease,
@@ -4415,7 +4431,7 @@ fn transition_inputs(
                 write,
                 ..
             } => buffer_barrier(rec, *buffer, span.offset, span.bytes, *write),
-            InputUse::SceneBuffer { buffer, .. } => {
+            InputUse::Eye { buffer, .. } | InputUse::SceneBuffer { buffer, .. } => {
                 buffer_barrier(rec, buffer.buffer, buffer.offset, buffer.range, false)
             }
             InputUse::Feedback { buffer, .. } => {

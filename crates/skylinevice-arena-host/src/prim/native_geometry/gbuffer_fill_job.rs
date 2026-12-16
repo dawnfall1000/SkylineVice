@@ -122,10 +122,17 @@ impl NativeJob for GbufferFillJob {
         if let Some(t) = tls_base {
             mem.put_u32(t - tls::MAIN_VIEW, 1)?;
         }
-        let plan = plan(&mem, ctx.job.argument as usize)?;
-        if let Some(op) = plan.count.op {
-            super::submit(Owner::Job74, &op, "type 74 count dispatch (effect B9AAA10)");
+        let result = (|| -> Result<_> {
+            let plan = plan(&mem, ctx.job.argument as usize)?;
+            super::eye_cap::clear(&mem, ctx, plan.count.scalars[0])?;
+            Ok(plan)
+        })();
+        if let Some(t) = tls_base {
+            mem.put_u32(t - tls::MAIN_VIEW, 0)?;
+        } else {
+            note_skip(Owner::Job74, "type 74: guest TLS unknown, fs:-0xA3C marker not written");
         }
+        let plan = result?;
         if let Some(fill) = plan.fill.and_then(|f| f.op) {
             super::submit(Owner::Job74, &fill, "type 74 deferred-to-gbuffer fill dispatch (effect 0B3EDCD8 pass 2)");
         }
@@ -133,11 +140,6 @@ impl NativeJob for GbufferFillJob {
             note_skip(Owner::Job74, "type 74 AF2A0 pass lists kind 3 (+1040/+1160): S4 DS-3 iterator and handlers not native");
         }
         note_skip(Owner::Job74, "type 74 AF2A0 pass lists kind 2 (x5): S4 DS-3 iterator and handlers not native");
-        if let Some(t) = tls_base {
-            mem.put_u32(t - tls::MAIN_VIEW, 0)?;
-        } else {
-            note_skip(Owner::Job74, "type 74: guest TLS unknown, fs:-0xA3C marker not written");
-        }
         Ok(())
     }
 }
