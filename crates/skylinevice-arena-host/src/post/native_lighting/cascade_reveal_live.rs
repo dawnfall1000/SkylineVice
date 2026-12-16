@@ -360,20 +360,21 @@ pub enum Role {
     Water { semantic: u32 },
     /// Class-3 CPU block ring-written from title memory (B78C557C, BE3CE20).
     CpuBlock { cell: u32, bytes: usize, word: u32 },
-    /// Id word read live: 0 = stock binds nothing (logged once); nonzero = no native owner,
-    /// the stage is refused by name (brief X decision 2).
-    NoOwner { word: u32, what: &'static str },
+    /// The two sampled images selected by 00930E30.
+    SceneBank { word: u32 },
+    /// Selected F rows are copied before the worker can rotate them.
+    RotatingConstants { word: u32 },
+    /// 00933B9E binds the active slot table child's read-only view.
+    SkinTable { word: u32 },
     /// Named refusal: the engine resource is not recovered (contract Q open items).
     Refused(&'static str),
 }
 
-const CASCADE_BANK: &str = "cascade scene-state bank view (00930E30:195-300): bank member not \
-     recovered (Q open 5)";
 const RT_DIRECTIONAL: &str = "rtdirectionalshadows owner input (0299DE70:151-155): binder not \
      located (Q open 6)";
 
 /// BC56297B `common+0x218` (scene13) is intercepted by `reveal_adapter`, never joined here.
-pub const ROLES: [(u32, Role); 45] = [
+pub const ROLES: [(u32, Role); 46] = [
     (0x7BBD_A276, Role::Owned(0x28)),
     (0x5D60_8F34, Role::Owned(0x48)),
     (0xD21D_C24E, Role::Primary),
@@ -410,8 +411,9 @@ pub const ROLES: [(u32, Role); 45] = [
              logged-and-skipped natively, no GPU producer (Q open 7)",
         ),
     ),
-    (0xB2D1_C3BC, Role::NoOwner { word: 0x0C37_C5EA, what: "ped-skin rotating slot table C37C600" }),
-    (0x124C_2194, Role::NoOwner { word: 0x0C37_AB04, what: "ped-skin hair key bank root C37AB18" }),
+    (0xB2D1_C3BC, Role::SkinTable { word: 0x0C37_C5EA }),
+    (0x124C_2194, Role::RotatingConstants { word: 0x0C37_AB04 }),
+    (0xADED_FF3F, Role::RotatingConstants { word: 0x0BF6_9600 }),
     (0xB78C_557C, Role::CpuBlock { cell: 0x0BE3_CE20, bytes: CPU_BLOCK_B78C557C_BYTES, word: 0x0BE4_542E }),
     // Q 2.3 stage-specific bindings.
     (0x668C_BC76, Role::Tail),
@@ -419,8 +421,8 @@ pub const ROLES: [(u32, Role); 45] = [
     (0xE108_D4E3, Role::CascadeColor { cell: 0x0BE8_5BD0, word: 0x0BE8_5DE0 }),
     (0x7FF6_261C, Role::CascadeColor { cell: 0x0BE8_5BD8, word: 0x0BE8_5DE2 }),
     (0x36D8_D85F, Role::CascadeDepth { word: 0x0BE8_5DE4 }),
-    (0x7826_2FB4, Role::Refused(CASCADE_BANK)),
-    (0x8144_66D0, Role::Refused(CASCADE_BANK)),
+    (0x7826_2FB4, Role::SceneBank { word: 0x0C03_69EA }),
+    (0x8144_66D0, Role::SceneBank { word: 0x0C03_69EC }),
     (0x11C7_55B3, Role::Water { semantic: 0x11C7_55B3 }),
     (0x1C19_0CD1, Role::Water { semantic: 0x1C19_0CD1 }),
     (0x47EC_835D, Role::Water { semantic: 0x47EC_835D }),
@@ -453,7 +455,9 @@ fn word_cell(role: Role) -> Option<u32> {
         | Role::FrameBuffer { word }
         | Role::Geometry { word }
         | Role::CpuBlock { word, .. }
-        | Role::NoOwner { word, .. } => Some(word),
+        | Role::SkinTable { word }
+        | Role::RotatingConstants { word }
+        | Role::SceneBank { word } => Some(word),
         _ => None,
     }
 }
@@ -966,6 +970,25 @@ pub(super) fn tail_a4a0(
 /// 0092F9B0:157-170. Colour: CellA != 0 and (`byte CDC7A0C` or bank flags bit 0x40) selects
 /// the standalone cells, else `RetailImOptionalContextImage`; depth: bank+0x10 wrapper or the
 /// same optional image.
+fn reveal_bank(
+    m: &dyn TitleMemory, image: usize, hash: u32, slot: u16, publication: NonZeroU64,
+) -> Result<ImageInput> {
+    let (wrapper, backing, record) = super::classifier_shared::cs123_sample(m, hash, slot)?;
+    let binding = if wrapper != 0 && hash == 0x8144_66D0 {
+        super::cascade_storage::primary_mask(image, backing, record)?
+    } else if wrapper != 0 && let Some((binding, info)) =
+        keyed::sampled_depth_root(image, backing, wrapper, record)?
+    {
+        ensure!(info.key == 0x0082_0036, "unexpected cascade interval {:x}", info.key);
+        binding
+    } else {
+        crate::native_geometry::depth_lists::fixed_sampled_as(
+            m, image, backing, record, vk::ImageViewType::TYPE_2D,
+        )?
+    };
+    native_image(&binding, backing as u64, publication)
+}
+
 fn cascade_bank(t: &dyn TitleRead, image: usize, parity: u32, role: Role, publication: NonZeroU64) -> Source {
     let resolved = (|| -> Result<ImageInput> {
         let optional = t.u64(Addr::Global(OPTIONAL_CONTEXT_IMAGE))?;
@@ -983,11 +1006,15 @@ fn cascade_bank(t: &dyn TitleRead, image: usize, parity: u32, role: Role, public
             }
             Role::CascadeDepth { .. } => {
                 let w = t.u64(Addr::Global(CASCADE_DEPTH_WRAPPER))?;
-                ensure!(
-                    w != 0,
-                    "[0BE85BB8] null: stock binds RetailImOptionalContextImage [0E769EE8]={optional:#x}; \
-                     no native owner joined"
-                );
+                if w == 0 {
+                    ensure!(optional != 0, "missing RetailImOptionalContextImage");
+                    let record = t.u64(Addr::Ptr(optional.checked_add(0x28).context("white record")?))?;
+                    let binding = crate::native_geometry::depth_lists::fixed_sampled_as(
+                        &ImageMemory::live()?, image, optional as usize, record as usize,
+                        vk::ImageViewType::TYPE_2D,
+                    )?;
+                    return native_image(&binding, optional, publication);
+                }
                 wrapper_view(t, image, CASCADE_DEPTH_WRAPPER, publication)
             }
             _ => bail!("{role:?} is not a cascade bank role"),
@@ -1262,21 +1289,36 @@ pub(super) fn sources(
                 ));
                 continue;
             }
-            Role::NoOwner { what, .. } => match word(hash) {
-                Ok(0) => {
-                    super::log_once(&format!("mv16-no-owner-{hash:08x}"), || {
-                        format!("MV-09 {hash:08x} ({what}) word is 0: stock binds nothing this frame")
-                    });
-                    Source::Refused(format!(
-                        "{hash:08x} ({what}) word is 0: stock binds nothing, the reflected \
-                         descriptor has no source"
-                    ))
-                }
-                Ok(id) => Source::Refused(format!(
-                    "{hash:08x} ({what}) word {id:#x}: no native owner, stage refused"
-                )),
-                Err(e) => Source::Refused(format!("{e:#}")),
-            },
+            Role::SceneBank { .. } => word(hash)
+                .and_then(|id| reveal_bank(&m, image, hash, id >> 2, publication))
+                .map(Source::Scene)
+                .unwrap_or_else(|e| Source::Refused(format!("{hash:08X} scene bank: {e:#}"))),
+            Role::RotatingConstants { .. } => {
+                let bytes = word(hash).and_then(|id| {
+                    ensure!(id != 0, "missing rotating constant semantic {hash:08X}");
+                    match hash {
+                        0x124C_2194 => crate::native_mainview::reveal_hair(&m, tls, id >> 2, None),
+                        0xADED_FF3F => crate::native_mainview::reveal_heightmap(&m, tls, id >> 2),
+                        _ => bail!("unknown rotating constants {hash:08X}"),
+                    }
+                });
+                cpu_blocks.push((hash, bytes));
+                continue;
+            }
+            Role::SkinTable { .. } => word(hash)
+                .and_then(|id| {
+                    let (root, record) = crate::native_mainview::reveal_skin_record(&m, tls, id >> 2)?;
+                    let view = crate::startup_prim_rawview::acquire(image, record)?
+                        .with_context(|| format!("no active skin view {record:x} for {root:x}"))?;
+                    ensure!(view.root == root && view.shader_offset == 0 && view.shape.offset == 0
+                        && view.range == 2047 * 32 && view.shape.records == 2047,
+                        "skin view root={:x}/{root:x} offset={} range={} shape={:?}",
+                        view.root, view.shader_offset, view.range, view.shape);
+                    Ok(Source::Buffer(crate::startup_reader_draws::BufferSlice {
+                        buffer: view.buffer, offset: view.offset, range: view.range, lease: view,
+                    }))
+                })
+                .unwrap_or_else(|e| Source::Refused(format!("B2D1C3BC: {e:#}"))),
             Role::Refused(why) => Source::Refused(why.to_owned()),
             _ => continue,
         };
@@ -2043,16 +2085,19 @@ mod tests {
         for h in Q {
             assert!(role(h).is_some(), "{h:08x} has no role");
         }
-        assert_eq!(ROLES.len(), 11 + Q.len());
+        assert_eq!(ROLES.len(), 12 + Q.len());
         // G-buffers 0..3 and Motion1 through the BindIndexedFrameTexture wrapper cells.
         assert_eq!(role(0xFE00_AECB), Some(Role::Wrapper { cell: 0x0D6F_ABC0, word: 0x0C03_69C2 }));
         assert_eq!(role(0x26AC_6217), Some(Role::Wrapper { cell: 0x0D6F_ABE8, word: 0x0C03_69CA }));
         assert_eq!(role(0x4CE9_4B63), Some(Role::Wrapper { cell: 0x0BF1_A428, word: 0x0C03_69D0 }));
         assert_eq!(role(0x0CDE_1598), Some(Role::Scene13Direct));
         assert_eq!(role(0x598E_AD6B), Some(Role::Geometry { word: 0x0BF8_F622 }));
-        // The two ped-skin ids read their word live.
-        for h in [0xB2D1_C3BC, 0x124C_2194] {
-            assert!(matches!(role(h), Some(Role::NoOwner { .. })), "{h:08x}");
+        for (hash, cell) in [
+            (0xB2D1_C3BC, 0x0C37_C5EA), (0x124C_2194, 0x0C37_AB04),
+            (0xADED_FF3F, 0x0BF6_9600), (0x7826_2FB4, 0x0C03_69EA),
+            (0x8144_66D0, 0x0C03_69EC),
+        ] {
+            assert_eq!(role(hash).and_then(word_cell), Some(cell));
         }
         assert_eq!(CS280_SITE, 0x0315_EA73);
     }

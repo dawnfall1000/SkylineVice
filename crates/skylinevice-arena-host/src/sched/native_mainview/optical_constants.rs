@@ -10,6 +10,33 @@ use anyhow::{Context, Result, bail, ensure};
 const FRAME_BLOCK: u32 = 0xB78C_557C;
 const HEIGHTMAP: u32 = 0xADED_FF3F;
 
+/// CS137..154 USER[2]+6C0h inherits the same ADEDFF3F row as CS289.
+pub(crate) fn reveal_heightmap(m: &dyn TitleMemory, tls: usize, slot: u16) -> Result<Vec<u8>> {
+    let id = m.u16_at(m.global(0x0BF6_9600))?;
+    ensure!(
+        slot != 0 && id >> 2 == slot,
+        "reveal F{slot} mismatched {HEIGHTMAP:08X} semantic ID {id:#x}"
+    );
+    Ok(heightmap_bytes(m, tls, slot, None)?.to_vec())
+}
+
+fn heightmap_bytes(
+    m: &dyn TitleMemory,
+    tls: usize,
+    slot: u16,
+    expected: Option<usize>,
+) -> Result<[u8; 48]> {
+    let row = water_inputs::rotating_shell(m, tls, 0x0BF6_9608)?;
+    ensure!(row != 0, "missing heightmap F{slot} row");
+    if let Some(record) = expected {
+        ensure!(
+            record == row,
+            "CS289 stale F{slot} row {record:#x}, expected {row:#x}"
+        );
+    }
+    water_patch_record::address_prefix::<48>(m, row)
+}
+
 pub(super) fn inherited(
     m: &dyn TitleMemory,
     hash: u32,
@@ -57,13 +84,8 @@ pub(super) fn snapshot<T>(
     } else {
         // F14 is a rotating record. CS289 +43Ch reads the first 32 bytes
         // of the 48-byte heightmap row addressed by the selected record.
-        let row =
-            water_inputs::rotating_shell(m, tls.context("CS289 missing worker TLS")?, 0x0BF6_9608)?;
-        ensure!(
-            row != 0 && record == row,
-            "CS289 stale F{slot} row {record:#x}, expected {row:#x}"
-        );
-        upload(&water_patch_record::address_prefix::<48>(m, row)?)
+        let tls = tls.context("CS289 missing worker TLS")?;
+        upload(&heightmap_bytes(m, tls, slot, Some(record))?)
     }
 }
 
@@ -170,6 +192,25 @@ mod tests {
         assert!(snapshot(&m, HEIGHTMAP, 12, ROOT, tls, |_| Ok(())).is_err());
         m.put_u32(m.g(0x0E7C_53BC), 1)?;
         assert!(snapshot(&m, HEIGHTMAP, 14, ROOT, tls, |_| Ok(())).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn reveal_heightmap_checks_slot_and_reads_all_bytes_of_selected_row() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let tls = 0x50000;
+        m.write(m.g(0x0BF6_9600), &((14u16 << 2) | 3).to_le_bytes())?;
+        m.put_u64(m.g(0x0BF6_9608), WRAPPER as u64)?;
+        m.put_u64(WRAPPER + 8, ROOT as u64)?;
+        m.put_u64(ROOT + 0x18, 0x40000)?;
+        let bytes = std::array::from_fn::<_, 48, _>(|i| i as u8);
+        m.write(0x40000, &bytes)?;
+        assert!(reveal_heightmap(&m, tls, 14).is_err());
+        m.put_u32(m.g(0x0E7C_53BC), 1)?;
+        assert_eq!(reveal_heightmap(&m, tls, 14)?, bytes);
+        assert!(reveal_heightmap(&m, tls, 15).is_err());
+        m.write(m.g(0x0BF6_9600), &3u16.to_le_bytes())?;
+        assert!(reveal_heightmap(&m, tls, 0).is_err());
         Ok(())
     }
 

@@ -214,7 +214,7 @@ fn resource(
     }
 }
 
-// City91..94. The offsets identify the shader loads. Require the cooked
+// The offsets identify the shader loads. Require the cooked
 // semantic and publication kind before reusing a frame owner.
 fn pixel_request(
     key: SlotKey,
@@ -230,6 +230,7 @@ fn pixel_request(
         (Table::B, 0xfe0, Bound::Null) => 0x1548_8D3D,
         (Table::B, 0xcc0, Bound::Record(_)) => 0x819F_BAEC,
         (Table::B, 0x10e0, Bound::Null) => 0x26AC_6217,
+        (Table::F, 0x1268, Bound::Null) => 0x124C_2194,
         (Table::F, 0x1280, Bound::Record(_)) => 0xB78C_557C,
         (Table::F, 0x1298, Bound::Record(_)) => 0xADED_FF3F,
         (Table::F, 0x12a0, Bound::Null) => 0xDA94_F6AF,
@@ -270,6 +271,15 @@ pub(super) fn pixel_resource(
         }
         ((0, 0x10e0, Table::B), Bound::Null) => {
             super::tile_frame_views::indexed(m, image, key.slot.into(), 5, None).map(Some)
+        }
+        ((0, 0x1268, Table::F), Bound::Null) => {
+            // 00933DFE selects the active rotating hair constants.
+            let tls = native_geometry::title_mem::guest_tls().context("MV-14 hair missing TLS")?;
+            let bytes = super::reveal_hair(m, tls, key.slot, None)?;
+            let slice = crate::startup_reader_draws::upload(
+                image, &bytes, vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?;
+            Ok(Some(buffer("MV-14 hair constants", slice)))
         }
         ((0, 0x1298, Table::F), Bound::Record(p)) => super::optical_constants::snapshot(
             m, hash, key.slot, p.get(), native_geometry::title_mem::guest_tls(),
@@ -387,6 +397,7 @@ mod tests {
             (Table::B, 479, 408, 0x819F_BAEC, Bound::record(5)),
             (Table::B, 487, 540, 0x26AC_6217, Bound::Null),
             (Table::B, 488, 344, 0xC596_7399, Bound::Null),
+            (Table::F, 8, 589, 0x124C_2194, Bound::Null),
             (Table::F, 10, 596, 0xDA94_F6AF, Bound::Null),
             (Table::F, 12, 592, 0xB78C_557C, Bound::record(2)),
             (Table::F, 14, 595, 0xADED_FF3F, Bound::record(3)),

@@ -3861,7 +3861,9 @@ fn preflight_dependencies<'a>(
                 // A receipt proves writes/order but cannot seed the image tracker.
                 // Refuse a missing prior layout rather than letting apply_image_access
                 // synthesize UNDEFINED and discard required produced contents.
-                let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
+                let runs = startup_reader_chokes::tracked_image_runs(
+                    image_base, image.image, (image.total_mips, image.total_layers),
+                )?;
                 require_tracked_image_range(image.range, &runs)?;
             }
             // Reflected write-only storage: the dispatch overwrites the bound
@@ -3889,7 +3891,9 @@ fn preflight_dependencies<'a>(
                 write,
             } if preserves_previous_contents(path, *storage, *write, writes) => {
                 image.validate()?;
-                let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
+                let runs = startup_reader_chokes::tracked_image_runs(
+                    image_base, image.image, (image.total_mips, image.total_layers),
+                )?;
                 if preserved_contents_plan(image.range, &runs)
                     .with_context(|| format!("{path:?} channel-preserving storage write"))?
                     == PreservedPlan::FirstUseClear
@@ -3907,7 +3911,9 @@ fn preflight_dependencies<'a>(
                 ..
             } => {
                 image.validate()?;
-                let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
+                let runs = startup_reader_chokes::tracked_image_runs(
+                    image_base, image.image, (image.total_mips, image.total_layers),
+                )?;
                 require_tracked_image_range(image.range, &runs).with_context(|| {
                     format!(
                         "{path:?} producer {:#x}#{}",
@@ -3921,7 +3927,9 @@ fn preflight_dependencies<'a>(
                 path, image, hash, ..
             } => {
                 image.validate()?;
-                let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
+                let runs = startup_reader_chokes::tracked_image_runs(
+                    image_base, image.image, (image.total_mips, image.total_layers),
+                )?;
                 require_tracked_image_range(image.range, &runs)
                     .with_context(|| format!("{path:?} scene semantic {hash:08x}"))?;
             }

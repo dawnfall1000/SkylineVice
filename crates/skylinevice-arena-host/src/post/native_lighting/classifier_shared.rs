@@ -6,6 +6,7 @@ const PARTICLE: u32 = 0x136D_4AF8;
 const OPTIONAL: u32 = 0x7C60_DB1D;
 const BLACK: u32 = 0x0E76_9EF0;
 const CASCADE: u32 = 0x8144_66D0;
+const REVEAL: u32 = 0x7826_2FB4;
 const DIRECT: u32 = 0xCC18_3BB5;
 const CASCADE_DEFAULT: u32 = 0x0E3D_1C30;
 
@@ -27,6 +28,7 @@ pub(super) fn cs123_sample(
     slot: u16,
 ) -> Result<(usize, usize, usize)> {
     let word = match hash {
+        REVEAL => 0x0C03_69EA,  // 00930EE6
         CASCADE => 0x0C03_69EC, // 0299A9B3, 00931024 (B499)
         DIRECT => 0x0BE8_5DCA,  // 02F30010 (B484)
         _ => bail!("unknown CS123 sample {hash:08X} B{slot}"),
@@ -36,13 +38,26 @@ pub(super) fn cs123_sample(
         id != 0 && id >> 2 == slot,
         "CS123 {hash:08X} semantic [{word:08X}]={id:#x} does not select B{slot}"
     );
-    let (wrapper, texture) = if hash == CASCADE {
+    let (wrapper, texture) = if matches!(hash, CASCADE | REVEAL) {
         // 00930E41..00930EC7: sign-extend before XOR, as in water_cascades.
         let parity = mem.u32_at(mem.global(0x0BED_0A50))? as i32;
         let delta = ((parity as isize) ^ 1).checked_mul(0x3360).context("CS123 bank offset")?;
         let bank = mem.global(0x0BE8_5980).checked_add_signed(delta).context("CS123 bank address")?;
         let flags = mem.u16_at(bank.checked_add(0x61b0).context("CS123 bank flags")?)?;
-        if flags & 3 == 3 {
+        if flags & 3 != 3 {
+            (0, mem.global_ptr(CASCADE_DEFAULT)?)
+        } else if hash == REVEAL {
+            // 00930E30 defaults only a missing wrapper. A null child
+            // clears the binding instead of selecting the shared texture.
+            let wrapper = pointer(mem, bank, 0x61b8)?;
+            if wrapper == 0 {
+                (0, mem.global_ptr(CASCADE_DEFAULT)?)
+            } else {
+                let child = pointer(mem, wrapper, 8)?;
+                ensure!(child != 0, "reveal {hash:08X} B{slot} cleared by wrapper {wrapper:#x}");
+                (wrapper, child)
+            }
+        } else {
             let wrapper = pointer(mem, bank, 0x61c8)?;
             ensure!(wrapper != 0, "CS123 active cascade missing wrapper at {bank:#x}+61C8");
             let child = pointer(mem, wrapper, 8)?;
@@ -51,8 +66,6 @@ pub(super) fn cs123_sample(
             } else {
                 (0, mem.global_ptr(CASCADE_DEFAULT)?)
             }
-        } else {
-            (0, mem.global_ptr(CASCADE_DEFAULT)?)
         }
     } else {
         // 0092F9E2 and 02349F06 read the texture directly.
@@ -191,6 +204,34 @@ fn shared_paths_follow_each_classifier_root() -> Result<()> {
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn reveal_defaults_missing_wrapper_but_null_child_clears() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.write(m.g(0x0C03_69EA), &((498u16 << 2) | 3).to_le_bytes())?;
+        m.put_u32(m.g(0x0BED_0A50), u32::MAX)?;
+        let bank = m.g(0x0BE8_5980) - 2 * 0x3360;
+        m.put_u64(m.g(CASCADE_DEFAULT), 0x50000)?;
+        m.put_u64(0x50028, 0x60000)?;
+        m.write(bank + 0x61b0, &0x103u16.to_le_bytes())?;
+        m.put_u64(bank + 0x61c8, u64::MAX)?;
+        m.put_u64(bank + 0x61b8, 0)?;
+        assert_eq!(cs123_sample(&m, REVEAL, 498)?, (0, 0x50000, 0x60000));
+        m.put_u64(bank + 0x61b8, 0x20000)?;
+        m.put_u64(0x20008, 0)?;
+        assert!(cs123_sample(&m, REVEAL, 498).unwrap_err().to_string().contains("cleared"));
+        m.put_u64(0x20008, 0x30000)?;
+        m.put_u64(0x30028, 0)?;
+        assert!(cs123_sample(&m, REVEAL, 498).is_err());
+        m.put_u64(0x30028, 0x40000)?;
+        assert_eq!(cs123_sample(&m, REVEAL, 498)?, (0x20000, 0x30000, 0x40000));
+        assert!(cs123_sample(&m, REVEAL, 499).is_err());
+        for flags in 0..3 {
+            m.put_u8(bank + 0x61b0, flags)?;
+            assert_eq!(cs123_sample(&m, REVEAL, 498)?, (0, 0x50000, 0x60000));
+        }
+        Ok(())
+    }
 
     #[test]
     fn cs123_signed_bank_selects_active_child_or_default() -> Result<()> {
