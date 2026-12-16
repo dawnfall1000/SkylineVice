@@ -1292,12 +1292,41 @@ pub fn sampled_wrapper(title: usize, backing: usize, wrapper: usize, record: usi
     Ok(None)
 }
 
+/// B95E05A2 comes from the bare 01BC6540 publication at 041FD982.
+/// The caller checks the current B9AAB60 wrapper's +8 backing and that
+/// backing's +28 record. This leases the primary view, without establishing
+/// that the volume's producer has written it.
+pub fn sampled_tile_volume(title: usize, backing: usize, record: usize)
+    -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
+{
+    if title == 0 || backing == 0 || backing.checked_add(0x60) != Some(record) {
+        return Ok(None);
+    }
+    let caller = sv_core::sym!("PrimTexfamilySite041FD982") as u32;
+    let owned = TEXTURES.lock().ok().context("keyed texture registry poisoned")?;
+    let Some(g) = owned.get(&(title, backing)) else { return Ok(None) };
+    let info = g.info;
+    let Some(creation) = g.creation else { return Ok(None) };
+    if g.wrapper.is_some() || g.caller != caller || info.caller != caller || info.key != 0x0050_0046
+        || creation.image_type != vk::ImageType::TYPE_3D || creation.view_type != vk::ImageViewType::TYPE_3D
+        || creation.sampled != (vk::Format::R32_UINT, vk::ImageUsageFlags::SAMPLED)
+        || info.format != vk::Format::R32_UINT || info.sampled_aspect != vk::ImageAspectFlags::COLOR
+        || !info.usage.contains(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE)
+        || info.mips != 1 || info.layers != 1 || info.extent.depth != 13
+        || info.extent.width == 0 || info.extent.height == 0
+    {
+        return Ok(None);
+    }
+    leased_sampled_view(g, || format!(
+        "keyed tile volume backing={backing:#x} record={record:#x} generation={}", g.generation
+    )).map(Some)
+}
+
 fn sampled_root(
     title: usize, backing: usize, wrapper: usize, record: usize, depth: bool,
     matches_recipe: impl FnOnce(&KeyedImageInfo) -> bool,
 ) -> Result<Option<(crate::startup_reader_chokes::NativeBinding, KeyedImageInfo)>>
 {
-    use crate::startup_reader_chokes::{ImageRole, NativeBinding};
     if title == 0 || backing == 0 || wrapper == 0 || backing.checked_add(0x60) != Some(record) {
         return Ok(None);
     }
@@ -1317,12 +1346,22 @@ fn sampled_root(
     {
         return Ok(None);
     }
-    let identity = || format!("keyed {label} wrapper={wrapper:#x} backing={backing:#x} generation={}", g.generation);
+    let binding = leased_sampled_view(g, || format!(
+        "keyed {label} wrapper={wrapper:#x} backing={backing:#x} generation={}", g.generation
+    ))?;
+    Ok(Some((binding, info)))
+}
+
+fn leased_sampled_view(g: &Generation, identity: impl Fn() -> String)
+    -> Result<crate::startup_reader_chokes::NativeBinding>
+{
+    use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+    let info = g.info;
     ensure!(g.image != vk::Image::null(), "{} missing image", identity());
     let view = g.sampled.filter(|v| *v != vk::ImageView::null())
         .with_context(|| format!("{} missing sampled view", identity()))?;
     let lease = g.lease.upgrade().with_context(|| format!("{} expired", identity()))?;
-    Ok(Some((NativeBinding::Image {
+    Ok(NativeBinding::Image {
         owner: "keyedtarget", role: ImageRole::Sampled, image: g.image, view,
         format: info.format, extent: info.extent, usage: info.usage,
         dimensions: (info.mips, info.layers),
@@ -1331,7 +1370,7 @@ fn sampled_root(
             base_array_layer: 0, layer_count: info.layers,
         },
         clear: None, lease,
-    }, info)))
+    })
 }
 
 /// 0386AE1C/0386AE3E retain the 0386A690 factory wrapper itself. 011E3B20
@@ -2118,6 +2157,104 @@ mod tests {
                 sampled_aspect: vk::ImageAspectFlags::DEPTH,
             },
         }
+    }
+
+    fn tile_volume_generation(lease: &Arc<dyn Send + Sync>) -> Generation {
+        let mut g = depth_generation(0, lease);
+        g.caller = 0x041f_d982;
+        g.wrapper = None;
+        g.attachment = None;
+        g.creation = Some(KeyedViewCreation {
+            image_type: vk::ImageType::TYPE_3D,
+            view_type: vk::ImageViewType::TYPE_3D,
+            sampled: (vk::Format::R32_UINT, vk::ImageUsageFlags::SAMPLED),
+            attachment: None,
+        });
+        g.info = KeyedImageInfo {
+            caller: g.caller, key: 0x0050_0046, format: vk::Format::R32_UINT,
+            extent: vk::Extent3D { width: 80, height: 45, depth: 13 },
+            usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::TRANSFER_DST,
+            sampled_aspect: vk::ImageAspectFlags::COLOR,
+            ..g.info
+        };
+        g
+    }
+
+    #[test]
+    fn tile_volume_routes_to_bare_root_and_leases_its_sampled_view() -> Result<()> {
+        use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+        let (title, backing) = (0xff01_041f_d982, 0xff02_041f_d982);
+        assert_eq!(
+            unsafe { route(title, root_entry_site(), title + PE + 0x041f_d982, 0) },
+            Caller::Title(0x041f_d982)
+        );
+        let lease: Arc<dyn Send + Sync> = Arc::new(());
+        let weak = Arc::downgrade(&lease);
+        let g = tile_volume_generation(&lease);
+        let (expected_image, expected_view) = (g.image, g.sampled.unwrap());
+        TEXTURES.lock().unwrap().insert((title, backing), g);
+        let lookup = || sampled_tile_volume(title, backing, backing + 0x60);
+        assert!(sampled_tile_volume(title, backing, backing + 0x68)?.is_none());
+        assert!(sampled_tile_volume(title + 1, backing, backing + 0x60)?.is_none());
+        assert!(sampled_wrapper(title, backing, 0x1234, backing + 0x60)?.is_none());
+        let Some(NativeBinding::Image { image, view, role: ImageRole::Sampled,
+            format: vk::Format::R32_UINT, extent, range, dimensions, lease: retained, .. }) = lookup()?
+        else { panic!("missing tile volume") };
+        assert_eq!((image, view), (expected_image, expected_view));
+        assert_eq!((extent.width, extent.height, extent.depth), (80, 45, 13));
+        assert_eq!(dimensions, (1, 1));
+        assert_eq!(range.aspect_mask, vk::ImageAspectFlags::COLOR);
+        assert_eq!((range.base_mip_level, range.level_count, range.base_array_layer, range.layer_count), (0, 1, 0, 1));
+        assert!(Arc::ptr_eq(&lease, &retained));
+        drop(lease);
+        retire(title, backing, |_, _| Ok(()))?;
+        assert!(lookup()?.is_none());
+        assert!(weak.upgrade().is_some());
+        drop(retained);
+        assert!(weak.upgrade().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn tile_volume_rejects_other_recipes_and_broken_publications() -> Result<()> {
+        let (title, backing) = (0xff03_041f_d982, 0xff04_041f_d982);
+        let lease: Arc<dyn Send + Sync> = Arc::new(());
+        let check = |change: fn(&mut Generation)| {
+            let mut g = tile_volume_generation(&lease);
+            change(&mut g);
+            TEXTURES.lock().unwrap().insert((title, backing), g);
+            let result = sampled_tile_volume(title, backing, backing + 0x60);
+            TEXTURES.lock().unwrap().remove(&(title, backing));
+            result
+        };
+        let wrong: &[fn(&mut Generation)] = &[
+            |g| g.wrapper = Some(0x1234),
+            |g| g.caller += 1,
+            |g| g.info.caller += 1,
+            |g| g.info.key += 1,
+            |g| g.creation = None,
+            |g| g.creation.as_mut().unwrap().image_type = vk::ImageType::TYPE_2D,
+            |g| g.creation.as_mut().unwrap().view_type = vk::ImageViewType::TYPE_2D_ARRAY,
+            |g| g.creation.as_mut().unwrap().sampled.0 = vk::Format::R32_SFLOAT,
+            |g| g.creation.as_mut().unwrap().sampled.1 = vk::ImageUsageFlags::STORAGE,
+            |g| g.info.format = vk::Format::R32_SFLOAT,
+            |g| g.info.sampled_aspect = vk::ImageAspectFlags::DEPTH,
+            |g| g.info.usage = vk::ImageUsageFlags::STORAGE,
+            |g| g.info.usage = vk::ImageUsageFlags::SAMPLED,
+            |g| g.info.extent.width = 0,
+            |g| g.info.extent.height = 0,
+            |g| g.info.extent.depth = 1,
+            |g| g.info.layers = 13,
+            |g| g.info.mips = 2,
+        ];
+        for (i, &change) in wrong.iter().enumerate() {
+            assert!(check(change)?.is_none(), "accepted case {i}");
+        }
+        assert!(check(|g| g.image = vk::Image::null()).is_err());
+        assert!(check(|g| g.sampled = None).is_err());
+        assert!(check(|g| g.sampled = Some(vk::ImageView::null())).is_err());
+        assert!(check(|g| g.lease = Arc::downgrade(&(Arc::new(()) as Arc<dyn Send + Sync>))).is_err());
+        Ok(())
     }
 
     #[test]

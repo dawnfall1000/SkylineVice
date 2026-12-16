@@ -1,0 +1,10 @@
+va	name	kind	comment
+041FD97D	CreateTiledLightVolumeRoot	code	01BC6540 planner key 00500046, dim 3, 13 slices, format 2A (R32_UINT), one mip, flags 88h. Registers the backing before B9AAB60 wrapper publication.
+041FD9ED	CreateTiledLightVolumeWriteView	code	01BC9780 receives root child +8 and prior B9AAB68. Result stored at 041FD9F2. Sibling of the primary sampled record.
+041FD9F9	PublishTiledLightVolumeWrapper	code	Store 01BC6540 result including null to B9AAB60. B95E05A2 uses child+28, not the B9AAB68 write view.
+0B9AAB60	g_TiledLightVolumeWrapper	data	Published at 041FD9F9, cleared at 063D0CD6. B628 sample via child +8 then +28. Fragment USER4+100 and CS124 USER4+150 read the R32_UINT volume.
+0B9AAB68	g_TiledLightVolumeWriteView	data	041FD9F2 stores a view over the B9AAB60 child. Bound at 0091C95D and 036A7459. Release precedes wrapper retirement at 063D0CC1.
+036A72AE	DeclareTiledLightVolumeWriteAccess	code	B9AAB68 view. Check backing and declare access 85h on the valid path. Static access alone cannot prove a native write.
+036A7459	BindMainViewTiledVolumeWriteView	code	Load B9AAB68, update context +39C0 slot and dirty mask on change before 036A7605 dispatch.
+0091C95D	BindAuxiliaryTiledVolumeWriteView	code	Load the same B9AAB68 write view into context +39C0 table before 0091CB2D dispatch.
+063D0CC1	ReleaseTiledLightVolumeWrapper	code	Call 039CED50 for non-null B9AAB60 after view retirement. 063D0CCF and 063D0CD6 zero both cells.
