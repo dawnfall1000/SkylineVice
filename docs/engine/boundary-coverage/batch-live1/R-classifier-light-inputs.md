@@ -730,3 +730,25 @@ and absent scene pointer. Live F937ECB3 images keep their normal owner.
 Zero buffer descriptors carry zero stride. Null stores have no backing
 resource to publish or retire. A live opposite-bank value still needs a
 verified lease. The capture does not identify that producer.
+
+### City128 native comparison
+
+The staged pair retained the City125 hashes. With the diagnostic caster
+skip and report-only heartbeat, CS2705/6 recorded at epoch 1390. Five
+classifier programs prepared, including CS123. CS124 selector 2 had 81
+lights, 14 distinct textures and a 972-byte remap. Elements 8, 9, 11 and
+13 were cube views for a reflected 2D array. City124 had element 14
+instead of 13. Follow each sorted light and its sampling instruction.
+A fixed ordinal rule would select different resources between runs.
+
+The sequence did not record or publish a receipt. The first MV-14 batch
+omitted all 180 draws. The same 145 draw identities as City124 contained
+122 complete pixel tables and 66 unresolved occurrences over 11 slots.
+The submitted frame at epoch 1398 still showed loading art. Caster
+breadcrumbs advanced through frame 469 before the 110-second cutoff.
+
+The census now verifies camera activation at 019593C4, restoration at
+019595D5 and the embedded font upload at 032FEF30. Each check pins both
+images, validates the replacement and follows the original continuation
+or return. These three existing redirects explain the isolation increase.
+No credit was added for preparation of the classifier programs.
