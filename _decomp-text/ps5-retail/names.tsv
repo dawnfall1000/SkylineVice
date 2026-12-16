@@ -15367,6 +15367,7 @@ va	name	kind
 0091B0C1	reference___stack_chk_guard_91b0c1	code
 0091B235	call_memcpy_91b235	code
 0091B267	call___stack_chk_fail_91b267	code
+0091C95D	BindAuxiliaryTiledVolumeWriteView	code
 0091CF40	BindSelectedRaySceneResources	function
 0091CF54	reference___stack_chk_guard_91cf54	code
 0091D24B	LoadSynthesized8192ViewForC0_0091D24B	code
@@ -90245,6 +90246,8 @@ va	name	kind
 036A6E36	LoadMaterialIndirectDiffuseListView	code
 036A6EB8	LoadMaterialIndirectDiffuseArgumentView	code
 036A70FE	DispatchInitialMaterialTiles	code
+036A72AE	DeclareTiledLightVolumeWriteAccess	code
+036A7459	BindMainViewTiledVolumeWriteView	code
 036A7605	DispatchPrescalarizedLightingLoop	code
 036A7747	LoadMaterialTileMaskSampledRecord	code
 036A779D	LoadMaterialTileGroupSampledRecord	code
@@ -115508,6 +115511,9 @@ va	name	kind
 041FD4B4	PublishTiledProxyViewportWrapper	code
 041FD568	PublishTiledProxyAtomicImageAlias	code
 041FD56F	PublishTiledProxyAtomicImageRoot	code
+041FD97D	CreateTiledLightVolumeRoot	code
+041FD9ED	CreateTiledLightVolumeWriteView	code
+041FD9F9	PublishTiledLightVolumeWrapper	code
 041FDD03	call_Create041FDD_DepthReadableRoot	code
 041FDDCA	CreateInitialMaterialDepthPlane	code
 041FDDCF	PublishInitialMaterialDepthPlane	code
@@ -169960,6 +169966,7 @@ va	name	kind
 063D054F	reference___stack_chk_guard_63d054f	code
 063D0626	call___stack_chk_fail_63d0626	code
 063D0820	ReleaseTiledLightingDisplayResources	function
+063D0CC1	ReleaseTiledLightVolumeWrapper	code
 063D2850	ReleaseDeferredTiledResourceBanks	function
 063D2C44	reference___stack_chk_guard_63d2c44	code
 063D2D86	call_memset_63d2d86	code
@@ -270194,6 +270201,8 @@ va	name	kind
 0B9AAB48	InitialMaterialOutput1Storage	data
 0B9AAB50	InitialMaterialOutput2Primary	data
 0B9AAB58	InitialMaterialOutput2Storage	data
+0B9AAB60	g_TiledLightVolumeWrapper	data
+0B9AAB68	g_TiledLightVolumeWriteView	data
 0B9AAB70	InitialMaterialSampledPrimary	data
 0B9AAB78	DeferredTiledJobRangeF0Alias	data
 0B9AAB80	TiledClusterDepthStorageAlias	data

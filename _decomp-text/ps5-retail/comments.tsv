@@ -35920,6 +35920,7 @@ va	kind	text
 0091B0C1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0091B235	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0091B267	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+0091C95D	line_rpt	tilevolume [2b15a0212a50:9] | Load the same B9AAB68 write view into context +39C0 table before 0091CB2D dispatch.
 0091CF54	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0091D24B	line_rpt	world63b [2bef9717936b:8] | Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
 0091D2E2	line_rpt	world63b [2bef9717936b:9] | Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
@@ -141044,6 +141045,8 @@ va	kind	text
 036A6E36	line_rpt	tileviews [0fe975452659:9] | B3F0418 feeds B9AAAA8 before CS2705. The view points at B3F0410 through +8 in City32b.
 036A6EB8	line_rpt	tileviews [0fe975452659:8] | B3F0408 feeds B9AAAB8 before CS2705. This same semantic later switches to B9AABC8 for CS2706.
 036A70FE	line_rpt	tileviews [0fe975452659:6] | Original pass stride 18h with +30h at 036A6F94 selects variation 2 CS2705. BF6DFC0 mip extent gives 160 by 90 groups on City32b. No native dispatch claimed.
+036A72AE	line_rpt	tilevolume [2b15a0212a50:7] | B9AAB68 view. Check backing and declare access 85h on the valid path. Static access alone cannot prove a native write.
+036A7459	line_rpt	tilevolume [2b15a0212a50:8] | Load B9AAB68, update context +39C0 slot and dirty mask on change before 036A7605 dispatch.
 036A7605	line_rpt	tileviews [0fe975452659:7] | Original +90h at 036A74B2 selects variation 6 CS2709 between CS2705 and CS2706. Preserve intervening execution order.
 036A7747	line_rpt	tileviews [0fe975452659:2] | Follow BF6DFC0 wrapper +8 then backing +28h to the sampled record. B9AAA4C maps to CS2706 USER2 +20h. City32b first input R32_UINT 160 by 90.
 036A779D	line_rpt	tileviews [0fe975452659:3] | Follow B9AABD0 wrapper +8 then backing +28h. B9AAA50 maps to CS2706 USER2 +0. City32b second input R8_UINT 160 by 90.
@@ -169252,6 +169255,9 @@ va	kind	text
 041FD4B4	line_rpt	world72zcg [60ccd748f4ee:4] | Store r14 to 0D6FF300. The next allocation uses the separate 0BF03178 root.
 041FD568	line_rpt	world72zcg [60ccd748f4ee:5] | Publish 01BC9780 alias of wrapper backing to 0B9AAB18. Job+F8, PS344 USER[2]+90 image_atomic_umax at shader PC 1458.
 041FD56F	line_rpt	world72zcg [60ccd748f4ee:6] | Store the 01BC6540 wrapper to 0BF03178 after publishing the storage alias.
+041FD97D	line_rpt	tilevolume [2b15a0212a50:2] | 01BC6540 planner key 00500046, dim 3, 13 slices, format 2A (R32_UINT), one mip, flags 88h. Registers the backing before B9AAB60 wrapper publication.
+041FD9ED	line_rpt	tilevolume [2b15a0212a50:3] | 01BC9780 receives root child +8 and prior B9AAB68. Result stored at 041FD9F2. Sibling of the primary sampled record.
+041FD9F9	line_rpt	tilevolume [2b15a0212a50:4] | Store 01BC6540 result including null to B9AAB60. B95E05A2 uses child+28, not the B9AAB68 write view.
 041FDD03	line_rpt	r21-r24: call of 0386A690 refused by keyedtarget in r23d: 'storage depth root not lowered' (caller return 041FDD08); not in menu-path-tree.tsv [ida-queue-r24-g9.json]\nr24-r25: Original bytes E8 88 C9 66 FF. Key 00550046; prior from BF6DFC8; flags C8; width/height from renderer settings and optional provider; 1 mip/layer, dimension 1, format 37 or 76 by B9AB678. The r23d refusal at return 041FDD08 is combined depth + storage, not unsupported format. GPU storage write is not yet proven. [ida-queue-r25-c5.json]\nr27: r27-t9: 0386A690 key 00550046 flags C8 (depth 0x40 + readable 0x80). Builds sampled alias 0B9AABA8 (01BCA490), depth alias 0B9AAB90 (01BCA250), plane selectors 1/2 -> 0B9AAB98/A0 (01BC9780). No storage view; 0x80 = readable-as-texture (static inference). [ida-queue-r27-t9.json]\nr28: Role alias CreateKeyedReadableDepthTargetForRendererSlots (full evidence text in target/ida-batch-r28.tsv; existing comment left no room)
 041FDD08	line_rpt	r26: r26-s11: key 00550046 flags C8 depth+storage root; stock return rax=0x10042782f0 in r25 witness (observed), keyedtarget left it stock [ida-queue-r26-s11.json]
 041FDDCA	line_rpt	tiledepth [785fe519afb2:6] | 01BC9780 uses the backing of BF6DFC8. Result becomes B9AAB98 and later CS2705 USER2 +60h, a conditional float store path.
@@ -235249,6 +235255,7 @@ va	kind	text
 063D0626	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 063D06D4	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 063D06E3	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+063D0CC1	line_rpt	tilevolume [2b15a0212a50:10] | Call 039CED50 for non-null B9AAB60 after view retirement. 063D0CCF and 063D0CD6 zero both cells.
 063D2C44	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 063D2D86	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 063D2E23	line_rpt	call libc/libc sincosf, NID pztV4AF18iI, target ELF VA 0x8f68980
@@ -360618,6 +360625,8 @@ va	kind	text
 0B9AAB48	line_rpt	tileoutputs [cf1c2eea998b:10] | Storage record at 036A6B42. B9AAAE8 before CS2705.
 0B9AAB50	line_rpt	tileoutputs [cf1c2eea998b:11] | City32b wrapper +8 shares a 320 by 180 R16_UINT backing with B9AAB58.
 0B9AAB58	line_rpt	tileoutputs [cf1c2eea998b:12] | Storage record at 036A6B7C. B9AAAEA before CS2705.
+0B9AAB60	line_rpt	tilevolume [2b15a0212a50:5] | Published at 041FD9F9, cleared at 063D0CD6. B628 sample via child +8 then +28. Fragment USER4+100 and CS124 USER4+150 read the R32_UINT volume.
+0B9AAB68	line_rpt	tilevolume [2b15a0212a50:6] | 041FD9F2 stores a view over the B9AAB60 child. Bound at 0091C95D and 036A7459. Release precedes wrapper retirement at 063D0CC1.
 0B9AAB70	line_rpt	tileoutputs [cf1c2eea998b:13] | City32b R8_UINT sampled input 80 by 45. See 036A6D18.
 0B9AAB78	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Display-backed alias copied into job+F0 (evidence: 041FD3AA publishes; 062F89BF loads for job+F0; 062F8AEE reads job+F0 range; 063D0922 and 063D0992 teardown refs)
 0B9AAB80	line_rpt	world72zci [574e6330d0f0:5] | 041FD489 writes this storage record. 062F8027..80AB binds it through 0B9AAAA0 for CS2712. 0D6FF300 supplies the sampled side of the same backing.

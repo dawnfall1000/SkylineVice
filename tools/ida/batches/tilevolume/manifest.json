@@ -1,0 +1,192 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "13a7787351259eadd0a85ce33851760b9adccd31",
+  "sources": {
+    "2b15a0212a50": [
+      "docs/engine/boundary-coverage/live-anykyty/tilevolume-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0091C95D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9570653,
+      "stock": "488b0d04e2080b89c2c1ea0248398cd3",
+      "requests": [
+        {
+          "name": "BindAuxiliaryTiledVolumeWriteView",
+          "comment": "Load the same B9AAB68 write view into context +39C0 table before 0091CB2D dispatch.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "2b15a0212a50:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A72AE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57324206,
+      "stock": "488b05b3383008488b50084885d27437",
+      "requests": [
+        {
+          "name": "DeclareTiledLightVolumeWriteAccess",
+          "comment": "B9AAB68 view. Check backing and declare access 85h on the valid path. Static access alone cannot prove a native write.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "2b15a0212a50:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A7459",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57324633,
+      "stock": "488b0d0837300889c2c1ea0248398cd3",
+      "requests": [
+        {
+          "name": "BindMainViewTiledVolumeWriteView",
+          "comment": "Load B9AAB68, update context +39C0 slot and dirty mask on change before 036A7605 dispatch.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "2b15a0212a50:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FD97D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69212541,
+      "stock": "e8be8b9cfd4883c4104989c64885c074",
+      "requests": [
+        {
+          "name": "CreateTiledLightVolumeRoot",
+          "comment": "01BC6540 planner key 00500046, dim 3, 13 slices, format 2A (R32_UINT), one mip, flags 88h. Registers the backing before B9AAB60 wrapper publication.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "2b15a0212a50:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FD9ED",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69212653,
+      "stock": "e88ebd9cfd4889056fd17a074c893560",
+      "requests": [
+        {
+          "name": "CreateTiledLightVolumeWriteView",
+          "comment": "01BC9780 receives root child +8 and prior B9AAB68. Result stored at 041FD9F2. Sibling of the primary sampled record.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "2b15a0212a50:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FD9F9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69212665,
+      "stock": "4c893560d17a07b901000000bf010000",
+      "requests": [
+        {
+          "name": "PublishTiledLightVolumeWrapper",
+          "comment": "Store 01BC6540 result including null to B9AAB60. B95E05A2 uses child+28, not the B9AAB68 write view.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "2b15a0212a50:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D0CC1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104680641,
+      "stock": "e88ae05ffd488b3d4320c70531c04889",
+      "requests": [
+        {
+          "name": "ReleaseTiledLightVolumeWrapper",
+          "comment": "Call 039CED50 for non-null B9AAB60 after view retirement. 063D0CCF and 063D0CD6 zero both cells.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "2b15a0212a50:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAB60",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TiledLightVolumeWrapper",
+          "comment": "Published at 041FD9F9, cleared at 063D0CD6. B628 sample via child +8 then +28. Fragment USER4+100 and CS124 USER4+150 read the R32_UINT volume.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "2b15a0212a50:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAB68",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TiledLightVolumeWriteView",
+          "comment": "041FD9F2 stores a view over the B9AAB60 child. Bound at 0091C95D and 036A7459. Release precedes wrapper retirement at 063D0CC1.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "2b15a0212a50:6"
+          ]
+        }
+      ]
+    }
+  ]
+}
