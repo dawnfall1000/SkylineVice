@@ -1,0 +1,9 @@
+va	name	kind	comment
+02BC008A	CreateRetailTiledBuffer8311FF80	code	014C9990 receives count from RBX+10, stride 60, mode 0 and flags 108h. 02BC009A publishes C37AD70. 00933C05 selects its +28 sampled record.
+0092D51B	SelectRetailDiffuseGridA929D9EC	code	B3F04A4 selects A472 for stage 0 dword 56 in City147 tiled lighting. B3EFE5C indexes B3F01B0 and 0092D53A reads the selected root +28.
+009376B1	SelectRetailDiffuseGridA929D9ECSibling	code	Shares B3F04A4 and B3F01B0 with 0092D51B. 009376CF takes the selected sampled record at +28.
+0630A796	SelectRetailProbeGrid4538D68E	code	B3F04C2 selects A747 for stage 1 dword 10 in City147. B3F0310 nonzero and unsigned A90E24C below A90E248 selects that root, otherwise B3F0300. Read +28. Alternate writers exist.
+0630B339	SelectRetailPrimaryProbeGrid4538D68E	code	B3F04C2 selects B3F0300+28 directly after 0630B32D. Do not carry the conditional B3F0310 selection across this publication.
+0630CA64	SelectRetailBankedProbeGrid4538D68E	code	B3F04C2 selects the sampled record at +28 of B3F02E0 indexed by B3EFE5C. A747 needs the last active writer, not a fixed cell.
+0B3F04A4	g_RetailDiffuseGridSlotA929D9EC	data	062FE8A0 registers A929D9EC and 062FE8BA stores this ID. 0092C155 can also explicitly clear its selected slot.
+0B3F04C2	g_RetailProbeGridSlot4538D68E	data	062FE9AA registers 4538D68E and 062FE9C4 stores this ID. Tiled lighting reads a uniform texel buffer. Source selection depends on the active probe pass.
