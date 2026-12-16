@@ -1766,6 +1766,12 @@ pub(crate) struct ImmutableSampler {
 }
 
 impl ImmutableSampler {
+    pub(crate) fn from_static(words: [u32; 4], detail: BindingDetail) -> Result<Self> {
+        ensure!(matches!(detail, BindingDetail::Single | BindingDetail::ComparisonSampler),
+            "unsupported fixed sampler detail {detail:?}");
+        Ok(Self { words, comparison: detail == BindingDetail::ComparisonSampler })
+    }
+
     fn info(self, enabled_limit: Option<f32>) -> Result<vk::SamplerCreateInfo<'static>> {
         let p = validate_static_sampler(self.words, enabled_limit)?;
         let mut info = vk::SamplerCreateInfo::default()

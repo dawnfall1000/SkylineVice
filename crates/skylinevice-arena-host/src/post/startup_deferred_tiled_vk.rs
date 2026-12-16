@@ -379,6 +379,8 @@ struct LayoutStage {
     push: sv_shader::PushLayout,
     bindings: Vec<Descriptor>,
     samplers: BTreeMap<u32, vk::Sampler>,
+    comparison_images: BTreeSet<u32>,
+    depth_formats: BTreeSet<vk::Format>,
     counts: BTreeMap<u32, u32>,
 }
 
@@ -568,9 +570,25 @@ fn require_float_sampling(words: &[u32]) -> Result<()> {
     Ok(())
 }
 
-fn static_sampler(device: &Device, words: [u32; 4], max_bias: f32, stage: &Lowered) -> Result<vk::Sampler> {
+#[path = "tiled_dref.rs"]
+mod tiled_dref;
+
+fn depth_comparison_formats(instance: &Instance, physical: vk::PhysicalDevice) -> BTreeSet<vk::Format> {
+    [
+        vk::Format::D16_UNORM, vk::Format::X8_D24_UNORM_PACK32, vk::Format::D32_SFLOAT,
+        vk::Format::D16_UNORM_S8_UINT, vk::Format::D24_UNORM_S8_UINT, vk::Format::D32_SFLOAT_S8_UINT,
+    ].into_iter().filter(|&format| {
+        let mut flags = vk::FormatProperties3::default();
+        let mut properties = vk::FormatProperties2::default().push_next(&mut flags);
+        // SAFETY: this is the same instance and physical device used to create the pipeline.
+        unsafe { instance.get_physical_device_format_properties2(physical, format, &mut properties) };
+        flags.optimal_tiling_features.contains(vk::FormatFeatureFlags2::SAMPLED_IMAGE_DEPTH_COMPARISON)
+    }).collect()
+}
+
+fn static_sampler(device: &Device, words: [u32; 4], detail: BindingDetail, max_bias: f32, stage: &Lowered) -> Result<vk::Sampler> {
     // These are the exact fixed S# words used by the admitted depth/cone/water
-    // stages. Refuse when an FXDB update needs reduced/compare/aniso sampling.
+    // stages. Dref use selects comparison independently of the S# function bits.
     let p = sv_shader::reflect::SamplerDesc::from_words(words).params(false, false);
     ensure!(
         sampler_params_admitted(&p, max_bias),
@@ -579,22 +597,8 @@ fn static_sampler(device: &Device, words: [u32; 4], max_bias: f32, stage: &Lower
     if p.address.contains(&3) {
         require_float_sampling(&stage.spirv)?;
     }
-    Ok(unsafe {
-        device.create_sampler(
-            &vk::SamplerCreateInfo::default()
-                .mag_filter(vk::Filter::from_raw(p.mag_filter))
-                .min_filter(vk::Filter::from_raw(p.min_filter))
-                .mipmap_mode(vk::SamplerMipmapMode::from_raw(p.mipmap_mode))
-                .address_mode_u(vk::SamplerAddressMode::from_raw(p.address[0]))
-                .address_mode_v(vk::SamplerAddressMode::from_raw(p.address[1]))
-                .address_mode_w(vk::SamplerAddressMode::from_raw(p.address[2]))
-                .border_color(vk::BorderColor::from_raw(p.border_color))
-                .mip_lod_bias(p.mip_lod_bias)
-                .min_lod(p.min_lod)
-                .max_lod(p.max_lod),
-            None,
-        )?
-    })
+    startup_sv_pixel_binding::binder::ImmutableSampler::from_static(words, detail)?
+        .create(device, None)
 }
 
 impl TiledPipeline {
@@ -659,12 +663,6 @@ impl TiledPipeline {
         for stage in stages {
             startup_sv_pixel_binding::check_enabled_features(stage, enabled_shader_features)?;
             stage.check_compute_derivatives(enabled_shader_features.compute_derivative_group_linear())?;
-            ensure!(
-                instruction_offsets(&stage.spirv)?
-                    .into_iter()
-                    .all(|i| !matches!(stage.spirv[i] & 0xffff, 89 | 90 | 93 | 94 | 97)),
-                "tiled comparison sampling requires a typed comparison sampler owner"
-            );
         }
         let point = match (stages, proxy) {
             ([cs], None) if cs.stage == Stage::Compute && cs.workgroup.is_some() => {
@@ -722,6 +720,12 @@ impl TiledPipeline {
                     .is_some_and(|end| end <= limits.max_push_constants_size),
                 "tiled push size exceeds maxPushConstantsSize"
             );
+            let comparison_images = tiled_dref::comparison_images(&stage.spirv, &stage.descriptors)?;
+            let depth_formats = if comparison_images.is_empty() {
+                BTreeSet::new()
+            } else {
+                depth_comparison_formats(instance, physical)
+            };
             let mut used = BTreeSet::new();
             for d in &stage.descriptors {
                 ensure!(
@@ -732,6 +736,7 @@ impl TiledPipeline {
                     matches!(
                         d.detail,
                         BindingDetail::Single
+                            | BindingDetail::ComparisonSampler
                             | BindingDetail::AtomicImageR32Uint
                             | BindingDetail::TexelStoreChannels { .. }
                             | BindingDetail::RuntimeSampledImageArray { .. }
@@ -785,6 +790,8 @@ impl TiledPipeline {
                 push: stage.push.clone(),
                 bindings: stage.descriptors.clone(),
                 samplers: BTreeMap::new(),
+                comparison_images,
+                depth_formats,
                 counts,
             });
             for d in &stage.descriptors {
@@ -794,7 +801,7 @@ impl TiledPipeline {
                 {
                     this.stages[index].samplers.insert(
                         d.binding,
-                        static_sampler(device, words, limits.max_sampler_lod_bias, stage)?,
+                        static_sampler(device, words, d.detail, limits.max_sampler_lod_bias, stage)?,
                     );
                 }
             }
@@ -1476,6 +1483,13 @@ impl TiledPipeline {
                         leases.push(b.lease.clone());
                         b.resource
                     };
+                    if stage.comparison_images.contains(&d.binding) {
+                        ensure!(matches!(resource, Resource::Image {
+                            format, comp: Comp::Float, storage: false, multisampled: false, ..
+                        } if stage.depth_formats.contains(&format)),
+                            "tiled stage {i} Dref binding {} {} requires a comparison-capable depth view",
+                            d.binding, d.source.key());
+                    }
                     let checked = if matches!(resource, Resource::NullSampledSlot) {
                         let first_view = proofs.iter()
                             .find(|p| p.stage == i && p.binding == d.binding)
