@@ -1,0 +1,21 @@
+va	name	kind	comment
+02996703	LookupClassifierSceneDepth	code	Lookup 1A24A439 in class zero. Both classifier stages sample scene 19 through this semantic when BED0A60 is set.
+0299671A	SaveClassifierSceneDepthId	code	Save AX at owner+8A. A zero word retains the previous slot.
+0092FD94	TestClassifierSceneDepthGate	code	Test BED0A60 before the primary scene depth binding. The parallel arm tests it at 00930423.
+0092FF32	LoadClassifierSceneDepthId	code	Read owner+8A from the BE846A8 owner. Use the upper bits as the sampled slot.
+0092FF3F	SelectClassifierSceneDepth	code	Follow BF1A470 through +8 and +28. Publish the scene 19 sampled record at 0092FF5C for B529.
+009305C7	SelectAlternateClassifierSceneDepth	code	Second arm of 0092F9B0 follows the same scene 19 wrapper. Publish at 009305E4.
+06452816	ChooseCascadeMaskBank	code	Select between BE85BF8 and BE85CD0 for the 216 byte copy to scene+61C8 at 06452826.
+02F2F0B3	CreateFirstCascadeMaskBank	code	Call 01BC7390 with bank zero at BE85BF8. The first pointer is the primary sample wrapper.
+02F2F0D3	CreateSecondCascadeMaskBank	code	Call 01BC7390 with bank one at BE85CD0. Both banks share the eight level allocation recipe.
+01BC746E	SetCascadeMaskLifetime	code	Key 007B0036 spans passes 54 through 123. Request eight levels of format 23 and one layer at the 01BC74B0 root call.
+01BC74D1	PublishCascadeMaskPrimary	code	Write the primary wrapper at bank offset zero. CS123 B499 reads scene+61C8 in the opposite bank when active.
+01BC751B	SelectCascadeMaskShortRange	code	Range 09ABAB10 selects four levels for a separate alias of the eight level primary.
+01BC7558	PublishCascadeMaskShortView	code	Save the alias at bank+48. The scene copy puts this at +6210, distinct from B499 at +61C8.
+02996788	LookupClassifierAuxSample	code	Class one lookup of B6B5539D. CS123 consumes D122 as a float sampled image at USER2+110.
+029967A5	SaveClassifierAuxSampleId	code	Store AX at owner+7E for the auxiliary binding in 0643AC90.
+0643AE27	TestClassifierAuxSampleId	code	When the gated auxiliary path is active read owner+7E. A zero ID leaves the previous slot in place.
+0643AE32	ReadClassifierAuxSample	code	Read the auxiliary pointer at +270 even when null. City123 selected a null pointer on UnifiedClearRaster.
+0643AE48	PublishClassifierAuxSample	code	Store the changed pointer in context+39C0 indexed by the semantic word shifted right two. A null value clears the slot.
+085269FA	ReadClassOneImageRecord	code	Load the class one slot relative to context+12610 minus EC50. A null pointer selects a zero descriptor.
+08526A19	WriteClassOneImageDescriptor	code	Write 32 bytes including the all zero value from 085269E7 on the null branch. CS123 D122 reflects a sampled image.
