@@ -1,0 +1,9 @@
+[
+  {
+    "va": "0x08BBCA15",
+    "role": "Retire the joined renderer worker's companion and primary contexts before the scheduler clears its record.",
+    "inputs": "R14 points to the scheduler record at 0x0E6B6530 plus the worker ordinal times 64. The ordinal is saved at [RBP-0x58]. The two guest context slots must be empty because the native worker pool owns the contexts.",
+    "outputs": "Removes the matching detached worker, releases the companion then the primary outside the pool lock, and resumes at 0x08BBCA6C to clear both slots and advance the loop. A mismatched or still active worker stops teardown before release.",
+    "source": "crates/skylinevice-arena-host/src/startup_output.rs"
+  }
+]

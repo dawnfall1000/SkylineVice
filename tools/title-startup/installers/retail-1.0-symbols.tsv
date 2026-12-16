@@ -7263,6 +7263,8 @@ Row180HairGlobalBuffersAnchorsAnchor69	site	0x08b89728	16	48890509cfae0564488b04
 Row180HairGlobalBuffersAnchorsAnchor70	site	0x08b89755	16	4883f8ff745248833d35058601007405	tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py:168 (0x08B89755 ELF VA)
 Row180HairGlobalBuffersAnchorsAnchor71	site	0x08b89773	16	8b8010ffffffa8067409488b0544bcc3	tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py:169 (0x08B89773 ELF VA)
 RawviewPoolAnchorsAnchor70	site	0x08bb9c39	16	e8b2e079f8498b86a00000004885c074	tools/title-startup/installers/prim/attach_ps5_rawview_pool.py:109 (0x08BB9C39 ELF VA)
+ReadRetailModeZeroCompanionForRetirement	site	0x08bbca15	16	498b7e304885ff7405e85da197ff498b	tools/title-startup/installers/abi/attach_ps5_arena.py: after worker join, before either legacy destructor
+ResetJoinedModeZeroRecord	site	0x08bbca6c	16	488b4da88b05aa9aaf054c89fbc5f857	tools/title-startup/installers/abi/attach_ps5_arena.py: original record clear and loop continuation
 ReadRetailModeZeroPrimaryForRetirement	site	0x08bbca23	16	498b5e284c8d25029baf054c8d2dbb82	tools/title-startup/installers/abi/attach_ps5_arena.py:5245 (0x08BCCA23 PE RVA); IDA-Names-PS5-Retail.md
 AttachRetailModeZeroWorkerChild	site	0x08bbcfb3	16	418a47383c010f855871000048bb0000	tools/title-startup/installers/abi/attach_ps5_arena.py:2346 (0x08BCCFB3 PE RVA); IDA-Names-PS5-Retail.md
 ArenaAttachSite374	site	0x08bbcfbf	16	48bb00000000ffffffff4c8d25104c81	tools/title-startup/installers/abi/attach_ps5_arena.py:2353 (0x08BCCFBF PE RVA)

@@ -796,6 +796,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + THIRD_FINISH_EXPORTS  # U2 world-frame end owners at 06F70AF5 / 06F70B41; append only
         + TEXTURE_SLOT_FINALIZE
         + (b"skylinevice_mainview_rt_access",)
+        + (b"skylinevice_retire_regular_context",)
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4962,7 +4963,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("ReadRetailAnimImgFilterFirstSemanticForBind"), bytes.fromhex("0fb70d4b571105")),  # legacy AnimImgFilter semantic binding
         (pe_sym("GuardRetailModeZeroWorkerJobBeforeContextUse"), bytes.fromhex("803dfee9bf0501")),  # dequeued mode-zero job
         (pe_sym("ReadRetailModeZeroPrimaryForPartialCleanup"), bytes.fromhex("498b5e28488bb3d8900400")),  # legacy partial-start cleanup
-        (pe_sym("ReadRetailModeZeroPrimaryForRetirement"), bytes.fromhex("498b5e28")),  # legacy post-join context teardown
+        # The paired worker teardown is installed after the storage bridges.
         # r54-q1: 0114CCEE (alternate post-clear camera) is a native thunk in
         # installers/frame/attach_ps5_regular_alias_camera.py.
         (pe_sym("CompositeRetailAlternateRegularSource"), bytes.fromhex("e8e716e201")),  # alternate regular compositor
@@ -5118,6 +5119,34 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # The AA banks can reuse a prior R12 backing. Its cleanup cut is installed last.
     _verify_shared_owners(read_instructions, _AA_ANCHORS, _AA_CUTS, shared_jumps,
                           range(scene_code_rva, scene_code_rva + len(scene_code)))
+
+    # The scheduler has joined this child and recycled both events. Replace
+    # only destruction of the paired contexts owned by the reservation bridge.
+    # Preserve the title's slot clear, count reload and next-iteration branch.
+    site = pe_sym("ReadRetailModeZeroCompanionForRetirement")
+    resume = pe_sym("ResetJoinedModeZeroRecord")
+    primary = pe_sym("ReadRetailModeZeroPrimaryForRetirement")
+    original = read_instructions(site, resume - site)
+    if (primary != site + 14 or hashlib.sha256(original).hexdigest() !=
+            "e477f6e6024e4e5724bf3459412211a90ab36484641e26a26684fdbfcaf93967"
+            or hashlib.sha256(read_instructions(resume, 39)).hexdigest() !=
+            "a0268b67d3e2a4c747e55651100758513c145e450779d2cc9f705df37b552984"):
+        raise ValueError("Unexpected post-join mode-zero teardown")
+    thunk = scene_code_rva + len(scene_code)
+    # SysV call boundary immediately after 08BBCA10. R14 is the record.
+    code = bytearray.fromhex("8b7da84c89f6")  # edi = [rbp-58h], rsi = r14
+    emit_rip(thunk, b"\x48\x8d\x15", 0)
+    emit_rip(thunk, b"\xff\x15", export_iat_rva(b"skylinevice_retire_regular_context"))
+    code.extend(bytes.fromhex("84c075020f0b"))
+    # Relocate the two original LEAs restoring the loop bases, then select
+    # the record's +28h pair for the original 16-byte zero store.
+    for offset in (0x12, 0x19):
+        target = site + offset + 7 + struct.unpack_from("<i", original, offset + 3)[0]
+        emit_rip(thunk, original[offset:offset + 3], target)
+    code.extend(bytes.fromhex("4983c628"))
+    jump(thunk, resume)
+    scene_code.extend(code)
+    app_retarget(site, original[:7].hex(), thunk, b"\xe9")
 
     raw_size = align_up(len(payload), file_align)
     data.extend(bytes(raw - len(data)))

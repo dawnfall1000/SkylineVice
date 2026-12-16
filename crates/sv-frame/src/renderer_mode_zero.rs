@@ -313,7 +313,25 @@ impl ModeZeroWorkerPool {
         Ok(())
     }
 
-    /// Call from the shutdown owner after the original join. Destroy a returned
+    /// The original join owner has the slot and record, while the child's
+    /// incarnation key has already left TLS. Resolve it from the live slot.
+    pub fn retire_record_after_join(
+        &mut self,
+        ordinal: u32,
+        record: NonZeroUsize,
+    ) -> Result<[Option<FrameCommands>; 2]> {
+        let key = self
+            .workers
+            .get(ordinal as usize)
+            .context("mode-zero worker index out of range")?
+            .as_ref()
+            .context("mode-zero worker reservation missing")?
+            .key;
+        ensure!(key.record == record, "mode-zero retirement record mismatch");
+        self.retire_after_join(key)
+    }
+
+    /// Call from the shutdown owner after the original join. Destroy returned
     /// recorders outside the pool lock in companion then primary order, after
     /// fulfilling queue dependencies. FrameCommands drains its real fences.
     pub fn retire_after_join(
@@ -412,6 +430,34 @@ mod tests {
         assert_ne!(first, second);
         assert!(pool.cancel_unlaunched(first).is_err());
         pool.cancel_unlaunched(second).unwrap();
+    }
+
+    #[test]
+    fn joined_record_retires_only_the_matching_detached_worker_once() {
+        for mode in [0, 1] {
+            let record = address(0x10c0);
+            let mut pool = ModeZeroWorkerPool::new(address(0x1000));
+            let key = pool.reserve_mode(3, record, mode).unwrap();
+            assert!(pool.retire_record_after_join(3, record).is_err());
+            let mut pool = thread::spawn(move || {
+                assert_eq!(pool.attach(3, record).unwrap(), key);
+                assert!(pool.retire_record_after_join(3, record).is_err());
+                pool.detach(key).unwrap();
+                pool
+            })
+            .join()
+            .unwrap();
+
+            assert!(pool.retire_record_after_join(4, record).is_err());
+            assert!(pool.retire_record_after_join(2, record).is_err());
+            assert!(pool.retire_record_after_join(3, address(0x1080)).is_err());
+            let commands = pool.retire_record_after_join(3, record).unwrap();
+            assert!(commands.iter().all(Option::is_none));
+            assert!(pool.retire_record_after_join(3, record).is_err());
+            let next = pool.reserve_mode(3, record, mode).unwrap();
+            assert_ne!(key, next);
+            pool.cancel_unlaunched(next).unwrap();
+        }
     }
 
     #[test]

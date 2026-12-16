@@ -39020,6 +39020,70 @@
         va: "0x06489390"
   evidence:
     level: unreviewed
+- id: site.load-primary-water-view-for-construction
+  name: LoadPrimaryWaterViewForConstruction
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x06486730"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0648943A"
+  evidence:
+    level: unreviewed
+- id: site.select-primary-water-view-pass-key
+  name: SelectPrimaryWaterViewPassKey
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x06486730"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06489446"
+  evidence:
+    level: unreviewed
+- id: site.construct-primary-water-view
+  name: ConstructPrimaryWaterView
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x06486730"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0648955A"
+  evidence:
+    level: unreviewed
+- id: site.initialize-secondary-water-view-pass-key
+  name: InitializeSecondaryWaterViewPassKey
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x06486730"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0648960C"
+  evidence:
+    level: unreviewed
 - id: fn.water-grid-static-init-globals
   name: WaterGrid_StaticInitGlobals
   kind: function
@@ -43460,6 +43524,38 @@
     addresses:
       ps5-1.00:
         va: "0x0650D3EB"
+  evidence:
+    level: unreviewed
+- id: site.setup-primary-water-view-resources
+  name: SetupPrimaryWaterViewResources
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0650C910"
+    id: world.water-setup
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0650DA4B"
+  evidence:
+    level: unreviewed
+- id: site.setup-secondary-water-view-resources
+  name: SetupSecondaryWaterViewResources
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0650C910"
+    id: world.water-setup
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0650DA71"
   evidence:
     level: unreviewed
 - id: site.publish-water-grid-sample-semantic-id
@@ -59100,6 +59196,22 @@
         va: "0x08BBC850"
   evidence:
     level: unreviewed
+- id: site.select-worker-record-for-shutdown
+  name: SelectWorkerRecordForShutdown
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBC850"
+    id: fn.stop-mode-zero-worker-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BBC897"
+  evidence:
+    level: unreviewed
 - id: site.clear-mode-zero-worker-active-for-shutdown
   name: ClearModeZeroWorkerActiveForShutdown
   aliases:
@@ -59136,6 +59248,22 @@
         va: "0x08BBCA15"
   evidence:
     level: unreviewed
+- id: site.destroy-joined-worker-companion
+  name: DestroyJoinedWorkerCompanion
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBC850"
+    id: fn.stop-mode-zero-worker-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BBCA1E"
+  evidence:
+    level: unreviewed
 - id: site.read-mode-zero-primary-for-retirement
   name: ReadModeZeroPrimaryForRetirement
   aliases:
@@ -59152,6 +59280,22 @@
     addresses:
       ps5-1.00:
         va: "0x08BBCA23"
+  evidence:
+    level: unreviewed
+- id: site.reset-joined-mode-zero-record
+  name: ResetJoinedModeZeroRecord
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBC850"
+    id: fn.stop-mode-zero-worker-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BBCA6C"
   evidence:
     level: unreviewed
 - id: site.clear-mode-zero-worker-context-pointers

@@ -1138,3 +1138,9 @@ City168 stage SHA-256 e135fca06af4e2626c09813e19804a2d6666f077d08e16fc6efd2db591
 ## City169 job 15 state
 
 The dispatcher exposes the worker TLS via the frame-graph facade. Job 15 enters thread_render_state only when native post is selected and no block is installed. It keeps any existing block so pass selection and cached state survive. This implements the missing job-local state for the 062B3627 copy. Camera activation, viewport and other omitted hooks remain separate. The 1,800 second boot keeps the diagnostic caster exclusions and ten requested capture times.
+
+## City170 worker retirement
+
+The job 15 state scope now reaches the raster preparation step. City169 recorded the BlurFilters registration at startup with 49 techniques and passes, but the live lookup at the private seed requests a different owner. No first-copy recording was returned.
+
+City170 stage SHA-256 63266225c98ac2550907093e897a50105c55b0508a42e8878634eaef19b89bb7 resolves all 996 imports. The first 995 imports and old thunk prefix are unchanged. Only the seven-byte detour at 08BBCA15 and restoration of the obsolete trap at 08BBCA23 changed in the title text. The 48-byte bridge receives [RBP-58h] and R14, retires only the matching detached worker, restores the loop bases, increments R14 by 28h and rejoins 08BBCA6C. The original slot clear and count check remain. The native owner drops the companion before the primary outside the lock. Shutdown has not been observed in a live boot.

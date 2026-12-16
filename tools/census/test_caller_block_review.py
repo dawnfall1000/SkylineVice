@@ -180,9 +180,10 @@ class CallerBlockReview(unittest.TestCase):
 
         sites = reviewed(self.rs)
         self.assertIsInstance(sites, frozenset)
-        self.assertEqual(len(sites), 101)
+        self.assertEqual(len(sites), 102)
         self.assertEqual(sites, {site for _, site in keyed_buffer.caller_sites()})
         for group, points in (
+            ({0x062C7AAC}, [0x45, 0x0A3EBC40, 0x06489446, 0x040D2E83, 0x0648960C, 0x0650DA5C, 0x062C79ED]),
             (set(keyed_buffer.SR_SITES), [0x06326C43, 0x06326D29, 0x06327819, 0x063289F2, 0x06328F62]),
             ({0x041FE703, 0x041FE8A3}, [0x041FE633, 0x041FE6C5]),
             ({0x0386E670, 0x0386E6C9}, [0x0386E5AB, 0x0386E618, 0x0386E638, 0x0386E6B0]),
@@ -273,9 +274,29 @@ class CallerBlockReview(unittest.TestCase):
             return release_blocks.reviewed_blocks(self.base_hash, self.stage_hash, self.rb, read, self.section, root)
 
         self.assertTrue(census.inside_console_storage_cut(0x00C95770, self.rb, self.rs, self.section))
-        self.assertEqual(blocks(self.rs), {0x064DAA70: {0x064DFECD, 0x064DFF3C}, 0x03E934C0: {0x03E93566}})
+        self.assertEqual(blocks(self.rs), {
+            0x064DAA70: {0x064DFECD, 0x064DFF3C}, 0x03E934C0: {0x03E93566},
+            0x08BBC850: {0x08BBCA1E},
+        })
+        worker = release_blocks.WORKER
+        code = self.rs(worker, 48)
+        self.assertEqual(code[:6], bytes.fromhex("8b7da84c89f6"))
+        self.assertEqual(code[13:15], bytes.fromhex("ff15"))
+        self.assertEqual(self.imports[worker + 19 + struct.unpack_from("<i", code, 15)[0]],
+                         b"skylinevice_retire_regular_context")
+        self.assertEqual(code[19:25], bytes.fromhex("84c075020f0b"))
+        for pos, original in ((25, 0x08BBCA27), (32, 0x08BBCA2E)):
+            old = self.rb(original + SHIFT, 7)
+            self.assertEqual(code[pos:pos + 3], old[:3])
+            self.assertEqual(worker + pos + struct.unpack_from("<i", code, pos + 3)[0],
+                             original + SHIFT + struct.unpack_from("<i", old, 3)[0])
+        self.assertEqual(code[39:44], bytes.fromhex("4983c628e9"))
+        self.assertEqual(worker + 48 + struct.unpack_from("<i", code, 44)[0], 0x08BBCA6C + SHIFT)
         self.assertNotIn(0x064DAA70, blocks(self.rs, False))
         for point, owner, site in (
+            (worker + 15, 0x08BBC850, 0x08BBCA1E),
+            (0x08BBCA15 + SHIFT, 0x08BBC850, 0x08BBCA1E),
+            (0x08BBCA6C + SHIFT, 0x08BBC850, 0x08BBCA1E),
             (0x0FFD1D8D, 0x064DAA70, 0x064DFECD),
             (0x0FFD231B, 0x064DAA70, 0x064DFF3C),
             (0x10043686, 0x03E934C0, 0x03E93566),

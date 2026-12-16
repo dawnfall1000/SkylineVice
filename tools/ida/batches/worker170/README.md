@@ -1,0 +1,3 @@
+# Joined worker context retirement
+
+All six [sites](../../../../docs/engine/boundary-coverage/live-anykyty/worker170-names.tsv) passed trial and reopen. A full drive interrupted copying the verified private database into the canonical directory. The old database still matched its pre-batch backup. Publication resumed from the already reopened private copy, verifying both hashes under the writer lock before replacement. The intermediate pre-reopen hash is unavailable. The final hash, three renames and six comments were verified. Eight query copies and one pseudo-C body were refreshed. Zword revision 131.

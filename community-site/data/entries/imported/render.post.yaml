@@ -8374,6 +8374,38 @@
         va: "0x062C7830"
   evidence:
     level: unreviewed
+- id: site.load-water-view-buffer-pass-key
+  name: LoadWaterViewBufferPassKey
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062C7830"
+    id: fn.water-view-setup-062-c7830
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062C79ED"
+  evidence:
+    level: unreviewed
+- id: site.create-water-view-keyed-buffer
+  name: CreateWaterViewKeyedBuffer
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062C7830"
+    id: fn.water-view-setup-062-c7830
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062C7AAC"
+  evidence:
+    level: unreviewed
 - id: fn.release-underwater-mask-views
   name: ReleaseUnderwaterMaskViews
   kind: function

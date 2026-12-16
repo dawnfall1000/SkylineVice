@@ -338495,13 +338495,16 @@ va	kind	text
 08BBB75D	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 08BBC73E	line_rpt	call libkernel/libkernel sceKernelDeleteSema, NID R1Jvn8bSCW8, target ELF VA 0x8f67610
 08BBC861	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+08BBC897	line_rpt	worker170 [4ca091c1cfdc:2] | RCX is the zero-based worker ordinal. Save it at RBP minus 58h and compute a 40h stride for the record bank 0E6B6530.
 08BBC8A5	line_rpt	ClearRetailModeZeroWorkerActiveForShutdown. Static shutdown clears the child active byte before enqueuing a null sentinel.
 08BBC95B	line_rpt	call libkernel/libkernel sceKernelSetEventFlag, NID IOnSvHzqu6A, target ELF VA 0x8f677d0\nSignalRetailModeZeroWorkerShutdownRequest. Static shutdown wakes the child using the original request event.
-08BBC965	line_rpt	call libkernel/libkernel scePthreadJoin, NID onNY9Byn-W8, target ELF VA 0x8f67750\nJoinRetailModeZeroWorkerChild. Static shutdown joins the real child before its owning contexts retire.
+08BBC965	line_rpt	call libkernel/libkernel scePthreadJoin, NID onNY9Byn-W8, target ELF VA 0x8f67750\nJoinRetailModeZeroWorkerChild. Static shutdown joins the real child before its owning contexts retire.\nworker170 [4ca091c1cfdc:3] Role/alias: JoinModeZeroWorkerBeforeRetirement. | Join the child before recycling its two events and retiring the renderer contexts at 08BBCA15.
 08BBC97D	line_rpt	call libkernel/libkernel sceKernelPollEventFlag, NID 9lvj5DjHZiA, target ELF VA 0x8f677c0
 08BBC9D1	line_rpt	call libkernel/libkernel sceKernelPollEventFlag, NID 9lvj5DjHZiA, target ELF VA 0x8f677c0
-08BBCA15	line_rpt	ReadRetailModeZeroCompanionForRetirement. Static post-join release checks and destroys companion before primary.
-08BBCA23	line_rpt	ReadRetailModeZeroPrimaryForRetirement. Static post-join release dereferences the old primary. Native resource retirement follows actual GPU completion. This legacy access remains guarded.
+08BBCA15	line_rpt	ReadRetailModeZeroCompanionForRetirement. Static post-join release checks and destroys companion before primary.\nworker170 [4ca091c1cfdc:4] | R14 is the joined record, ordinal at RBP minus 58h. The native worker pool removes only a matching detached worker. Companion retires before primary outside the pool lock.
+08BBCA1E	line_rpt	worker170 [4ca091c1cfdc:5] | Conditional stock destruction of the context at record plus 30h. Native ownership at 08BBCA15 supersedes both stock destructors.
+08BBCA23	line_rpt	ReadRetailModeZeroPrimaryForRetirement. Static post-join release dereferences the old primary. Native resource retirement follows actual GPU completion. This legacy access remains guarded.\nworker170 [4ca091c1cfdc:6] | Legacy primary at record plus 28h. The native owner at 08BBCA15 restores loop bases R12 and R13 and advances R14 by 28h.
+08BBCA6C	line_rpt	worker170 [4ca091c1cfdc:7] | Reload ordinal and count. The 16-byte store at 08BBCA7D clears both guest context slots before the loop continues.
 08BBCA7D	line_rpt	ClearRetailModeZeroWorkerContextPointers. Static post-join release clears the primary and companion record pointers after destruction.
 08BBCAEE	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 08BBCB8B	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840

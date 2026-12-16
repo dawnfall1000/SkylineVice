@@ -1,0 +1,7 @@
+va	name	kind	comment
+08BBC897	SelectWorkerRecordForShutdown	code	RCX is the zero-based worker ordinal. Save it at RBP minus 58h and compute a 40h stride for the record bank 0E6B6530.
+08BBC965	JoinModeZeroWorkerBeforeRetirement	code	Join the child before recycling its two events and retiring the renderer contexts at 08BBCA15.
+08BBCA15	ReadRetailModeZeroCompanionForRetirement	code	R14 is the joined record, ordinal at RBP minus 58h. The native worker pool removes only a matching detached worker. Companion retires before primary outside the pool lock.
+08BBCA1E	DestroyJoinedWorkerCompanion	code	Conditional stock destruction of the context at record plus 30h. Native ownership at 08BBCA15 supersedes both stock destructors.
+08BBCA23	ReadRetailModeZeroPrimaryForRetirement	code	Legacy primary at record plus 28h. The native owner at 08BBCA15 restores loop bases R12 and R13 and advances R14 by 28h.
+08BBCA6C	ResetJoinedModeZeroRecord	code	Reload ordinal and count. The 16-byte store at 08BBCA7D clears both guest context slots before the loop continues.

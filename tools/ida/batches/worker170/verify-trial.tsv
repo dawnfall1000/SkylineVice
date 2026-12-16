@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+08BBC897	SelectWorkerRecordForShutdown	08BBC897	ELF_BYTES_MATCH	PASS
+08BBC965	call_scePthreadJoin_8bbc965	08BBC965	ELF_BYTES_MATCH	PASS
+08BBCA15	ReadRetailModeZeroCompanionForRetirement	08BBCA15	ELF_BYTES_MATCH	PASS
+08BBCA1E	DestroyJoinedWorkerCompanion	08BBCA1E	ELF_BYTES_MATCH	PASS
+08BBCA23	ReadRetailModeZeroPrimaryForRetirement	08BBCA23	ELF_BYTES_MATCH	PASS
+08BBCA6C	ResetJoinedModeZeroRecord	08BBCA6C	ELF_BYTES_MATCH	PASS

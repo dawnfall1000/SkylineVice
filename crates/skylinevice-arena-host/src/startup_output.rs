@@ -2720,6 +2720,47 @@ pub extern "sysv64" fn skylinevice_detach_regular_context() -> bool {
     })
 }
 
+/// 08BBCA15 follows the title's worker join. The reservation at 08BD1488
+/// leaves both guest renderer lanes empty and the pool owns their commands.
+///
+/// # Safety
+/// The shutdown owner supplies the live mapped image and the joined worker's
+/// scheduler record. The record bank stays mapped through this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_retire_regular_context(
+    ordinal: u32,
+    record: usize,
+    image: *const u8,
+) -> bool {
+    effect_bridge("regular mode-zero context retire", || {
+        let record = NonZeroUsize::new(record).context("missing title scheduler record")?;
+        ensure!(!image.is_null() && ordinal < 4, "unexpected title scheduler slot");
+        let slot = unsafe {
+            image.add(sv_core::sym!("OutputSkylineviceReserveRegularContextImageOperand8")
+                + 0x10000 + ordinal as usize * 0x40)
+        };
+        ensure!(slot.addr() == record.get(), "unexpected title scheduler record {record:#x} for slot {ordinal}");
+        for offset in [0x28, 0x30] {
+            let legacy = unsafe { slot.add(offset).cast::<usize>().read_unaligned() };
+            ensure!(
+                legacy == 0,
+                "cannot retire legacy regular renderer context {legacy:#x} at {record:#x}+{offset:#x}"
+            );
+        }
+        let [companion, primary] = {
+            let mut pool = REGULAR_CONTEXT_POOL.lock()
+                .map_err(|_| anyhow::anyhow!("regular context pool lock poisoned"))?;
+            pool.as_mut().context("missing reserved context pool")?
+                .retire_record_after_join(ordinal, record)?
+        };
+        // FrameCommands can wait on real fences. Release the pool lock first.
+        drop(companion);
+        drop(primary);
+        eprintln!("SkylineVice retired regular renderer context {ordinal} after join for record {record:#x}");
+        Ok(())
+    })
+}
+
 /// # Safety
 /// The pinned producer supplies its live description, usage and initial
 /// publication. The stage installs this call only at the checked owner sites.

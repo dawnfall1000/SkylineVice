@@ -1,0 +1,132 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "fa0b57ead0a08a23073071c05a08e85f7b3b7d59",
+  "sources": {
+    "4ca091c1cfdc": [
+      "docs/engine/boundary-coverage/live-anykyty/worker170-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "08BBC897",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 146540695,
+      "stock": "4989ce4c89ef48894da849c1e60643c6",
+      "requests": [
+        {
+          "name": "SelectWorkerRecordForShutdown",
+          "comment": "RCX is the zero-based worker ordinal. Save it at RBP minus 58h and compute a 40h stride for the record bank 0E6B6530.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4ca091c1cfdc:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08BBC965",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 146540901,
+      "stock": "e8e6ad3a004d8b6e08be01000000ba21",
+      "requests": [
+        {
+          "name": "JoinModeZeroWorkerBeforeRetirement",
+          "comment": "Join the child before recycling its two events and retiring the renderer contexts at 08BBCA15.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4ca091c1cfdc:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08BBCA15",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 146541077,
+      "stock": "498b7e304885ff7405e85da197ff498b",
+      "requests": [
+        {
+          "name": "ReadRetailModeZeroCompanionForRetirement",
+          "comment": "R14 is the joined record, ordinal at RBP minus 58h. The native worker pool removes only a matching detached worker. Companion retires before primary outside the pool lock.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4ca091c1cfdc:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08BBCA1E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 146541086,
+      "stock": "e85da197ff498b5e284c8d25029baf05",
+      "requests": [
+        {
+          "name": "DestroyJoinedWorkerCompanion",
+          "comment": "Conditional stock destruction of the context at record plus 30h. Native ownership at 08BBCA15 supersedes both stock destructors.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4ca091c1cfdc:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08BBCA23",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 146541091,
+      "stock": "498b5e284c8d25029baf054c8d2dbb82",
+      "requests": [
+        {
+          "name": "ReadRetailModeZeroPrimaryForRetirement",
+          "comment": "Legacy primary at record plus 28h. The native owner at 08BBCA15 restores loop bases R12 and R13 and advances R14 by 28h.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4ca091c1cfdc:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08BBCA6C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 146541164,
+      "stock": "488b4da88b05aa9aaf054c89fbc5f857",
+      "requests": [
+        {
+          "name": "ResetJoinedModeZeroRecord",
+          "comment": "Reload ordinal and count. The 16-byte store at 08BBCA7D clears both guest context slots before the loop continues.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "4ca091c1cfdc:7"
+          ]
+        }
+      ]
+    }
+  ]
+}
