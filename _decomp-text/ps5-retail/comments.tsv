@@ -167138,6 +167138,7 @@ va	kind	text
 040D2D4F	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 040D2DA2	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 040D2DAB	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
+040D2E83	line_rpt	water169 [a00507b0c744:5] | Store EDX in object plus F0. Primary instance 0BF68FF0 receives 00430042 from 06489446.
 040D32F1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 040D341B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 040D348A	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -233705,7 +233706,8 @@ va	kind	text
 062C6161	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 062C7830	line_rpt	r35-r41: Inference (r43-j3): water-subtree function with two 025D58D0 grid roots (062C7A37, 062C7B1F), each viewed by 0135DB40; both returns admitted in grid roots. [ida-queue-r43-j3.json]
 062C7841	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
-062C7AAC	line_rpt	r66 [r62-w2-15] w2-15: keyed buffer root, key [obj+F0h]=0x430042 (040D2E83; 0648960C); keyedtarget BUFFER_RETURNS 062C7AB1; alias 062C7ADA takes the raw-view late arm.
+062C79ED	line_rpt	water169 [a00507b0c744:9] | Preserve the F0 key in R12 across typed grid allocation and view creation.
+062C7AAC	line_rpt	r66 [r62-w2-15] w2-15: keyed buffer root, key [obj+F0h]=0x430042 (040D2E83; 0648960C); keyedtarget BUFFER_RETURNS 062C7AB1; alias 062C7ADA takes the raw-view late arm.\nwater169 [a00507b0c744:10] | The two direct callers supply objects initialized with pass key 00430042. Stride 2Ch. Return 062C7AB1 reaches the native keyed buffer admission.
 062C7B53	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062C7C9A	line_rpt	call libc/libc __cxa_thread_atexit, NID BKSCW2bCACA, target ELF VA 0x8f66870
 062C7CDA	line_rpt	call libc/libc __cxa_thread_atexit, NID BKSCW2bCACA, target ELF VA 0x8f66870
@@ -236785,6 +236787,10 @@ va	kind	text
 0648839F	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 064892E0	line_rpt	world66x [199465fd600f:6] | Address of the water object at 0BF63EE0 remains RDI up to 06489390.
 06489390	line_rpt	world66x [199465fd600f:7] | Call 062D5EE0 before the row 181 renderer initialization.
+0648943A	line_rpt	water169 [a00507b0c744:2] | The bootstrap referenced by 0A3EBC40 initializes 0BF68FF0 before the water callback uses it.
+06489446	line_rpt	water169 [a00507b0c744:3] | EDX supplies the packed 00430042 interval to 040D2DD0.
+0648955A	line_rpt	water169 [a00507b0c744:4] | The constructor writes EDX into the water object at offset F0.
+0648960C	line_rpt	water169 [a00507b0c744:6] | Immediate 00430042 into 0BF69430, the F0 field of secondary object 0BF69340.
 06489A11	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06489ADC	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 06489AE3	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -238048,6 +238054,8 @@ va	kind	text
 0650D3B5	line_rpt	world71e [20d297c3e5e2:4] | Pass address BF68958 and hash A53B890A to 02F38DC0 with lanes 2 and 1. Early job 0249AEB2 to billboard wait 01350927.
 0650D3D0	line_rpt	world71e [20d297c3e5e2:5] | Pass address BF68960 and hash 978CC0FF to 02F38DC0 with lanes 1 and 2. Graphics release to compute wait in job 82.
 0650D3EB	line_rpt	world71e [20d297c3e5e2:6] | Pass address BF68968 and hash 4D3C273F to 02F38DC0 with lanes 2 and 1. Job 82 release to main view.
+0650DA4B	line_rpt	water169 [a00507b0c744:7] | RDI names primary water view 0BF68FF0. ESI is 1DB0h and EDX is one.
+0650DA71	line_rpt	water169 [a00507b0c744:8] | RDI names secondary water view 0BF69340. ESI is 20h and EDX is zero.
 0650DE02	line_rpt	world72zj [497e4f9a7344:6] | Stores 0299ADE0 result for class zero hash 759CFE6F at 0BF68FE8. Mounted B447.
 0650DE21	line_rpt	opticalrows [28479a2892ce:7] | Class zero lookup of 15488D3D at 0650DE2F. Word stored at BF695F4 for the water image reader at 0093291A. City90 CS289 requested B395 at USER0+FE0.
 0650E095	line_rpt	call libc/libc strlen, NID j4ViWNHEgww, target ELF VA 0x8f66580

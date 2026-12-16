@@ -158,7 +158,28 @@ def reviewed_sites(base_hash, stage_hash, rb, rs, section_at):
            == "55e2ccaebcbf613145cc0943a8325e5656719de5b0db2018786056a9bc5ff0b5"
            for read in (rb, rs)):
         sites.update(SR_SITES)
+    if all(water_key_installed(read) for read in (rb, rs)):
+        sites.add(0x062C7AAC)
     return frozenset(sites)
+
+
+def water_key_installed(read):
+    """Both water objects have pass key 00430042 after title startup.
+
+    Pin the descending constructor list through the initializer, both
+    writers and the direct calls. See test_water_buffer_key.py.
+    """
+    for start, end, digest in (
+        (0x45, 0x6B, "ed0a89f029f7f62079ac86d01e5b67daf4b48945c474d458cee104a8dbc4920f"),
+        (0x0A3EBC40, 0x0A3ED968, "40c673d9f0a407cb016db49e97b4e77c73470c51b54e33d6202e1bab143aa80f"),
+        (0x06486730, 0x06489633, "484e910949b3473e2203463c07e601d9274586012d23507ffa7df481c7e37e5b"),
+        (0x040D2DD0, 0x040D2E89, "8d36e0aee0d7ad8b0798f6e3818a0f2e6ab40295b92981c7beb05bf9e70cefba"),
+        (0x0650DA33, 0x0650DA76, "3c351009cbe340ca54eb27248521dc30efff3aa8edfe432b2e374d0b74ee32f2"),
+        (0x062C7830, 0x062C7AB1, "95f6ab690f2e27d5f77c174b52ef59df0211d8569c1bdbd62cd067ebca73b6e7"),
+    ):
+        if hashlib.sha256(read(start + SHIFT, end - start)).hexdigest() != digest:
+            return False
+    return True
 
 
 SR_ENTRY = 0x063263F0
@@ -189,6 +210,7 @@ def caller_sites():
     yield 0x0386E620, 0x0386E6C9
     yield 0x040B98F0, 0x040B9A21
     yield 0x040B98F0, 0x040B9BD7
+    yield 0x062C7830, 0x062C7AAC
 
 
 def forwarded_keys(rb, rs):

@@ -1,0 +1,10 @@
+va	name	kind	comment
+0648943A	LoadPrimaryWaterViewForConstruction	code	The bootstrap referenced by 0A3EBC40 initializes 0BF68FF0 before the water callback uses it.
+06489446	SelectPrimaryWaterViewPassKey	code	EDX supplies the packed 00430042 interval to 040D2DD0.
+0648955A	ConstructPrimaryWaterView	code	The constructor writes EDX into the water object at offset F0.
+040D2E83	StoreWaterViewBufferPassKey	code	Store EDX in object plus F0. Primary instance 0BF68FF0 receives 00430042 from 06489446.
+0648960C	InitializeSecondaryWaterViewPassKey	code	Immediate 00430042 into 0BF69430, the F0 field of secondary object 0BF69340.
+0650DA4B	SetupPrimaryWaterViewResources	code	RDI names primary water view 0BF68FF0. ESI is 1DB0h and EDX is one.
+0650DA71	SetupSecondaryWaterViewResources	code	RDI names secondary water view 0BF69340. ESI is 20h and EDX is zero.
+062C79ED	LoadWaterViewBufferPassKey	code	Preserve the F0 key in R12 across typed grid allocation and view creation.
+062C7AAC	CreateWaterViewKeyedBuffer	code	The two direct callers supply objects initialized with pass key 00430042. Stride 2Ch. Return 062C7AB1 reaches the native keyed buffer admission.

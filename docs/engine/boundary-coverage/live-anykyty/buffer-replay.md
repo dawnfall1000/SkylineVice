@@ -1,5 +1,9 @@
 # Keyed transient buffer replay on PS5 1.00
 
+## City169 water objects
+
+The final computed buffer key is in the water view itself. The descending initializer loop at 45h reaches 0A3EBC40 without crossing a sentinel. Its entry 06486730 constructs 0BF68FF0 through 040D2DD0, which writes 00430042 at +F0. The direct store at 0648960C writes the same interval on 0BF69340. The two calls at 0650DA4B and 0650DA71 supply these objects. The load at 062C79ED preserves the key in R12 until 062C7AAC. The [paired-image test](../../../../tools/census/test_water_buffer_key.py) checks initialization and forwarding. This is static evidence for the pinned title, not a general claim for arbitrary object inputs or a GPU completion result.
+
 ## City168 stack keys
 
 The [C08 graph test](../../../../tools/census/test_denoising_keys.py) checks initialization and use of the five stack columns on both images. RBX is the aligned stack base. The first loop advances R13 through 0, 8 and 16 bytes, using columns 200h, 100h, 1C0h and 120h for five calls. The second loop advances R15 through the same offsets in column 140h, with the key spilled at 063289F2 to RBX+20h and reloaded on the selected branches. Every indexed low dword is nonzero. The twelve additional direct sites include these eleven calls and the lighting key saved to RBX+10h at 041FE6E3 and reloaded at 041FE883 for 041FE8A3. Both paths preserve the spill, including the staged grid and raw view redirects. Water 062C7AAC remains open because its key resides in an object initialized separately.

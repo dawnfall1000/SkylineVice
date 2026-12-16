@@ -1,0 +1,10 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+040D2E83	StoreWaterViewBufferPassKey	040D2E83	ELF_BYTES_MATCH	PASS
+062C79ED	LoadWaterViewBufferPassKey	062C79ED	ELF_BYTES_MATCH	PASS
+062C7AAC	CreateWaterViewKeyedBuffer	062C7AAC	ELF_BYTES_MATCH	PASS
+0648943A	LoadPrimaryWaterViewForConstruction	0648943A	ELF_BYTES_MATCH	PASS
+06489446	SelectPrimaryWaterViewPassKey	06489446	ELF_BYTES_MATCH	PASS
+0648955A	ConstructPrimaryWaterView	0648955A	ELF_BYTES_MATCH	PASS
+0648960C	InitializeSecondaryWaterViewPassKey	0648960C	ELF_BYTES_MATCH	PASS
+0650DA4B	SetupPrimaryWaterViewResources	0650DA4B	ELF_BYTES_MATCH	PASS
+0650DA71	SetupSecondaryWaterViewResources	0650DA71	ELF_BYTES_MATCH	PASS

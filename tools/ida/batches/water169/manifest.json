@@ -1,0 +1,192 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "fa0b57ead0a08a23073071c05a08e85f7b3b7d59",
+  "sources": {
+    "a00507b0c744": [
+      "docs/engine/boundary-coverage/live-anykyty/water169-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "040D2E83",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67989123,
+      "stock": "8997f0000000c687f800000001c5fc11",
+      "requests": [
+        {
+          "name": "StoreWaterViewBufferPassKey",
+          "comment": "Store EDX in object plus F0. Primary instance 0BF68FF0 receives 00430042 from 06489446.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a00507b0c744:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062C79ED",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103594477,
+      "stock": "4c8ba3f00000004489b3080100004488",
+      "requests": [
+        {
+          "name": "LoadWaterViewBufferPassKey",
+          "comment": "Preserve the F0 key in R12 across typed grid allocation and view creation.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a00507b0c744:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062C7AAC",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103594668,
+      "stock": "e85f415afd4883c41048898300020000",
+      "requests": [
+        {
+          "name": "CreateWaterViewKeyedBuffer",
+          "comment": "The two direct callers supply objects initialized with pass key 00430042. Stride 2Ch. Return 062C7AB1 reaches the native keyed buffer admission.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a00507b0c744:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0648943A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105436218,
+      "stock": "488d3daffbad05be3f004300ba420043",
+      "requests": [
+        {
+          "name": "LoadPrimaryWaterViewForConstruction",
+          "comment": "The bootstrap referenced by 0A3EBC40 initializes 0BF68FF0 before the water callback uses it.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a00507b0c744:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06489446",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105436230,
+      "stock": "ba420043006644893535f9ad05448935",
+      "requests": [
+        {
+          "name": "SelectPrimaryWaterViewPassKey",
+          "comment": "EDX supplies the packed 00430042 interval to 040D2DD0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a00507b0c744:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0648955A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105436506,
+      "stock": "e87198c4fd488d053aecd203c5f857c0",
+      "requests": [
+        {
+          "name": "ConstructPrimaryWaterView",
+          "comment": "The constructor writes EDX into the water object at offset F0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a00507b0c744:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0648960C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105436684,
+      "stock": "c7051afead05420043004488351bfead",
+      "requests": [
+        {
+          "name": "InitializeSecondaryWaterViewPassKey",
+          "comment": "Immediate 00430042 into 0BF69430, the F0 field of secondary object 0BF69340.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a00507b0c744:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0650DA4B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105978443,
+      "stock": "e8e09ddbffbf1081699f31f6e884d348",
+      "requests": [
+        {
+          "name": "SetupPrimaryWaterViewResources",
+          "comment": "RDI names primary water view 0BF68FF0. ESI is 1DB0h and EDX is one.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a00507b0c744:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0650DA71",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105978481,
+      "stock": "e8ba9ddbffbf532af42f31f6e85ed348",
+      "requests": [
+        {
+          "name": "SetupSecondaryWaterViewResources",
+          "comment": "RDI names secondary water view 0BF69340. ESI is 20h and EDX is zero.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "a00507b0c744:8"
+          ]
+        }
+      ]
+    }
+  ]
+}

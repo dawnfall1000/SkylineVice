@@ -1,0 +1,7 @@
+{
+  "pre": "f64b373312477e43f8cf07648b429a979641209ded568cd45104392bddc9b5a6",
+  "post_apply": "e2b4c7ad9250b4c0e3aaeb90f5488f10f33fd3d30ad0123128c996bbf98acc92",
+  "post_verify": "f61222b5c96a729b5525a5f7c702c2d93e15ec6cb6ccea3df0a1812a38074b0b",
+  "backup": "G:/sv-target-workers/ida-batches/SkylineVice-water169/retail.i64.bak-20261216-pre-water169",
+  "same_as_trial": false
+}

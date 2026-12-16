@@ -113833,6 +113833,7 @@ va	name	kind
 040D2D41	call___stack_chk_fail_40d2d41	code
 040D2D4F	call___cxa_guard_acquire_40d2d4f	code
 040D2DAB	call___cxa_guard_release_40d2dab	code
+040D2E83	StoreWaterViewBufferPassKey	code
 040D32F1	reference___stack_chk_guard_40d32f1	code
 040D341B	reference___stack_chk_guard_40d341b	code
 040D348A	call___stack_chk_fail_40d348a	code
@@ -168516,6 +168517,8 @@ va	name	kind
 062C615A	call___stack_chk_fail_62c615a	code
 062C7830	WaterViewSetup_062C7830	function
 062C7841	reference___stack_chk_guard_62c7841	code
+062C79ED	LoadWaterViewBufferPassKey	code
+062C7AAC	CreateWaterViewKeyedBuffer	code
 062C7B53	reference___stack_chk_guard_62c7b53	code
 062C7C9A	call___cxa_thread_atexit_62c7c9a	code
 062C7CDA	call___cxa_thread_atexit_62c7cda	code
@@ -171400,6 +171403,10 @@ va	name	kind
 06487C34	call_memset_6487c34	code
 064892E0	SelectStaticWaterViewSystem	code
 06489390	ConstructStaticWaterViewSystem	code
+0648943A	LoadPrimaryWaterViewForConstruction	code
+06489446	SelectPrimaryWaterViewPassKey	code
+0648955A	ConstructPrimaryWaterView	code
+0648960C	InitializeSecondaryWaterViewPassKey	code
 06489A11	reference___stack_chk_guard_6489a11	code
 06489ADC	call___stack_chk_fail_6489adc	code
 0648A3C0	WaterGrid_StaticInitGlobals	function
@@ -172445,6 +172452,8 @@ va	name	kind
 0650D3B5	RegisterWaterEarlyQueueTicket	code
 0650D3D0	RegisterWaterUpdateInputTicket	code
 0650D3EB	RegisterWaterViewEpochTicket	code
+0650DA4B	SetupPrimaryWaterViewResources	code
+0650DA71	SetupSecondaryWaterViewResources	code
 0650DE02	PublishWaterGridSampleSemanticId	code
 0650DE21	ResolveWaterRasterIndexSemantic	code
 0650E095	call_strlen_650e095	code
