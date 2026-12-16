@@ -172,6 +172,7 @@ fn copy(
             depth_wrapper_absent: true,
             sampled_alias: alias,
             constants: &constants,
+            level: None,
             taps: None,
         },
     )

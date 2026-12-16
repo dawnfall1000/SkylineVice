@@ -113,6 +113,7 @@ pub(crate) mod semantic {
     pub(crate) const BLUR_TAPS: u32 = 0xB211_E8EB;
     pub(crate) const BLUR_SOURCE: u32 = 0xCA91_60AC;
     pub(crate) const BLUR_CONSTANTS: u32 = 0x0C22_B4DD;
+    pub(crate) const BLUR_LEVEL: u32 = 0x39C1_323B;
     pub(crate) const LUMINANCE_SOURCE: u32 = 0x3F59_FD49;
     pub(crate) const EXPOSURE: u32 = 0xDAAF_2AC8;
 }
@@ -718,8 +719,8 @@ pub(crate) unsafe fn technique_rectangle(
 }
 
 /// `DrawBlurFiltersQuad 062A0980` uses the source view at `CA9160AC` and draws three
-/// vertices into `destination`. Config 48 samples only the source. Other configurations
-/// also supply the 160-byte record at `0C22B4DD` and any selected taps.
+/// vertices into `destination`. Config 48 samples only the source. Configs 25/26
+/// consume the level record in place of the ordinary 160-byte blur constants.
 pub(crate) struct BlurDrawCall<'a> {
     pub site: u32,
     pub taps: Option<super::frame_contract::BufferRef>,
@@ -728,14 +729,23 @@ pub(crate) struct BlurDrawCall<'a> {
     /// The sampled view (`sample(G) ?: C ?: sample(A)`).
     pub source: &'a TargetRef,
     pub constants: &'a [u8; 160],
+    pub level: Option<&'a [u8; 64]>,
     pub destination: &'a TargetRef,
 }
 
 fn blur_request(call: BlurDrawCall<'_>, state: RasterStateFacts) -> Result<Request> {
-    // 062A0E40 selects config 48 (DownsampleCopy, PS70). Its only
-    // non-sampler descriptor is the source texture at USER[0]+0.
-    let records = if call.technique == 0xCECA_A54F {
-        ensure!(call.taps.is_none(), "BlurFilters DownsampleCopy cannot consume taps");
+    ensure!(
+        call.taps.is_none() || matches!(call.technique, 0xA921_ABA6 | 0x26B4_8B00),
+        "BlurFilters technique {:08X} cannot consume taps", call.technique
+    );
+    let pyramid = matches!(call.technique, 0x8208_0DED | 0x411B_93C3 | 0x6BB2_8242 | 0x198D_A8A0);
+    ensure!(pyramid || call.level.is_none(), "BlurFilters technique {:08X} cannot consume a level record", call.technique);
+    let records = if pyramid {
+        // 062A324A/360A publish owner+1B4. PS47/48 read only this record and CA9160AC.
+        let level = call.level.context("MissingPublication: BlurFilters pyramid level 39C1323B")?;
+        vec![(semantic::BLUR_LEVEL, level.to_vec())]
+    } else if call.technique == 0xCECA_A54F {
+        // 062A0E40 config 48 (DownsampleCopy, PS70) samples only the source.
         Vec::new()
     } else {
         vec![(semantic::BLUR_CONSTANTS, call.constants.to_vec())]
@@ -1586,7 +1596,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn blur_request_downsample_has_only_source_while_upsample_and_raw_keep_records() -> Result<()> {
+    fn blur_request_selects_only_the_records_and_taps_consumed_by_the_technique() -> Result<()> {
         use super::super::compute::{BufferFacts, ImageFacts};
         use super::super::frame_contract::{BufferRef, PublicationKey};
         use ash::vk::Handle;
@@ -1625,9 +1635,24 @@ mod tests {
             blend: Default::default(), blend_constants: [0.; 4], viewport: Default::default(), scissor: Default::default(),
         };
         let constants = [0x5a; 160];
-        let request = |technique, taps| blur_request(BlurDrawCall {
-            site: 0x062A_0980, technique, taps, source: &source, constants: &constants, destination: &destination,
+        let draw = |technique, taps, level| blur_request(BlurDrawCall {
+            site: 0x062A_0980, technique, taps, level, source: &source, constants: &constants, destination: &destination,
         }, state);
+        let level = [0x81; 64];
+        for technique in [0x8208_0DED, 0x411B_93C3, 0x6BB2_8242, 0x198D_A8A0] {
+            let step = draw(technique, None, Some(&level))?;
+            assert_eq!(step.records, [(semantic::BLUR_LEVEL, level.to_vec())]);
+            assert_eq!(step.images.len(), 1);
+            assert_eq!(step.images[0].hash, semantic::BLUR_SOURCE);
+            assert!(step.buffers.is_empty());
+            assert!(draw(technique, None, None).is_err());
+            assert!(draw(technique, Some(taps.clone()), Some(&level)).is_err());
+        }
+        for technique in [0xCECA_A54F, 0x901E_E1A7, 0xA921_ABA6] {
+            assert!(draw(technique, None, Some(&level)).is_err());
+        }
+        assert!(draw(0x901E_E1A7, Some(taps.clone()), None).is_err());
+        let request = |technique, taps| draw(technique, taps, None);
         let copy = request(0xCECA_A54F, None)?;
         assert_eq!(copy.program.technique_hash(), 0xCECA_A54F);
         assert!(matches!(copy.vertex, Vertex::None));

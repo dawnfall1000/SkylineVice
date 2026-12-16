@@ -948,6 +948,7 @@ pub(crate) struct BlurDrawRequest<'a> {
     pub destination: &'a TargetRef,
     /// The 160 B record of this call (`062A1E52` publishes it once, before all its draws).
     pub constants: &'a [u8; 160],
+    pub level: Option<&'a [u8; 64]>,
     pub taps: Option<super::frame_contract::BufferRef>,
 }
 
@@ -1052,11 +1053,23 @@ impl BlurOps {
         if plan.steps.is_empty() {
             return Ok(BlurOutcome::NoWork);
         }
-        if plan.pyramid.is_some() {
-            missing.push(format!(
-                "SelectedShaderUnavailable: BlurFilters general pyramid at {:08X} (bank levels and the 64 B 39C1323B record have no native owner)",
-                call.site
-            ));
+        let mut levels = std::collections::BTreeMap::new();
+        if let Some((first, end)) = plan.pyramid {
+            if call.site != 0x0385_3104 || plan.draws().any(|d| !matches!(d.config, 15 | 19 | 25 | 26)) {
+                missing.push(format!(
+                    "SelectedShaderUnavailable: BlurFilters pyramid at {:08X} needs additional inputs for {:?}",
+                    call.site, plan.draws().map(|d| d.config).collect::<Vec<_>>()
+                ));
+            } else if let Ok(env) = crate::native_mainview::services::job_env() {
+                for index in i32::from(first)..end {
+                    match super::blur_level::acquire(env.image, frame, index) {
+                        Ok(views) => { levels.insert(index as u8, views); }
+                        Err(e) => missing.push(format!("blur T[{index}]: {e:#}")),
+                    }
+                }
+            } else {
+                missing.push("MissingPublication: blur pyramid job image".into());
+            }
         }
         // Programs of every planned configuration, joined against the live mount.
         let readiness = match crate::startup_output::startup_blur_effect::blur_recipe_inputs() {
@@ -1151,20 +1164,43 @@ impl BlurOps {
                 }
                 BlurStep::Draw(planned) => {
                     let (cfg, joined) = program.next().context("BlurFilters planned program count changed")?;
-                    let source = call.tuple.source()?.clone();
-                    let destination = call.tuple.d.clone().context("MissingPublication: blur tuple D")?;
-                    let alias = call.tuple.c.clone();
+                    let level_views = |i: u8| levels.get(&i).with_context(|| format!("missing blur level {i}"));
+                    let source = match planned.source {
+                        BlurSource::Tuple | BlurSource::InitialWrapper => call.tuple.source()?,
+                        BlurSource::Level(i) => level_views(i)?.sampled("blur level")?,
+                    };
+                    let destination = match planned.dest {
+                        BlurDest::D => call.tuple.d.as_ref().context("MissingPublication: blur tuple D")?,
+                        BlurDest::Wrapper => call.tuple.source()?,
+                        BlurDest::Level(i) => level_views(i)?.attachment("blur level")?,
+                    };
+                    let alias = match planned.source {
+                        BlurSource::Tuple if call.tuple.g.is_none() => call.tuple.c.as_ref(),
+                        _ => None,
+                    };
+                    let level = if let Some(i) = planned.level_record {
+                        let f = BlurSourceFacts::of(source, false);
+                        let (scalar, end) = pyramid_end(clamp_unit(s));
+                        ensure!(!source.same_range(destination), "blur level {i} would sample its destination");
+                        Some(super::blur_level::record(
+                            call.params, ash::vk::Extent2D { width: f.width, height: f.height },
+                            i, end, scalar, planned.family == 2,
+                        )?)
+                    } else {
+                        None
+                    };
                     let request = BlurDrawRequest {
                         site: call.site,
                         config: cfg,
                         program: joined,
                         family: planned.family,
                         depth_flag: planned.depth_flag,
-                        depth_wrapper_absent: matches!(call.site, 0x062B3912 | 0x062B3B67 | 0x062B3BFC | 0x062B3C95 | 0x062B3D27),
+                        depth_wrapper_absent: matches!(call.site, 0x0385_3104 | 0x062B3912 | 0x062B3B67 | 0x062B3BFC | 0x062B3C95 | 0x062B3D27),
                         fixed: if planned.alternate_blend { BlurFixedState::PassAlternateBlend } else { BlurFixedState::Pass },
-                        source: &source,
-                        sampled_alias: if call.tuple.g.is_some() { None } else { alias.as_ref() },
-                        destination: &destination,
+                        source,
+                        sampled_alias: alias,
+                        destination,
+                        level: level.as_ref(),
                         constants: &constants,
                         taps: if planned.taps { taps.clone() } else { None },
                     };

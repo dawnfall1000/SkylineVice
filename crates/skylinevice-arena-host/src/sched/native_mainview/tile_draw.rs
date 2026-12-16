@@ -337,6 +337,15 @@ fn draw(
             d.cmd_draw_indirect(cmd, indirect.buffer, indirect.offset, 1, 16);
             d.cmd_end_rendering(cmd);
         }
+        if crate::native_post::rsf_evidence::enabled() {
+            for target in targets.iter() {
+                if let NativeBinding::Image { image, view, .. } = target && image != z {
+                    crate::native_post::rsf_evidence::attachment(
+                        rec.key, cmd, *image, *view, scissor, "MV-14 tile indirect",
+                    );
+                }
+            }
+        }
         Ok(())
     })
 }

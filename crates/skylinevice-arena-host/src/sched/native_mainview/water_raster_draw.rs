@@ -331,6 +331,19 @@ impl Packet {
                 }
                 d.cmd_end_rendering(command);
             }
+            // Scene and 062DA4E7 both record motion into MRT 1 (0D6FABE0).
+            let motion = match &packet.draw {
+                Draw::Scene { .. } => Some("water scene motion indirect"),
+                Draw::Secondary { .. } => Some("water secondary motion"),
+                Draw::Direct { .. } | Draw::Grid { .. } => None,
+            };
+            if let (Some(label), Some(NativeBinding::Image { image, view, .. })) =
+                (motion, targets.get(1))
+            {
+                crate::native_post::rsf_evidence::attachment(
+                    rec.key, rec.command, *image, *view, scissor, label,
+                );
+            }
             match &packet.draw {
                 Draw::Direct { .. } => {}
                 Draw::Secondary { first, count, .. } => log_once("water-secondary-recorded", || {

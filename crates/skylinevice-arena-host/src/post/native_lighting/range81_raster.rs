@@ -353,7 +353,7 @@ pub(super) fn record(
 ) -> Result<()> {
     let command = *ctx.segment().with_context(|| format!("{label}: no job command segment"))?;
     let pushes = binder::range81_push(plan, &packet.inputs.native)?;
-    let NativeBinding::Image { view: color_view, extent: color_extent, role: ImageRole::Color, .. } = &targets.color else {
+    let NativeBinding::Image { image: color_image, view: color_view, extent: color_extent, role: ImageRole::Color, .. } = &targets.color else {
         bail!("{label}: range-81 color is not a color attachment")
     };
     let NativeBinding::Image {
@@ -418,7 +418,6 @@ pub(super) fn record(
         };
         // Input dependencies (storage written by the cull, sampled views) and alias refusal.
         water_raster_access::prepare(rec, image, &packet.inputs, plan, &[targets.color.clone(), targets.depth.clone()], args)?;
-        let NativeBinding::Image { image: color_image, .. } = &targets.color else { unreachable!() };
         chokes::drain_first_init_of(rec, image, *color_image)?;
         chokes::begin_color_image_attachment(rec, image, &targets.color)?;
         chokes::drain_first_init_of(rec, image, *depth_image)?;
@@ -473,6 +472,7 @@ pub(super) fn record(
             }
             d.cmd_end_rendering(command);
         }
+        crate::native_post::rsf_evidence::attachment(rec.key, rec.command, *color_image, *color_view, scissor, label);
         log_once(format!("{label}-recorded"), || {
             format!("{label}: recorded on {command:?} frame {:?} extent {extent:?} scissor {scissor:?}", rec.key)
         });

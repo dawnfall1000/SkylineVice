@@ -9,7 +9,7 @@ use crate::native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory, guest
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::OnceLock;
+use super::rsf_evidence;
 use sv_prim::startup_reader_chokes::Lease;
 
 pub(super) struct Source {
@@ -199,11 +199,7 @@ fn display<T: std::fmt::Display>(value: &Result<T>) -> String {
 }
 
 pub(super) fn observe(frame: &PostFrame) {
-    static ENABLED: OnceLock<bool> = OnceLock::new();
-    if !*ENABLED.get_or_init(|| {
-        std::env::var_os("SKYLINEVICE_DIAG_RSF_INPUTS").as_deref()
-            == Some(std::ffi::OsStr::new("1"))
-    }) {
+    if !rsf_evidence::enabled() {
         return;
     }
     let snapshot = ImageMemory::live().and_then(|m| capture(frame, &m, guest_tls()));
@@ -213,12 +209,19 @@ pub(super) fn observe(frame: &PostFrame) {
         });
         return;
     };
+    let draws = rsf_evidence::matching(
+        frame.frame.segment.recording,
+        [&s.colour, &s.depth, &s.motion].map(|r| r.as_ref().ok().map(|s| s.image)),
+    );
+    let mut key = DefaultHasher::new();
+    observation_key(frame.view, &s).hash(&mut key);
+    draws.map(|d| d.map(|r| r.label)).hash(&mut key);
     sv_core::startup_guard_log::observe_once(
         "RSF outer input sources",
-        observation_key(frame.view, &s),
+        key.finish(),
         || {
             format!(
-                "SkylineVice RSF PO13 {:?} view={} mode={} owner={} branch-byte={:?} render/output=[{}] seed=[{}] native-G/A=[{}] tracked-colour-depth-motion={:?} depth=[{}] motion=[{}] camera={:?} TAA2-render/reconstruction={:?} (vertical-fov-radians,projection-inverted,normalized-jitter)={:?} producer writes, output and history pending, no provider call",
+                "SkylineVice RSF PO13 {:?} view={} mode={} owner={} branch-byte={:?} render/output=[{}] seed=[{}] native-G/A=[{}] tracked-colour-depth-motion={:?} depth=[{}] motion=[{}] camera={:?} TAA2-render/reconstruction={:?} (vertical-fov-radians,projection-inverted,normalized-jitter)={:?} recorded attachments (colour,depth,motion)={:?} writes, output and history pending, no provider call",
                 frame.frame.segment,
                 frame.view,
                 display(&s.mode),
@@ -238,7 +241,8 @@ pub(super) fn observe(frame: &PostFrame) {
                     t.vertical_fov_radians,
                     t.depth_inverted,
                     t.normalized_jitter
-                ))
+                )),
+                draws.map(|d| d.map(|r| (r.label, r.command, r.view, r.scissor)))
             )
         },
     );

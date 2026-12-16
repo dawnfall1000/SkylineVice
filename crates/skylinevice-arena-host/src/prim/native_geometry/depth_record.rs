@@ -158,6 +158,12 @@ pub(super) fn record(
         }
     }
     drop(scope);
+    if let Some(plan) = batch.plans.last() {
+        crate::native_post::rsf_evidence::attachment(
+            rec.key, rec.command, *binding.image, *binding.view,
+            plan.commands.scissor, "job 65 mesh depth",
+        );
+    }
     Ok(Recorded {
         roots,
         draws,

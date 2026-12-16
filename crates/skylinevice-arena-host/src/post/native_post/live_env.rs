@@ -627,6 +627,16 @@ fn gaussian_without_depth(config: u8, family: u8, depth_wrapper_absent: bool, ta
     matches!(config, 30 | 31) && family == 2 && depth_wrapper_absent && taps_present
 }
 
+// 062A360A publishes the synthesis level. The final config 26 draw carries
+// the depth flag, but PS41 and PS48 consume only the level record and colour source.
+fn blur_without_depth(config: u8, family: u8, depth_wrapper_absent: bool, taps_present: bool, level_present: bool) -> bool {
+    if level_present {
+        matches!(config, 19 | 26) && family == 0 && depth_wrapper_absent && !taps_present
+    } else {
+        gaussian_without_depth(config, family, depth_wrapper_absent, taps_present)
+    }
+}
+
 impl BlurRaster for PostfxBlurRaster {
     fn draw(&self, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, request: &BlurDrawRequest<'_>) -> Result<()> {
         let mut misses = Vec::new();
@@ -635,7 +645,9 @@ impl BlurRaster for PostfxBlurRaster {
             Err(error) => bail!("MissingPublication: BlurFilters draw at {:08X} outside a native render job: {error:#}", request.site),
         };
         if request.depth_flag
-            && !gaussian_without_depth(request.config.config, request.family, request.depth_wrapper_absent, request.taps.is_some())
+            && !blur_without_depth(
+                request.config.config, request.family, request.depth_wrapper_absent, request.taps.is_some(), request.level.is_some(),
+            )
         {
             misses.push(format!(
                 "SelectedShaderUnavailable: BlurFilters config {} depth-aware draw (entity/depth B91F838F) has no native source",
@@ -665,6 +677,7 @@ impl BlurRaster for PostfxBlurRaster {
                         site: request.site,
                         technique: request.config.technique_hash,
                         taps: request.taps.clone(),
+                        level: request.level,
                         source,
                         constants: request.constants,
                         destination: request.destination,
@@ -700,6 +713,21 @@ pub(crate) fn install_blur_raster() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn synthesis_depth_exception_requires_only_the_fast_level_and_an_absent_wrapper() {
+        assert!(blur_without_depth(19, 0, true, false, true));
+        assert!(blur_without_depth(26, 0, true, false, true));
+        assert!(!blur_without_depth(25, 0, true, false, true));
+        assert!(!blur_without_depth(26, 2, true, false, true));
+        assert!(!blur_without_depth(26, 0, false, false, true));
+        assert!(!blur_without_depth(26, 0, true, true, true));
+        assert!(!blur_without_depth(26, 0, true, false, false));
+        for config in [30, 31] {
+            assert!(blur_without_depth(config, 2, true, true, false));
+            assert!(!blur_without_depth(config, 2, true, true, true));
+        }
+    }
 
     #[test]
     fn gaussian_depth_exception_requires_verified_config_family_absent_wrapper_and_taps() {
