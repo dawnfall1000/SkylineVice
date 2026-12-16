@@ -32,6 +32,8 @@ pub(crate) mod draw_ops;
 pub(crate) mod ambient_bank;
 pub(crate) mod eye_cap;
 pub(crate) mod gbuffer_fill_job;
+pub(crate) mod hair_tiles;
+mod hair_selection;
 pub(crate) mod lift;
 pub(crate) mod item_entry;
 pub(crate) mod inline_vertex;
@@ -160,7 +162,7 @@ pub fn native_passes() -> Vec<Arc<dyn sv_frame::frame_graph::NativePass>> {
 
 /// Render-job owners of this tier: `(job function VA, owner)`.
 pub fn native_jobs() -> Vec<(u32, Arc<dyn sv_frame::frame_graph::NativeJob>)> {
-    std::iter::once(gbuffer_fill_job::owner()).chain(opaque_list_jobs::owners()).collect()
+    [gbuffer_fill_job::owner(), hair_tiles::owner()].into_iter().chain(opaque_list_jobs::owners()).collect()
 }
 
 /// Registers [`native_jobs`] with the render-job facade (call before the first job pops).
@@ -181,7 +183,7 @@ mod tests {
         let passes = native_passes();
         assert_eq!(passes.iter().map(|p| (p.id().0, p.range())).collect::<Vec<_>>(), [("MV-05", 67)]);
         let jobs = native_jobs();
-        assert_eq!(jobs.iter().map(|j| j.0).collect::<Vec<_>>(), [0x0120_59F0, 0x011F_D3C0, 0x0120_0FF0, 0x011F_C350]);
+        assert_eq!(jobs.iter().map(|j| j.0).collect::<Vec<_>>(), [0x0120_59F0, 0x011E_9820, 0x011F_D3C0, 0x0120_0FF0, 0x011F_C350]);
     }
 
     #[test]

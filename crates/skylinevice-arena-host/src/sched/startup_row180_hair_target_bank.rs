@@ -5,6 +5,7 @@
 //! No GPU commands may reference this bank until consumers retain its generation
 //! in FrameCommands through the actual last-use receipt.
 
+use crate::startup_reader_chokes::{ImageRole, NativeBinding};
 use crate::startup_targets::StartupClear;
 use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use crate::vk_buffers::OwnedBuffer;
@@ -42,6 +43,9 @@ impl ImagePlan {
         let mut usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT;
         if self.flags == 0xa8 {
             usage |= vk::ImageUsageFlags::STORAGE;
+        }
+        if self.root == 0x30 {
+            usage |= vk::ImageUsageFlags::TRANSFER_DST;
         }
         AttachmentSpec {
             extent: vk::Extent2D {
@@ -461,6 +465,56 @@ impl LiveEntry {
 
 static LIVE: Mutex<BTreeMap<(usize, usize), LiveEntry>> = Mutex::new(BTreeMap::new());
 
+/// 0643BB28 reads BF00018 (+30) for CS123 D9865C25. Return the sampled
+/// root and its generation. The producer separately establishes contents.
+pub(crate) fn classifier_plane(image: usize) -> Result<(u64, NativeBinding)> {
+    let shell = image.checked_add(*SHELL_RVA).context("hair shell overflow")?;
+    let key = owner_key(image, shell).context("invalid classifier hair shell")?;
+    let state = LIVE.lock().map_err(|_| anyhow::anyhow!("hair owner lock poisoned"))?;
+    let entry = state.get(&key).context("missing classifier hair bank")?;
+    let target = &entry.bank()?.tiled;
+    let (owned_shell, bank) = entry.owner.native.as_ref().context("missing hair generation")?;
+    let root = &target.root;
+    let plan = target.plan;
+    let spec = root.spec;
+    let range = spec.range;
+    let device = root.device.handle();
+    ensure!(
+        *owned_shell == shell && entry.generation != 0 && device != vk::Device::null()
+            && entry.device == Some(device) && root.image != vk::Image::null()
+            && root.view != vk::ImageView::null()
+            && target.alias.as_ref().is_some_and(|alias| {
+                alias.device.handle() == device && alias.view != vk::ImageView::null()
+                    && alias.view != root.view
+            }),
+        "invalid classifier hair +30 generation {} or device", entry.generation
+    );
+    ensure!(
+        plan.root == 0x30 && plan.alias == Some(0x38) && plan.key == 0x0094_0020
+            && plan.engine_format == 0x3d && plan.option == 0x13 && plan.flags == 0xa8
+            && !plan.extent.contains(&0) && spec.extent == plan.spec().extent
+            && spec.format == vk::Format::R8_UNORM && spec.samples == vk::SampleCountFlags::TYPE_1
+            && spec.usage.contains(plan.spec().usage)
+            && range.aspect_mask == vk::ImageAspectFlags::COLOR
+            && range.base_mip_level == 0 && range.level_count == 1
+            && range.base_array_layer == 0 && range.layer_count == 1,
+        "classifier hair +30 shape {:?} {:?} {:?} {:?}", spec.format, spec.extent, spec.usage, range
+    );
+    Ok((entry.generation, NativeBinding::Image {
+        owner: "row180 hair +30",
+        role: ImageRole::Sampled,
+        image: root.image,
+        view: root.view,
+        format: spec.format,
+        extent: vk::Extent3D { width: spec.extent.width, height: spec.extent.height, depth: 1 },
+        usage: spec.usage,
+        range,
+        dimensions: (1, 1),
+        clear: None,
+        lease: bank.clone(),
+    }))
+}
+
 fn owner_key(image: usize, shell: usize) -> Option<(usize, usize)> {
     (image != 0 && image.checked_add(*SHELL_RVA) == Some(shell)).then_some((image, shell))
 }
@@ -695,8 +749,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_row180_hair_extent_bank(
                 unsafe { guest_snapshot(shell) } == [0; GUEST_SLOTS.len()],
                 "mixed hair teardown"
             );
-            // Only CPU metadata is recorded now, so there is no submitted GPU
-            // work. Future GPU users must hold a generation Arc in FrameCommands.
+            // GPU readers retain the bank through their own generation lease.
             entry.attached.clear();
             entry.device = None;
             entry.retired = true;
@@ -706,8 +759,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_row180_hair_extent_bank(
     })
 }
 
-/// Called by RendererPool::drop before destroying the device. No GPU work can
-/// reference the bank; future native bindings must add real receipt retention.
+/// Called by RendererPool::drop after GPU readers retire, before device destruction.
 pub(crate) fn release_device_hair_extent_banks(device: vk::Device) {
     let mut state = LIVE
         .lock()
@@ -743,6 +795,10 @@ mod tests {
     #[test]
     fn mode_one_uses_unrounded_input_and_stock_dword_arithmetic() {
         let plan = BankPlan::new(1921, 1081).unwrap();
+        assert_eq!(
+            plan.images.map(|image| image.spec().usage.contains(vk::ImageUsageFlags::TRANSFER_DST)),
+            [false, true, false]
+        );
         assert_eq!(
             plan.images.map(|image| image.extent),
             [[1921, 1081], [121, 68], [121, 68]]
@@ -1015,6 +1071,16 @@ mod tests {
             );
             std::sync::Arc::downgrade(&entry.owner.native.as_ref().unwrap().1)
         };
+        let (generation, plane) = classifier_plane(image)?;
+        {
+            let bank = first.upgrade().context("missing first hair generation")?;
+            ensure!(
+                generation == 1 && matches!(&plane, NativeBinding::Image {
+                    role: ImageRole::Sampled, image, view, clear: None, ..
+                } if *image == bank.tiled.root.image && *view == bank.tiled.root.view),
+                "classifier did not select sampled +30 root"
+            );
+        }
         // Bad dimensions use the real planning path to fail without replacing
         // the prior complete generation; readers may not treat it as success.
         ensure!(
@@ -1022,15 +1088,17 @@ mod tests {
             "failed recreate status"
         );
         ensure!(
-            dims() == 1 && first.strong_count() == 1,
+            dims() == 1 && classifier_plane(image).is_err() && first.strong_count() == 2,
             "failed recreation leaked success or old bank"
         );
         ensure!(
             bridge_call((*RECREATE_CALL), shell, 75, 39, use_device) == 1,
             "bridge recreate"
         );
+        ensure!(first.strong_count() == 1, "classifier lost first generation lease");
+        drop(plane);
         ensure!(
-            dims() == 0x1_0027_004B && first.strong_count() == 0,
+            dims() == 0x1_0027_004B && first.strong_count() == 0 && classifier_plane(image)?.0 == 2,
             "whole generation was not replaced"
         );
         let next = {
@@ -1047,7 +1115,8 @@ mod tests {
             "bridge retire"
         );
         ensure!(
-            next.strong_count() == 0 && dims() == 1 && storage[..13] == [0; 13],
+            next.strong_count() == 0 && dims() == 1 && storage[..13] == [0; 13]
+                && classifier_plane(image).is_err(),
             "retirement did not drop null-slot bank"
         );
         LIVE.lock().unwrap().remove(&key);

@@ -1196,7 +1196,19 @@ fn row99(
     sources.insert(H_TAIL_A4A0, reveal::tail_a4a0(t, image, key, publication).into());
     for (hash, pick) in picks(t, owner_va)? {
         log.push(format!("{hash:08x} {pick:x?}"));
-        sources.insert(hash, resolve_pick(t, image, pick, publication));
+        // Row 180 owns this root and deliberately leaves the guest wrapper
+        // null. Preserve the stock default arm and any actual guest binding.
+        let source = if hash == H_BF00008 && matches!(pick, ViewPick::Wrapper { cell: BF00008_WRAPPER, .. })
+            && t.u64(Addr::Global(BF00008_WRAPPER))? == 0
+        {
+            crate::native_geometry::hair_tiles::sample(image, key)
+                .and_then(|(identity, binding)| reveal::native_image(&binding, identity, publication))
+                .map(Src::Scene)
+                .unwrap_or_else(|e| Src::Refused(format!("D9865C25 hair tiles: {e:#}")))
+        } else {
+            resolve_pick(t, image, pick, publication)
+        };
+        sources.insert(hash, source);
     }
     sources.insert(H_STORE_F937, f937_store(ctx, image, publication));
     for (hash, table, global) in [
