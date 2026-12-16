@@ -370,6 +370,8 @@ mod reveal_directional;
 mod reveal_eye;
 #[path = "reveal_skin.rs"]
 mod reveal_skin;
+#[path = "reveal_white.rs"]
+mod reveal_white;
 
 /// MV-09 and MV-14 both read B2D1C3BC through the worker-selected sampled alias.
 pub(crate) fn sampled_skin_table(
@@ -1825,7 +1827,7 @@ pub(super) fn record(
     let mut plane_word = [0; 2];
     words.insert(0x277A_0A74, t.bytes(Addr::Ptr(owner + 0xA4), &mut plane_word)
         .map(|()| u16::from_le_bytes(plane_word)).map_err(|e| format!("{e:#}")));
-    let (sources, scalars) = sources(
+    let (mut sources, scalars) = sources(
         ctx,
         t,
         image,
@@ -1870,6 +1872,9 @@ pub(super) fn record(
         classified.context("classifier checked above")?,
         source13.context("scene13 checked above")?,
     );
+    // 0092F9B0 selects White2d only when the auxiliary depth wrapper is absent.
+    // Keep the classifier's ordinary colour view. The reveal also uses Dref.
+    reveal_white::prepare(t, image, key, &links, &mut sources)?;
     let plan = dispatch_plan(c.quads.count())?;
     let strides = strides(t, image, owner);
     let publication = NonZeroU64::new(frame.publication).context("zero frame publication")?;
