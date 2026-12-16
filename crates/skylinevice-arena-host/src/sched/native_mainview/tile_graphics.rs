@@ -356,17 +356,17 @@ fn mounted_lighting_pairs() -> Result<()> {
                                 continue;
                             }
                             if key.stage != 1 { continue; }
-                            let (hash, dim) = match u32::from(key.dword) * 8 {
-                                0xa0 => (0x4103_7446u32, sv_shader::ImageDim::D2),
-                                0x100 => (0xB95E_05A2u32, sv_shader::ImageDim::D3),
+                            let (hash, dim, component) = match u32::from(key.dword) * 8 {
+                                0xa0 => (0x4103_7446u32, sv_shader::ImageDim::D2, sv_shader::Comp::Float),
+                                0x100 => (0xB95E_05A2u32, sv_shader::ImageDim::D3, sv_shader::Comp::Uint),
                                 _ => continue,
                             };
                             ensure!(ids.get(&(0, hash)).is_some_and(|id| id >> 2 == key.slot)
                                 && row.stages == vk::ShaderStageFlags::FRAGMENT
                                 && matches!(row.kind, sv_shader::DescKind::SampledImage {
-                                    dim: actual, arrayed: false, ms: false, comp: sv_shader::Comp::Float,
-                                } if actual == dim),
-                                "wrong table 1 route {hash:08X} in {name}/{variant}/{tile}");
+                                    dim: actual, arrayed: false, ms: false, comp,
+                                } if actual == dim && comp == component),
+                                "wrong table 1 route {hash:08X} in {name}/{variant}/{tile}: {row:?}");
                             *table_one_reads.entry((hash, row.stages.as_raw())).or_insert(0usize) += 1;
                         }
                         // The fixture uses unique synthetic IDs, never runtime

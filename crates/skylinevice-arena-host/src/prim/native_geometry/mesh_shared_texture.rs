@@ -94,11 +94,31 @@ pub(crate) fn tiled_volume(
     let (wrapper, backing, record) = tiled_volume_source(mem, slot, |hash| {
         crate::startup_native_pass_slots::engine_semantic_id(image, 0, hash)
     })?;
-    let binding = super::super::depth_lists::fixed_sampled_as(
-        mem, image, backing, record, vk::ImageViewType::TYPE_3D,
-    ).with_context(|| format!(
+    let identity = || format!(
         "B{slot} B95E05A2 volume wrapper={wrapper:#x} backing={backing:#x} record={record:#x}"
-    ))?;
+    );
+    // 041FD97D creates a transient root before the engine publishes its
+    // wrapper. Its primary +60 record need not contain a descriptor token.
+    let binding = match sv_prim::startup_prim_keyedtarget::sampled_tile_volume(image, backing, record)
+        .with_context(identity)?
+    {
+        Some(view) => {
+            let NativeBinding::Image { image: handle, .. } = &view else {
+                anyhow::bail!("{} expected a volume image", identity())
+            };
+            // All 13 Z slices share one mip and array layer. Never turn
+            // descriptor resolution into a first-use clear of this input.
+            let runs = chokes::tracked_runs(image, *handle)?;
+            anyhow::ensure!(runs.iter().any(|&(m, n, l, k, layout)|
+                m == 0 && n > 0 && l == 0 && k > 0
+                    && layout.is_some_and(|s| s != vk::ImageLayout::UNDEFINED)
+            ), "{} keyed image {handle:?} has no tracked contents", identity());
+            view
+        }
+        None => super::super::depth_lists::fixed_sampled_as(
+            mem, image, backing, record, vk::ImageViewType::TYPE_3D,
+        ).with_context(identity)?,
+    };
     Ok((backing, binding))
 }
 

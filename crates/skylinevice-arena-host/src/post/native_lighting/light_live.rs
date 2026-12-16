@@ -1376,12 +1376,17 @@ fn classifier_n1(
     ClassifierN1::upload(ring, upload, &texture0)
 }
 
-/// Only the classifier list is a hinted owner input of CS124 (`prepare_balance`).
-const BALANCE_HINTS_VERSION: u32 = 1;
+/// CS124 reads the classifier list and B95E05A2 as unsigned integers.
+const BALANCE_HINTS_VERSION: u32 = 2;
 fn balance_hints() -> sv_shader::reflect::ReflectOptions {
     let mut hints = sv_shader::reflect::ReflectOptions::default();
     hints.comp_hints.insert(
         sv_shader::ResourcePath::user(2, 0x620).key(),
+        sv_shader::Comp::Uint,
+    );
+    // 041FD97D creates key 00500046 at B9AAB60 with format 2A (R32_UINT).
+    hints.comp_hints.insert(
+        sv_shader::ResourcePath::user(4, 0x150).key(),
         sv_shader::Comp::Uint,
     );
     hints
@@ -1479,6 +1484,15 @@ pub(crate) fn balance_pipeline(
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn cs124_uint_hints_cover_only_the_list_and_b95e05a2() {
+        let hints = balance_hints();
+        assert_eq!(hints.comp_hints.len(), 2);
+        for path in [sv_shader::ResourcePath::user(2, 0x620), sv_shader::ResourcePath::user(4, 0x150)] {
+            assert_eq!(hints.comp_hints.get(&path.key()), Some(&sv_shader::Comp::Uint));
+        }
+    }
 
     #[test]
     fn proxy_raster_selects_overestimate_independently_of_secondary_state() -> Result<()> {

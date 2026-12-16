@@ -73,6 +73,9 @@ fn pixel_reflection(tiled: bool) -> sv_shader::reflect::ReflectOptions {
         for byte in [0x40, 0xc0, 0xd0, 0x290, 0x3a0, 0x4c0, 0xc40, 0xd00, 0xf40, 0xfe0] {
             views.comp_hints.insert(sv_shader::ResourcePath::user(2, byte).key(), sv_shader::Comp::Uint);
         }
+        // 041FD97D creates B95E05A2 as a 13-slice R32_UINT volume.
+        // The fragment shader reads this view through table 1 (USER4).
+        views.comp_hints.insert(sv_shader::ResourcePath::user(4, 0x100).key(), sv_shader::Comp::Uint);
     }
     views
 }
@@ -170,6 +173,18 @@ fn tiled_pixel_uint_hints_are_scoped_to_the_verified_user2_views() {
         assert!(!tiled.comp_hints.contains_key(&ResourcePath::user(2, byte).key()));
     }
     assert!(pixel_reflection(false).comp_hints.is_empty());
+}
+
+#[cfg(test)]
+#[test]
+fn tiled_pixel_volume_uint_hint_is_specific_to_user4_100() {
+    use sv_shader::{Comp, ResourcePath};
+    let tiled = pixel_reflection(true);
+    let volume = ResourcePath::user(4, 0x100).key();
+    assert_eq!(tiled.comp_hints.get(&volume), Some(&Comp::Uint));
+    assert!(!tiled.comp_hints.contains_key(&ResourcePath::user(4, 0xa0).key()));
+    assert!(!tiled.comp_hints.contains_key(&ResourcePath::user(2, 0x100).key()));
+    assert!(!pixel_reflection(false).comp_hints.contains_key(&volume));
 }
 
 /// Formats the pipeline renders into: the range-81 color and depth views.

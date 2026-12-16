@@ -249,11 +249,11 @@ pub(super) fn acquire(
                 && k.table == Table::B && b.ty == Ty::SAMPLED_IMAGE && matches!(value, Bound::Null)
             {
                 use sv_shader::{Comp, DescKind, ImageDim};
-                if let DescKind::SampledImage { dim, arrayed: false, ms: false, comp: Comp::Float } = b.kind {
+                if let DescKind::SampledImage { dim, arrayed: false, ms: false, comp } = b.kind {
                     let mem = crate::native_geometry::title_mem::ImageMemory::live()?;
-                    let selected = match (u32::from(k.dword) * 8, dim) {
-                        (0xa0, ImageDim::D2) => super::tile_aux_sample::acquire(&mem, image, k)?,
-                        (0x100, ImageDim::D3) =>
+                    let selected = match (u32::from(k.dword) * 8, dim, comp) {
+                        (0xa0, ImageDim::D2, Comp::Float) => super::tile_aux_sample::acquire(&mem, image, k)?,
+                        (0x100, ImageDim::D3, Comp::Uint) =>
                             Some(crate::native_geometry::mesh_route::tiled_volume(&mem, image, k.slot)?.1),
                         _ => None,
                     };
