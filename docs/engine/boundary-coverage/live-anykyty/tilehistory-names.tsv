@@ -1,0 +1,15 @@
+va	name	kind	comment
+062FEA49	StorePreviousTileHistoryId	code	Store class zero lookup 812844E6 from 062FEA3D into B3F04D0. MV-14 fragment USER0+CE0 consumes it.
+062FEA6F	StorePackedTileHistoryId	code	Store class zero lookup 90E25369 from 062FEA63 into B3F04D4. MV-14 fragment USER0+DE0 consumes it.
+0B3F04D0	g_PreviousTileHistoryId	data	812844E6 slot word at 0092D11C and 009372B2. Use id shifted right two for the sampled slot.
+0B3F04D4	g_PackedTileHistoryId	data	90E25369 slot word at 0092D248 and 009373DE. City118 B427 is a 2D float read.
+0092D11C	SelectPreviousTileHistory	code	B3EFE0C and B3EFEC0 must both equal one to use previous history. Otherwise take E769EF0 primary. Same selection at 009372B2.
+0092D157	SelectPreviousTileExplicitView	code	Non-null B3EFF10 indexed by one minus B3EFE5C selects the corresponding sampled record from B3EFF30.
+0092E0A1	SelectPreviousTilePrimary	code	Null previous wrapper selects B3EFEE8 child at +8 then the sampled primary at +28. Same path at 009377E6 and 036B8F25.
+0092D241	SelectPackedTileHistory	code	Use B3EFFF0 wrapper child at +8 when present, otherwise direct E769EE8. Read backing +28. Same at 009373D7.
+036B5B22	CheckPreviousTileHistoryGates	code	MainView repeats 0092D11C gates and bank selection. 036B5B55 takes the explicit view and 036B8F25 takes the primary.
+0B3EFF10	g_PreviousTileWrappers	data	C07 zero-key R32_UINT roots stored at 06300282. The opposite bank supplies 812844E6 when both gates are active.
+0B3EFF30	g_PreviousTileSampledViews	data	Explicit sampled view array populated at 063002B4. A non-null wrapper selects this record even when the record is missing.
+063002AF	CreatePreviousTileSampledView	code	CreateSampledTextureView on the +8 backing of the zero-key 063001F5 root. The preceding 06300259 view is separate.
+0B3EFEE8	g_PreviousTilePrimaryWrapper	data	C07 004A004A format 2A primary stored at 06301936. The empty previous bank reaches this wrapper when enabled.
+0B3EFFF0	g_PackedTileHistoryWrapper	data	C07 00510046 format 18 root stored at 062FF235. Also tested for MV-08 range 70. Its presence does not prove a completed write.
