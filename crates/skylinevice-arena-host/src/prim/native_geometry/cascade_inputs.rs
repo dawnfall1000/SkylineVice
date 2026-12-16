@@ -27,7 +27,7 @@ pub(in crate::native_geometry::depth_lists) struct Inputs {
     pub(in crate::native_geometry::depth_lists) plan: BindPlan,
     frame: sv_frame::FrameGeneration,
     writes: Vec<DescriptorWrite>,
-    mesh_only: bool,
+    variant: CascadeVariant,
     scalar: Option<(u16, u32)>,
     images: [Option<NativeBinding>; 2],
     strides: BTreeMap<u32, u32>,
@@ -41,7 +41,7 @@ impl Inputs {
     ) -> Result<Storage> {
         ensure!(
             self.errors.is_empty()
-                && if self.mesh_only {
+                && if self.variant == CascadeVariant::MeshOnly {
                     self.scalar.is_none()
                 } else {
                     self.scalar == Some((11, 0))
@@ -69,15 +69,17 @@ impl Inputs {
                 b.binding
             );
         }
-        if self.mesh_only {
+        if self.variant != CascadeVariant::Layered {
             ensure!(
                 program.pass.required_zero_user_bits.is_empty(),
                 "unexpected component selector"
             );
-            let push = crate::native_geometry::mesh_route::caster_push::component(
-                &mut plan,
-                &self.strides,
-            )?;
+            use crate::native_geometry::mesh_route::caster_push;
+            let push = if self.variant == CascadeVariant::PedCutout {
+                caster_push::ped_cutout(&mut plan, &self.strides)?
+            } else {
+                caster_push::component(&mut plan, &self.strides)?
+            };
             return Ok(Storage {
                 plan,
                 frame: self.frame,
@@ -141,7 +143,14 @@ fn component_hash(ordinal: u32) -> Option<u64> {
     })
 }
 
-fn verify(packet: &Packet) -> Result<bool> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CascadeVariant {
+    MeshOnly,
+    Layered,
+    PedCutout,
+}
+
+fn verify(packet: &Packet) -> Result<CascadeVariant> {
     let plan = &packet.plan;
     let ready = &plan.readiness;
     let entry = ready
@@ -167,7 +176,7 @@ fn verify(packet: &Packet) -> Result<bool> {
                 && component_hash(vertex.ordinal) == Some(sv_shader::fnv1a64(input.code)),
             "unserved mesh-only component {vertex:?}"
         );
-        return Ok(true);
+        return Ok(CascadeVariant::MeshOnly);
     }
     let PassStages::Graphics {
         vertex,
@@ -177,6 +186,11 @@ fn verify(packet: &Packet) -> Result<bool> {
     else {
         bail!("cascade needs mesh and pixel stages")
     };
+    if plan.name == "ped_standard_lod_cutout" && pass.ordinal == 54 {
+        // prepare_ped_cutout validates both mounted hashes and the exact
+        // scalar, image and immutable sampler bindings before publication.
+        return Ok(CascadeVariant::PedCutout);
+    }
     for (stage, expected) in [
         (*vertex, (0, 1482, 0x4787_b9f8_8b22_8481u64)),
         (*pixel, (1, 1418, 0x06ab_3b70_f703_37bb)),
@@ -185,7 +199,7 @@ fn verify(packet: &Packet) -> Result<bool> {
         let actual = (stage.family, stage.ordinal, sv_shader::fnv1a64(input.code));
         ensure!(actual == expected, "unserved cascade program {actual:x?}");
     }
-    Ok(false)
+    Ok(CascadeVariant::Layered)
 }
 
 pub(super) fn buffer(
@@ -584,7 +598,8 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     component: u32,
     requested_lod: u8,
 ) -> Result<Inputs> {
-    let mesh_only = verify(packet)?;
+    let variant = verify(packet)?;
+    let mesh_only = variant == CascadeVariant::MeshOnly;
     let camera = projection.context("missing cascade projection")?;
     let linked = packet
         .linked
@@ -600,7 +615,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         plan: linked.plan.clone(),
         frame: camera.frame,
         writes: Vec::new(),
-        mesh_only,
+        variant,
         scalar: None,
         images: [None, None],
         strides: BTreeMap::new(),
@@ -610,7 +625,17 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         out.errors
             .push(format!("link misses {:?}", linked.link.misses));
     }
-    if !mesh_only {
+    if variant == CascadeVariant::PedCutout {
+        // PS908 PC14 reads only the first T32 index at the private row origin.
+        // Its sampler is immutable. No skin workspace or mesh texture bank.
+        match super::caster_alpha::prepare_ped_cutout(mem, packet, &mut out.plan, &limits) {
+            Ok(writes) => {
+                out.writes.extend(writes);
+                out.scalar = Some((11, 0));
+            }
+            Err(e) => out.errors.push(format!("PS908 A150: {e:#}")),
+        }
+    } else if variant == CascadeVariant::Layered {
         match cascade_scalar::prepare(ctx, camera.frame, packet, &mut out.plan, &limits, mem) {
             Ok(s) => {
                 out.writes.push(s.write);
@@ -633,7 +658,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         ("inline", inline(packet, &mut out.plan, &user, &limits)),
         (
             "samplers",
-            if mesh_only {
+            if variant != CascadeVariant::Layered {
                 Ok(Vec::new())
             } else {
                 cascade_samplers::prepare(packet, &mut out.plan)
@@ -761,7 +786,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     if ripple && let Err(e) = cascade_ripple::prepare(mem, packet, &mut out, &limits) {
         out.errors.push(format!("component ripple bank: {e:#}"));
     }
-    if !mesh_only
+    if variant == CascadeVariant::Layered
         && let Err(e) =
             cascade_pixel::prepare(ctx, mem, proxy, component, packet, &mut out, &limits)
     {

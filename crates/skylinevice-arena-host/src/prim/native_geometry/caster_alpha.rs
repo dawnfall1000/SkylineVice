@@ -1,8 +1,8 @@
 //! PS1984 and PS6423 read A150 at USER[9] and USER[11] respectively. The caller has separated
 //! this pixel record from the mesh queue that shares the original slot.
 use super::{
-    BindPlan, DescriptorResource, DescriptorWrite, NativeBinding, Packet, PassUserData, Source,
-    TitleMemory, material_image,
+    BindPlan, Class, DescriptorResource, DescriptorWrite, NativeBinding, Packet, PassUserData,
+    PlannedBinding, SlotKey, Source, Table, TitleMemory, material_image,
 };
 use crate::native_geometry::{
     mesh_route::{mesh_samplers, model_material, proxy_bank},
@@ -30,11 +30,8 @@ struct Admitted {
     pixel: (u8, u32, u64),
 }
 
-// Every alpha caster pair seen so far shares one structure: a two-dword
-// private scalar window owned by block 0, one D2 image bank with its count in
-// the pixel stage, the fixed +430h sampler and one id-1 scalar whose first
-// dword is the T32 heap index. Admit pairs by that structure, not by program
-// hash, and refuse anything else by name.
+// The private scalar window and D2 bank are common. PS908 has an immutable
+// sampler instead of the ordinary +430h sampler.
 fn scalar_window(window: Option<(u8, u8)>, owner: Option<u8>) -> Result<u8> {
     let (start, width) = window.context("alpha caster has no private scalar window")?;
     ensure!(
@@ -156,6 +153,70 @@ fn fixed_sampler(claims: &[(u32, u32, bool)]) -> Result<()> {
     Ok(())
 }
 
+const PED_SAMPLER: [u32; 4] = [0, 16773120, 173015040, 0];
+const PED_MESH: (u8, u32, u64) = (0, 1392, 0xcd3c_4949_9b58_aa03);
+const PED_PIXEL: (u8, u32, u64) = (1, 908, 0xca28_5adb_a613_8f65);
+
+fn ped_pair(name: &str, pass: usize, mesh: (u8, u32, u64), pixel: (u8, u32, u64)) -> Result<()> {
+    ensure!(
+        name == "ped_standard_lod_cutout" && pass == 54 && mesh == PED_MESH && pixel == PED_PIXEL,
+        "unexpected pedestrian alpha pair {name} pass {pass} mesh {mesh:?} pixel {pixel:?}"
+    );
+    Ok(())
+}
+
+fn ped_reflection(descriptors: &[sv_shader::Descriptor]) -> Result<()> {
+    use sv_shader::{BindingDetail, DescKind};
+    ensure!(image_bank(descriptors)? == (3, 5), "PS908 T32 bank must use b3/b5");
+    let mut samplers = descriptors.iter().filter(|d| matches!(d.kind, DescKind::Sampler { .. }));
+    let s = samplers.next().context("missing PS908 sampler")?;
+    ensure!(
+        samplers.next().is_none() && s.set == 0 && s.binding == 4 && !s.writable
+            && s.detail == BindingDetail::Single
+            && s.kind == (DescKind::Sampler { static_words: Some(PED_SAMPLER) }),
+        "PS908 PC94 requires immutable sampler b4"
+    );
+    let mut records = descriptors.iter().filter(|d| d.binding == 0);
+    let d = records.next().context("missing PS908 b0")?;
+    ensure!(
+        records.next().is_none() && d.set == 0 && !d.writable && d.kind == DescKind::StorageBuffer
+            && d.detail == BindingDetail::Single && d.source.user_sgpr == 2 && d.source.chain.is_empty()
+            && !d.source.dynamic && d.source.byte == 0x3a0,
+        "PS908 PC04 requires read-only b0 USER[2]+3A0h"
+    );
+    Ok(())
+}
+
+fn ped_record(plan: &BindPlan) -> Result<u32> {
+    let stage = plan.stage(PIXEL)?;
+    let relocated = |local: u32| -> Result<&PlannedBinding> {
+        let mut ids = stage.remap.iter().filter(|(src, _)| *src == local);
+        let binding = ids.next().with_context(|| format!("missing PS908 b{local} relocation"))?.1;
+        let mut targets = plan.bindings.iter().filter(|b| b.binding == binding);
+        let b = targets.next().with_context(|| format!("missing PS908 binding {binding}"))?;
+        ensure!(ids.next().is_none() && targets.next().is_none() && b.stages == PIXEL,
+            "ambiguous or shared PS908 b{local} binding {binding}");
+        Ok(b)
+    };
+    let sampler = relocated(4)?;
+    ensure!(
+        sampler.ty == vk::DescriptorType::SAMPLER && sampler.slot.is_none()
+            && sampler.immutable == Some(PED_SAMPLER) && sampler.source == Source::StaticSampler(PED_SAMPLER)
+            && sampler.kind == (sv_shader::DescKind::Sampler { static_words: Some(PED_SAMPLER) })
+            && sampler.detail == sv_shader::BindingDetail::Single,
+        "PS908 b4 lost its immutable sampler"
+    );
+    let b = relocated(0)?;
+    ensure!(
+        b.slot == Some(SlotKey { stage: 0, table: Table::A, slot: 150, dword: 116 })
+            && b.ty == vk::DescriptorType::STORAGE_BUFFER && b.immutable.is_none()
+            && b.kind == sv_shader::DescKind::StorageBuffer && b.detail == sv_shader::BindingDetail::Single
+            && matches!(b.source, Source::Block { dword: 2, field: 116, class: Class::Buffer16 }),
+        "PS908 b0 must be fragment-only A150 USER[2]+3A0h"
+    );
+    Ok(b.binding)
+}
+
 fn private_record(ops: &[MaterialOp]) -> Result<(u32, Vec<u8>)> {
     let mut scalars = ops.iter().filter_map(|op| match op {
         MaterialOp::PendingScalar { id, bytes, .. } => Some((*id, bytes)),
@@ -183,6 +244,31 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     limits: &vk::PhysicalDeviceLimits,
 ) -> Result<Vec<DescriptorWrite>> {
     let admitted = verify(packet)?;
+    prepare_alpha(m, packet, plan, record, limits, admitted, false)
+}
+
+pub(in crate::native_geometry::depth_lists) fn prepare_ped_cutout(
+    m: &dyn TitleMemory,
+    packet: &Packet,
+    plan: &mut BindPlan,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Result<Vec<DescriptorWrite>> {
+    let admitted = verify(packet)?;
+    ped_pair(packet.plan.name, packet.plan.pass_ordinal, admitted.mesh, admitted.pixel)?;
+    ensure!(admitted.scalar == 10, "PS908 PC14 requires private offset USER[11]");
+    let record = ped_record(plan)?;
+    prepare_alpha(m, packet, plan, record, limits, admitted, true)
+}
+
+fn prepare_alpha(
+    m: &dyn TitleMemory,
+    packet: &Packet,
+    plan: &mut BindPlan,
+    record: u32,
+    limits: &vk::PhysicalDeviceLimits,
+    admitted: Admitted,
+    ped: bool,
+) -> Result<Vec<DescriptorWrite>> {
     let user = &admitted.user;
     let (heap, row) = private_record(&packet.plan.ops)?;
     let image = packet.plan.image;
@@ -222,7 +308,12 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         .context("missing alpha image bank")?
         .source = Source::CascadePixelImages(1);
     let claims = mesh_samplers::claim(user, &mut next, &[pixel.program()])?;
-    fixed_sampler(&claims)?;
+    if ped {
+        ped_reflection(&pixel.lowered.descriptors)?;
+        ensure!(claims.is_empty(), "PS908 has unexpected dynamic sampler claims {claims:?}");
+    } else {
+        fixed_sampler(&claims)?;
+    }
     let p = &packet.plan;
     let key = sv_shader::fnv1a64(
         format!("{}:{}:{:?}:{:?}", p.name, p.pass_ordinal, admitted.mesh, admitted.pixel).as_bytes(),
@@ -242,14 +333,18 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
             admitted.scalar,
         )
     });
-    let device = {
-        let pool = crate::vk_device::lock_renderer_pool()?;
-        pool.as_ref()
-            .context("missing alpha caster renderer")?
-            .device
-            .clone()
+    let mut writes = if claims.is_empty() {
+        Vec::new()
+    } else {
+        let device = {
+            let pool = crate::vk_device::lock_renderer_pool()?;
+            pool.as_ref()
+                .context("missing alpha caster renderer")?
+                .device
+                .clone()
+        };
+        mesh_samplers::writes(image, &device, &claims)?
     };
-    let mut writes = mesh_samplers::writes(image, &device, &claims)?;
     for (binding, bytes) in [(record, row.as_slice()), (count, &1u32.to_le_bytes()[..])] {
         writes.push(DescriptorWrite {
             set: 0,
@@ -364,6 +459,72 @@ mod tests {
                 source: bank,
             },
         ]
+    }
+
+    #[test]
+    fn ped_cutout_rejects_other_pairs_and_changed_sampler_or_record() -> Result<()> {
+        use sv_shader::{BindingDetail, DescKind, Descriptor, ResourcePath};
+        let name = "ped_standard_lod_cutout";
+        ped_pair(name, 54, PED_MESH, PED_PIXEL)?;
+        assert!(ped_pair(name, 53, PED_MESH, PED_PIXEL).is_err());
+        assert!(ped_pair("standard", 54, PED_MESH, PED_PIXEL).is_err());
+        assert!(ped_pair(name, 54, (0, 1392, 0), PED_PIXEL).is_err());
+        assert!(ped_pair(name, 54, PED_MESH, (1, 908, 0)).is_err());
+
+        let mut d = bank_descriptors();
+        d.push(Descriptor {
+            set: 0, binding: 0, writable: false, kind: DescKind::StorageBuffer,
+            detail: BindingDetail::Single,
+            source: ResourcePath { user_sgpr: 2, chain: vec![], byte: 0x3a0, dynamic: false },
+        });
+        assert!(ped_reflection(&d).is_err());
+        d[1].kind = DescKind::Sampler { static_words: Some([0; 4]) };
+        assert!(ped_reflection(&d).is_err());
+        d[1].kind = DescKind::Sampler { static_words: Some(PED_SAMPLER) };
+        ped_reflection(&d)?;
+        d[3].source.byte = 0x3a8;
+        assert!(ped_reflection(&d).is_err());
+        d[3].source.byte = 0x3a0;
+        d[3].writable = true;
+        assert!(ped_reflection(&d).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn ped_record_uses_fragment_relocation_and_immutable_sampler() -> Result<()> {
+        use crate::startup_sv_pixel_binding::binder::StagePlan;
+        use sv_shader::{BindingDetail, DescKind};
+        let stage = StagePlan {
+            flags: PIXEL, remap: vec![(0, 17), (4, 21)], push_offset: 0, push_dwords: 0,
+            user: vec![], user_at: 0, strides: vec![], meshlet_base: None,
+        };
+        let bindings = vec![
+            PlannedBinding {
+                binding: 17, ty: vk::DescriptorType::STORAGE_BUFFER, stages: PIXEL,
+                slot: Some(SlotKey { stage: 0, table: Table::A, slot: 150, dword: 116 }),
+                immutable: None, source: Source::Block { dword: 2, field: 116, class: Class::Buffer16 },
+                detail: BindingDetail::Single, kind: DescKind::StorageBuffer,
+            },
+            PlannedBinding {
+                binding: 21, ty: vk::DescriptorType::SAMPLER, stages: PIXEL,
+                slot: None, immutable: Some(PED_SAMPLER), source: Source::StaticSampler(PED_SAMPLER),
+                detail: BindingDetail::Single, kind: DescKind::Sampler { static_words: Some(PED_SAMPLER) },
+            },
+        ];
+        let plan = BindPlan::fixture(bindings, vec![], vec![stage], vec![], vec![]);
+        assert_eq!(ped_record(&plan)?, 17);
+        for case in 0..5 {
+            let mut bad = plan.clone();
+            match case {
+                0 => bad.bindings[0].stages |= vk::ShaderStageFlags::MESH_EXT,
+                1 => bad.bindings[0].slot.as_mut().unwrap().slot = 151,
+                2 => bad.bindings[1].immutable = None,
+                3 => bad.stages[0].remap.push((0, 17)),
+                _ => bad.bindings[0].ty = vk::DescriptorType::UNIFORM_BUFFER,
+            }
+            assert!(ped_record(&bad).is_err());
+        }
+        Ok(())
     }
 
     #[test]
@@ -490,12 +651,13 @@ mod tests {
             ("trees_standard", 22, 6390, 3),
             ("prop_batch", 35, 1984, 3),
             ("standard_vehicle_2lyr_cutout", 90, 4246, 3),
+            ("ped_standard_lod_cutout", 54, 908, 3),
         ];
         let mut seen = Vec::new();
         for &(name, ordinal, pixel_ordinal, first) in rows {
             let effect = ready.effect(name).with_context(|| format!("missing {name}"))?;
             for pass in effect.passes.iter().filter(|p| p.ordinal == ordinal) {
-                let PassStages::Graphics { fragment: Some(pixel), .. } = &pass.stages else { continue };
+                let PassStages::Graphics { vertex, fragment: Some(pixel), .. } = &pass.stages else { continue };
                 if pixel.ordinal != pixel_ordinal {
                     continue;
                 }
@@ -508,6 +670,15 @@ mod tests {
                 let bank = image_bank(&lowered.descriptors)
                     .with_context(|| format!("{name} pass {ordinal} PS{pixel_ordinal}"))?;
                 assert_eq!(bank, (first, first + 2), "{name} pass {ordinal} PS{pixel_ordinal}");
+                if pixel_ordinal == 908 {
+                    let mesh = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex)?;
+                    let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *pixel)?;
+                    ped_pair(name, ordinal,
+                        (vertex.family, vertex.ordinal, sv_shader::fnv1a64(mesh.code)),
+                        (pixel.family, pixel.ordinal, sv_shader::fnv1a64(ps.code)),
+                    )?;
+                    ped_reflection(&lowered.descriptors)?;
+                }
                 seen.push((name, ordinal, pixel_ordinal));
             }
         }

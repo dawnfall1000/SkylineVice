@@ -111,6 +111,40 @@ pub(in crate::native_geometry) fn component(
     pack_fields(plan, strides, 11, |_, _| None)
 }
 
+/// Pass 54 VS1392 / PS908. The direct mesh has no list selector.
+/// Fragment USER[10] selects direct drawing and USER[11] the material origin.
+pub(in crate::native_geometry) fn ped_cutout(
+    plan: &mut BindPlan,
+    strides: &BTreeMap<u32, u32>,
+) -> Result<Vec<(ShaderStageFlags, u32, Vec<u8>)>> {
+    const PIXEL: ShaderStageFlags = ShaderStageFlags::FRAGMENT;
+    let mesh = plan.stage(MESH)?;
+    let ps = plan.stage(PIXEL)?;
+    ensure!(
+        plan.stages.len() == 2
+            && plan.value_dwords == [(PIXEL, 10), (PIXEL, 11)]
+            && mesh.push_offset == 0
+            && mesh.push_dwords == 14
+            && mesh.user_at == 0
+            && mesh.user.len() == 10
+            && mesh.user.iter().all(Option::is_some)
+            && mesh.meshlet_base == Some(10)
+            && ps.push_offset == 4 * mesh.push_dwords
+            && ps.push_dwords == 12
+            && ps.user_at == 0
+            && ps.user.len() == 12
+            && ps.user[..10].iter().all(Option::is_some)
+            && ps.user[10..].iter().all(Option::is_none)
+            && ps.meshlet_base.is_none()
+            && ps.strides.is_empty(),
+        "unexpected ped cutout push {mesh:?} {ps:?} values {:?}",
+        plan.value_dwords
+    );
+    pack_fields(plan, strides, 11, |flags, dword| {
+        (flags == PIXEL && matches!(dword, 10 | 11)).then_some(0)
+    })
+}
+
 fn pack_fields(
     plan: &mut BindPlan,
     strides: &BTreeMap<u32, u32>,
@@ -224,13 +258,18 @@ mod tests {
 
     fn paired_wind() -> BindPlan {
         let mut plan = layout(11);
+        add_pixel(&mut plan, 72);
+        plan
+    }
+
+    fn add_pixel(plan: &mut BindPlan, push_offset: u32) {
         let pixel = ShaderStageFlags::FRAGMENT;
         let mut user = vec![Some("pointer"); 10];
         user.extend([None, None]);
         plan.stages.push(StagePlan {
             flags: pixel,
             remap: vec![],
-            push_offset: 72,
+            push_offset,
             push_dwords: 12,
             user,
             user_at: 0,
@@ -238,7 +277,44 @@ mod tests {
             meshlet_base: None,
         });
         plan.value_dwords.extend([(pixel, 10), (pixel, 11)]);
-        plan
+    }
+
+    #[test]
+    fn ped_cutout_uses_three_mesh_strides_and_zero_pixel_scalars() -> Result<()> {
+        let mut plan = layout(10);
+        add_pixel(&mut plan, 56);
+        let strides = BTreeMap::from([(15, 4), (17, 64), (18, 12)]);
+        let push = ped_cutout(&mut plan, &strides)?;
+        assert!(plan.owner_claims.is_empty());
+        assert_eq!(push.len(), 2);
+        let mut words = [0u32; 14];
+        words[11..].copy_from_slice(&[4, 64, 12]);
+        let bytes: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        assert_eq!(push[0], (MESH, 0, bytes));
+        assert_eq!(push[1], (ShaderStageFlags::FRAGMENT, 56, vec![0; 48]));
+        Ok(())
+    }
+
+    #[test]
+    fn ped_cutout_refuses_other_stage_layouts_without_consuming_claims() {
+        let strides = BTreeMap::from([(15, 4), (17, 64), (18, 12)]);
+        for change in 0..8 {
+            let mut plan = layout(10);
+            add_pixel(&mut plan, 56);
+            match change {
+                0 => plan.stages[1].flags = ShaderStageFlags::VERTEX,
+                1 => plan.stages[0].flags = ShaderStageFlags::VERTEX,
+                2 => plan.value_dwords[0].0 = MESH,
+                3 => plan.stages[1].user[10] = Some("pointer"),
+                4 => plan.stages[1].strides.push(("buffer_stride_0".into(), 12)),
+                5 => plan.stages[0].user[9] = None,
+                6 => plan.stages[0].meshlet_base = Some(9),
+                _ => plan.stages[1].push_offset = 52,
+            }
+            let before = plan.clone();
+            assert!(ped_cutout(&mut plan, &strides).is_err(), "case {change}");
+            assert_eq!(plan, before, "case {change}");
+        }
     }
 
     #[test]
