@@ -539,15 +539,40 @@ impl<'a> Packer<'a> {
                 bail!("shared sample reflected as {:?}", d.kind)
             };
             ensure!(actual == dim, "expected {dim:?} sample, got {actual:?}");
-            let (backing, record) = super::classifier_shared::texture_source(&mem, hash, slot)?;
+            let (wrapper, backing, record) = if self.ordinal == 123 {
+                super::classifier_shared::cs123_sample(&mem, hash, slot)?
+            } else {
+                let (texture, record) = super::classifier_shared::texture_source(&mem, hash, slot)?;
+                (0, texture, record)
+            };
             let expected = if dim == sv_shader::ImageDim::D1 {
                 vk::ImageViewType::TYPE_1D
             } else {
                 vk::ImageViewType::TYPE_2D
             };
-            let binding = crate::native_geometry::depth_lists::fixed_sampled_as(
-                &mem, self.image, backing, record, expected,
-            )?;
+            let binding = (|| -> Result<NativeBinding> {
+                if self.ordinal == 123 {
+                    if wrapper != 0 {
+                        if let Some(b) = sv_prim::startup_prim_keyedtarget::sampled_wrapper(
+                            self.image, backing, wrapper, record,
+                        )? {
+                            return Ok(b);
+                        }
+                    }
+                    if let Some((b, ty)) = crate::startup_reader_chokes::resolve_binding_with_view_type(self.image, record)? {
+                        ensure!(ty.is_none_or(|t| t == expected), "expected {expected:?}, got {ty:?}");
+                        return Ok(b);
+                    }
+                }
+                crate::native_geometry::depth_lists::fixed_sampled_as(&mem, self.image, backing, record, expected)
+            })().with_context(|| format!("{hash:08x} B{slot} wrapper={wrapper:#x} backing={backing:#x} record={record:#x}"))?;
+            if self.ordinal == 123 {
+                ensure!(matches!(&binding, NativeBinding::Image { range, extent, usage, .. }
+                    if range.layer_count == 1 && extent.depth == 1
+                        && usage.contains(vk::ImageUsageFlags::SAMPLED)
+                        && matches!(range.aspect_mask, vk::ImageAspectFlags::COLOR | vk::ImageAspectFlags::DEPTH)),
+                    "CS123 {hash:08x} needs a single-layer color or depth sample");
+            }
             let NativeBinding::Image {
                 owner, role: crate::startup_reader_chokes::ImageRole::Sampled, view, format, range, lease, ..
             } = &binding else {

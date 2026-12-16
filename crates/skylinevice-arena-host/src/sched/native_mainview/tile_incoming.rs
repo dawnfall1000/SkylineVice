@@ -256,6 +256,10 @@ pub(super) fn acquire(
                     comp: sv_shader::Comp::Float,
                 }) && k.table == Table::B && k.stage == 0 {
                     let selected = match (u32::from(k.dword) * 8, value) {
+                        (0xdc0, Bound::Record(p)) =>
+                            super::tile_water_grid::acquire(&m, image, k, p.get())?,
+                        (0x11a0 | 0x780 | 0xb80, Bound::Null) =>
+                            super::tile_water_samples::acquire(&m, image, k)?,
                         (0x7a0 | 0x8c0, Bound::Null) =>
                             crate::native_geometry::mesh_route::tiled_direct_image(&m, image, k)?,
                         (0xda0 | 0x1020 | 0x9a0 | 0xe00, Bound::Null)
