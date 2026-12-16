@@ -1079,10 +1079,19 @@ fn sampled_texture(
         expected,
     )
     .with_context(|| format!("[{cell:08X}] texture={texture:#x} record={record:#x}"))?;
-    mounted_source(frame, binding)
+    // Reveal gathers its sources before entering pipeline preparation.
+    let family = crate::vk_device::lock_renderer_pool()?
+        .as_ref()
+        .context("mounted sample renderer absent")?
+        .family;
+    mounted_source(frame, binding, family)
 }
 
-pub(super) fn mounted_source(frame: FrameIdentity, binding: NativeBinding) -> Result<Source> {
+pub(super) fn mounted_source(
+    frame: FrameIdentity,
+    binding: NativeBinding,
+    family: u32,
+) -> Result<Source> {
     let NativeBinding::Image { extent, .. } = &binding else {
         bail!("mounted texture resolved to a buffer")
     };
@@ -1098,7 +1107,7 @@ pub(super) fn mounted_source(frame: FrameIdentity, binding: NativeBinding) -> Re
         layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
         reads_old: true,
     };
-    let sample = MountedSample::from_classifier_access(frame, &access)?;
+    let sample = MountedSample::from_classifier_access(frame, &access, family)?;
     Ok(Source::Mounted { sample, binding })
 }
 

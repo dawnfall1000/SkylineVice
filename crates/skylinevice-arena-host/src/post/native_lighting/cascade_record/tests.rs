@@ -574,14 +574,13 @@ fn shadow_mounted_texture_join_keeps_generation_ranges_leases_and_readonly_role(
     };
     source.validate(frame).unwrap();
     validate_mounted_access(&source).unwrap();
-    // CPU fixture injects the snapshot directly; production constructor queries
-    // the actual shared renderer upload queue family, without GPU work here.
+    // Production packing must work without locking a renderer or a live GPU.
+    assert!(MountedSample::from_classifier_access(frame, &source, vk::QUEUE_FAMILY_IGNORED).is_err());
+    let sample = MountedSample::from_classifier_access(frame, &source, 7).unwrap();
+    assert_eq!(sample.queue_family, 7);
     let mut usage = InputUse::MountedSample {
         path: ResourcePath::user(0, 0),
-        sample: MountedSample {
-            access: source.clone(),
-            queue_family: 0,
-        },
+        sample,
     };
     assert!(classifier_texture_matches(&usage, &source));
     if let InputUse::MountedSample { sample, .. } = &mut usage {

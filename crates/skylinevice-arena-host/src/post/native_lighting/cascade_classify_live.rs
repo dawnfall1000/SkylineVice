@@ -584,7 +584,7 @@ impl<'a> Packer<'a> {
                 bail!("shared texture is not a sampled image")
             };
             let usage = if *owner == crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER {
-                let RevealSource::Mounted { sample, .. } = reveal::mounted_source(self.frame, binding.clone())? else {
+                let RevealSource::Mounted { sample, .. } = reveal::mounted_source(self.frame, binding.clone(), self.owner.queue_family())? else {
                     bail!("missing mounted classifier sample")
                 };
                 InputUse::MountedSample { path: d.source.clone(), sample }
@@ -830,6 +830,7 @@ impl<'a> Packer<'a> {
 /// mounted-TXD textures have an admissible read without a producer receipt.
 fn texture_element(
     frame: FrameIdentity,
+    family: u32,
     d: &sv_shader::Descriptor,
     texture: &super::record::Access,
 ) -> Result<(Binding, InputUse)> {
@@ -854,7 +855,7 @@ fn texture_element(
     let resource = reveal::mounted_resource(binding, &d.kind)?;
     // The shared PS344 / CS124 access names COMPUTE|FRAGMENT; this use is the compute read.
     *stage = vk::PipelineStageFlags2::COMPUTE_SHADER;
-    let sample = MountedSample::from_classifier_access(frame, &access)?;
+    let sample = MountedSample::from_classifier_access(frame, &access, family)?;
     Ok((
         Binding {
             resource,
@@ -1168,7 +1169,7 @@ fn row99(
                     match d.detail {
                         sv_shader::BindingDetail::RuntimeSampledImageArray { .. } => {
                             for texture in &n1.textures {
-                                match texture_element(n1.frame, d, texture) {
+                                match texture_element(n1.frame, owner.queue_family(), d, texture) {
                                     Ok((b, u)) => {
                                         p.bindings.push(b);
                                         p.uses.push(u);

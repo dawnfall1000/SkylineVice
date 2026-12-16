@@ -298,6 +298,11 @@ pub struct ClassifierOwner {
     recording: RecordingAdmission,
 }
 impl ClassifierOwner {
+    /// The family captured at allocation is checked again at recording.
+    pub(super) fn queue_family(&self) -> u32 {
+        self.queue_family
+    }
+
     /// # Safety
     /// Matching device/memory properties. The parent must honor its allocation
     /// budget before calling. No all-zero initialization replaces shader work.
@@ -1129,24 +1134,22 @@ fn ensure_first_use_clearable(image: &ImageInput) -> Result<()> {
 /// Immutable mounted texture publication. This preserves the existing upload
 /// owner's exception: its already-uploaded layout is not initialized again by
 /// the mutable target tracker and needs no fabricated frame-write receipt.
-/// Construction captures the actual graphics upload family, not a caller label.
+/// Use the family already captured by the renderer or classifier. Descriptor
+/// packing can run while the caller owns the renderer pool mutex.
 #[derive(Clone)]
 pub struct MountedSample {
     access: super::record::Access,
     queue_family: u32,
 }
 impl MountedSample {
-    pub(crate) fn from_classifier_access(
+    pub(super) fn from_classifier_access(
         frame: super::interface::FrameIdentity,
         access: &super::record::Access,
+        family: u32,
     ) -> Result<Self> {
         access.validate(frame)?;
         validate_mounted_access(access)?;
-        let pool = crate::vk_device::lock_renderer_pool()?;
-        let family = pool
-            .as_ref()
-            .context("mounted sample renderer absent")?
-            .family;
+        ensure!(family != vk::QUEUE_FAMILY_IGNORED, "mounted sample missing queue family");
         Ok(Self {
             access: access.clone(),
             queue_family: family,
