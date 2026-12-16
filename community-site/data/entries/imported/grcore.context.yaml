@@ -9289,6 +9289,134 @@
         va: "0x00324390"
   evidence:
     level: unreviewed
+- id: site.test-embedded-pass-override
+  name: TestEmbeddedPassOverride
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00324390"
+    id: fn.draw-alternate-scene-model-candidates
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00324604"
+  evidence:
+    level: unreviewed
+- id: site.test-embedded-override-inputs
+  name: TestEmbeddedOverrideInputs
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00324390"
+    id: fn.draw-alternate-scene-model-candidates
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00324617"
+  evidence:
+    level: unreviewed
+- id: site.combine-embedded-pass-and-input-gate
+  name: CombineEmbeddedPassAndInputGate
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00324390"
+    id: fn.draw-alternate-scene-model-candidates
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00324909"
+  evidence:
+    level: unreviewed
+- id: site.branch-to-embedded-table-draw
+  name: BranchToEmbeddedTableDraw
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00324390"
+    id: fn.draw-alternate-scene-model-candidates
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0032496E"
+  evidence:
+    level: unreviewed
+- id: site.select-embedded-table-override
+  name: SelectEmbeddedTableOverride
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00324390"
+    id: fn.draw-alternate-scene-model-candidates
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00325560"
+  evidence:
+    level: unreviewed
+- id: site.select-embedded-override-model-class
+  name: SelectEmbeddedOverrideModelClass
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00324390"
+    id: fn.draw-alternate-scene-model-candidates
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0032558B"
+  evidence:
+    level: unreviewed
+- id: site.draw-embedded-override-models
+  name: DrawEmbeddedOverrideModels
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00324390"
+    id: fn.draw-alternate-scene-model-candidates
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00325596"
+  evidence:
+    level: unreviewed
+- id: site.select-embedded-skinned-models
+  name: SelectEmbeddedSkinnedModels
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00324390"
+    id: fn.draw-alternate-scene-model-candidates
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x003255CC"
+  evidence:
+    level: unreviewed
 - id: fn.draw-drawable-model-range
   name: DrawDrawableModelRange
   kind: function
@@ -17416,6 +17544,22 @@
         va: "0x0369F886"
   evidence:
     level: unreviewed
+- id: site.prepare-main-view-rt-scene-access
+  name: PrepareMainViewRtSceneAccess
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0369F89D"
+  evidence:
+    level: unreviewed
 - id: site.build-main-view-particle-prerender
   name: BuildMainViewParticlePrerender
   kind: site
@@ -18282,6 +18426,22 @@
     addresses:
       ps5-1.00:
         va: "0x036B3F12"
+  evidence:
+    level: unreviewed
+- id: site.load-tile-mask-shadow-sample-wrapper
+  name: LoadTileMaskShadowSampleWrapper
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B3FDD"
   evidence:
     level: unreviewed
 - id: site.bind-full-auxiliary-tile-writer

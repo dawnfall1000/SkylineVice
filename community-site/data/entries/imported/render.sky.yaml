@@ -218,6 +218,22 @@
         va: "0x0315E956"
   evidence:
     level: unreviewed
+- id: site.track-weathering-tile-access-before-reset-continuation
+  name: TrackWeatheringTileAccessBeforeResetContinuation
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.sky
+  parent:
+    va: "0x0315CB80"
+    id: fn.render-frame-lighting-and-weathering-tail
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0315EA39"
+  evidence:
+    level: unreviewed
 - id: site.dispatch-depth-processing-hbo-cs280
   name: DispatchDepthProcessingHboCS280
   kind: site
@@ -976,6 +992,22 @@
     addresses:
       ps5-1.00:
         va: "0x0633B7D7"
+  evidence:
+    level: unreviewed
+- id: site.track-weathering-tile-access-before-classifier
+  name: TrackWeatheringTileAccessBeforeClassifier
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.sky
+  parent:
+    va: "0x0633B760"
+    id: fn.run-weathering-frame-driver-candidate
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0633BFDD"
   evidence:
     level: unreviewed
 - id: site.load-post-drain-weathering-effect-0633-bfe2
