@@ -160,6 +160,7 @@ pub(super) fn warm(
                     device,
                     recipe,
                     probes,
+                    warm_attempted: Default::default(),
                     pipeline: Mutex::default(),
                 }),
             );
@@ -182,6 +183,40 @@ pub(super) fn warm(
     }
 }
 
+// City150 reached 64 cold creations after 14.36 s. Keeping the device
+// lifetime scoped to this frame also bounds the time spent joining workers.
+// Only cache misses spend this budget. A deferred draw must remain omitted.
+#[derive(Default)]
+pub(super) struct ColdBudget(std::sync::atomic::AtomicUsize);
+
+impl ColdBudget {
+    const LIMIT: usize = 16;
+
+    pub(super) fn reserve(&self) -> Result<()> {
+        use std::sync::atomic::Ordering::Relaxed;
+        self.0.fetch_update(Relaxed, Relaxed, |n| (n < Self::LIMIT).then_some(n + 1))
+            .map(|_| ())
+            .map_err(|_| anyhow::anyhow!("MV-14 cold pipeline pending next frame"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn cold_creation_limit_is_shared_and_resets_for_the_next_batch() {
+        let budget = ColdBudget::default();
+        std::thread::scope(|scope| {
+            let jobs: Vec<_> = (0..6).map(|_| scope.spawn(|| {
+                (0..32).filter(|_| budget.reserve().is_ok()).count()
+            })).collect();
+            assert_eq!(jobs.into_iter().map(|j| j.join().unwrap()).sum::<usize>(), ColdBudget::LIMIT);
+        });
+        assert!(budget.reserve().is_err());
+        assert!(ColdBudget::default().reserve().is_ok());
+    }
+}
+
 /// The first fully resolved draw supplies the actual formats, grid and
 /// bindless capacity. Snapshot the registry on this thread. Workers own
 /// no command buffers, title pointers to dereference or descriptor writes.
@@ -194,6 +229,7 @@ pub(super) fn warm_graphics(
     targets: &super::tile_targets::Targets,
     multiplier: u32,
     capacity: u32,
+    budget: &ColdBudget,
 ) {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let Ok(mem) = crate::native_geometry::title_mem::ImageMemory::live() else { return };
@@ -202,13 +238,14 @@ pub(super) fn warm_graphics(
         Ok(owner.tiled.entries.iter()
             .filter(|((_, c), entry)| *c == active && entry.image == image
                 && entry.device == device.handle()
+                && !entry.warm_attempted.load(Ordering::Relaxed)
                 && entry.pipeline.lock().is_ok_and(|s| s.is_none()))
             .map(|(_, entry)| entry.clone()).collect::<Vec<_>>())
     }) else { return };
     let tasks: Vec<_> = cold.into_iter().filter_map(|entry| {
         let state = tile_fixed::snapshot(image, &entry.recipe.state, multiplier, targets).ok()?;
         Some((entry, state))
-    }).collect();
+    }).take(ColdBudget::LIMIT).collect();
     if tasks.is_empty() { return; }
     let workers = std::thread::available_parallelism().map_or(1, usize::from).min(6).min(tasks.len());
     let start = std::time::Instant::now();
@@ -221,12 +258,14 @@ pub(super) fn warm_graphics(
             let worker = std::thread::Builder::new().name("tile-pipeline".into()).stack_size(8 << 20);
             if let Ok(handle) = worker.spawn_scoped(scope, || {
                 while let Some((entry, state)) = tasks.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    entry.warm_attempted.store(true, Ordering::Relaxed);
                     let Ok(plan) = super::tile_descriptors::layout(&entry.link, capacity) else { continue };
                     let pipeline = tile_fixed::from_snapshot(state.clone(), enabled.independent_blend(), |key, fixed| {
                         // SAFETY: the device matches the entry. All layouts
                         // and SPIR-V are owned through the scoped build.
-                        entry.pipeline(key, &plan, || unsafe {
-                            binder::build_graphics(device, &plan, &entry.link.program.stages, fixed, enabled)
+                        entry.pipeline(key, &plan, || {
+                            budget.reserve()?;
+                            unsafe { binder::build_graphics(device, &plan, &entry.link.program.stages, fixed, enabled) }
                         })
                     });
                     if pipeline.is_ok() {
@@ -251,6 +290,7 @@ pub(super) struct Entry {
     device: vk::Device,
     recipe: DeferredRecipe,
     probes: Vec<(u8, u32, u16)>,
+    warm_attempted: std::sync::atomic::AtomicBool,
     pipeline: Mutex<Option<(tile_fixed::Key, binder::Signature, Arc<SvPipeline>)>>,
 }
 
@@ -290,6 +330,7 @@ pub(super) fn acquire(
         device,
         recipe: selection.recipe.clone(),
         probes,
+        warm_attempted: Default::default(),
         pipeline: Mutex::default(),
     });
     let old = with_lighting(key, |owner| {

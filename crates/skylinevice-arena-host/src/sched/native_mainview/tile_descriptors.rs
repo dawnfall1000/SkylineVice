@@ -211,6 +211,7 @@ struct Row {
 #[derive(Default)]
 pub(super) struct Shared {
     pipeline_warm_attempted: bool,
+    cold: super::tile_cache::ColdBudget,
     row: Option<Arc<Row>>,
     common: Option<NativeBinding>,
     sorted: Option<NativeBinding>,
@@ -525,7 +526,7 @@ impl Prepared {
             shared.pipeline_warm_attempted = true;
             super::tile_cache::warm_graphics(
                 row.image, row.frame, device, self.enabled, &targets,
-                row.grid.native_multiplier()?, u32::try_from(row.views[0].len())?,
+                row.grid.native_multiplier()?, u32::try_from(row.views[0].len())?, &shared.cold,
             );
         }
         // SAFETY: this is the same enabled renderer device that supplied
@@ -536,14 +537,15 @@ impl Prepared {
             row.grid.native_multiplier()?,
             &targets,
             |key, fixed| {
-                self.cached.pipeline(key, &self.plan, || unsafe {
-                    binder::build_graphics(
+                self.cached.pipeline(key, &self.plan, || {
+                    shared.cold.reserve()?;
+                    unsafe { binder::build_graphics(
                         device,
                         &self.plan,
                         &self.cached.link.program.stages,
                         fixed,
                         self.enabled,
-                    )
+                    ) }
                 })
             },
         )?;
