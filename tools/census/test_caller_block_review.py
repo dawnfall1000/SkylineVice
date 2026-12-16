@@ -6,9 +6,11 @@ import unittest
 
 if __package__:
     from . import boundary_coverage as census
+    from . import scaleform_materialization
     from . import scene_targets, font_atlas, keyed_buffer, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
 else:
     import boundary_coverage as census
+    import scaleform_materialization
     import scene_targets, font_atlas, keyed_buffer, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -360,6 +362,60 @@ class CallerBlockReview(unittest.TestCase):
                     data[point - at] ^= 1
                 return bytes(data)
             self.assertFalse(covered(changed), hex(point))
+
+    def test_scaleform_materialization_requires_device_and_all_detours(self):
+        reviewed = scaleform_materialization.reviewed
+        self.assertTrue(reviewed(self.base_hash, self.stage_hash, self.rb, self.rs, self.section))
+        self.assertFalse(reviewed("other", self.stage_hash, self.rb, self.rs, self.section))
+        self.assertFalse(reviewed(self.base_hash, "other", self.rb, self.rs, self.section))
+
+        def branch(site, opcode):
+            at = site + SHIFT
+            data = self.rs(at, 5)
+            self.assertEqual(data[:1], opcode)
+            return at + 5 + struct.unpack("<i", data[1:])[0]
+
+        def check_import(at, opcode, name):
+            data = self.rs(at, 6)
+            self.assertEqual(data[:2], opcode)
+            iat = at + 6 + struct.unpack("<i", data[2:])[0]
+            self.assertEqual(self.imports[iat], ("skylinevice_" + name).encode())
+
+        detours = {
+            0x01A1B2B7: "sync_site",
+            0x01BC7E10: "prim_texfamily",
+            0x01BCBCD8: "prim_texfamily",
+            0x01BC71C0: "prim_texfamily",
+            0x01A1A0F0: "ui_texture_retire",
+            0x01A1BE06: "ui_texture_raw_update",
+            0x01A1C5B2: "ui_texture_map",
+            0x01A1C7D4: "ui_texture_abort_map",
+            0x01A1C4AC: "ui_texture_abort_map",
+            0x0050A590: "ui_texture_unmap",
+            0x01A1C6FB: "ui_texture_plane_size",
+        }
+        for site, name in detours.items():
+            with self.subTest(site=hex(site), name=name):
+                start = branch(site, b"\xe9")
+                # Decode instruction boundaries so an immediate cannot masquerade as a call.
+                body = self.decoder.disasm(self.rs(start, 640), start)
+                call = next((ins.address for ins in body if ins.bytes[:2] == b"\xff\x15"), None)
+                self.assertIsNotNone(call)
+                check_import(call, b"\xff\x15", name)
+
+        device = 0x0854399C
+        thunk = branch(device, b"\xe8")
+        self.assertEqual(thunk, 0x0417C103 + SHIFT)
+        check_import(thunk + 11, b"\xff\x25", "initialize_device_stage")
+
+        for site in (*detours, device):
+            def changed(at, size):
+                data = bytearray(self.rs(at, size))
+                if at <= site + SHIFT < at + len(data):
+                    data[site + SHIFT - at] ^= 1
+                return bytes(data)
+            with self.subTest(mutated=hex(site)):
+                self.assertFalse(reviewed(self.base_hash, self.stage_hash, self.rb, changed, self.section))
 
     def test_import_identity(self):
         for call, name in (

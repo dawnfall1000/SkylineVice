@@ -1144,3 +1144,7 @@ The dispatcher exposes the worker TLS via the frame-graph facade. Job 15 enters 
 The job 15 state scope now reaches the raster preparation step. City169 recorded the BlurFilters registration at startup with 49 techniques and passes, but the live lookup at the private seed requests a different owner. No first-copy recording was returned.
 
 City170 stage SHA-256 63266225c98ac2550907093e897a50105c55b0508a42e8878634eaef19b89bb7 resolves all 996 imports. The first 995 imports and old thunk prefix are unchanged. Only the seven-byte detour at 08BBCA15 and restoration of the obsolete trap at 08BBCA23 changed in the title text. The 48-byte bridge receives [RBP-58h] and R14, retires only the matching detached worker, restores the loop bases, increments R14 by 28h and rejoins 08BBCA6C. The original slot clear and count check remain. The native owner drops the companion before the primary outside the lock. Shutdown has not been observed in a live boot.
+
+## City171 scaleform lifetime
+
+See [F16 section 1.4](../live-anykyty/specs/F16-ui-scaleform.md) for the conditional acquire and device route. The staged PE retains the City170 hash. The two additional sites count static isolation only. Job 15 now reads the retained BlurFilters publication from its receiver with a shared catalog generation. The normal boot uses the existing diagnostic caster exclusion and an 1800 second window.
