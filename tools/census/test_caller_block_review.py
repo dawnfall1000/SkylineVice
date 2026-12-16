@@ -250,6 +250,33 @@ class CallerBlockReview(unittest.TestCase):
                 return bytes(data)
             self.assertFalse(check(self.base_hash, self.stage_hash, self.rb, mutated, self.section), hex(point))
 
+    def test_release_calls_inside_wider_detours(self):
+        if __package__:
+            from . import release_blocks
+        else:
+            import release_blocks
+
+        def blocks(read, root=True):
+            return release_blocks.reviewed_blocks(self.base_hash, self.stage_hash, self.rb, read, self.section, root)
+
+        self.assertTrue(census.inside_console_storage_cut(0x00C95770, self.rb, self.rs, self.section))
+        self.assertEqual(blocks(self.rs), {0x064DAA70: {0x064DFECD, 0x064DFF3C}, 0x03E934C0: {0x03E93566}})
+        self.assertNotIn(0x064DAA70, blocks(self.rs, False))
+        for point, owner, site in (
+            (0x0FFD1D8D, 0x064DAA70, 0x064DFECD),
+            (0x0FFD231B, 0x064DAA70, 0x064DFF3C),
+            (0x10043686, 0x03E934C0, 0x03E93566),
+            (0x100EEE20, 0x03E934C0, 0x03E93566),
+            (0x03E935C2 + SHIFT, 0x03E934C0, 0x03E93566),
+            (0x100F24FB, 0x03E934C0, 0x03E93566),
+        ):
+            def changed(at, size):
+                data = bytearray(self.rs(at, size))
+                if at <= point < at + len(data):
+                    data[point - at] ^= 1
+                return bytes(data)
+            self.assertNotIn(site, blocks(changed).get(owner, ()), hex(point))
+
     def test_color_backing_prior_storage(self):
         rule = census.load_rules(ROOT / "docs/engine/boundary-coverage/covered.tsv")[0x01BC7E10]
         self.assertEqual(census.rule_status(rule, self.rb, self.rs), "callee-covered-inside")

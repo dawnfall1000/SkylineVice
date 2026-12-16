@@ -1,0 +1,51 @@
+[
+  {
+    "va": "0x03E935C2",
+    "role": "Check owned storage after unlinking a transient physical backing.",
+    "inputs": "RDI is the backing and RSI is its non-null allocation at +0x18. Bit 2 at +0x10 indicates owned storage. Bit 1 chooses the bucket allocator.",
+    "outputs": "Replays the original allocator tail call for a valid bucket. Refuses a legacy command segment or missing allocator before any invalid release. Dropping the native lease does not establish ownership of this guest allocation.",
+    "source": "crates/sv-prim/src/startup_lifetime.rs"
+  },
+  {
+    "va": "0x03E93563",
+    "role": "Retire the native transient lease before the title removes the physical backing request.",
+    "inputs": "RBX supplies the backing. The bridge passes its address and the mapped image to the transient owner.",
+    "outputs": "On success, replays 0x03E935A0 and returns at 0x03E9356B. The owned allocation still goes through 0x03E935C2. Retirement failure stops the call.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_transient_transition.rs"
+  },
+  {
+    "va": "0x064DFEC6",
+    "role": "Retire the row 180 root for lane 0 after its alias closes.",
+    "inputs": "The host receives the image base, lane 0 and part 1. The original global selects the guest root if the lane has no native pair.",
+    "outputs": "Drops the root and lane requests while recorded consumers retain leases. Missing pairs replay 0x00C95770. Mixed ownership or a live alias stops retirement.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_ph_g1.rs"
+  },
+  {
+    "va": "0x064DFF35",
+    "role": "Retire the row 180 root for lane 1 after its alias closes.",
+    "inputs": "The host receives the image base, lane 1 and part 1. The original global selects the guest root if the lane has no native pair.",
+    "outputs": "Drops the root and lane requests while recorded consumers retain leases. Missing pairs replay 0x00C95770. Mixed ownership or a live alias stops retirement.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_row180_ph_g1.rs"
+  },
+  {
+    "va": "0x062B3542",
+    "role": "Check the private blur pair before resolving its HDR result to the output tuple.",
+    "inputs": "The guard receives the mapped image, slot 0x0B3D1240 and call site 0x062B3542. It preserves the original guest arguments.",
+    "outputs": "If the slot has no native display root, replay 0x062A0F50. Otherwise stop before passing a native binding to guest code. The guard records no Vulkan draw.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_display_direct.rs"
+  },
+  {
+    "va": "0x062B3627",
+    "role": "Check the half-size destination before seeding private blur layer zero with copy configuration 48.",
+    "inputs": "The guard receives the mapped image, slot 0x0B3D1240 and call site 0x062B3627. It preserves the original guest arguments.",
+    "outputs": "If the slot has no native display root, replay 0x062A0E40. Otherwise stop before passing a native binding to guest code. The guard records no Vulkan draw.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_display_direct.rs"
+  },
+  {
+    "va": "0x062B3912",
+    "role": "Check the display slot before raw blur layer zero consumes the selected tuple, bank and prepared layer.",
+    "inputs": "The guard receives the mapped image, slot 0x0BF0F220 and call site 0x062B3912. It preserves the original guest arguments.",
+    "outputs": "If the slot has no native display root, replay 0x062A1300. Otherwise stop before passing a native binding to guest code. The guard records no Vulkan draw.",
+    "source": "crates/skylinevice-arena-host/src/post/startup_display_direct.rs"
+  }
+]

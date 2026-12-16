@@ -42483,6 +42483,38 @@
         va: "0x064DEDD5"
   evidence:
     level: unreviewed
+- id: site.retire-row180-first-root-after-alias
+  name: RetireRow180FirstRootAfterAlias
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064DAA70"
+    id: fn.shutdown-c-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064DFEC6"
+  evidence:
+    level: unreviewed
+- id: site.retire-row180-second-root-after-alias
+  name: RetireRow180SecondRootAfterAlias
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x064DAA70"
+    id: fn.shutdown-c-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x064DFF35"
+  evidence:
+    level: unreviewed
 - id: site.read-scene-format10-target-for-retirement
   name: ReadSceneFormat10TargetForRetirement
   aliases:

@@ -23,6 +23,8 @@
 //!   Its owned storage must follow the bucket release or refuse.
 //!   The prior color backing at 01BC7EFE uses the texture reuse decision.
 //!   Skipping native release rejoins registration at 01BC811E.
+//!   At 03E935C2 the caller has already retired the native lease. Replay
+//!   the guest bucket tail call at 03E935F1 or refuse the unsafe release.
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -128,6 +130,8 @@ pub enum ConsoleSite {
     TypedGridDefault,
     /// 01BC7EFE in 01BC7E10, after the +0x18 null and +0x10 mask 4 checks.
     ColorBackingPrior,
+    /// 03E935C2 in `RemoveTransientPhysicalBackingRequest` after unlink.
+    UnlinkedBacking,
 }
 
 pub const STOCK: u32 = 0;
@@ -146,7 +150,7 @@ unsafe fn rd<T: Copy>(p: usize) -> T {
 ///
 /// # Safety
 /// `image` is the mapped title; `obj` is the live object held in RBX
-/// (R12 at 040D425A, RDI at 0330C5BA).
+/// (R12 at 040D425A, RDI at 0330C5BA and 03E935C2).
 pub unsafe fn read_console_storage_inputs(image: usize, obj: usize) -> ConsoleStorageInputs {
     unsafe {
         let flags: u16 = rd(obj + 0x10);
@@ -166,11 +170,12 @@ pub unsafe fn read_console_storage_inputs(image: usize, obj: usize) -> ConsoleSt
 }
 
 pub fn console_storage_status(site: ConsoleSite, obj: usize, mut inputs: ConsoleStorageInputs) -> u32 {
-    if matches!(site, ConsoleSite::KeyedBufferPrior | ConsoleSite::TypedGridDefault) {
+    if matches!(site, ConsoleSite::KeyedBufferPrior | ConsoleSite::TypedGridDefault | ConsoleSite::UnlinkedBacking) {
         // A keyed VkBuffer lease does not identify the guest +0x18 allocation.
         // Native grid creators clear flags & 4, and 002F0BE0 already retires
-        // the grid root before reaching this owned-storage arm. A record match
-        // at either site cannot suppress the guest bucket release.
+        // the grid root before reaching this owned-storage arm. Likewise,
+        // 03E93563 retires the native lease before replay into 03E935A0.
+        // A record match cannot suppress the guest bucket release here.
         inputs.native = false;
     }
     match console_storage_decision(inputs) {
@@ -189,7 +194,7 @@ pub fn console_storage_status(site: ConsoleSite, obj: usize, mut inputs: Console
     }
 }
 
-/// `skylinevice_prim_texfamily_free` selectors 6 through 14 handle releases and storage replacement.
+/// `skylinevice_prim_texfamily_free` selectors 6 through 15 handle releases and storage replacement.
 ///
 /// # Safety
 /// As [`read_console_storage_inputs`].
@@ -247,6 +252,22 @@ mod tests {
                 assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { flags: flags & !4, ..pool }), STOCK);
                 assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { storage: 0, ..pool }), STOCK);
             }
+        }
+    }
+
+    #[test]
+    fn unlinked_backing_keeps_guest_bucket_release_after_lease_retirement() {
+        let site = ConsoleSite::UnlinkedBacking;
+        for flags in [4, 6] {
+            let bucket = ConsoleStorageInputs {
+                flags, storage: 0x9000, allocator: 1, native: true, ..Default::default()
+            };
+            assert_eq!(console_storage_status(site, 1, bucket), STOCK);
+            assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { allocator: 0, ..bucket }), REFUSE);
+            let pool = ConsoleStorageInputs { pool_base: 0x8000, pool_len: 0x2000, ..bucket };
+            assert_eq!(console_storage_status(site, 1, pool), REFUSE);
+            assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { flags: flags & !4, ..pool }), STOCK);
+            assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { storage: 0, allocator: 0, ..pool }), STOCK);
         }
     }
 

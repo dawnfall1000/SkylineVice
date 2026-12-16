@@ -3376,6 +3376,8 @@ PostgroupSitesSitesBySinkSite41	site	0x03307868	16	e823211cfe4883c420488b3de8636
 ReleaseCameraConstantResourceRecordBacking	site	0x0330c590	16	488d0519ed0c07488907488b77184885	tools/title-startup/installers/prim/attach_ps5_seeded_uniform.py:7 (0x0330C590 ELF VA); IDA-Names-PS5-Retail.md
 ReleaseCameraConstantConsoleStorageBranch	site	0x0330c5ba	16	4889f0482b05cc270b0b483b05dd270b	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): shared buffer cleanup, RDI record and RSI owned storage
 ReleaseCameraConstantStorageUnwind	site	0x0330c5ee	16	4883c4085b5de93760fefc8b0da5270b	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): unwind before tail jump to 002F2630
+UnlinkedBackingStorageBranch	site	0x03e935c2	16	4889f0482b05c4b7520a483b05d5b752	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py owned storage after transient unlink in RDI
+UnlinkedBackingStorageReturn	site	0x03e935c1	16	c34889f0482b05c4b7520a483b05d5b7	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py owned storage after transient unlink in RDI
 ColorBackingPriorStorageBranch	site	0x01bc7efe	16	4889f0482b05886e7f0c483b05996e7f	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py owned storage of prior color backing in RBX
 ColorBackingPriorStorageRejoin	site	0x01bc811e	16	0fb74312ffc8663b05253bbf0c732d48	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py resume prior registration after storage
 KeyedBufferPriorStorageBranch	site	0x0386bc5a	16	498b73184889f0482b052831b50a483b	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): keyed buffer prior in RBX and R11 after ownership gate

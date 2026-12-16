@@ -8,10 +8,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Color backing storage](tools/ida/batches/color165/README.md) verified seven instruction sites on reopen, eight query copies and one pseudo-C body. Zword revision 131.
+- **Canonical IDA** [Unlink, root retirement and fade](tools/ida/batches/unlink166/README.md) verified 12 instruction sites on reopen, eight query copies and four pseudo-C bodies. Zword revision 131.
 - **Latest native boot** City162 reached the fade logic after about 19 minutes of startup and stopped in job 15, PO-25 row 170. Last observed lighting epoch 2990. The fade was active. No world image verified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,508/5,116 (68.57%) PE isolation on City165, 1,608 uncovered. Resource access 747/747 and lifetime 1,585/1,612. [Community map](community-site/README.md#maintainer-refresh) has 1,623 documented installed hooks.
+- **Coverage** 3,511/5,116 (68.63%) PE isolation on City166, 1,605 uncovered. Resource access 747/747 and lifetime 1,588/1,612. [Community map](community-site/README.md#maintainer-refresh) has 1,630 documented installed hooks.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Record the private mode-2 blur and fade in job 15. Verify the RT fallback and prior storage when selected. Keep the two legacy AA traps and dynamic grid paths open until resolved.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City166 [Unlinked storage and teardown](docs/design/renderer-coverage.md#city166-unlinked-storage)
+Selector 15 isolates the owned storage after a transient lease drops. Verified the two wider row 180 teardown detours. The ELF installer checks, loader gate, 49 primitive tests and 288 census tests passed. No new boot since City162.
 
 ### 2026-12-16 — City165 [Prior color storage and fade](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city165-prior-color-storage-and-fade)
 The longer City162 run reached an active fade after six captures. Mode 2 selected layer zero with a private copy.

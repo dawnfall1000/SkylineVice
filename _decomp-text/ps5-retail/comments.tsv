@@ -155117,7 +155117,13 @@ va	kind	text
 03E92DFF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 03E9304D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 03E934FC	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/ui/startup_ui_deferred_views.rs:16 (F08_RETURN)
+03E93563	line_rpt	unlink166 [28d39d3dac01:2] | RBX carries the backing to 03E935A0. The native bridge retires its keyed lease then replays the original request removal, preserving the return at 03E9356B.
 03E935AD	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+03E935C1	line_rpt	unlink166 [28d39d3dac01:3] | Return for null storage or clear ownership. The original owner check at 03E935A0 remains in force.
+03E935C2	line_rpt	unlink166 [28d39d3dac01:4] | RDI holds the unlinked backing, RSI its non-null +18 storage. Mask 4 at +10 was set. Compare the offset from 0E3BED90 against 0E3BEDA8. A retired native lease does not establish allocation ownership.
+03E935F1	line_rpt	unlink166 [28d39d3dac01:5] | Outside the legacy segment pool, tail jump to allocator slot +10. Flags mask 2 chooses 0E7911B0 when set and 0E7911C0 when clear.
+03E935F3	line_rpt	unlink166 [28d39d3dac01:6] | Divide the storage offset by the legacy segment size and decrement the 80-byte entry reference count. Only the last reference updates the former owner list.
+03E93625	line_rpt	unlink166 [28d39d3dac01:7] | The final reference writes through the prior owner tail +12180 and increments +12188. This arm requires console segment state.
 03E94481	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 03E9458D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 03E945AC	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -233493,7 +233499,11 @@ va	kind	text
 062B33F5	line_rpt	jumptable 00000000062B32E2 case 4
 062B3410	line_rpt	jumptable 00000000062B32E2 case 5
 062B3434	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+062B343F	line_rpt	unlink166 [28d39d3dac01:10] | Decrement R8D before the unsigned comparison at 062B347D. Modes 1 and 2 use the private tuple path. 03852F43 passes 2 during the late fade.
+062B3542	line_rpt	unlink166 [28d39d3dac01:13] | R14B pending near 062B34E4 selects the final HDR copy via 062A0F50. This is a static path, not a native GPU completion.
 062B35C3	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+062B3627	line_rpt	unlink166 [28d39d3dac01:11] | When the first live layer has byte +2 equal to one, call 062A0E40 for configuration 48 with the original tuple and the local half-size pair.
+062B3912	line_rpt	unlink166 [28d39d3dac01:12] | Raw layer zero call to 062A1300. The selected tuple follows the private-copy gate at 062B35CA. City162 observed a positive layer zero with selector one before recording.
 062B4015	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 062B409D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062B41B5	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -237719,6 +237729,8 @@ va	kind	text
 064DF14D	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 064DF3E9	line_rpt	call libkernel/libkernel sceKernelWaitEventFlag, NID JTvBflhYazQ, target ELF VA 0x8f677b0
 064DF540	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+064DFEC6	line_rpt	unlink166 [28d39d3dac01:8] | Load the first root for 064DFECD. Native retirement requires alias closure. The stock fallback still calls 00C95770. Consumer leases survive root retirement.
+064DFF35	line_rpt	unlink166 [28d39d3dac01:9] | Load the second root for 064DFF3C. Native retirement requires alias closure. The stock fallback still calls 00C95770. Consumer leases survive root retirement.
 064DFFCB	line_rpt	ReadRetailSceneFormat10TargetForRetirement. Static first teardown read of the format-0x10 primary.
 064E03AD	line_rpt	ReadRetailSceneDimensionConstantsForRetirement. Static retirement reader of 0x0BF03558.
 064E0495	line_rpt	LoadFirstC11AliasForScopedTeardown: Static four aliases must retire before roots; not a submission-completion receipt. [post-weather]

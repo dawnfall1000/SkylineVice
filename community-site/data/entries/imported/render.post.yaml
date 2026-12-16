@@ -7407,6 +7407,70 @@
         va: "0x062B3420"
   evidence:
     level: unreviewed
+- id: site.normalize-blur-pyramid-mode
+  name: NormalizeBlurPyramidMode
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062B3420"
+    id: fn.record-blur-filters-pyramid
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062B343F"
+  evidence:
+    level: unreviewed
+- id: site.resolve-private-blur-tuple-to-output
+  name: ResolvePrivateBlurTupleToOutput
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062B3420"
+    id: fn.record-blur-filters-pyramid
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062B3542"
+  evidence:
+    level: unreviewed
+- id: site.seed-private-blur-tuple-for-layer-zero
+  name: SeedPrivateBlurTupleForLayerZero
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062B3420"
+    id: fn.record-blur-filters-pyramid
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062B3627"
+  evidence:
+    level: unreviewed
+- id: site.record-blur-pyramid-layer-zero
+  name: RecordBlurPyramidLayerZero
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.post
+  parent:
+    va: "0x062B3420"
+    id: fn.record-blur-filters-pyramid
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x062B3912"
+  evidence:
+    level: unreviewed
 - id: fn.release-post-fx-splines-owner
   name: ReleasePostFxSplinesOwner
   kind: function

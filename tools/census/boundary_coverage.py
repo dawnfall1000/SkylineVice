@@ -576,11 +576,11 @@ def main():
     if __package__:
         from . import (camera_transform, first_frame_primary, frame_compute_copies, frame_publication, hair_pairs,
                        regular_access, regular_prepass, startup_curve, terrain_feedback, terrain_indirection,
-                       temporary_camera, font_atlas, scene_targets, keyed_buffer)
+                       temporary_camera, font_atlas, scene_targets, keyed_buffer, release_blocks)
     else:
         import camera_transform, first_frame_primary, frame_compute_copies, frame_publication, hair_pairs
         import regular_access, regular_prepass, startup_curve, terrain_feedback, terrain_indirection
-        import temporary_camera, font_atlas, scene_targets, keyed_buffer
+        import temporary_camera, font_atlas, scene_targets, keyed_buffer, release_blocks
     pair = base_hash, stage_hash, rb, rs, section_at
     k_installed = whole_entry_installed(camera_transform.K_ENTRY, cuts, rb, rs)
     for entry in camera_transform.reviewed_entries(*pair, k_installed):
@@ -597,6 +597,8 @@ def main():
         0x0318C870: frame_publication.reviewed_sites(*pair) | frame_compute_copies.reviewed_sites(*pair),
         0x06F684C0: hair_pairs.reviewed_sites(*pair, cuts),
     }
+    block_sites.update(release_blocks.reviewed_blocks(
+        *pair, inside_console_storage_cut(0x00C95770, rb, rs, section_at)))
     keyed_sites = keyed_buffer.reviewed_sites(*pair)
     for caller, site, _, _ in keyed_buffer.WINDOWS:
         if site in keyed_sites:

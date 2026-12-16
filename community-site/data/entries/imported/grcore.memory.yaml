@@ -885,6 +885,22 @@
         va: "0x03E934FC"
   evidence:
     level: unreviewed
+- id: site.retire-unlinked-backing-before-removal
+  name: RetireUnlinkedBackingBeforeRemoval
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x03E934C0"
+    id: fn.remove-transient-texture-backing-requests
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E93563"
+  evidence:
+    level: unreviewed
 - id: fn.remove-transient-physical-backing-request
   name: RemoveTransientPhysicalBackingRequest
   kind: function
@@ -896,6 +912,86 @@
     addresses:
       ps5-1.00:
         va: "0x03E935A0"
+  evidence:
+    level: unreviewed
+- id: site.return-from-unlinked-storage-release
+  name: ReturnFromUnlinkedStorageRelease
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x03E935A0"
+    id: fn.remove-transient-physical-backing-request
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E935C1"
+  evidence:
+    level: unreviewed
+- id: site.unlinked-backing-storage-branch
+  name: UnlinkedBackingStorageBranch
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x03E935A0"
+    id: fn.remove-transient-physical-backing-request
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E935C2"
+  evidence:
+    level: unreviewed
+- id: site.tail-free-unlinked-bucket-storage
+  name: TailFreeUnlinkedBucketStorage
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x03E935A0"
+    id: fn.remove-transient-physical-backing-request
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E935F1"
+  evidence:
+    level: unreviewed
+- id: site.release-unlinked-legacy-segment
+  name: ReleaseUnlinkedLegacySegment
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x03E935A0"
+    id: fn.remove-transient-physical-backing-request
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E935F3"
+  evidence:
+    level: unreviewed
+- id: site.link-unlinked-segment-to-legacy-owner
+  name: LinkUnlinkedSegmentToLegacyOwner
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.memory
+  parent:
+    va: "0x03E935A0"
+    id: fn.remove-transient-physical-backing-request
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03E93625"
   evidence:
     level: unreviewed
 - id: fn.remove-transient-auxiliary-view-requests

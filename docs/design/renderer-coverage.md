@@ -2,6 +2,29 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## City166 unlinked storage
+
+The City165 color constructor protects the owned prior release at 01BC7EFE.
+64 sites now pass the paired review. Two legacy temporal AA calls contain
+UD2 and remain open. See [the branch map](../engine/boundary-coverage/live-anykyty/color165-names.tsv).
+
+At 03E93563 native retirement still replays the original request removal.
+The return shim preserves 03E9356B. Selector 15 at 03E935C2 requires the
+actual guest storage check even after the lease drops. Pool storage and
+missing bucket allocators stop before an invalid release. Valid allocator
+callbacks still tail-call slot +10. See [the release map](../engine/boundary-coverage/live-anykyty/unlink166-names.tsv).
+
+Row 180 roots at 064DFEC6 and 064DFF35 use wider load-and-call detours.
+Dropping the alias precedes dropping the root. Commands keep their leases.
+The scan requires the 00C95770 storage bridge for the guest fallback.
+The paired test removes the caller and fallback evidence separately.
+
+The 24 open lifetime edges comprise 18 dynamic keys at 0386BC10, two
+Scaleform materializations at 01A1AFD0, two legacy AA traps at 062B7290
+and 062B7488, the camera teardown trap at 084E585E and one companion
+destructor at 08536B80. The paired census establishes static isolation.
+The City162 fade stop precedes runtime verification of these changes.
+
 ## City161 through City164
 
 The weathering entry and the MainView RT call bring Resource access to

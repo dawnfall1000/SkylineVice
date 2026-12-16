@@ -1,0 +1,13 @@
+va	name	kind	comment
+03E93563	RetireUnlinkedBackingBeforeRemoval	code	RBX carries the backing to 03E935A0. The native bridge retires its keyed lease then replays the original request removal, preserving the return at 03E9356B.
+03E935C1	ReturnFromUnlinkedStorageRelease	code	Return for null storage or clear ownership. The original owner check at 03E935A0 remains in force.
+03E935C2	UnlinkedBackingStorageBranch	code	RDI holds the unlinked backing, RSI its non-null +18 storage. Mask 4 at +10 was set. Compare the offset from 0E3BED90 against 0E3BEDA8. A retired native lease does not establish allocation ownership.
+03E935F1	TailFreeUnlinkedBucketStorage	code	Outside the legacy segment pool, tail jump to allocator slot +10. Flags mask 2 chooses 0E7911B0 when set and 0E7911C0 when clear.
+03E935F3	ReleaseUnlinkedLegacySegment	code	Divide the storage offset by the legacy segment size and decrement the 80-byte entry reference count. Only the last reference updates the former owner list.
+03E93625	LinkUnlinkedSegmentToLegacyOwner	code	The final reference writes through the prior owner tail +12180 and increments +12188. This arm requires console segment state.
+064DFEC6	RetireRow180FirstRootAfterAlias	code	Load the first root for 064DFECD. Native retirement requires alias closure. The stock fallback still calls 00C95770. Consumer leases survive root retirement.
+064DFF35	RetireRow180SecondRootAfterAlias	code	Load the second root for 064DFF3C. Native retirement requires alias closure. The stock fallback still calls 00C95770. Consumer leases survive root retirement.
+062B343F	NormalizeBlurPyramidMode	code	Decrement R8D before the unsigned comparison at 062B347D. Modes 1 and 2 use the private tuple path. 03852F43 passes 2 during the late fade.
+062B3627	SeedPrivateBlurTupleForLayerZero	code	When the first live layer has byte +2 equal to one, call 062A0E40 for configuration 48 with the original tuple and the local half-size pair.
+062B3912	RecordBlurPyramidLayerZero	code	Raw layer zero call to 062A1300. The selected tuple follows the private-copy gate at 062B35CA. City162 observed a positive layer zero with selector one before recording.
+062B3542	ResolvePrivateBlurTupleToOutput	code	R14B pending near 062B34E4 selects the final HDR copy via 062A0F50. This is a static path, not a native GPU completion.

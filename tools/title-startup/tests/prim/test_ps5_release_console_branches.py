@@ -1,4 +1,4 @@
-"""S1 1.3.5 console storage branch cuts of release and constructor arms (texfamily `free` which 6..14).
+"""S1 1.3.5 console storage branch cuts of release and constructor arms (texfamily `free` which 6..15).
 
 GPU-free and boot-free: checks every window and anchor against the retail ELF, runs the texfamily
 installer on a synthetic reader over the ELF, and decodes the emitted thunks (selector, export
@@ -92,10 +92,9 @@ def check_typed_grid_corruption(read):
             raise AssertionError(f"unguarded typed-grid byte at {corrupt:#x}")
 
 
-def check_color_backing_corruption(read):
-    """Every selected color release window must be intact before appending."""
-    for anchor, size in ((0x01BC7EE4, 26), (0x01BC7EFE, 10), (0x01BC7F08, 34),
-                         (0x01BC8111, 13), (0x01BC811E, 15), (0x01BC8409, 86)):
+def check_append_corruption(read, name, windows):
+    """Both release windows must be intact before either thunk is appended."""
+    for anchor, size in windows:
         for corrupt in range(anchor, anchor + size):
             def altered(rva, length):
                 data = bytearray(read(rva, length))
@@ -111,10 +110,10 @@ def check_color_backing_corruption(read):
             try:
                 edge.install_color_backing_prior_storage(scene, SCENE, unexpected, unexpected, altered)
             except ValueError as exc:
-                assert str(exc) == f"Unexpected color backing prior storage bytes at ELF {anchor:#010x}"
+                assert str(exc) == f"Unexpected {name} storage bytes at ELF {anchor:#010x}"
                 assert scene == b"prior scene"
             else:
-                raise AssertionError(f"unguarded color backing byte at {corrupt:#x}")
+                raise AssertionError(f"unguarded {name} byte at {corrupt:#x}")
 
 
 def main():
@@ -135,13 +134,14 @@ def main():
         sym("KeyedBufferPriorStorageBranch"): (0x0386BC5A, 12, 0x0386BDA3),
         sym("TypedGridDefaultConsoleStorageBranch"): (0x002F0C1C, 13, 0x002F0C4E),
         sym("ColorBackingPriorStorageBranch"): (0x01BC7EFE, 14, 0x01BC811E),
+        sym("UnlinkedBackingStorageBranch"): (0x03E935C2, 15, 0x03E935C1),
     }
-    branches = (*edge.CONSOLE_STORAGE_BRANCHES, edge.COLOR_BACKING_PRIOR)
+    branches = (*edge.CONSOLE_STORAGE_BRANCHES, edge.COLOR_BACKING_PRIOR, edge.UNLINKED_BACKING)
     assert len(branches) == len(expected)
     for elf, which, window, ptr_move, relocation, rejoin in branches:
         va, want_which, want_rejoin = expected[elf]
         assert (elf, which, rejoin) == (va, want_which, want_rejoin), hex(elf)
-        assert ptr_move == {10: "4c89e1", 11: "4889f9"}.get(which, "4889d9")
+        assert ptr_move == {10: "4c89e1", 11: "4889f9", 15: "4889f9"}.get(which, "4889d9")
         assert relocation == (() if which == 12 else (6, 10))
         if which == 11:
             unwind = read(rejoin + PE, 11)
@@ -157,7 +157,18 @@ def main():
             assert rejoin == sym("ColorBackingPriorStorageRejoin")
             assert find_rel(read(0x01BC7EE4 + PE, 26), 0x01BC7EE4, "0f84", rejoin) == [7, 20]
             assert find_rel(read(0x01BC7F08 + PE, 13), 0x01BC7F08, "0f82", 0x01BC8409) == [7]
-            check_color_backing_corruption(read)
+            check_append_corruption(read, "color backing prior", (
+                (0x01BC7EE4, 26), (0x01BC7EFE, 10), (0x01BC7F08, 34),
+                (0x01BC8111, 13), (0x01BC811E, 15), (0x01BC8409, 86)))
+        if which == 15:
+            assert window == "4889f0482b05c4b7520a"
+            assert rejoin == sym("UnlinkedBackingStorageReturn")
+            assert read(rejoin + PE, 1) == bytes.fromhex("c3")
+            assert read(0x03E935D3 + PE, 2) == bytes.fromhex("721e")
+            assert read(0x03E935F1 + PE, 2) == bytes.fromhex("ffe0")
+            check_append_corruption(read, "unlinked backing", (
+                (0x03E935AF, 18), (0x03E935C1, 1), (0x03E935C2, 10),
+                (0x03E935CC, 39), (0x03E935F3, 78)))
         assert read(elf + PE, len(window) // 2) == bytes.fromhex(window), hex(elf)
         # Selector 12 resumes just before the pool-base read. Its RBX copy
         # must precede _SAVE, which borrows R11 as a spill pointer.
@@ -166,7 +177,7 @@ def main():
             assert window == "498b73184889f0"
         sub = elf + (7 if which == 12 else 3)
         assert find_rel(read(sub + PE, 7), sub, "482b05", sym("RendererLegacyStorageBaseInput")) == [0]
-    anchors = edge.CONSOLE_STORAGE_ANCHORS + edge.COLOR_BACKING_ANCHORS
+    anchors = edge.CONSOLE_STORAGE_ANCHORS + edge.COLOR_BACKING_ANCHORS + edge.UNLINKED_BACKING_ANCHORS
     for elf, window in anchors:
         assert read(elf + PE, len(window) // 2) == bytes.fromhex(window), hex(elf)
     # The segment-arm compare reads base + 0x18 (RendererLegacyStorageOffsetInput), as the native
@@ -183,6 +194,8 @@ def main():
         offsets = (0x34, 0x125) if which == 12 else (first, first + 9)
         if which == 14:
             offsets = (0x01BC7F1E - elf, 0x01BC8111 - elf)
+        if which == 15:
+            offsets = (0x18, 0x21)
         for off, cell in zip(offsets, (0x10, 0x0)):
             mov = read(elf + off + PE, 7)
             assert mov[:3] == bytes.fromhex("488b3d"), (hex(elf), mov.hex())
@@ -209,10 +222,12 @@ def main():
     prior = bytes(scene)
     existing = patches.copy()
     site = 0x01BC7EFE + PE
-    assert site not in existing
+    unlinked = 0x03E935C2 + PE
+    assert site not in existing and unlinked not in existing
     edge.install_color_backing_prior_storage(scene, SCENE, iats.__getitem__, patch, read)
-    assert scene[:len(prior)] == prior and patches.keys() - existing.keys() == {site}
+    assert scene[:len(prior)] == prior and patches.keys() - existing.keys() == {site, unlinked}
     assert patches[site][0] == SCENE + len(prior)
+    assert patches[unlinked][0] > patches[site][0]
     entries = sorted(entry for entry, _, _ in patches.values())
     for elf, which, window, ptr_move, _, rejoin in branches:
         entry, opcode, stock = patches[elf + PE]
@@ -234,7 +249,7 @@ def main():
             replay = find_rel(code, entry, "4889f0482b05", sym("RendererLegacyStorageBaseInput") + PE)
             assert len(replay) == 1, "relocated replay"
             assert len(find_rel(code, entry, "e9", elf + 10 + PE)) == 1, "stock resume"
-            if which in (13, 14):
+            if which in (13, 14, 15):
                 restored = "415b415a415941585f5e5a59589d488da42480000000"
                 assert len(find_rel(code, entry, restored + "e9", rejoin + PE)) == 1
                 assert code[:replay[0]].endswith(bytes.fromhex(restored))

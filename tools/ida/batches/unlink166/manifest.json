@@ -1,0 +1,252 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "272457fbedcb5689a498acee08a5e8df7f366519",
+  "sources": {
+    "28d39d3dac01": [
+      "docs/engine/boundary-coverage/live-anykyty/unlink166-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "03E93563",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 65631587,
+      "stock": "4889dfe8350000004889df4883c4085b",
+      "requests": [
+        {
+          "name": "RetireUnlinkedBackingBeforeRemoval",
+          "comment": "RBX carries the backing to 03E935A0. The native bridge retires its keyed lease then replays the original request removal, preserving the return at 03E9356B.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28d39d3dac01:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03E935C1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 65631681,
+      "stock": "c34889f0482b05c4b7520a483b05d5b7",
+      "requests": [
+        {
+          "name": "ReturnFromUnlinkedStorageRelease",
+          "comment": "Return for null storage or clear ownership. The original owner check at 03E935A0 remains in force.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28d39d3dac01:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03E935C2",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 65631682,
+      "stock": "4889f0482b05c4b7520a483b05d5b752",
+      "requests": [
+        {
+          "name": "UnlinkedBackingStorageBranch",
+          "comment": "RDI holds the unlinked backing, RSI its non-null +18 storage. Mask 4 at +10 was set. Compare the offset from 0E3BED90 against 0E3BEDA8. A retired native lease does not establish allocation ownership.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28d39d3dac01:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03E935F1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 65631729,
+      "stock": "ffe08b0dabb7520a31d248f7f1488b0d",
+      "requests": [
+        {
+          "name": "TailFreeUnlinkedBucketStorage",
+          "comment": "Outside the legacy segment pool, tail jump to allocator slot +10. Flags mask 2 chooses 0E7911B0 when set and 0E7911C0 when clear.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28d39d3dac01:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03E935F3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 65631731,
+      "stock": "8b0dabb7520a31d248f7f1488b0d93b7",
+      "requests": [
+        {
+          "name": "ReleaseUnlinkedLegacySegment",
+          "comment": "Divide the storage offset by the legacy segment size and decrement the 80-byte entry reference count. Only the last reference updates the former owner list.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28d39d3dac01:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03E93625",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 65631781,
+      "stock": "488b908021010048890a4883c1384889",
+      "requests": [
+        {
+          "name": "LinkUnlinkedSegmentToLegacyOwner",
+          "comment": "The final reference writes through the prior owner tail +12180 and increments +12188. This arm requires console segment state.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28d39d3dac01:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062B343F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103511103,
+      "stock": "41ffc8498b4500488945d0c5f81005ee",
+      "requests": [
+        {
+          "name": "NormalizeBlurPyramidMode",
+          "comment": "Decrement R8D before the unsigned comparison at 062B347D. Modes 1 and 2 use the private tuple path. 03852F43 passes 2 during the late fade.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28d39d3dac01:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062B3542",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103511362,
+      "stock": "e809dafeff4883c440eb5ac5f82ec10f",
+      "requests": [
+        {
+          "name": "ResolvePrivateBlurTupleToOutput",
+          "comment": "R14B pending near 062B34E4 selects the final HDR copy via 062A0F50. This is a static path, not a native GPU completion.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28d39d3dac01:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062B3627",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103511591,
+      "stock": "e814d8feff41b60131c048898555ffff",
+      "requests": [
+        {
+          "name": "SeedPrivateBlurTupleForLayerZero",
+          "comment": "When the first live layer has byte +2 equal to one, call 062A0E40 for configuration 48 with the original tuple and the local half-size pair.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28d39d3dac01:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062B3912",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103512338,
+      "stock": "e8e9d9feff4c89e24c89fe4889d94883",
+      "requests": [
+        {
+          "name": "RecordBlurPyramidLayerZero",
+          "comment": "Raw layer zero call to 062A1300. The selected tuple follows the private-copy gate at 062B35CA. City162 observed a positive layer zero with selector one before recording.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28d39d3dac01:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064DFEC6",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105791174,
+      "stock": "488b3d5bda1508e89e587bfa31c04889",
+      "requests": [
+        {
+          "name": "RetireRow180FirstRootAfterAlias",
+          "comment": "Load the first root for 064DFECD. Native retirement requires alias closure. The stock fallback still calls 00C95770. Consumer leases survive root retirement.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28d39d3dac01:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064DFF35",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105791285,
+      "stock": "488b3df4d91508e82f587bfa31c04889",
+      "requests": [
+        {
+          "name": "RetireRow180SecondRootAfterAlias",
+          "comment": "Load the second root for 064DFF3C. Native retirement requires alias closure. The stock fallback still calls 00C95770. Consumer leases survive root retirement.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "28d39d3dac01:9"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -102576,7 +102576,13 @@ va	name	kind
 03E9304D	call___stack_chk_fail_3e9304d	code
 03E934C0	RemoveTransientTextureBackingRequests	function
 03E934FC	UiDeferredViewsF08Return	code
+03E93563	RetireUnlinkedBackingBeforeRemoval	code
 03E935A0	RemoveTransientPhysicalBackingRequest	function
+03E935C1	ReturnFromUnlinkedStorageRelease	code
+03E935C2	UnlinkedBackingStorageBranch	code
+03E935F1	TailFreeUnlinkedBucketStorage	code
+03E935F3	ReleaseUnlinkedLegacySegment	code
+03E93625	LinkUnlinkedSegmentToLegacyOwner	code
 03E93650	RemoveTransientAuxiliaryViewRequests	function
 03E94481	reference___stack_chk_guard_3e94481	code
 03E9458D	reference___stack_chk_guard_3e9458d	code
@@ -168290,7 +168296,11 @@ va	name	kind
 062B31EF	def_62B32E2	code
 062B3420	RecordBlurFiltersPyramid	function
 062B3434	reference___stack_chk_guard_62b3434	code
+062B343F	NormalizeBlurPyramidMode	code
+062B3542	ResolvePrivateBlurTupleToOutput	code
 062B35C3	call___stack_chk_fail_62b35c3	code
+062B3627	SeedPrivateBlurTupleForLayerZero	code
+062B3912	RecordBlurPyramidLayerZero	code
 062B3D40	ReleasePostFxSplinesOwner	function
 062B4015	call_memcpy_62b4015	code
 062B4080	RegisterPostFxDynamicParameter	function
@@ -172204,6 +172214,8 @@ va	name	kind
 064DF124	call___cxa_guard_acquire_64df124	code
 064DF14D	call___cxa_guard_release_64df14d	code
 064DF3E9	call_sceKernelWaitEventFlag_64df3e9	code
+064DFEC6	RetireRow180FirstRootAfterAlias	code
+064DFF35	RetireRow180SecondRootAfterAlias	code
 064DFFCB	ReadRetailSceneFormat10TargetForRetirement	code
 064E03AD	ReadRetailSceneDimensionConstantsForRetirement	code
 064E0495	LoadFirstC11AliasForScopedTeardown	code

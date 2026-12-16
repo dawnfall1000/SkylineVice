@@ -270,8 +270,8 @@ CONSOLE_STORAGE_ANCHORS = (
     (sym("TypedGridDefaultRegistrationRejoin"), "4889dfe8da190000"),
 )
 
-# Keep selector 14 separate: its thunk is appended after the established
-# scene code so that none of the earlier .svtext RVAs move.
+# Append selectors 14 and 15 in order after the established scene code
+# so that none of the earlier .svtext RVAs move.
 COLOR_BACKING_PRIOR = (
     sym("ColorBackingPriorStorageBranch"), 14, "4889f0482b05886e7f0c", "4889d9", (6, 10),
     sym("ColorBackingPriorStorageRejoin"),
@@ -290,6 +290,26 @@ COLOR_BACKING_ANCHORS = (
     (COLOR_BACKING_PRIOR[5] + 0x2EB,
      "8b0d95697f0c31d248f7f1488b0d7d697f0c89c0488d148048c1e204488b441140ff4c11200f85eafcffff"
      "4801d148c7414000000000488b908021010048890a4883c13848898880210100ff8088210100e9bffcffff"),
+)
+
+
+UNLINKED_BACKING = (
+    sym("UnlinkedBackingStorageBranch"), 15, "4889f0482b05c4b7520a", "4889f9", (6, 10),
+    sym("UnlinkedBackingStorageReturn"),
+)
+UNLINKED_BACKING_ANCHORS = (
+    # 03E935AF: RSI = [RDI+18h]. Null storage or a clear ownership
+    # bit returns at 03E935C1. RDI still identifies the backing.
+    (UNLINKED_BACKING[5] - 0x12, "488b77184885f674090fb74f10f6c1047501"),
+    (UNLINKED_BACKING[5], "c3"),
+    # 03E935CC: unsigned pool test, split buckets, tail jmp rax.
+    (UNLINKED_BACKING[0] + 10,
+     "483b05d5b7520a721ef6c1027509488b3ddfdb8f0aeb07488b3dc6db8f0a488b07488b4010ffe0"),
+    # 03E935F3: decrement, return on remaining references, otherwise
+    # append to the owner's +12180/12188 release list.
+    (UNLINKED_BACKING[0] + 0x31,
+     "8b0dabb7520a31d248f7f1488b0d93b7520a89c0488d148048c1e204488b441140ff4c112075a7"
+     "4801d148c7414000000000488b908021010048890a4883c13848898880210100ff8088210100c3"),
 )
 
 
@@ -314,16 +334,22 @@ def _storage_thunk(branch, entry, iats):
 
 
 def install_color_backing_prior_storage(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
-    """Append the 01BC7E10 prior-storage bridge after all earlier scene thunks."""
-    site, _, window, _, _, _ = COLOR_BACKING_PRIOR
-    for elf, stock in ((site, window), *COLOR_BACKING_ANCHORS):
-        expected = bytes.fromhex(stock)
-        if read_instructions(_pe(elf), len(expected)) != expected:
-            raise ValueError(f"Unexpected color backing prior storage bytes at ELF {elf:#010x}")
-    entry = scene_code_rva + len(scene_code)
-    fragment = _storage_thunk(COLOR_BACKING_PRIOR, entry, {"free": export_iat_rva(EXPORT_FREE)})
-    app_retarget(_pe(site), window, entry, b"\xe9")
-    scene_code.extend(fragment)
+    """Validate both storage cuts before appending either bridge."""
+    cuts = (
+        (COLOR_BACKING_PRIOR, COLOR_BACKING_ANCHORS, "color backing prior"),
+        (UNLINKED_BACKING, UNLINKED_BACKING_ANCHORS, "unlinked backing"),
+    )
+    for branch, anchors, name in cuts:
+        for elf, stock in ((branch[0], branch[2]), *anchors):
+            expected = bytes.fromhex(stock)
+            if read_instructions(_pe(elf), len(expected)) != expected:
+                raise ValueError(f"Unexpected {name} storage bytes at ELF {elf:#010x}")
+    iats = {"free": export_iat_rva(EXPORT_FREE)}
+    for branch, _, _ in cuts:
+        entry = scene_code_rva + len(scene_code)
+        fragment = _storage_thunk(branch, entry, iats)
+        app_retarget(_pe(branch[0]), branch[2], entry, b"\xe9")
+        scene_code.extend(fragment)
 
 
 # All five pixel planes go through the same Bink-specific CPU mapping contract.
