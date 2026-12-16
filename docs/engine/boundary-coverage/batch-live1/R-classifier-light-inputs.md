@@ -996,3 +996,11 @@ Mounted standard, wetness and underwater VS6348 pairs share the following fields
 | B 464 | A8B3F448 | 00932788 reads BF1FEB8+28 or null. The 02997806 lookup uses 438270DE. |
 
 At epoch 1264 the four slices recorded 137, 53, 261 and 230 draws. All six classifier stages recorded. The last logged variant was reveal slot 14. The heartbeat reported 31 seconds without a frame end and the sampled lane had zero pending GPU work. 08BD3A40 fired before submission of this epoch. These logs do not establish which individual operation consumed the interval. The test build, IDA refresh and site build overlapped parts of this diagnostic run. No completed reveal, tiled draws or gameplay frame established by City146. Local evidence in target/ps5-kyty-city146.log and its .err companion.
+
+## City147 reveal and mask dispatches
+
+The render thread snapshots engine inputs, shader links and scalar ring slices. Up to six workers prepare independent stage variants and immutable descriptor packets. Dispatch order, publication and recording remain on the renderer thread. Preparation returned all 18 packets in 8.7462757 seconds, with zero quads. Range 70 published BF0 1313 and companion 1314. CS2707/2708 recorded and the first tiled consumer resolved the R8_UNORM mask. Neither the dispatch log nor the sampled presentation proves useful shadow pixels.
+
+At 1272 MV-14 omitted 131 draws at the R32_UINT blend check, 35 for unverified light readers and 14 for missing inputs. A209 and A446 appeared in the resolved list. The four texture-bank fields no longer appeared in missing reports. A213, A472, A747 and B439 remained unresolved. The light mask alone cannot complete the lighting pass. PO-13 remained observation only.
+
+The capture at target/city147-frame.png shows loading art. The final proxy witness reached epoch 1304 before the timer. See target/ps5-kyty-city147.log.err. Both deployed community bundles matched the build, with 14,811 anchored entries, 265 reviewed and 1,620 documented installed hooks.

@@ -9,11 +9,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [Tiled inputs](tools/ida/batches/tile146/README.md) verified 18 addresses on reopen. Eight query copies and 13 pseudo-C functions refreshed. Zword revision 130.
-- **Latest native boot** City146 recorded six classifier dispatches and prepared reveal through the slot 14 component variant before the frame watchdog fired. No presentation evidence for that epoch. Caster skip 1-6423 and report-only heartbeat.
+- **Latest native boot** City147 recorded CS137–154 and CS2707/2708 and presented generation 1272. The capture showed loading art. All 180 MV-14 draws were omitted. Caster skip 1-6423 and report-only heartbeat.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,320/5,116 (64.89%) PE isolation on the City146 pair, 1,796 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,811 anchored entries.
+- **Coverage** 3,320/5,116 (64.89%) PE isolation on the City147 pair, 1,796 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,811 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Verify ordered parallel preparation, all 18 reveal dispatches and CS2707. Check the MV-14 bindings, populated hair tiles and PO-13 reconstruction.
+- **Next** Verify tiled lighting integer attachment state and A213/B439 sampled records. Trace A472/A747 to the indirect diffuse producers. Check populated hair tiles and PO-13.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City147 [Reveal and mask dispatches](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city147-reveal-and-mask-dispatches)
+All 18 reveal passes prepared in 8.75 seconds. CS137–154 and CS2707/2708 recorded. Generation 1272 presented. The capture showed loading art.
+The 155-second timer ended the run while private proxy work was still advancing. All 180 tiled draws were omitted.
 
 ### 2026-12-16 — City146 [Comparison default and tiled lighting inputs](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city146-tiled-inputs)
 At 1264 the selected white default received a D32 clear. CS144 passed. The watchdog fired during reveal preparation after the slot 14 variant.
