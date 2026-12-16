@@ -784,3 +784,36 @@ two use the pass selection at +215. The first uses +1CD. Map the exact
 views created at 06419544 through 06419733, selected stages, conditions
 and earlier producers before implementing the batch. The static dispatch
 sites are [queued for canonical review](../live-anykyty/ambient-bank-names.tsv).
+
+## City131 density shadow mips
+
+City131 logged the type 36 thunk `03180370 → 03180380`. The dispatcher
+resolved it on a private copy of the job. The facade still saw the
+original address and matched only the body, so it skipped the density
+batch. MainView again stopped at the CS123 contents check for C6F8AAEE
+mip 1, layer 0. Commit `3b00934fb` accepts both addresses and keeps the
+rest of job 36 marked unowned. City131 predates that fix.
+
+The [static site map](../live-anykyty/ambient-bank-names.tsv) connects
+the graphics call at 031826DF and async call at 03187B3D to 064252B0.
+02998F39 stores the selector for hash 26C64F92 at BE45378. In mounted
+effect 317, `scattering_transmittance_system`, technique 2 supplies the
+following operations on the BE45AE0 density shadow image.
+
+| Dispatch site | Variation and stage | Sampled input | Storage output |
+|---|---|---|---|
+| 06425F2F | 21, CS1290 horizontal blur | BE45AF8 | BE45B10, mip 0 |
+| 064261B6 | 19, CS1288 mip generation | BE45B40, mip 0 | BE45B18 through BE45B30, mips 1–4 |
+| 064262AF | 22, CS1291 quarter extent | BE45B58, mip 3 | BE45B20, mip 2 |
+| 064263A6 | 22, CS1291 half extent | BE45B50, mip 2 | BE45B18, mip 1 |
+
+**The CS1290 base writer is still unported.** The range 26 batch starts
+at CS1288 and requires valid mip 0 contents. `ambient_bank.rs` preserves
+the semantic IDs, dispatch order and shifted extents. `density_views.rs`
+checks each sampled or storage view against its mip, layer and generation.
+`density_dispatch.rs` preserves reflected binding numbers, including
+CS1288's output order of +20, +80, +40 and +60. `density.rs` validates
+and retains the batch before recording, then prepares access per dispatch
+so the final pass reads the rewritten mip 2. A preparation failure logs
+the omission. The routing change alone establishes neither GPU completion
+nor usable explicit LOD samples in CS123 and CS124.

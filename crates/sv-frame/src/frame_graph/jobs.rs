@@ -771,6 +771,24 @@ mod tests {
     }
 
     #[test]
+    fn ambient_job_36_dispatches_by_body_but_facade_keeps_the_entry_va() {
+        const THUNK: u32 = 0x03180370;
+        const BODY: u32 = 0x03180380;
+        let title = |va| (va == THUNK).then_some([0xE9, 0x0B, 0, 0, 0]);
+        let gates = EngineGlobals::default();
+        let mut ranges = RangeRecorder::new();
+        let mut dispatcher = JobDispatcher::new(JobRegistry::new());
+        for entry in [THUNK, BODY] {
+            let mut ctx = JobCtx::new(job(entry, 36), JobKey { seq: 0, job_type: 36 }, &gates, &mut ranges);
+            assert_eq!(dispatcher.dispatch_with(&mut ctx, &title), Outcome::SkippedUnowned);
+            assert_eq!(ctx.job.fn_va, entry, "the facade sees the original job record");
+        }
+        assert_eq!(dispatcher.batch, [(36, BODY), (36, BODY)]);
+        assert!(dispatcher.seen_unowned.contains(&BODY));
+        assert!(!dispatcher.seen_unowned.contains(&THUNK));
+    }
+
+    #[test]
     fn named_refusals_and_stock_job() {
         let mut dispatcher = JobDispatcher::new(JobRegistry::new());
         for (fn_va, _) in REFUSED_JOBS {
