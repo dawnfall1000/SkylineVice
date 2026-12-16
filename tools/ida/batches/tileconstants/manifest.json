@@ -1,0 +1,432 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "2150e5a71b107fb2f5eaca686fb184bbeed247ba",
+  "sources": {
+    "fbf81fe5e091": [
+      "docs/engine/boundary-coverage/live-anykyty/tileconstants-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "009321D2",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9658834,
+      "stock": "488d0da7d6470b4b398cfe4055000074",
+      "requests": [
+        {
+          "name": "BindDeferredTiledConstants128",
+          "comment": "Reuse BDAF880 with the same semantic read at 009321AF.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:15"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02C20C27",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 46287911,
+      "stock": "66890592f41809488b03483b45f07507",
+      "requests": [
+        {
+          "name": "StoreTiledSceneConstantsId",
+          "comment": "Store class three E1931323 semantic at BDB00C0 after creating the 128 by 16 buffer.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "032F266C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 53438060,
+      "stock": "c6054fdaab0800498b0424483b45d875",
+      "requests": [
+        {
+          "name": "InvalidateTiledSceneConstants",
+          "comment": "Clear BDB00C2 after updating the list at BDAF870. The next 04016B60 refreshes the block.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A096B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57297259,
+      "stock": "e8f0619700e8eb379a00e886f695fc0f",
+      "requests": [
+        {
+          "name": "UpdateMainViewTiledConstantsFirst",
+          "comment": "Call 04016B60 before companion update and graphics publication at 036A0990.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A0990",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57297296,
+      "stock": "488d0de9ee700841c1ee024a398cf340",
+      "requests": [
+        {
+          "name": "BindMainViewTiledConstantsFirst",
+          "comment": "Bind BDAF880 if BDB00C0 is present. MV-14 reads fragment USER2+1270.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A0A62",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57297506,
+      "stock": "e8f9609700e8f4369a00488b9bd8ffff",
+      "requests": [
+        {
+          "name": "UpdateMainViewTiledConstantsSecond",
+          "comment": "Alternate branch calls 04016B60 before publication at 036A0A82.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A0A82",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57297538,
+      "stock": "488d0df7ed700841c1ee024a398cf340",
+      "requests": [
+        {
+          "name": "BindMainViewTiledConstantsSecond",
+          "comment": "Alternate graphics bind of BDAF880 through BDB00C0 after both updates.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "04016B60",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67218272,
+      "stock": "554889e54156534881ec90000000488b",
+      "requests": [
+        {
+          "name": "UpdateTiledSceneConstants128",
+          "comment": "Scatter selected fields from 64-byte rows into 64 persistent 32-byte cells. Upload 128 vec4s if dirty. Both MainView callers rebind separately.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "fbf81fe5e091:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "04016B7C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67218300,
+      "stock": "803d3f95d907007419488b03483b45e8",
+      "requests": [
+        {
+          "name": "CheckTiledSceneConstantsClean",
+          "comment": "Nonzero BDB00C2 skips scatter and upload. Caller still checks BDB00C0 for binding.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "04016B9E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67218334,
+      "stock": "0fb705d38cd9074885c0745c488b0dbf",
+      "requests": [
+        {
+          "name": "ReadTiledSceneUpdateCount",
+          "comment": "Read u16 count BDAF878. Each record at BDAF870 has stride 64.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "04016BBD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67218365,
+      "stock": "8b7c11044c8b44111048c1e7054c8904",
+      "requests": [
+        {
+          "name": "ScatterTiledSceneConstantFields",
+          "comment": "Cell index at row+4 selects 32 bytes. Copy qwords +16 and +32 and dword +48 then widen byte +52. Preserve last eight bytes.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "04016C7D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67218557,
+      "stock": "488d0d3c8cd9074531f6c5f857c0488b",
+      "requests": [
+        {
+          "name": "SelectTiledSceneConstantsSource",
+          "comment": "BDAF8C0 is the persistent 2048-byte upload source including untouched cells.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "04016CD6",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67218646,
+      "stock": "e8253c25fc4c3935de2f3d06756e0fb7",
+      "requests": [
+        {
+          "name": "UploadTiledSceneConstants",
+          "comment": "Transfer the entire span into the BDAF880 shell before marking clean.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "04016D2B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67218731,
+      "stock": "c6059093d90701e94efeffffe8c41cf5",
+      "requests": [
+        {
+          "name": "MarkTiledSceneConstantsClean",
+          "comment": "Set BDB00C2 after refresh. Next call reuses these contents.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08526977",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139635063,
+      "stock": "c5fc11020fb6560bffc04983c50439d0",
+      "requests": [
+        {
+          "name": "StoreNullSampledImageDescriptor",
+          "comment": "C0 null pointer at context+40+8*slot selects 32 zero bytes from VEX zero at 08526945. Disabled water gates at 00928B6A leave inherited slots untouched.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "fbf81fe5e091:22"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDAF870",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TiledSceneUpdateList",
+          "comment": "Pointer to 64-byte update records. Read by 04016B60 after invalidation.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "fbf81fe5e091:16"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDAF878",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TiledSceneUpdateCount",
+          "comment": "Number of records in g_TiledSceneUpdateList as u16.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "fbf81fe5e091:17"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDAF880",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TiledSceneConstantsBuffer",
+          "comment": "Buffer shell for 128 elements of stride 16. Graphics readers use E1931323.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "fbf81fe5e091:18"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDAF8C0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TiledSceneConstantsSpan",
+          "comment": "Persistent 2048-byte scatter target and full upload source. Duplicate indices update in list order.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "fbf81fe5e091:19"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDB00C0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TiledSceneConstantsId",
+          "comment": "E1931323 graphics class three ID. Shift right two for the F slot.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "fbf81fe5e091:20"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BDB00C2",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TiledSceneConstantsClean",
+          "comment": "Byte cleared at 032F266C and set at 04016D2B. Does not suppress rebinding.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "fbf81fe5e091:21"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,419 @@
+- id: fn.update-tiled-scene-constants128
+  name: UpdateTiledSceneConstants128
+  kind: function
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04016B60"
+  use:
+    role: Refreshes the persistent lighting constants before MainView binds them.
+    inputs: A clean flag, a list of 64-byte updates, its count and the previous 2048 bytes.
+    outputs: Dirty calls scatter the selected fields, upload the full block and mark it clean. Clean calls leave the block unchanged.
+  evidence:
+    level: static
+
+- id: site.invalidate-tiled-scene-constants
+  name: InvalidateTiledSceneConstants
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x032F25C0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x032F266C"
+  use:
+    role: Schedules a refresh after the engine changes the update list.
+    inputs: The list at BDAF870 and its revised count.
+    outputs: Clears the byte at BDB00C2 so the next update processes the rows.
+  evidence:
+    level: static
+
+- id: site.check-tiled-scene-constants-clean
+  name: CheckTiledSceneConstantsClean
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x04016B60"
+    id: fn.update-tiled-scene-constants128
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04016B7C"
+  use:
+    role: Decides whether to refresh the constant buffer.
+    inputs: The byte at BDB00C2.
+    outputs: A nonzero byte skips the copy. MainView still checks the binding ID.
+  evidence:
+    level: static
+
+- id: site.read-tiled-scene-update-count
+  name: ReadTiledSceneUpdateCount
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x04016B60"
+    id: fn.update-tiled-scene-constants128
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04016B9E"
+  use:
+    role: Bounds the loop over pending lighting changes.
+    inputs: The unsigned 16-bit count at BDAF878.
+    outputs: The loop visits this many 64-byte records in order.
+  evidence:
+    level: static
+
+- id: site.scatter-tiled-scene-constant-fields
+  name: ScatterTiledSceneConstantFields
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x04016B60"
+    id: fn.update-tiled-scene-constants128
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04016BBD"
+  use:
+    role: Replaces selected fields of one lighting cell.
+    inputs: The row index at +4 selects a cell. The values come from +16, +32, +48 and +52.
+    outputs: Writes 24 bytes including the last byte widened to a word of 32 bits. The final eight bytes stay intact.
+  evidence:
+    level: static
+
+- id: site.select-tiled-scene-constants-source
+  name: SelectTiledSceneConstantsSource
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x04016B60"
+    id: fn.update-tiled-scene-constants128
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04016C7D"
+  use:
+    role: Chooses the entire persistent block for upload.
+    inputs: The storage at BDAF8C0 after all pending updates.
+    outputs: The copy receives 2048 bytes including unchanged cells.
+  evidence:
+    level: static
+
+- id: site.upload-tiled-scene-constants
+  name: UploadTiledSceneConstants
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x04016B60"
+    id: fn.update-tiled-scene-constants128
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04016CD6"
+  use:
+    role: Copies updated lighting data to its graphics buffer.
+    inputs: The 2048-byte span and the buffer at BDAF880.
+    outputs: Graphics readers can use the refreshed 128 vectors after publication.
+  evidence:
+    level: static
+
+- id: site.mark-tiled-scene-constants-clean
+  name: MarkTiledSceneConstantsClean
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x04016B60"
+    id: fn.update-tiled-scene-constants128
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04016D2B"
+  use:
+    role: Records that the current updates have been applied.
+    inputs: Completion of the full block copy.
+    outputs: Sets BDB00C2 so subsequent calls can reuse the block.
+  evidence:
+    level: static
+
+- id: site.store-tiled-scene-constants-id
+  name: StoreTiledSceneConstantsId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grmodel
+  parent:
+    va: "0x02C20B90"
+    id: fn.init-seeded-deferred-tiled-constant-record128x16
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02C20C27"
+  use:
+    role: Caches the graphics binding for the new constant buffer.
+    inputs: Class three lookup of E1931323.
+    outputs: Stores the ID at BDB00C0 for both MainView branches.
+  evidence:
+    level: static
+
+- id: site.update-main-view-tiled-constants-first
+  name: UpdateMainViewTiledConstantsFirst
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A096B"
+  use:
+    role: Runs the shared lighting update in the first MainView branch.
+    inputs: The pending list, count and clean flag in shared storage.
+    outputs: The buffer is ready for the companion update and binding at 036A0990.
+  evidence:
+    level: static
+
+- id: site.bind-main-view-tiled-constants-first
+  name: BindMainViewTiledConstantsFirst
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A0990"
+  use:
+    role: Publishes lighting constants for the first branch.
+    inputs: A nonzero ID at BDB00C0 and the buffer at BDAF880.
+    outputs: The fragment stage reads table F through USER2 offset 1270h.
+  evidence:
+    level: static
+
+- id: site.update-main-view-tiled-constants-second
+  name: UpdateMainViewTiledConstantsSecond
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A0A62"
+  use:
+    role: Runs the same lighting update on the alternate MainView path.
+    inputs: The pending list, count and clean flag in shared storage.
+    outputs: The alternate path can rebind the block at 036A0A82.
+  evidence:
+    level: static
+
+- id: site.bind-main-view-tiled-constants-second
+  name: BindMainViewTiledConstantsSecond
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036A0A82"
+  use:
+    role: Publishes the lighting buffer on the alternate path.
+    inputs: The graphics ID at BDB00C0 and buffer at BDAF880.
+    outputs: A nonzero ID selects the graphics slot even when the update skipped the copy.
+  evidence:
+    level: static
+
+- id: site.bind-deferred-tiled-constants128
+  name: BindDeferredTiledConstants128
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00931B10"
+    id: fn.publish-render-phase-scene-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x009321D2"
+  use:
+    role: Reuses the MainView lighting buffer in deferred work.
+    inputs: The ID checked at 009321AF and the buffer at BDAF880.
+    outputs: Publishes the same 128 vectors through the deferred graphics table.
+  evidence:
+    level: static
+
+- id: data.g-tiled-scene-update-list
+  name: g_TiledSceneUpdateList
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BDAF870"
+  use:
+    role: Locates the records used to refresh the lighting buffer.
+    inputs: The engine supplies a pointer to rows of 64 bytes.
+    outputs: The scatter loop reads each row in order. Later updates to the same cell take precedence.
+  evidence:
+    level: static
+
+- id: data.g-tiled-scene-update-count
+  name: g_TiledSceneUpdateCount
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BDAF878"
+  use:
+    role: Tracks the number of pending lighting records.
+    inputs: A 16-bit row count paired with BDAF870.
+    outputs: The scatter loop processes that many rows before copying the block.
+  evidence:
+    level: static
+
+- id: data.g-tiled-scene-constants-buffer
+  name: g_TiledSceneConstantsBuffer
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BDAF880"
+  use:
+    role: Holds the graphics buffer used by both MainView branches.
+    inputs: A buffer of 128 elements at 16 bytes each, refreshed from BDAF8C0.
+    outputs: Graphics binding E1931323 exposes its contents to fragment shaders.
+  evidence:
+    level: static
+
+- id: data.g-tiled-scene-constants-span
+  name: g_TiledSceneConstantsSpan
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BDAF8C0"
+  use:
+    role: Retains the lighting cells across partial updates.
+    inputs: Each record selects one 32-byte cell and supplies 24 replacement bytes.
+    outputs: The full 2048 bytes feed the next upload.
+  evidence:
+    level: static
+
+- id: data.g-tiled-scene-constants-id
+  name: g_TiledSceneConstantsId
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BDB00C0"
+  use:
+    role: Selects the lighting buffer in graphics table F.
+    inputs: The engine looks up E1931323 in class three.
+    outputs: Shifting the ID right by two gives the slot. Zero suppresses publication.
+  evidence:
+    level: static
+
+- id: data.g-tiled-scene-constants-clean
+  name: g_TiledSceneConstantsClean
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0BDB00C2"
+  use:
+    role: Tracks whether the current lighting updates have been copied.
+    inputs: The list writer clears this byte and the upload sets it.
+    outputs: A nonzero value skips the next scatter and copy.
+  evidence:
+    level: static
+
+- id: site.store-null-sampled-image-descriptor
+  name: StoreNullSampledImageDescriptor
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x085267F0"
+    id: fn.resolve-resource-pointers-with-null-fallback
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08526977"
+  use:
+    role: Emits an empty sampled image when the graphics slot has no pointer.
+    inputs: A null class zero slot and the destination from the shader resource table.
+    outputs: Writes 32 zero bytes. An inherited nonzero slot follows the normal image path.
+  evidence:
+    level: static

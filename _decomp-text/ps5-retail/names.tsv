@@ -15566,6 +15566,7 @@ va	name	kind
 00932153	LoadGatedFrameSampleSemantic	code
 0093217D	ChooseGatedFrameTextureSource	code
 0093218E	BindGatedFrameSampleView	code
+009321D2	BindDeferredTiledConstants128	code
 00932245	SelectSeededFrameConstantShell	code
 0093280D	SelectWaterSamplePhaseMask	code
 00932834	LoadWaterPhaseSampleId	code
@@ -73650,6 +73651,7 @@ va	name	kind
 02C20B90	InitSeededDeferredTiledConstantRecord128x16	function
 02C20B99	reference___stack_chk_guard_2c20b99	code
 02C20C18	CountStoreDeferredTiledModeTwoConstant128Return	code
+02C20C27	StoreTiledSceneConstantsId	code
 02C20C3E	call___stack_chk_fail_2c20c3e	code
 02C20C50	UploadDepthOfFieldQuadGeometry	function
 02C20C5E	reference___stack_chk_guard_2c20c5e	code
@@ -84377,6 +84379,7 @@ va	name	kind
 032F21B0	reference___stack_chk_guard_32f21b0	code
 032F2229	call___stack_chk_fail_32f2229	code
 032F25CF	reference___stack_chk_guard_32f25cf	code
+032F266C	InvalidateTiledSceneConstants	code
 032F268A	call___stack_chk_fail_32f268a	code
 032F26AF	reference___stack_chk_guard_32f26af	code
 032F275B	call___stack_chk_fail_32f275b	code
@@ -90204,8 +90207,12 @@ va	name	kind
 0369F8CD	BuildMainViewParticlePrerender	code
 0369F8D2	SelectMainViewCascadeCameraPath	code
 0369F90C	VisitMainViewEarlyRowPassDependencies	code
+036A096B	UpdateMainViewTiledConstantsFirst	code
+036A0990	BindMainViewTiledConstantsFirst	code
 036A09FD	SelectMainViewSeededConstantShell	code
 036A0A2E	DirtyMainViewSeededConstantSlot	code
+036A0A62	UpdateMainViewTiledConstantsSecond	code
+036A0A82	BindMainViewTiledConstantsSecond	code
 036A1161	call_expf_36a1161	code
 036A1186	call_expf_36a1186	code
 036A13C5	TestWaterOpticalDepthMaskProducerGate	code
@@ -112278,7 +112285,14 @@ va	name	kind
 040166A1	call_sinf_40166a1	code
 04016734	reference___stack_chk_guard_4016734	code
 040167F3	call___stack_chk_fail_40167f3	code
+04016B60	UpdateTiledSceneConstants128	function
 04016B6E	reference___stack_chk_guard_4016b6e	code
+04016B7C	CheckTiledSceneConstantsClean	code
+04016B9E	ReadTiledSceneUpdateCount	code
+04016BBD	ScatterTiledSceneConstantFields	code
+04016C7D	SelectTiledSceneConstantsSource	code
+04016CD6	UploadTiledSceneConstants	code
+04016D2B	MarkTiledSceneConstantsClean	code
 04016D37	call___stack_chk_fail_4016d37	code
 04016EE2	reference___stack_chk_guard_4016ee2	code
 04017015	call___stack_chk_fail_4017015	code
@@ -233551,6 +233565,7 @@ va	name	kind
 08526730	DeleteBaseRendererContext	function
 085267B2	call_sceKernelDeleteSema_85267b2	code
 085267F0	ResolveResourcePointersWithNullFallback	function
+08526977	StoreNullSampledImageDescriptor	code
 08526A9B	select_null_resource_fallback_8526A9B	code
 08526AE0	EmitDcbCondExecJumpPatch	function
 08526B5C	call_memcpy_8526b5c	code
@@ -270292,6 +270307,12 @@ va	name	kind
 0BDAF7F8	g_unlitProxyBoxPool	data
 0BDAF810	g_unlitProxyBoxRecords	data
 0BDAF828	g_ImEffect_0BDAF828	data
+0BDAF870	g_TiledSceneUpdateList	data
+0BDAF878	g_TiledSceneUpdateCount	data
+0BDAF880	g_TiledSceneConstantsBuffer	data
+0BDAF8C0	g_TiledSceneConstantsSpan	data
+0BDB00C0	g_TiledSceneConstantsId	data
+0BDB00C2	g_TiledSceneConstantsClean	data
 0BDB0110	g_postDrainSeededVertexShell	data
 0BDB0150	g_postDrainSeededVertexSpan	data
 0BDB0450	SeededFrameConstantSemantic	data

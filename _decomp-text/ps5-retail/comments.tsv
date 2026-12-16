@@ -3395,6 +3395,7 @@ va	kind	text
 0400D5B0	func_rpt	rmap r63: rmap[streaming-gpu|verified] not-renderer: store PlaceResource (vslot4): place/relocate streamed resource (evidence: AnimScriptDataStore vtable 0A2B61E8 slot4 (ELF RELA))\nrmap[sweep-3e|inferred] unknown-renderer: virtual method; slot +0x20 of vtable 0A2B61E8 (evidence: no classifying evidence (leaf or sparse call neighbourhood); size 58; 0 callers)
 0400EA90	func_rpt	rmap r63: rmap[sweep-3e|verified] render.post: existing analyst name (evidence: name LoadRetailBlurWorkerMountedResourceBlob; site 0400EAB3 ReadRetailBlurWorkerMountedBlobBytes; site 0400EB00 CreateRetailBlurWorkerMountedBlobStorage; data 0BDB0570 sweep-90:RetailBlurWorkerMountedBlobLegacyRoot; call)
 04011DD0	func_rpt	rmap r63: rmap[phases|inferred] render.phase: constructor: root vptr A2B8710, ConstructCameraCpuObject(this+32) embedded 0x730 viewport, copy owner viewport, then vptr 0A1BBA00 (evidence: stores vtable 0A1BBA00 (xref); allocated with sub_6B700(1904) in BuildRetailFrameStageList)\nrmap[sweep-3e|verified] render.phase: name from phases package (evidence: anchor phases:ConstructRenderPhaseType8; installs vtable 0A1BBA00 phases:RenderPhaseType8; installs vtable 0A2B8710 phases:RenderPhaseRoot; data 0A1BBA00 phases:RenderPhaseType8Vtable; data 0A2B8710 phases:RenderPhaseRoo)
+04016B60	func_rpt	tileconstants [fbf81fe5e091:2] | Scatter selected fields from 64-byte rows into 64 persistent 32-byte cells. Upload 128 vec4s if dirty. Both MainView callers rebind separately.
 0401A120	func_rpt	rmap r63: rmap[sweep-3e|verified] render.ui: virtual method; slot +0x3A0 of vtable 0A3E1AD8 (evidence: str "flash.display.LoaderInfo"; slot +3A0 of vtable 0A3E1AD8 sweep-70:; size 2384; 0 callers)
 04025280	func_rpt	rmap r63: rmap[post|verified] render.post: allocates 600-byte DOF receiver (qword_BF6DEF8), Autofocus, InitializeRetailDepthOfFieldReceiver, installs bind callback 62A3EE0 at +368 (evidence: decompiled; existing label InitializeRetailDepthOfFieldFromPostFxDescriptor inside)\nrmap[sweep-3e|verified] render.post: placeholder name; semantics not recovered (evidence: site 04025313 InitializeRetailRow179Autofocus; site 040253B6 InitializeRetailDepthOfFieldFromPostFxDescriptor; calls 025CFF10 InitializeRetailDepthOfFieldReceiver; calls 025D3880 ResolveEffectForRetailBufferBank; size 41)
 04066B20	func_rpt	rmap r63: rmap[sweep-3e|inferred] render.shadow: placeholder name; semantics not recovered (evidence: data 0BE85980 lighting:CascadeShadowSceneState; data 0CC360C0 lighting:CascadeShadowAuxStateRecordRoot; size 401; 2 callers)
@@ -36090,6 +36091,7 @@ va	kind	text
 00932153	line_rpt	tilebind [6b3c0cec846e:2] | Load B3D39E0 for A60170D6. City36 linked this inherited CS2705 sampled input as B456.
 0093217D	line_rpt	tilebind [6b3c0cec846e:3] | BF5F4DC AND BF5F4DE nonzero selects [BF1A4E0]+8 as the texture pointer cell. Otherwise use opaque black E769EF0. Same decision at 0092BAAD, 0092B308 and 062CFF3D.
 0093218E	line_rpt	tilebind [6b3c0cec846e:4] | Publish selected texture +28h record via vtable D8h. Static selection does not prove a live native view.
+009321D2	line_rpt	tileconstants [fbf81fe5e091:15] | Reuse BDAF880 with the same semantic read at 009321AF.
 00932245	line_rpt	tilebind [6b3c0cec846e:5] | Bind BDB0110 by BDB0450 in graphics F. The 48 by 16 byte seed comes from BDB0150.
 009326EC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 009326FA	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -119241,6 +119243,7 @@ va	kind	text
 02C20B58	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 02C20B99	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02C20C18	line_rpt	r108 [symtab] symtab: sv-prim/src/startup_prim_misc.rs: CountStoreDeferredTiledModeTwoConstant128Return
+02C20C27	line_rpt	tileconstants [fbf81fe5e091:10] | Store class three E1931323 semantic at BDB00C0 after creating the 128 by 16 buffer.
 02C20C3E	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02C20C5E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02C20D55	line_rpt	UploadRetailDepthOfFieldQuadVertexSpan. Observed original 80-byte stock quad vertex source upload.
@@ -133025,6 +133028,7 @@ va	kind	text
 032F21B0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 032F2229	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 032F25CF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+032F266C	line_rpt	tileconstants [fbf81fe5e091:3] | Clear BDB00C2 after updating the list at BDAF870. The next 04016B60 refreshes the block.
 032F268A	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 032F26AF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 032F275B	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -141003,8 +141007,12 @@ va	kind	text
 0369F8CD	line_rpt	world72zb [b50425963003:3] | Calls 08210420 with EDI zero if auxiliary record is ready and R15B is zero. Alternate tail callers 011F3BBE and 03163F12 are separate.
 0369F8D2	line_rpt	world72zb [b50425963003:4] | Inverted aux flag OR BL. BL is one unless both scene flags are set in the worker-selected lane. Zero reaches 0369F916 and the opposite-parity cascade enable test.
 0369F90C	line_rpt	world72zb [b50425963003:5] | Calls 08212500 outside the cascade camera arm. At 0369F8D7 BL folds in the original auxiliary predicate. Distinct from 0644F7A8.
+036A096B	line_rpt	tileconstants [fbf81fe5e091:11] | Call 04016B60 before companion update and graphics publication at 036A0990.
+036A0990	line_rpt	tileconstants [fbf81fe5e091:12] | Bind BDAF880 if BDB00C0 is present. MV-14 reads fragment USER2+1270.
 036A09FD	line_rpt	tilebind [6b3c0cec846e:7] | MainView graphics F uses BDB0110, as at 00932245. Slot is BDB0450 shifted right by two.
 036A0A2E	line_rpt	tilebind [6b3c0cec846e:8] | Notify 009308D0 on change, clear pending length at 036A0A33. Second path calls at 036A0B1B.
+036A0A62	line_rpt	tileconstants [fbf81fe5e091:13] | Alternate branch calls 04016B60 before publication at 036A0A82.
+036A0A82	line_rpt	tileconstants [fbf81fe5e091:14] | Alternate graphics bind of BDAF880 through BDB00C0 after both updates.
 036A1161	line_rpt	call libc/libc expf, NID 8zsu04XNsZ4, target ELF VA 0x8f68870
 036A1186	line_rpt	call libc/libc expf, NID 8zsu04XNsZ4, target ELF VA 0x8f68870
 036A13C5	line_rpt	scene26 [d28a6bd0fd5e:2] | Main-view row 53 setup requires byte BF5F4DC equal to 1 and BF5F4DE bit 0 set. Both off branches rejoin at 036A198E. Consumer shared-bit selection alone does not establish a write.
@@ -165310,6 +165318,12 @@ va	kind	text
 04016734	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 040167F3	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 04016B6E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+04016B7C	line_rpt	tileconstants [fbf81fe5e091:4] | Nonzero BDB00C2 skips scatter and upload. Caller still checks BDB00C0 for binding.
+04016B9E	line_rpt	tileconstants [fbf81fe5e091:5] | Read u16 count BDAF878. Each record at BDAF870 has stride 64.
+04016BBD	line_rpt	tileconstants [fbf81fe5e091:6] | Cell index at row+4 selects 32 bytes. Copy qwords +16 and +32 and dword +48 then widen byte +52. Preserve last eight bytes.
+04016C7D	line_rpt	tileconstants [fbf81fe5e091:7] | BDAF8C0 is the persistent 2048-byte upload source including untouched cells.
+04016CD6	line_rpt	tileconstants [fbf81fe5e091:8] | Transfer the entire span into the BDAF880 shell before marking clean.
+04016D2B	line_rpt	tileconstants [fbf81fe5e091:9] | Set BDB00C2 after refresh. Next call reuses these contents.
 04016D37	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 04016EE2	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 04017015	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -319472,6 +319486,7 @@ va	kind	text
 08526730	line_rpt	DeleteBaseRendererContext. Base vtable +8 resolves here via original ELF type-8 relocation. Static deleting entry.
 085267B2	line_rpt	call libkernel/libkernel sceKernelDeleteSema, NID R1Jvn8bSCW8, target ELF VA 0x8f67610
 085267F0	line_rpt	ResolveResourcePointersWithNullFallback. Writes the binding pointer array. A present record supplies its pointer at offset 0x18. The fallback allocation covers missing records.\nr35-r41: Role alias CopyRetailSlotTablesForShBind: Inference (static r41-h1): table copy reached from 002EC680 (call 002EC861): reads views from DCB-relative -0x125D0 (ctx+0x40) / -0xEC50 (ctx+0x39C0) and copies [view+0x18] words (sites 08526913/08526969/085269BA/08526A0B, guarded by READ-SLOT). [r41-h1; static] [ida-queue-r41-h1.json] [kept existing name ResolveResourcePointersWithNullFallback]
+08526977	line_rpt	tileconstants [fbf81fe5e091:22] | C0 null pointer at context+40+8*slot selects 32 zero bytes from VEX zero at 08526945. Disabled water gates at 00928B6A leave inherited slots untouched.
 08526A9B	line_rpt	select_null_resource_fallback_8526A9B. Selects the fallback pointer or the record pointer at offset 0x18 and writes the result in the indexed output slot. The subsequent GPU consumer is unverified.
 08526B5C	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 08526C9B	line_rpt	call libkernel/libkernel sceKernelUsleep, NID 1jfXLRVzisc, target ELF VA 0x8f670e0
@@ -360708,6 +360723,11 @@ va	kind	text
 0BDAF7F8	line_rpt	r33/r34: pool object: [0]=items,[8]=stride 0x50,[0Ch]=capacity (default 0x200, cfg hash B87AA37B),[10h]=live count (lock inc 00798BCB),[18h]=free head,[20h]=generation bitmap,[28h]=mask. Created 02F36E50. [ida-queue-r33-z3.json]\nrmap r63: rmap[sweep-90|inferred] grmodel: Unlit Proxy Box Pool (existing analyst label) (evidence: IDA prior comment: r33/r34: pool object: [0]=items,[8]=stride 0x50,[0Ch]=capacity (default 0x200, cfg hash B87AA37B),[10h]=live count (lock inc 00798BCB),[18h]=free head,[20h]=generation bitmap,[28h]=mask. Created 02F36E)
 0BDAF810	line_rpt	r33/r34: +0 capacity (02F36DD0), +4 visible count (written 01982539/019826E7, zeroed 06F66B38), +8 record array (96 B each, grown by 02F36DD0). BDAF800: free-slot/query-slot id array. [ida-queue-r33-z3.json]\nrmap r63: rmap[sweep-90|inferred] grmodel: Unlit Proxy Box Records (existing analyst label) (evidence: IDA prior comment: r33/r34: +0 capacity (02F36DD0), +4 visible count (written 01982539/019826E7, zeroed 06F66B38), +8 record array (96 B each, grown by 02F36DD0). BDAF800: free-slot/query-slot id array. [ida-queue-r33-z3)
 0BDAF828	line_rpt	rmap r63: rmap[effects|verified] grcore.shader: Effect object pointer for "im" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02F36CB9; 3 code readers)
+0BDAF870	line_rpt	tileconstants [fbf81fe5e091:16] | Pointer to 64-byte update records. Read by 04016B60 after invalidation.
+0BDAF878	line_rpt	tileconstants [fbf81fe5e091:17] | Number of records in g_TiledSceneUpdateList as u16.
+0BDAF880	line_rpt	tileconstants [fbf81fe5e091:18] | Buffer shell for 128 elements of stride 16. Graphics readers use E1931323.
+0BDB00C0	line_rpt	tileconstants [fbf81fe5e091:20] | E1931323 graphics class three ID. Shift right two for the F slot.
+0BDB00C2	line_rpt	tileconstants [fbf81fe5e091:21] | Byte cleared at 032F266C and set at 04016D2B. Does not suppress rebinding.
 0BDB0110	line_rpt	r66 [r62-w2-15] static: built 02C1D04D; static init 063E437A; teardown 063D2B1A -> 0330C590
 0BDB0150	line_rpt	r66 [r62-w2-15] static: 768-byte seed written 02C1D074..02C1D173
 0BDB0450	line_rpt	tilebind [6b3c0cec846e:12] | DA94F6AF for shell BDB0110. City36 CS2705 F10. A linked semantic alone does not establish a GPU read.
@@ -362153,6 +362173,7 @@ va	kind	text
 0B3F25F0	line_rpt	world72n [645d0a1cd33f:9] | Typed grid roots by parity published at 04249875. Corresponding storage views start at B3F2600.
 0B3F2600	line_rpt	world72n [645d0a1cd33f:10] | Two storage view records selected by IndirectProbeResourceBankIndex. CS280 reflected binding 9 via class one semantic 8338771C.
 0B9AB750	line_rpt	r340 [wk-r78-sfhal/ida-queue-r159.tsv] | 16-byte colour per pixel
+0BDAF8C0	line_rpt	tileconstants [fbf81fe5e091:19] | Persistent 2048-byte scatter target and full upload source. Duplicate indices update in list order.
 0BE7EF20	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; Proposed name for unnamed byte region: 0298FF80 copies 16-byte records, 0643D350 uploads 64*count with stride 16 (P 0298FF80:134–154; 0643D350:84–95).\nreconcile_20261211 [377cb3366ef8]\nlive1names [4da57ce53cdf:102] | [P1-payload] P1 (existing name kept): 0298FF80 copies 16-byte planes (4 per scene quad, <= 1400) here; uploaded as 277A0A74 typed buffer stride 16.
 0BED2000	line_rpt	live1names [4da57ce53cdf:80] | [AP3] AP3 [R ELF 0384BA67..BAAF]: 48-byte rows selected by u32 [BED2060] ^ 1; +0x20 xmm (r0..r3) admits seq 117/118 when -r0 <= r2 and -r1 <= r3 (ordered).
 0BF0E5F0	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: byte array indexed by view idx (rsp+0x30); stored into TAA2 input record +0x3E. Evidence post_dis.txt:8003-8000 (0x3842195-0x384219c)\nreconcile_20261211 [f378ae3340f9]
