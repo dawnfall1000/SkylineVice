@@ -709,6 +709,7 @@ impl MainViewJob {
                     if id == PassId("MV-08") {
                         let mut m = crate::native_geometry::title_mem::ImageMemory::live()?;
                         let (binds, ring) = services(ctx).context("MV-08 scene constants")?;
+                        binds.classification = None;
                         let image = run.env.image;
                         match super::tile_constants128::publish(
                             &mut m, &mut binds.tables, &mut ring.ring,
@@ -734,7 +735,9 @@ impl MainViewJob {
                     if id == PassId("MV-08") {
                         ctx.select_range(70)?;
                         super::depth_processing::optical(run.env.image, ctx)?;
-                        super::tile_reset::record(run.env.image, run.recording.context("material reset frame")?, ctx)?;
+                        let mask = super::tile_reset::record(run.env.image, run.recording.context("material reset frame")?, ctx)?;
+                        // 036A7BC9 follows the material writers in this same range.
+                        crate::native_lighting::finish_classification(ctx, run.env.image, mask)?;
                     }
                 }
                 Step::Unowned { seq } => {

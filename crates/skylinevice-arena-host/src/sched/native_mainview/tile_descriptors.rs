@@ -391,7 +391,7 @@ impl Selection {
                 (s, [a, b, c], n, scene, p, row)
             }
             (s, v, c, n, r, p, l) => bail!(
-                "VS6348 slots {s:?}, CS2706 masks {v:?}, CS2708 mask {c:?}, tiled pixel tables {n:?}, scene {r:?}, projection {:?}, lights {:?}",
+                "VS6348 slots {s:?}, CS2706 masks {v:?}, CS2708 mask {c:?}, tiled pixel tables {n:?}, scene {r:?}, projection_error {:?}, lights_error {:?}",
                 p.err(),
                 l.err()
             ),

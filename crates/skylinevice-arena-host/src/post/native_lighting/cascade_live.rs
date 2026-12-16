@@ -1745,12 +1745,12 @@ pub(super) fn record(
     }
     // Rows 88 (036A51C6), 89 (036A51D5) and 99 (036A7BC9) follow 0644AFF0 on the stock
     // branch `[0BE846A8] != 0 && owner+0x108 == 1` (036A5190..036A51A3, 036A7BA2): their CPU
-    // state is captured in stock order and CS123..CS130 recorded at the row-99 position.
+    // state is captured here. The MainView job runs row 99 after the material dispatches.
     match super::classifier_lights::selected_owner(t) {
         Ok(Some(selected)) if selected == owner => {
-            match super::cascade_classify_live::record(ctx, t, image, parity, base, owner) {
-                Ok(n) => recorded += n,
-                Err(e) => failures.push(format!("rows 88/89/99: {e:#}")),
+            match super::cascade_classify_live::capture(ctx, t, image, parity, base, owner) {
+                Ok(()) => {}
+                Err(e) => failures.push(format!("rows 88/89: {e:#}")),
             }
         }
         Ok(_) => {}

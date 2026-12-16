@@ -9,6 +9,7 @@ use super::{
 use crate::{
     native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory},
     startup_effect_readiness::PassStages,
+    startup_reader_chokes::NativeBinding,
     startup_row180_mode2_buffers::acquire_tiled_arguments,
 };
 use anyhow::{Context, Result, ensure};
@@ -44,7 +45,7 @@ pub(super) fn record(
     image: usize,
     frame: sv_frame::FrameGeneration,
     ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
-) -> Result<()> {
+) -> Result<Option<(usize, NativeBinding)>> {
     let m = ImageMemory::live()?;
     ensure!(m.global(0) == image + PE_BIAS, "wrong title image");
     // 036A5322..538B stores 3 or 6 at constant +8. +10 and +14

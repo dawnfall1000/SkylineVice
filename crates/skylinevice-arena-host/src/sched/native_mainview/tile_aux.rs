@@ -103,7 +103,7 @@ fn prepare(
     let (views, [scene, shadow], row, data) = match (views, samples, projection, constants) {
         (Ok(v), Ok(s), Ok(r), Ok(c)) => (v, s, r, c),
         (v, s, r, c) => bail!(
-            "MV-13 inputs: views={v:?} samples={s:?} projection={:?} F11={:?}",
+            "MV-13 inputs: views={v:?} samples={s:?} projection_error={:?} F11_error={:?}",
             r.err(),
             c.err()
         ),

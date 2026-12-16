@@ -32,6 +32,7 @@ enum CpuSource {
 /// separate from the numeric upload. An untyped common slot cannot convey it.
 struct PendingLights {
     key: sv_frame::FrameGeneration,
+    cluster_sample: NativeBinding,
     infinite_output: Option<super::infinite_rr::Output>,
     batch:
         super::interface::PreparedLightBatch<ResourceLease<CpuSource>, worklists::PreparedWorklist>,
@@ -77,6 +78,13 @@ impl LiveLighting {
     /// with the sorted 738C9838 records. Row 99 binds it with `n1.frame`.
     pub(crate) fn classifier(&self, key: sv_frame::FrameGeneration) -> Result<Arc<ClassifierN1>> {
         Ok(self.cs124(key)?.n1.clone())
+    }
+
+    /// 512C3DD2 at CS124 USER[4]+D0 inherits the CS2712 sampled input.
+    pub(crate) fn cluster_sample(&self, key: sv_frame::FrameGeneration) -> Result<NativeBinding> {
+        let p = self.pending.as_ref().context("no pending MV-08 cluster sample")?;
+        ensure!(p.key == key, "CS2712 cluster sample belongs to another frame");
+        Ok(p.cluster_sample.clone())
     }
 
     /// The CS124 selection admitted into this frame's `consumer_manifest`;
@@ -792,7 +800,8 @@ pub(super) fn record(
     let mut failures = Vec::new();
     let mut dependencies = Vec::new();
     let extent = super::proxy_extent::extent(m)?;
-    if let Err(e) = crate::native_mainview::tiled_clusters::record(m, image, extent) {
+    let cluster_sample = crate::native_mainview::tiled_clusters::record(m, image, extent);
+    if let Err(e) = &cluster_sample {
         dependencies.push(format!("062F822A {e:#}"));
     }
     let infinite = super::infinite_rr::record(ctx, m, image, active, count, previous, &upload);
@@ -1162,6 +1171,7 @@ pub(super) fn record(
         failures.push(format!("shadow offsets {e:#}"));
     }
     ensure!(failures.is_empty(), "tiled publications {failures:?}");
+    let cluster_sample = cluster_sample?;
     crate::startup_output::with_lighting(epoch, |owner| {
         owner
             .history
@@ -1169,6 +1179,7 @@ pub(super) fn record(
             .map_err(|e| anyhow::anyhow!("{e:?}"))?;
         owner.pending = Some(PendingLights {
             key: epoch,
+            cluster_sample,
             infinite_output,
             batch,
             _uploads: upload,
@@ -1381,12 +1392,18 @@ fn classifier_n1(
     ClassifierN1::upload(ring, upload, &texture0)
 }
 
-/// CS124 reads the classifier list and B95E05A2 as unsigned integers.
-const BALANCE_HINTS_VERSION: u32 = 2;
+/// CS124 reads the classifier list, C98A8B9B and B95E05A2 as unsigned integers.
+const BALANCE_HINTS_VERSION: u32 = 3;
 fn balance_hints() -> sv_shader::reflect::ReflectOptions {
     let mut hints = sv_shader::reflect::ReflectOptions::default();
     hints.comp_hints.insert(
         sv_shader::ResourcePath::user(2, 0x620).key(),
+        sv_shader::Comp::Uint,
+    );
+    // C98A8B9B at 09E1B0E8 links B9AAA4C to BF6DFC0 at 036A7729,
+    // the same full-resolution R32_UINT primary as CS2706 plane 0.
+    hints.comp_hints.insert(
+        sv_shader::ResourcePath::user(4, 0x90).key(),
         sv_shader::Comp::Uint,
     );
     // 041FD97D creates key 00500046 at B9AAB60 with format 2A (R32_UINT).
@@ -1491,10 +1508,14 @@ mod tests {
     use crate::native_geometry::title_mem::FakeMemory;
 
     #[test]
-    fn cs124_uint_hints_cover_only_the_list_and_b95e05a2() {
+    fn cs124_uint_hints_cover_only_the_list_c98a8b9b_and_b95e05a2() {
         let hints = balance_hints();
-        assert_eq!(hints.comp_hints.len(), 2);
-        for path in [sv_shader::ResourcePath::user(2, 0x620), sv_shader::ResourcePath::user(4, 0x150)] {
+        assert_eq!(hints.comp_hints.len(), 3);
+        for path in [
+            sv_shader::ResourcePath::user(2, 0x620),
+            sv_shader::ResourcePath::user(4, 0x90),
+            sv_shader::ResourcePath::user(4, 0x150),
+        ] {
             assert_eq!(hints.comp_hints.get(&path.key()), Some(&sv_shader::Comp::Uint));
         }
     }

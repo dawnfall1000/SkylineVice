@@ -1,5 +1,5 @@
 //! Range 70 rows 88 / 89 / 99 of `MainViewRenderPhase_ExecuteJob` (036A51C6 `0643AA30`,
-//! 036A51D5 `0643B3A0`, 036A7BC9 `0643BEE0`), run from `cascade_live::record` after the
+//! 036A51D5 `0643B3A0`, 036A7BC9 `0643BEE0`), captured from `cascade_live::record` after the
 //! CS121/CS122 clear (briefs P2b section 2, P2c; contracts N sections 4-5, R).
 //!
 //! * Row 88: the stock `0643AA30` CPU call (`classifier_lights::prepare_row88`).
@@ -88,6 +88,28 @@ pub(super) const H_BF0E628: u32 = 0xE34D_D70E;
 pub(super) const H_STORE_F937: u32 = 0xF937_ECB3;
 const H_LIGHT_ROW: u32 = 0x8B4F_7D5F;
 const H_AUX_CONSTANTS: u32 = 0x3BA9_CBF7;
+// 0252BFFB builds class-zero words from the array at 09E1B0D0.
+const FULL_MASK: u32 = 0xC98A_8B9B;
+const CLUSTER_DEPTH: u32 = 0x512C_3DD2;
+
+fn inherited_sample(
+    hash: u32,
+    ordinal: u32,
+    table: Table,
+    path: &ResourcePath,
+    kind: &DescKind,
+) -> Result<()> {
+    let (offset, expected) = match hash {
+        FULL_MASK => (0x90, Comp::Uint),
+        CLUSTER_DEPTH => (0xd0, Comp::Float),
+        _ => bail!("unknown inherited classifier image {hash:08X}"),
+    };
+    ensure!(ordinal == 124 && table == Table::B && *path == ResourcePath::user(4, offset)
+        && matches!(kind, DescKind::SampledImage { dim: sv_shader::ImageDim::D2, arrayed: false,
+            ms: false, comp } if *comp == expected),
+        "CS{ordinal} {hash:08X} unexpected inherited sample {table:?} {path:?} {kind:?}");
+    Ok(())
+}
 
 fn aux_binding(t: &dyn TitleRead, max_range: u64) -> Result<(u16, Vec<u8>)> {
     let aux = t.u64(Addr::Global(title::AUX_ROOT_CELL))?;
@@ -185,15 +207,26 @@ fn publish_reveal(
     Ok(slice.clone())
 }
 
-/// Rows 88/89/99 for the selected async classifier owner (`owner+0x108 == 1`).
-pub(super) fn record(
+/// Owned by one job's bind tables until the material dispatches return.
+pub(crate) struct PendingClassification {
+    image: usize,
+    key: FrameGeneration,
+    parity: u32,
+    base: u32,
+    owner: u64,
+    rows: Captured<Row88, (ShadowPayloads, Result<RingSlice>), ClassifierLights>,
+}
+
+/// Rows 88/89 publish the shared F block before CS2705 needs it.
+pub(super) fn capture(
     ctx: &mut JobCtx<'_>,
     t: &dyn TitleRead,
     image: usize,
     parity: u32,
     base: u32,
     owner: u64,
-) -> Result<u32> {
+) -> Result<()> {
+    let key = super::cascade_live::active_frame()?;
     let captured = run_rows(
         || lights::prepare_row88(image, owner),
         || {
@@ -211,7 +244,33 @@ pub(super) fn record(
         },
         || lights::capture_row89(image, owner),
     );
-    row99(ctx, t, image, parity, base, owner, captured)
+    let (binds, _) = crate::native_mainview::job::services(ctx).context("MV-08 classifier capture")?;
+    binds.classification = Some(Box::new(PendingClassification {
+        image, key, parity, base, owner, rows: captured,
+    }));
+    Ok(())
+}
+
+pub(crate) fn finish_classification(
+    ctx: &mut JobCtx<'_>,
+    image: usize,
+    mask: Option<(usize, NativeBinding)>,
+) -> Result<()> {
+    let (binds, _) = crate::native_mainview::job::services(ctx).context("MV-08 classifier tail")?;
+    let Some(capture) = binds.classification.take() else { return Ok(()) };
+    let pending = *capture;
+    ensure!(pending.image == image && pending.key == super::cascade_live::active_frame()?,
+        "MV-08 classifier frame changed between rows 89 and 99");
+    let title = title::LiveTitle { image };
+    // Preserve independent ready work if preparation is incomplete. Once
+    // recording begins, command and synchronization failures must propagate.
+    match row99(ctx, &title, image, pending.parity, pending.base, pending.owner, pending.rows, mask) {
+        Ok(record) => record().map(|_| ()),
+        Err(e) => {
+            super::log_once("mv08-classifier-omitted", || format!("MV-08 row 99 omitted: {e:#}"));
+            Ok(())
+        }
+    }
 }
 
 // ------------------------------------------------------------------ the six views
@@ -508,6 +567,9 @@ impl<'a> Packer<'a> {
             ensure!(word >> 2 == slot, "{hash:08x} stock word {word:#x} is not linked slot {slot}");
         }
         self.joined.push(format!("{}={hash:08x}", d.source.key()));
+        if matches!(hash, FULL_MASK | CLUSTER_DEPTH) {
+            inherited_sample(hash, self.ordinal, table, &d.source, &d.kind)?;
+        }
         if hash == H_AUX_CONSTANTS {
             ensure!(self.ordinal == 123 && table == Table::F && d.source.user_sgpr == 0
                 && d.source.chain.as_slice() == [(0x6c8, false)] && d.source.byte == 0 && !d.source.dynamic,
@@ -952,7 +1014,8 @@ fn row99(
     base: u32,
     owner_va: u64,
     captured: Captured<Row88, (ShadowPayloads, Result<RingSlice>), ClassifierLights>,
-) -> Result<u32> {
+    mask: Option<(usize, NativeBinding)>,
+) -> Result<impl FnOnce() -> Result<u32> + use<>> {
     let key = super::cascade_live::active_frame()?;
     let frame = super::cascade_live::frame_identity(parity, key)?;
     let publication = NonZeroU64::new(frame.publication).context("zero frame publication")?;
@@ -1045,6 +1108,33 @@ fn row99(
         sources.insert(hash, resolve_pick(t, image, pick, publication));
     }
     sources.insert(H_STORE_F937, f937_store(ctx, image, publication));
+    // 036A7729 selects the full mask for CS2706. The reduced mask is
+    // rebound later at 036B6339 for the graphics pass. 062F7FD1 selects
+    // scene 19 during CS2712. Keep the actual sampled leases from each.
+    for (hash, word, format, sample) in [
+        (FULL_MASK, 0x0B9A_AA4C, vk::Format::R32_UINT,
+            mask.context("no recorded CS2705/6 material mask")),
+        (CLUSTER_DEPTH, 0x0B9A_AA48, vk::Format::R32G32_SFLOAT, (|| -> Result<_> {
+            let selected = crate::startup_output::with_lighting(key, |o| o.cluster_sample(key))?;
+            let token = t.u64(Addr::Global(0x0BF1_A470))?;
+            let hit = reveal::scene_target_view(token, publication)?.context("missing cluster depth")?;
+            ensure!(hit.index == 19 && !hit.companion
+                && matches!(&selected, NativeBinding::Image { image, view, .. }
+                    if *image == hit.input.image && *view == hit.input.view),
+                "CS2712 scene 19 primary changed");
+            Ok((token as usize, selected))
+        })()),
+    ] {
+        let mut bytes = [0; 2];
+        words.insert(hash, t.bytes(Addr::Global(word), &mut bytes)
+            .map(|_| u16::from_le_bytes(bytes)).map_err(|e| format!("{word:08X}: {e:#}")));
+        let source = sample.and_then(|(backing, binding)| {
+            let input = reveal::native_image(&binding, backing as u64, publication)?;
+            ensure!(input.format == format, "{hash:08X} expected {format:?}, got {:?}", input.format);
+            Ok(Src::Scene(input))
+        });
+        sources.insert(hash, source.unwrap_or_else(|e| Src::Refused(format!("{hash:08X}: {e:#}"))));
+    }
     // Keep the selected owners alive through validation. The writable view
     // cannot be submitted until its write is tracked through CPU retirement.
     let device = crate::vk_device::lock_renderer_pool()?
@@ -1302,34 +1392,36 @@ fn row99(
         .as_ref()
         .context("classifier renderer")?
         .family;
-    let mut prepared = Some(prepared);
-    let mut produced = None;
-    services::with_job_recording(&mut |rec| {
-        ensure!(rec.key == Some(key), "MV-08 recording changed before CS123..CS130");
-        let classification = prepared.take().context("classification recorded twice")?;
-        let initialized = super::cascade_live::take_initialized(key, frame)?;
-        // SAFETY: frame-owned range 70 primary outside rendering on the renderer family;
-        // every input was resolved above and the clear receipt is this frame's.
-        produced = Some(unsafe { classification.record(rec, image, family, initialized) }?);
-        Ok(())
-    })?;
-    let produced = produced.context("classification not recorded")?;
-    let commands = produced.commands.get();
-    super::log_once("cascade-classify-recorded", || {
-        format!(
-            "MV-08 CS123..CS130 recorded {commands} dispatches quads={} key={key:?} (row 89 {ROW89_SITE:08X}, row 99 {ROW99_SITE:08X})",
-            quads.count()
-        )
-    });
-    reveal::publish_classified(reveal::Classified {
-        key,
-        frame,
-        owner,
-        quads,
-        produced,
-        primary,
-    })?;
-    Ok(commands)
+    Ok(move || {
+        let mut prepared = Some(prepared);
+        let mut produced = None;
+        services::with_job_recording(&mut |rec| {
+            ensure!(rec.key == Some(key), "MV-08 recording changed before CS123..CS130");
+            let classification = prepared.take().context("classification recorded twice")?;
+            let initialized = super::cascade_live::take_initialized(key, frame)?;
+            // SAFETY: frame-owned range 70 primary outside rendering on the renderer family;
+            // every input was resolved above and the clear receipt is this frame's.
+            produced = Some(unsafe { classification.record(rec, image, family, initialized) }?);
+            Ok(())
+        })?;
+        let produced = produced.context("classification not recorded")?;
+        let commands = produced.commands.get();
+        super::log_once("cascade-classify-recorded", || {
+            format!(
+                "MV-08 CS123..CS130 recorded {commands} dispatches quads={} key={key:?} (row 89 {ROW89_SITE:08X}, row 99 {ROW99_SITE:08X})",
+                quads.count()
+            )
+        });
+        reveal::publish_classified(reveal::Classified {
+            key,
+            frame,
+            owner,
+            quads,
+            produced,
+            primary,
+        })?;
+        Ok(commands)
+    })
 }
 
 #[cfg(test)]
@@ -1338,6 +1430,21 @@ mod tests {
     use super::*;
 
     const OWNER: u64 = 0x10000;
+
+    #[test]
+    fn cs124_inherited_inputs_are_distinct() {
+        for (hash, offset, comp) in [(FULL_MASK, 0x90, Comp::Uint), (CLUSTER_DEPTH, 0xd0, Comp::Float)] {
+            let path = ResourcePath::user(4, offset);
+            let image = |comp| DescKind::SampledImage {
+                dim: sv_shader::ImageDim::D2, arrayed: false, ms: false, comp,
+            };
+            assert!(inherited_sample(hash, 124, Table::B, &path, &image(comp)).is_ok());
+            assert!(inherited_sample(hash, 123, Table::B, &path, &image(comp)).is_err());
+            assert!(inherited_sample(hash, 124, Table::D, &path, &image(comp)).is_err());
+            assert!(inherited_sample(hash, 124, Table::B, &ResourcePath::user(4, offset ^ 0x40), &image(comp)).is_err());
+            assert!(inherited_sample(hash, 124, Table::B, &path, &image(Comp::Sint)).is_err());
+        }
+    }
 
     #[test]
     fn streamed_classifier_requires_known_2d_view() {

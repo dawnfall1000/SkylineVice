@@ -26,7 +26,7 @@ fn acquire(m: &dyn TitleMemory, image: usize, cell: u32) -> Result<NativeBinding
     water_placement::placed_binding(image, backing, object, ViewRole::Storage, 70)
 }
 
-pub(crate) fn record(m: &dyn TitleMemory, image: usize, extent: vk::Extent2D) -> Result<()> {
+pub(crate) fn record(m: &dyn TitleMemory, image: usize, extent: vk::Extent2D) -> Result<NativeBinding> {
     let selector = usize::from(m.u8_at(m.global(0xb9aaaf3))?);
     let db = crate::startup_post_services::effect_readiness("tiled_lighting")?;
     let effect = db
@@ -106,6 +106,7 @@ pub(crate) fn record(m: &dyn TitleMemory, image: usize, extent: vk::Extent2D) ->
     );
     let mut endpoints = Vec::new();
     let mut bindings = Vec::new();
+    let mut scene19 = None;
     for d in &shader.descriptors {
         if matches!(
             d.kind,
@@ -138,6 +139,10 @@ pub(crate) fn record(m: &dyn TitleMemory, image: usize, extent: vk::Extent2D) ->
                     && (shape.height >> range.base_mip_level).max(1) == extent.height,
                 "CS2712 output {cell:x} {shape:?} expected {extent:?}"
             );
+        } else {
+            // 062F7FD1 publishes BF1A470 via B9AAA48. CS124 inherits
+            // this sampled scene19 view, including its original lease.
+            scene19 = Some(n);
         }
         let resource = depth_processing::image_resource(n, &d.kind)?;
         bindings.push(Binding {
@@ -149,6 +154,7 @@ pub(crate) fn record(m: &dyn TitleMemory, image: usize, extent: vk::Extent2D) ->
         endpoints.push((n.clone(), d.writable));
     }
     ensure!(bindings.len() == 4, "CS2712 descriptor count");
+    let scene19 = scene19.context("CS2712 missing BF1A470 sampled input")?;
     let push = vec![0; shader.push.dwords as usize];
     let pipeline = {
         let guard = vk_device::lock_renderer_pool()?;
@@ -177,5 +183,5 @@ pub(crate) fn record(m: &dyn TitleMemory, image: usize, extent: vk::Extent2D) ->
         Ok(())
     })?;
     sv_core::startup_guard_log::log_now(&format!("MV-08 CS2712 recorded {groups:?}"));
-    Ok(())
+    Ok(scene19.clone())
 }

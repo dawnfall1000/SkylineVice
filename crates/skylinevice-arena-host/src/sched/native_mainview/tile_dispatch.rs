@@ -5,6 +5,7 @@ use super::{
     tile_diffuse, tile_formats, tile_inherited, tile_link, tile_mask_receipt, tile_outputs,
     tile_packet::{self, Packet},
     tile_planes, tile_sample,
+    tile_vertex_masks::mask,
 };
 use crate::{
     native_geometry::title_mem::TitleMemory,
@@ -22,6 +23,7 @@ use sv_frame::FrameGeneration;
 use sv_shader::ResourcePath;
 
 struct Batch {
+    full_mask: (usize, NativeBinding),
     written: Arc<tile_mask_receipt::Masks>,
     initial: Packet,
     reduce: Packet,
@@ -56,31 +58,15 @@ fn match_masks(outputs: &tile_outputs::Outputs, planes: &tile_planes::Planes) ->
         outputs.groups,
         planes.groups
     );
-    for (a, b) in outputs.bindings[3..].iter().zip(&planes.bindings[..2]) {
-        let (
-            NativeBinding::Image {
-                image: i,
-                range: r,
-                format: f,
-                ..
-            },
-            NativeBinding::Image {
-                image: j,
-                range: s,
-                format: g,
-                ..
-            },
-        ) = (a, b)
-        else {
-            bail!("nonimage tile mask")
-        };
+    for (i, format) in [vk::Format::R32_UINT, vk::Format::R8_UINT]
+        .into_iter()
+        .enumerate()
+    {
+        let writer = mask(&outputs.bindings[3 + i], true, format)?;
+        let reader = mask(&planes.bindings[i], false, format)?;
         ensure!(
-            i == j
-                && f == g
-                && r.base_mip_level == s.base_mip_level
-                && r.base_array_layer == s.base_array_layer
-                && r.aspect_mask == s.aspect_mask,
-            "material mask mismatch {a:?} -> {b:?}"
+            writer == reader,
+            "material mask mismatch {writer:?} -> {reader:?}"
         );
     }
     Ok(())
@@ -162,6 +148,12 @@ fn prepare(
         bail!("material inputs {}", errors.join("; "))
     };
     match_masks(&out, &planes)?;
+    // 036A7729 selects B9AAA4C through BF6DFC0. CS124 at 036A7BC9
+    // inherits this full sampled view, distinct from the reduced outputs.
+    let full_mask = (
+        tile_planes::wrapper(m, 0x0BF6_DFC0)?.1,
+        planes.bindings[0].clone(),
+    );
     let [width, height] = grid.extent;
     ensure!(
         planes.groups == [width, height, 1],
@@ -258,6 +250,7 @@ fn prepare(
     let right = tile_packet::prepare(base, &reduce, &q, second, planes.groups, None);
     match (left, right) {
         (Ok(initial), Ok(reduce)) => Ok(Batch {
+            full_mask,
             written,
             initial,
             reduce,
@@ -301,7 +294,7 @@ pub(super) fn record(
     selector: usize,
     args: &Arc<Row180Mode2Buffer>,
     grid: tile_mask_receipt::Grid,
-) -> Result<()> {
+) -> Result<Option<(usize, NativeBinding)>> {
     let constants = super::tile_pixel::capture(m, grid);
     let batch = match prepare(m, base, ctx, db, selector, args, grid) {
         Ok(b) => b,
@@ -309,9 +302,10 @@ pub(super) fn record(
             super::job::log_once("material-inputs-incomplete", || {
                 format!("MV-08 CS2705/6 omitted before dispatch {frame:?}: {e:#}")
             });
-            return Ok(());
+            return Ok(None);
         }
     };
+    let mut published = false;
     services::with_job_recording(&mut |rec| {
         ensure!(rec.key == Some(frame), "material frame changed");
         batch.initial.validate(rec)?;
@@ -340,6 +334,7 @@ pub(super) fn record(
         dependency(rec, true);
         (rec.retain)(batch.written.clone())?;
         tile_mask_receipt::publish(base, frame, args, grid, constants.clone(), &batch.written)?;
+        published = true;
         super::job::log_once("material-dispatched", || {
             format!(
                 "MV-08 CS2705 and CS2706 recorded {frame:?} indirect {:?}",
@@ -347,5 +342,73 @@ pub(super) fn record(
             )
         });
         Ok(())
-    })
+    })?;
+    Ok(published.then_some(batch.full_mask))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::startup_reader_chokes::ImageRole;
+    use ash::vk::Handle;
+
+    #[test]
+    fn full_mask_requires_the_same_storage_and_sampled_subresource() -> Result<()> {
+        let binding = |i: usize, storage: bool| NativeBinding::Image {
+            owner: "material mask fixture",
+            role: ImageRole::Sampled,
+            image: vk::Image::from_raw(i as u64 + 1),
+            view: vk::ImageView::from_raw(i as u64 + if storage { 3 } else { 5 }),
+            format: [vk::Format::R32_UINT, vk::Format::R8_UINT][i],
+            extent: vk::Extent3D {
+                width: 160,
+                height: 90,
+                depth: 1,
+            },
+            usage: if storage {
+                vk::ImageUsageFlags::STORAGE
+            } else {
+                vk::ImageUsageFlags::SAMPLED
+            },
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                .level_count(1)
+                .layer_count(1),
+            dimensions: (2, 1),
+            clear: None,
+            lease: Arc::new(()),
+        };
+        let out = tile_outputs::Outputs {
+            bindings: std::array::from_fn(|i| binding(i.saturating_sub(3), true)),
+            groups: [160, 90, 1],
+        };
+        let mut planes = tile_planes::Planes {
+            bindings: std::array::from_fn(|i| binding(i % 2, i >= 2)),
+            groups: [20, 12, 1],
+        };
+        match_masks(&out, &planes)?;
+        for change in 0..5 {
+            let mut item = binding(0, false);
+            let NativeBinding::Image {
+                image,
+                format,
+                extent,
+                range,
+                ..
+            } = &mut item
+            else {
+                unreachable!()
+            };
+            match change {
+                0 => *image = vk::Image::from_raw(99),
+                1 => *format = vk::Format::R8_UINT,
+                2 => extent.width += 1,
+                3 => range.base_mip_level = 1,
+                _ => range.level_count = 2,
+            }
+            planes.bindings[0] = item;
+            assert!(match_masks(&out, &planes).is_err());
+        }
+        Ok(())
+    }
 }

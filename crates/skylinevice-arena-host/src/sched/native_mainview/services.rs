@@ -138,12 +138,13 @@ impl ResourceDeclare for ArenaDeclare {
 pub struct ArenaBindTables {
     pub tables: BindTables,
     pub camera: CameraPublisher,
+    pub(crate) classification: Option<Box<crate::native_lighting::PendingClassification>>,
 }
 
 impl ArenaBindTables {
     /// `companion` = mode-zero compute twin (`RendererPostDeviceFlag` 0E7BBB11 == 1).
     pub fn new(companion: bool) -> Self {
-        Self { tables: BindTables::new(companion), camera: CameraPublisher::default() }
+        Self { tables: BindTables::new(companion), camera: CameraPublisher::default(), classification: None }
     }
 }
 
@@ -155,6 +156,7 @@ impl BindTablesHandle for ArenaBindTables {
     /// reader draw entries reached from title code inside the job see the natively published
     /// graphics entries (camera T/P/K, frame constants) ahead of the thread render state block.
     fn reset_for_job(&mut self) {
+        self.classification = None;
         self.tables.mark_frame_dirty();
         self.tables.mark_worker_dirty();
         JOB_TABLES.set(&self.tables as *const BindTables);
