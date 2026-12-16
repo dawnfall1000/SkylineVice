@@ -48,7 +48,20 @@ pub(crate) fn transform_variant(source: &[u8], textureless: bool) -> Result<Tran
         );
         Ok(())
     };
+    // The sorted ordinal v74 loads N1+0x10 into v19..22. Bits 31:30
+    // of v21 (N1+0x18) select the light type, independently of texture ID.
+    at(0x1684, &[0xe0382010, 0x800e134a])?;
+    at(0x169c, &[0xbec4047e])?; // save EXEC in s68:69
+    at(0x16a0, &[0xbf8c3f72])?; // wait for v21
+    at(0x16a4, &[0x2c382a9e])?; // v28 = v21 >> 30
+    at(0x16a8, &[0x7da43882])?; // type 2
+    at(0x16ac, &[0xbf88012b])?; // execz -> 1B5C
+    at(0x1b5c, &[0xbefe0444])?; // restore EXEC before the shared load
     at(0x1b60, &[0xe0342030, 0x800e284a])?;
+    // Only type 1 lanes enter the query and five 2D samples below.
+    at(0x1bd4, &[0x7da43881])?; // exec &= v28 == 1
+    at(0x1bd8, &[0xbf880208])?; // execz -> 23FC
+    at(0x23fc, &[0xbefe0444])?; // restore EXEC for subsequent types
     at(0x1d70, &[0x365050ff, 0x00ffffff])?;
     for pc in [0x22a4, 0x2320] {
         at(pc, &[0x8f6a856a])?;
@@ -195,6 +208,33 @@ mod tests {
                 .find(|i| i.pc == native.pcs[&0x1b60])
                 .unwrap();
             assert_eq!(&first.w[..2], &[0xe0302034, 0x800e294a]);
+            // Both variants move the type guard. Decode the relocated
+            // displacement and enumerate the image operations it skips.
+            let guard = decoded
+                .ins
+                .iter()
+                .find(|i| i.pc == native.pcs[&0x1bd4])
+                .unwrap();
+            assert_eq!(guard.w[0], 0x7da43881);
+            let branch = decoded.ins.iter().find(|i| i.pc == guard.pc + 4).unwrap();
+            assert_eq!(branch.pc, native.pcs[&0x1bd8]);
+            assert_eq!(branch.name, "s_cbranch_execz");
+            let target =
+                u32::try_from(i64::from(branch.pc) + 4 + i64::from(branch.w[0] as i16) * 4)
+                    .unwrap();
+            assert_eq!(target, native.pcs[&0x23fc]);
+            let restore = decoded.ins.iter().find(|i| i.pc == target).unwrap();
+            assert_eq!(restore.w[0], 0xbefe0444);
+            let skipped: Vec<_> = decoded
+                .ins
+                .iter()
+                .filter(|i| i.pc > branch.pc && i.pc < target && i.enc == Enc::MIMG)
+                .map(|i| i.pc)
+                .collect();
+            assert_eq!(
+                skipped,
+                [0x22b4, 0x2330, 0x2338, 0x2344, 0x2350, 0x235c].map(|pc| native.pcs[&pc])
+            );
             for i in original.ins.iter().filter(|i| i.enc == Enc::MIMG) {
                 let kept = decoded
                     .ins

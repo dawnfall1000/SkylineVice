@@ -1389,7 +1389,25 @@ fn classifier_n1(
             }
         })
         .collect::<Result<Vec<_>>>()?;
-    ClassifierN1::upload(ring, upload, &texture0)
+    let classifier = ClassifierN1::upload(ring, upload, &texture0, &batch.numeric)?;
+    if texture0.iter().any(|t| matches!(t, Some((_, Some(vk::ImageViewType::CUBE))))) {
+        sv_core::startup_guard_log::observe_once("MV-08 CS124 cube rows", 0, || {
+            let mut rows = [0usize; 4];
+            let mut cubes = Vec::new();
+            for (i, (source, row)) in texture0.iter().zip(&batch.numeric).enumerate() {
+                let kind = (row.words_00_2f[6] >> 30) as usize;
+                if let Some((_, shape)) = source {
+                    rows[kind] += 1;
+                    if *shape == Some(vk::ImageViewType::CUBE) {
+                        cubes.push((i, kind));
+                    }
+                }
+            }
+            format!("CS124 sorted texture0 rows by type={rows:?} cube (row,type)={cubes:?} selected views={}",
+                classifier.textures.len())
+        });
+    }
+    Ok(classifier)
 }
 
 /// CS124 reads the classifier list, C98A8B9B and B95E05A2 as unsigned integers.

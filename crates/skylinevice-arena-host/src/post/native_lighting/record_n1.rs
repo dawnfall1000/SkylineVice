@@ -1,9 +1,36 @@
 //! Frame-local N1 classifier remap. The source texture identity is resolved
 //! before heap arithmetic by the CPU producer. No console word enters this API.
-use super::super::interface::LightResourceRemap;
+use super::super::interface::{LightResourceRemap, NumericLightN1};
 use super::*;
 use crate::startup_deferred_tiled_vk::SampledArrayProof;
 use sv_prim::bind_tables::{FrameRing, RingSlice};
+
+fn remap_rows<T>(
+    numeric_rows: &[NumericLightN1],
+    texture0: &[Option<T>],
+    mut intern: impl FnMut(&T) -> Result<u32>,
+) -> Result<Vec<LightResourceRemap>> {
+    ensure!(
+        numeric_rows.len() == texture0.len(),
+        "CS124 sorted numeric and texture0 counts differ"
+    );
+    let mut rows = Vec::with_capacity(numeric_rows.len());
+    for (numeric, source) in numeric_rows.iter().zip(texture0) {
+        // CS124 1684 loads +10..1F for sorted v74. 16A4 extracts v21's
+        // top two bits (+18). 1BD4..1BD8 predicates the entire texture
+        // query/sample block through 23FC on type 1, before deduplication.
+        let ordinal = match source {
+            Some(texture) if numeric.words_00_2f[6] >> 30 == 1 => intern(texture)?,
+            _ => 0,
+        };
+        rows.push(LightResourceRemap {
+            texture0_plus_one: ordinal,
+            texture1_plus_one: 0,
+            resource2_plus_one: 0,
+        });
+    }
+    Ok(rows)
+}
 
 pub(crate) struct ClassifierN1 {
     pub frame: FrameIdentity,
@@ -13,8 +40,8 @@ pub(crate) struct ClassifierN1 {
     pub count: RingSlice,
     /// Real unique resources, in native ordinal order, with normalized ranges.
     pub textures: Vec<Access>,
-    /// Same native ordinal as textures. A cube must never be treated as
-    /// absent or packed into a 2D array, even when it shares the backing.
+    /// Same native ordinal as textures. A participating cube must never be
+    /// treated as absent or packed into a 2D array, even on a shared backing.
     pub view_types: Vec<Option<vk::ImageViewType>>,
 }
 impl ClassifierN1 {
@@ -25,6 +52,7 @@ impl ClassifierN1 {
         ring: &mut FrameRing,
         uploads: &uploads::LightUploads,
         texture0: &[Option<(Access, Option<vk::ImageViewType>)>],
+        numeric_rows: &[NumericLightN1],
     ) -> Result<Self> {
         let frame = uploads.frame;
         let numeric = uploads
@@ -40,74 +68,62 @@ impl ClassifierN1 {
         let mut textures: Vec<Access> = Vec::new();
         let mut view_types = Vec::new();
         let mut keys = Vec::new();
-        let mut rows = Vec::with_capacity(texture0.len());
-        for source in texture0 {
-            let ordinal = if let Some((source, shape)) = source {
-                source.validate(frame)?;
-                let Access::Image {
-                    publication,
-                    binding:
-                        NativeBinding::Image {
-                            image,
-                            view,
-                            range,
-                            lease,
-                            ..
-                        },
-                    stage,
-                    access,
-                    layout,
-                    reads_old,
-                    ..
-                } = source
-                else {
-                    bail!("CS124 texture0 must be a leased sampled image");
-                };
-                ensure!(
-                    // Light textures are shared by PS344 and CS124 (COMPUTE|FRAGMENT);
-                    // CS124 needs compute coverage, as `Access::covers` checks.
-                    stage.contains(vk::PipelineStageFlags2::COMPUTE_SHADER)
-                        && *access == vk::AccessFlags2::SHADER_SAMPLED_READ
-                        && *layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
-                        && *reads_old,
-                    "CS124 texture0 sampling contract differs"
-                );
-                use ash::vk::Handle;
-                let key = (
-                    publication.generation,
-                    image.as_raw(),
-                    view.as_raw(),
-                    range.aspect_mask.as_raw(),
-                    range.base_mip_level,
-                    range.level_count,
-                    range.base_array_layer,
-                    range.layer_count,
-                );
-                let index = if let Some(i) = keys.iter().position(|k| k == &key) {
-                    ensure!(view_types[i] == *shape, "one native texture identity has competing view types");
-                    ensure!(
-                        Arc::ptr_eq(textures[i].lease(), lease),
-                        "one native texture identity has competing leases"
-                    );
-                    i
-                } else {
-                    keys.push(key);
-                    textures.push(source.clone());
-                    view_types.push(*shape);
-                    textures.len() - 1
-                };
-                u32::try_from(index + 1)?
-            } else {
-                0
+        let rows = remap_rows(numeric_rows, texture0, |(source, shape)| {
+            source.validate(frame)?;
+            let Access::Image {
+                publication,
+                binding:
+                    NativeBinding::Image {
+                        image,
+                        view,
+                        range,
+                        lease,
+                        ..
+                    },
+                stage,
+                access,
+                layout,
+                reads_old,
+                ..
+            } = source
+            else {
+                bail!("CS124 texture0 must be a leased sampled image");
             };
-            // Only texture0 is read by this selected stage. Other resource
-            // namespaces remain owned by the CPU batch, not reinterpreted here.
-            rows.push(LightResourceRemap {
-                texture0_plus_one: ordinal,
-                texture1_plus_one: 0,
-                resource2_plus_one: 0,
-            });
-        }
+            ensure!(
+                // Light textures are shared by PS344 and CS124 (COMPUTE|FRAGMENT);
+                // CS124 needs compute coverage, as `Access::covers` checks.
+                stage.contains(vk::PipelineStageFlags2::COMPUTE_SHADER)
+                    && *access == vk::AccessFlags2::SHADER_SAMPLED_READ
+                    && *layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+                    && *reads_old,
+                "CS124 texture0 sampling contract differs"
+            );
+            use ash::vk::Handle;
+            let key = (
+                publication.generation,
+                image.as_raw(),
+                view.as_raw(),
+                range.aspect_mask.as_raw(),
+                range.base_mip_level,
+                range.level_count,
+                range.base_array_layer,
+                range.layer_count,
+            );
+            let index = if let Some(i) = keys.iter().position(|k| k == &key) {
+                ensure!(view_types[i] == *shape, "one native texture identity has competing view types");
+                ensure!(
+                    Arc::ptr_eq(textures[i].lease(), lease),
+                    "one native texture identity has competing leases"
+                );
+                i
+            } else {
+                keys.push(key);
+                textures.push(source.clone());
+                view_types.push(*shape);
+                textures.len() - 1
+            };
+            Ok(u32::try_from(index + 1)?)
+        })?;
         let n = u32::try_from(textures.len())?;
         let bytes = stage_transform::cs124_n1::remap_bytes(&rows, n)?;
         let remap = if textures.is_empty() { None }
@@ -191,7 +207,7 @@ impl ClassifierN1 {
                         sv_shader::BindingDetail::RuntimeSampledImageArray { .. }
                             | sv_shader::BindingDetail::RuntimeSampledImageCount { .. }
                     )),
-                "all-source-absent CS124 must use the proved no-array variant"
+                "CS124 without participating textures must use the proved no-array variant"
             );
             ensure!(
                 pipeline
@@ -250,5 +266,68 @@ impl ClassifierN1 {
             "CS124 N1 pipeline identity differs from resource table"
         );
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(kind: u32) -> NumericLightN1 {
+        let mut words = [u32::MAX; 12];
+        words[6] = (kind << 30) | 0x3fff_ffff;
+        NumericLightN1 {
+            words_00_2f: words,
+            scalar_30_u8: 0,
+            words_34_4b: [0; 6],
+            scalar_4c_u8: 0,
+            words_50_5f: [0; 4],
+            scalar_60_u8: 0,
+            words_64_1ff: [0; 103],
+        }
+    }
+
+    #[test]
+    fn only_type_one_reaches_texture_admission_including_active_cubes() -> Result<()> {
+        let rows = [0, 1, 2, 3].map(row);
+        let cube = vk::ImageViewType::CUBE;
+        let mut visited = Vec::new();
+        let remap = remap_rows(&rows, &[Some(cube); 4], |shape| {
+            visited.push(*shape);
+            Ok(1)
+        })?;
+        assert_eq!(visited, [cube]);
+        assert_eq!(remap.iter().map(|r| r.texture0_plus_one).collect::<Vec<_>>(), [0, 1, 0, 0]);
+        Ok(())
+    }
+
+    #[test]
+    fn mixed_sorted_rows_keep_holes_and_assign_ordinals_in_active_order() -> Result<()> {
+        let rows = [3, 1, 2, 1, 0, 1, 1].map(row);
+        let textures = [Some(7), Some(9), Some(8), None, Some(9), Some(7), Some(9)];
+        let mut unique = Vec::new();
+        let remap = remap_rows(&rows, &textures, |texture| {
+            if !unique.contains(texture) {
+                unique.push(*texture);
+            }
+            Ok(unique.iter().position(|t| t == texture).unwrap() as u32 + 1)
+        })?;
+        assert_eq!(unique, [9, 7]);
+        let bytes = stage_transform::cs124_n1::remap_bytes(&remap, 2)?;
+        let expected = [0u32, 1, 0, 0, 0, 2, 1]
+            .into_iter()
+            .flat_map(|ordinal| [ordinal, 0, 0])
+            .flat_map(u32::to_le_bytes)
+            .collect::<Vec<_>>();
+        assert_eq!(bytes, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn count_mismatch_fails_before_interning() {
+        let rows = [row(1), row(2)];
+        let textures = [Some(1), Some(2)];
+        assert!(remap_rows(&rows, &textures[..1], |_| unreachable!()).is_err());
+        assert!(remap_rows(&rows[..1], &textures, |_| unreachable!()).is_err());
     }
 }
