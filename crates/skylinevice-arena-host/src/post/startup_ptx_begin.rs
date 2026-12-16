@@ -224,10 +224,10 @@ pub(crate) fn record(image: usize, tls: usize, phase: usize) -> Result<()> {
             matches!(owner.pass(0,0).map(|p|&p.stages), Some(crate::startup_effect_readiness::PassStages::Compute(id)) if (id.family,id.ordinal)==(5,1124)),
             "unexpected begin selector"
         );
-        let (_, enabled) =
-            crate::vk_device::try_shader_device().context("missing particle device")?;
+        let (device, enabled) =
+            crate::vk_device::required_shader_device().context("missing particle device")?;
         let offsets = paths(owner.readiness())?;
-        Ok((offsets, lower_begin(owner.readiness(), enabled, &offsets)?))
+        Ok((device, offsets, lower_begin(owner.readiness(), enabled, &offsets)?))
     })();
     if let Err(e) = &code {
         errors.push(format!("shader: {e:#}"));
@@ -238,12 +238,12 @@ pub(crate) fn record(image: usize, tls: usize, phase: usize) -> Result<()> {
         errors.is_empty(),
         "CS1136 recorded, CS1124 inputs {errors:?}"
     );
-    let (paths, code) = code?;
+    let (device, paths, code) = code?;
     let resources = resources
         .into_iter()
         .map(|(i, v)| (sv_shader::ResourcePath::user(0, paths[i]).key(), v))
         .collect();
-    super::startup_ptx_dispatch::record(super::startup_ptx_dispatch::Pass::Begin, code, resources)
+    super::startup_ptx_dispatch::record(super::startup_ptx_dispatch::Pass::Begin, device, code, resources)
         .context("CS1136 recorded, CS1124 dispatch")?;
     let count = startup_ptx_mask::loop_count(&m)?;
     crate::native_mainview::ptx_tint::record(&m, image, tls)
@@ -389,10 +389,11 @@ fn prewarm(
     Arc<crate::startup_deferred_tiled_vk::TiledPipeline>,
 )> {
     use crate::{startup_deferred_tiled_vk::TiledPipeline, vk_device};
-    let (_, enabled) = vk_device::try_shader_device().context("missing emitter device")?;
+    let (device, enabled) = vk_device::required_shader_device().context("missing emitter device")?;
     let code = lower_emitter(db, enabled, ordinal)?;
     let guard = vk_device::lock_renderer_pool()?;
     let pool = guard.as_ref().context("missing emitter pool")?;
+    ensure!(pool.device.handle() == device, "CS{ordinal} emitter device changed during lowering");
     let pipeline = TiledPipeline::build_with_features(
         &pool.owner.instance,
         pool.physical,
@@ -437,9 +438,8 @@ fn finish(m: &dyn TitleMemory, image: usize) -> Result<()> {
     };
     let owner = super::ptx_prerender(m.global(0))?.context("missing ptx_prerender")?;
     let db = owner.readiness();
-    let enabled = crate::vk_device::try_shader_device()
-        .context("missing particle device")?
-        .1;
+    let (device, enabled) = crate::vk_device::required_shader_device()
+        .context("missing particle device")?;
     let end = linked_paths(db, 1137, [(0, R[3]), (1, S[6]), (1, S[7])])?;
     let finalize = linked_paths(db, 1138, [(0, R[5]), (0, R[8]), (1, S[13]), (1, S[9])])?;
     let mut errors = Vec::new();
@@ -475,8 +475,8 @@ fn finish(m: &dyn TitleMemory, image: usize) -> Result<()> {
     }
     let first = lower_buffer_pass(db, enabled, 1137, 0xebfa4bf933ac2340, &end)?;
     let last = lower_buffer_pass(db, enabled, 1138, 0xd5d2f068fe5cf64c, &finalize[..2])?;
-    record(Pass::End, first, a)?;
-    record(Pass::Finalize, last, b).context("CS1137 recorded")
+    record(Pass::End, device, first, a)?;
+    record(Pass::Finalize, device, last, b).context("CS1137 recorded")
 }
 
 fn lower_begin(

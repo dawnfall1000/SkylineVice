@@ -19,6 +19,15 @@ pub fn try_shader_device() -> Option<(vk::Device, EnabledShaderFeatures)> {
     Some((pool.device.handle(), pool.enabled_shader_features))
 }
 
+/// Snapshot a required shader device outside any renderer or publication lock.
+/// Wait for concurrent users, then release the pool before shader lowering.
+/// Optional work under a publication lock must use `try_shader_device`.
+pub fn required_shader_device() -> Result<(vk::Device, EnabledShaderFeatures)> {
+    let guard = lock_renderer_pool()?;
+    let pool = guard.as_ref().context("missing renderer pool")?;
+    Ok((pool.device.handle(), pool.enabled_shader_features))
+}
+
 /// Flush the current cache before a diagnostic stop that will bypass Drop.
 pub fn checkpoint_pipelines() {
     if let Ok(guard) = RENDERER_POOL.try_lock() {
@@ -933,6 +942,28 @@ mod tests {
         RayTracingCaps, RayTracingProbe, RayTracingSupport, TITLE_PAGE_BYTES, negotiate_core_features, startup_ranges,
         vk,
     };
+
+    #[test]
+    fn required_shader_device_waits_for_a_busy_pool() {
+        use std::{sync::mpsc, time::Duration};
+
+        let guard = super::lock_renderer_pool().unwrap();
+        assert!(super::try_shader_device().is_none());
+        let (ready, started) = mpsc::sync_channel(0);
+        let (done, result) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            ready.send(()).unwrap();
+            done.send(super::required_shader_device().map(|(device, _)| device)).unwrap();
+        });
+        started.recv().unwrap();
+        let early = result.recv_timeout(Duration::from_millis(50));
+        drop(guard);
+        worker.join().unwrap();
+        assert!(matches!(early, Err(mpsc::RecvTimeoutError::Timeout)));
+        if let Err(error) = result.recv().unwrap() {
+            assert_eq!(error.to_string(), "missing renderer pool");
+        }
+    }
 
     #[test]
     fn indirect_and_attachment_features_follow_the_enabled_device() {

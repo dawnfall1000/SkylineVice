@@ -175,7 +175,7 @@ pub(crate) fn record(m: &dyn TitleMemory, image: usize, tls: usize) -> Result<()
         );
         lower(
             owner.readiness(),
-            vk_device::try_shader_device()
+            vk_device::required_shader_device()
                 .context("missing tint device")?
                 .1,
         )

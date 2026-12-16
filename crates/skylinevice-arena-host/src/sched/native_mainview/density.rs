@@ -59,7 +59,7 @@ fn program(
         selected.technique.into(),
         selected.pass.into(),
     )?;
-    let enabled = vk_device::try_shader_device()
+    let enabled = vk_device::required_shader_device()
         .context("missing density device")?
         .1;
     let input = sv_shader::fxdb::pass_stage_input(db, &pass.stages, id)?;

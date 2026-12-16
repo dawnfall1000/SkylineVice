@@ -1152,3 +1152,7 @@ See [F16 section 1.4](../live-anykyty/specs/F16-ui-scaleform.md) for the conditi
 ## City171 native rollover
 
 The [rollover review](../live-anykyty/rollover-replay.md) separates native-device eligibility from a successful prefix submission. 184 of 191 calls now use the shared proof, including eight previously isolated at the caller block. Seven remain covered by a caller entry cut. Closed spans stay separate.
+
+## City172 particle device contention
+
+Primary CS1125 and CS1126 reached 12 and 5 selections. The viewport stage cached missing-device errors for CS1127 and CS1128 over ten views. The old optional probe returned None on contention. Required particle work snapshots the handle and feature set under a short lock, lowers outside the lock and checks device identity before pipeline build. Density, tint, ripple and infinite RR also wait for required features. Optional prewarming still uses try_lock. The diagnostic caster exclusion remains active. City172 passed staging with 996 imports and the same retail PE hash.

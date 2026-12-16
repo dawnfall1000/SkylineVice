@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
 - **Canonical IDA** [Scaleform and device](tools/ida/batches/sf171/README.md) verified five sites on reopen, eight query copies and five pseudo-C bodies.
-- **Latest native boot** City169 reached lighting epoch 2436 and resolved the worker state. Job 15 refused the first private copy because live_mount looked for BlurFilters in the row-180 table registry. The blur owner retained 49 passes. No world image verified.
+- **Latest native boot** City171 stopped during particle lighting at epoch 1741. Required shader preparation used a nonblocking device lookup. City172 checks the replacement under load. Job 15 private copy remains unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,711/5,116 (72.54%) native PE isolation on City171, 1,405 uncovered. Access 747/747, lifetime 1,612/1,612, command plumbing 687/967 and state/targets 299/371.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
@@ -30,6 +30,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City172 [Particle device contention](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city172-particle-device-contention)
+City171 recorded two loading captures before a named type 82 stop at 08211626. Required device reads now wait for the renderer pool. The contention regression and 98 focused host tests passed.
 
 ### 2026-12-16 — City171 [Native rollover](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city171-native-rollover)
 Device setup excludes stock span replay on this build. 176 previously open calls now have a pinned isolation proof. All 293 census tests passed. No change to rollover execution.

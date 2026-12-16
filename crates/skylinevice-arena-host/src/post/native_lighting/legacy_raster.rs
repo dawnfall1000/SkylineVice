@@ -142,7 +142,7 @@ fn prepare(
             (color, raster)
         };
     let (color, raster) = water_raster_fixed::color_and_raster(image, color_id, raster_id)?;
-    let (_, enabled) = vk_device::try_shader_device().context("ripple device")?;
+    let (_, enabled) = vk_device::required_shader_device().context("ripple device")?;
     let legacy_link::Prepared { plan, stages, .. } =
         legacy_link::plan(image, m.global_ptr(0x0b3e_f9d0)?, selector, enabled)?;
     let inputs = acquire(ctx, image, &plan, m, (arm == 0).then_some(child))?;

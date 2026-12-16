@@ -137,7 +137,7 @@ fn preflight(
 pub(super) fn prepare(code: &Lowered, resources: Inputs) -> Result<Arc<PreparedTiledBindings>> {
     ensure!(code.stage == Stage::Compute, "density requires compute");
     let (bindings, push) = preflight(&code.descriptors, &code.push, resources)?;
-    let (_, enabled) = vk_device::try_shader_device().context("missing density device")?;
+    let (_, enabled) = vk_device::required_shader_device().context("missing density device")?;
     let pipeline = {
         let guard = vk_device::lock_renderer_pool()?;
         let pool = guard.as_ref().context("missing density renderer pool")?;

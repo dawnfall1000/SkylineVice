@@ -42,6 +42,7 @@ fn barrier(info: vk::DescriptorBufferInfo) -> vk::BufferMemoryBarrier2<'static> 
 
 pub(super) fn record(
     pass: Pass,
+    lowering_device: vk::Device,
     code: Lowered,
     mut resources: BTreeMap<String, Endpoint>,
 ) -> Result<()> {
@@ -129,19 +130,18 @@ pub(super) fn record(
             .get_mut(field.at as usize)
             .with_context(|| format!("{shader} push offset out of range"))? = *stride;
     }
-    let (_, enabled) =
-        vk_device::try_shader_device().with_context(|| format!("missing {shader} device"))?;
     let pipeline = {
         let guard = vk_device::lock_renderer_pool()?;
         let pool = guard
             .as_ref()
             .with_context(|| format!("missing {shader} renderer pool"))?;
+        ensure!(pool.device.handle() == lowering_device, "{shader} device changed during lowering");
         TiledPipeline::build_with_features(
             &pool.owner.instance,
             pool.physical,
             &pool.device,
             &pool.core_features,
-            enabled,
+            pool.enabled_shader_features,
             &[code],
             None,
         )

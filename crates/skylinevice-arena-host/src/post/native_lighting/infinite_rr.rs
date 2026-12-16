@@ -108,7 +108,7 @@ pub(super) fn record(
         slots::link_compute_stage(&db, effect, "deferred_lighting", id, &mut |class, hash| {
             slots::engine_semantic_id(image, class, hash)
         })?;
-    let (_, enabled) = vk_device::try_shader_device().context("missing infiniteRR device")?;
+    let (_, enabled) = vk_device::required_shader_device().context("missing infiniteRR device")?;
     let input = sv_shader::fxdb::pass_stage_input(&db, &pass.stages, id)?;
     let shader = startup_sv_pixel_binding::lower_stage_with_reflection(
         &input,
