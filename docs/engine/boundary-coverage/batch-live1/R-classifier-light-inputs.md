@@ -379,3 +379,23 @@ child 0x10185fce80 and record 0x10185fcee0. Its +18h field was null and
 the resolver found no native owner. Follow that backing through placement
 and publication. CS124 still lacked nine inputs. Four stages prepared,
 with no complete classifier dispatch.
+
+## City111 classifier volume and cascade dependency
+
+B95E05A2 is entry 32 of the class-zero table at 09E1B0D0.
+02E3A31C, 036B5EBB and 063D4175 all load B9AAB60. The tiled and
+classifier readers verify the semantic word at B9AAA80 and use the same
+leased volume resolver. City111 selected wrapper 0x10173af420, backing 0x101747fb80
+and record 0x101747fbe0. No native owner was registered for that record.
+CS124 still lacked nine inputs.
+
+In City110 the selected B499 backing 0x10185fce80 also appears in +61D0
+as storage and +6210 as a four-mip sampled view. The cascade processing
+pass had no earlier producer. CS131 refused the atlas with slice mask 7.
+Slice 3 recorded 141 draws but lists 0xe and 0x12 skipped the same carried
+object 0x1033a626a0. List 0xe reports trunk_wind pass 33 (VS6680) with
+two prepared mesh candidates and unavailable ordinary resources. A144 is
+a 0x7fc-byte ambient row already recognized in depth_frame_rows.rs. The
+cascade_inputs.rs upload match lacks this size. Additional missing tables,
+runtime arrays and indirect samplers still need their own owners. List
+0x12 reports kind 3. Preserve the four-slice check.

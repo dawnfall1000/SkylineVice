@@ -91,3 +91,29 @@ proved B201 on 52 and B203 on 145. Missing occurrences fell from 2,096 to
 the phase-dependent branch. Recover the caller value before choosing the
 active or default texture. The first generation (413) still omitted 180
 draws and produced no pass receipt.
+
+## City111 scene samples
+
+The [retail sites](sceneinputs-names.tsv) link the mounted stage offsets to
+packed read identifiers from 0252BFE3 and the direct registrations at
+029924D8 and 0394A4B2. The two indexed records were present in City110
+with no registered owner at +18h. The fragment reader now shares the
+publication selector and verifies the exact incoming record. Null slots
+take separate routes after the pending publication check.
+
+| Slot | Byte offset | Source |
+| --- | --- | --- |
+| B493 | fragment 0xc40 | B9AACD0 indexed by B9AAE58 |
+| B494 | fragment 0xf40 | indexed B9AACB0 or B9AAC10 according to B9AAEA4 |
+| B492 | fragment 0x9c0 | BF1A400 child for mode one and bit five, otherwise E769EE8 |
+| B212 | fragment 0x2e0 | C37AB28 with E5401E0 only for a null texture |
+| B889 | table 1 0xa0 | E769EE8 or the signed E6B6FEC bank after 036B5FCD and both out-of-line branch checks |
+| B628 | table 1 0x100 | B9AAB60 child, also read at CS124 USER[4]+150h |
+
+City111 resolved B212 on three draws. Across the same 145 draws, 27
+slots and 1,896 misses remained. B492 selected an unplaced backing.
+B493 and B494 resolved keyed R32_UINT and R8_UINT respectively, while
+the shader requested float. Keep the component checks. B889 and B628
+remained null. The initial implementation incorrectly required Vulkan
+vertex visibility for table 1. The table identifier alone cannot identify
+the consuming shader. Both table 1 entries above describe engine slots.
