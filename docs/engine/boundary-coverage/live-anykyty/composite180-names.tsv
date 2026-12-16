@@ -1,0 +1,10 @@
+va	name	kind	comment
+0091F338	BindDefaultPageConstantsForTerrain	code	0091F31F selects the default pointer at 0C36F588 after the page lookup miss. Pass size and stride 174h to 00933580. The inline item path at 0091EAA4 instead uses item+D08.
+00936597	PublishStructuredCpuRecordToWorkerSlot	code	Write the address ctx+1E840+32*(semantic>>2) into ctx+40+8*(semantic>>2). 0091F338 uses this for page constants. The address identifies the record, not the current source array.
+038387AD	CapturePostCompositeStrengthPredicate	code	Ordered C62C43C greater than zero after the V+26C, scheduler and C62C3EC checks. Save the low byte in rsp+100. 0383C10C saves zero on a miss.
+0383C5FF	SavePostCompositeOptionalPairFlag	code	Set the low byte of rsp+160 after the bank and owner+753 checks. It is independent of whether the second backing at rsp+E0 is null. 0383C65A clears this flag on the other route.
+038463F8	MaskPostCompositeStrengthFlag	code	AND the rsp+100 low byte with the saved C62C417 byte at rsp+BF. This result supplies bit zero of the composite pass selector.
+038498CE	ComparePostCompositeViewStrength	code	Ordered V+264 greater than zero. OR the result with the byte at V+1B8C and double it before adding the optional pair bit.
+03849903	MergePostCompositePassFlags	code	Combine the masked strength, doubled view mode and bit 3 from rsp+160. EBX indexes the signed dwords used at 038499B0.
+0384ACDE	SelectPostCompositeConfigRow	code	Use R15 as relative PostFx pass and index a 16-byte row at 0B3D1540. 0384AD03 takes the first qword as the config for 012DE850. A static selection does not prove a draw.
+09E1ED40	PostCompositeRelativePassByFlags	data	Signed relative pass lookup at 038499B0. The sixteen dwords are 0 through 9, then 8, 9, 10, 11, 10, 11. The same index selects the configuration at 0384ACDE via its looked-up value.

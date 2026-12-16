@@ -1,0 +1,192 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "9c95436434de7281379a2b79792e1de121adfa65",
+  "sources": {
+    "23f5335c5d4a": [
+      "docs/engine/boundary-coverage/live-anykyty/composite180-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0091F338",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9581368,
+      "stock": "e84342010048833d23aaac09000f84d9",
+      "requests": [
+        {
+          "name": "BindDefaultPageConstantsForTerrain",
+          "comment": "0091F31F selects the default pointer at 0C36F588 after the page lookup miss. Pass size and stride 174h to 00933580. The inline item path at 0091EAA4 instead uses item+D08.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "23f5335c5d4a:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00936597",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9676183,
+      "stock": "488974c7404c8bbc1758e801004183f9",
+      "requests": [
+        {
+          "name": "PublishStructuredCpuRecordToWorkerSlot",
+          "comment": "Write the address ctx+1E840+32*(semantic>>2) into ctx+40+8*(semantic>>2). 0091F338 uses this for page constants. The address identifies the record, not the current source array.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "23f5335c5d4a:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "038387AD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 58967981,
+      "stock": "0f97c089842400010000488b052224ec",
+      "requests": [
+        {
+          "name": "CapturePostCompositeStrengthPredicate",
+          "comment": "Ordered C62C43C greater than zero after the V+26C, scheduler and C62C3EC checks. Save the low byte in rsp+100. 0383C10C saves zero on a miss.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "23f5335c5d4a:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0383C5FF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 58983935,
+      "stock": "48898424600100004885d2745a0fb742",
+      "requests": [
+        {
+          "name": "SavePostCompositeOptionalPairFlag",
+          "comment": "Set the low byte of rsp+160 after the bank and owner+753 checks. It is independent of whether the second backing at rsp+E0 is null. 0383C65A clears this flag on the other route.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "23f5335c5d4a:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "038463F8",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59024376,
+      "stock": "228424bf000000488b53088984240001",
+      "requests": [
+        {
+          "name": "MaskPostCompositeStrengthFlag",
+          "comment": "AND the rsp+100 low byte with the saved C62C417 byte at rsp+BF. This result supplies bit zero of the composite pass selector.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "23f5335c5d4a:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "038498CE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59037902,
+      "stock": "c5f82ed1c5f8118424d0070000c4c17b",
+      "requests": [
+        {
+          "name": "ComparePostCompositeViewStrength",
+          "comment": "Ordered V+264 greater than zero. OR the result with the byte at V+1B8C and double it before adding the optional pair bit.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "23f5335c5d4a:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03849903",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59037955,
+      "stock": "09cbe8661da702488d3d0f3f6c084c89",
+      "requests": [
+        {
+          "name": "MergePostCompositePassFlags",
+          "comment": "Combine the masked strength, doubled view mode and bit 3 from rsp+160. EBX indexes the signed dwords used at 038499B0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "23f5335c5d4a:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0384ACDE",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59043038,
+      "stock": "4c89f8488b7424180fb60ded1f0d0748",
+      "requests": [
+        {
+          "name": "SelectPostCompositeConfigRow",
+          "comment": "Use R15 as relative PostFx pass and index a 16-byte row at 0B3D1540. 0384AD03 takes the first qword as the config for 012DE850. A static selection does not prove a draw.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "23f5335c5d4a:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "09E1ED40",
+      "flags": 4,
+      "kind": "file",
+      "size": 16,
+      "offset": 165817664,
+      "stock": "00000000010000000200000003000000",
+      "requests": [
+        {
+          "name": "PostCompositeRelativePassByFlags",
+          "comment": "Signed relative pass lookup at 038499B0. The sixteen dwords are 0 through 9, then 8, 9, 10, 11, 10, 11. The same index selects the configuration at 0384ACDE via its looked-up value.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "23f5335c5d4a:10"
+          ]
+        }
+      ]
+    }
+  ]
+}

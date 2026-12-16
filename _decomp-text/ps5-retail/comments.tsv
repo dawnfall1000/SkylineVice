@@ -35967,6 +35967,7 @@ va	kind	text
 0091F133	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0091F18F	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0091F2CD	line_rpt	r108 [ida-queue-r57-terrain.json] r57 tile-row stride writer: call 00933580(ctx, [C36C29A], [item+D10], [item+CDC]<<7, 0x80). Siblings 0091F28B/F305/F3B3 (rows), 0091F338/F3E6 (constants). Native cut: skylinevice_terrain_cpu_bind.
+0091F338	line_rpt	composite180 [23f5335c5d4a:2] | 0091F31F selects the default pointer at 0C36F588 after the page lookup miss. Pass size and stride 174h to 00933580. The inline item path at 0091EAA4 instead uses item+D08.
 0091F4B4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0091F61A	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0091F663	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -36154,6 +36155,7 @@ va	kind	text
 009349A4	line_rpt	world67g [23deaddba3b3:6] | Reads 0E63A808. 009349B3..00934A05 publishes floor(aggregateBytes / 48) records, stride 30h and descriptor tail 5204h.
 00935E06	line_rpt	world72n [645d0a1cd33f:2] | Class 1 semantic id B3F2CEA, shifted by two, indexes context +39C0. Selects B3F2600 by B3F0700. CS280 binding 9 has matching hash 8338771C.
 00936571	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+00936597	line_rpt	composite180 [23f5335c5d4a:3] | Write the address ctx+1E840+32*(semantic>>2) into ctx+40+8*(semantic>>2). 0091F338 uses this for page constants. The address identifies the record, not the current source array.
 009365CA	line_rpt	world63a [b0d3b5f220db:11] | Structured branch after unsigned byte length divided by stride. RDI context, EBX semantic, R14 pointer, EAX count, R8D stride.
 009365F4	line_rpt	world63a [b0d3b5f220db:12] | Low two semantic bits select dirty flag. Caller 00933580 retains release and pending size clear.\nworld63c [46341ee60e30:4] | world63c hit for semantic 13C9h after the live bitset branch.
 00936628	line	switch 61 cases
@@ -144667,6 +144669,7 @@ va	kind	text
 03837EA9	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 038380EE	line_rpt	live1names [4da57ce53cdf:78] | [AP3] AP3 [R ELF]: the only store of rsp+18 (V); r12 = UiCompositePostBank 0CD4E270 + 0x11E50 * i32 [0E6B6FEC] (03837ED4..03837EF6).
 038386E1	line_rpt	rsfinputs [79d26d1414fe:2] | Read byte AFAB5B0 owner +10h if cached thread ID matches, +11h otherwise. Saved at rsp+D0 for the reconstruction request.
+038387AD	line_rpt	composite180 [23f5335c5d4a:4] | Ordered C62C43C greater than zero after the V+26C, scheduler and C62C3EC checks. Save the low byte in rsp+100. 0383C10C saves zero on a miss.
 03838852	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 038389B7	line_rpt	GuardRetailSceneDependentRecordRead. Stage guard before a stock record read. No execution observed in pass 4.
 038389F4	line_rpt	scenepairs [3be6dadac9e0:2] | Store BF1A3A0 and BF1A3A8 in A and B at rsp+2E0 and +2E8 before row 9. Native primary and storage companion share one RGBA16F allocation.
@@ -144685,6 +144688,7 @@ va	kind	text
 0383C3C6	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 0383C3DF	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 0383C3E9	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
+0383C5FF	line_rpt	composite180 [23f5335c5d4a:5] | Set the low byte of rsp+160 after the bank and owner+753 checks. It is independent of whether the second backing at rsp+E0 is null. 0383C65A clears this flag on the other route.
 0383CA6A	line_rpt	call libc/libc powf, NID 1D0H2KNjshE, target ELF VA 0x8f68940
 0383CAD3	line_rpt	call libc/libc powf, NID 1D0H2KNjshE, target ELF VA 0x8f68940
 0383CB18	line_rpt	call libc/libc powf, NID 1D0H2KNjshE, target ELF VA 0x8f68940
@@ -144735,6 +144739,7 @@ va	kind	text
 03845E3A	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 03845E53	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 0384622B	line_rpt	CallUseHairExtentBankForTemporalReconstruction. Static inference from stock code. Static edge to 0647AF00 after nonempty predicates; fixture trap is not implementation. Source: target/handoff-hairA2.md.\nr108 [symtab] Role/alias: Row180HairExtentBankTemporal. symtab: sched/attach_ps5_row180_hair_extent_bank.py:36 (0x0384622B ELF VA)
+038463F8	line_rpt	composite180 [23f5335c5d4a:6] | AND the rsp+100 low byte with the saved C62C417 byte at rsp+BF. This result supplies bit zero of the composite pass selector.
 03846B79	line_rpt	ReadRetailC62DisplayFirstSampledAlias. Static first known direct view reader. Creation receipts do not establish this GPU path.
 03848565	line_rpt	gridinputs [76c61dceebba:2] | Range 157 checks B3CF8B0 and the recording context before CS57. Failure rejoins at 03848B80 before luminance.
 03848592	line_rpt	gridinputs [76c61dceebba:3] | Caller D90+F0 holds the working tuple G or A backing. Match width and height to B3CF8B8 and B3CF8BC. Grid dimensions follow at B3CF8C0 and B3CF8C4.
@@ -144750,9 +144755,12 @@ va	kind	text
 03848F56	line_rpt	live1names [4da57ce53cdf:31] | [AD2-blur] AD2 [R 03848F56..0384904F]: inline default 272 B blur block D0 (kernel 1) and tuple (A=[0B3CF8E8], D=[0B3CF8F0]) for the two RecordBlurFiltersPass calls 03849056/03849077 (cfg 0B3CF988, bank and accumulation null).
 038490F8	line_rpt	scene176 [68c5c4d0c9f9:2] | Load scene 17 at 0CD4E250 for the save at 03849114. Staging G later retains this token. The load alone does not initialize its pixels.
 03849114	line_rpt	blur167 [c9b593b330f4:2] | Save CD4E250 token at rsp+A0. Dominates 0384C3AB and replaces the earlier working colour save.
+038498CE	line_rpt	composite180 [23f5335c5d4a:7] | Ordered V+264 greater than zero. OR the result with the byte at V+1B8C and double it before adding the optional pair bit.
+03849903	line_rpt	composite180 [23f5335c5d4a:8] | Combine the masked strength, doubled view mode and bit 3 from rsp+160. EBX indexes the signed dwords used at 038499B0.
 038499B0	line_rpt	scene176 [68c5c4d0c9f9:3] | Index the signed dword table at 09E1ED40 by the EBX flags. R15 supplies the relative pass and the 16-byte configuration index at 0384ACDE on the composite path.
 0384A98E	line_rpt	scene176 [68c5c4d0c9f9:4] | Load the working scene 17 token from rsp+A0 into R14 for the optional rectangle at 0384AB9C and the fullscreen destination at 0384AD23.
 0384AB89	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
+0384ACDE	line_rpt	composite180 [23f5335c5d4a:9] | Use R15 as relative PostFx pass and index a 16-byte row at 0B3D1540. 0384AD03 takes the first qword as the config for 012DE850. A static selection does not prove a draw.
 0384AD23	line_rpt	scene176 [68c5c4d0c9f9:5] Role/alias: RecordSceneCompositeToWorkingColor. | Pass R1392 at rsp+380 and R96 at rsp+320 to 012DE850. RDX is scene 17, R8D the relative pass, R9 the configuration. The stack arguments point to V+3F4 and V+3FC. Static writer candidate only.
 0384AE80	line_rpt	reconcile_20261211 [b8c79bde283d] | B-DEPTH-INIT: selected source is backing of view[BF1A428], adopted native scene attachment5 D32S8 DEPTH plane. Content readiness must come from actual same-generation scene producer, not allocation. Preserve any meaningful existing name; add role alias/comment.
 0384AFE4	line_rpt	reconcile_20261211 [e4ecd6c1f5e7] | Equal render/display extents arm reached0384AE66: dst[[BF0F130]+8],src[[BF1A428]+8]. Records+38=0 select mip0/layer0; +18=-1 is buffer byte count. Original0026A900 selects scalar depth-bit copy, not DS. See depth_copy_evidence CONTRACT.
@@ -362303,6 +362311,7 @@ va	kind	text
 09D2EF78	line_rpt	live1names [4da57ce53cdf:26] | [AD2-blur] AD2 [R 062A1A20..1A4F]: rel32 jump table by raw RSI of RecordBlurFiltersPass scalar setup: 0->062A1A51, 1->062A1BE0, 2->062A1B20, 3->062A1B9E, 4->062A1ADC.
 09D2EF8C	line_rpt	close_20261211 [76fd4d980117:4] | Signedrel32 targets21D7/23D1/22E3/23BA/22C3 relative to09D2EF8C; indexed by rawRSI restoredEBX at062A1A04, no decrement. OriginalELF verified; not a catalogue selector table.
 09DCA888	line_rpt	live1names [4da57ce53cdf:28] | [AD2-blur] AD2 [R ELF bytes]: u32 tap cap per raw technique 1..4 = 97,97,97,0 (062A1885).
+09E1ED40	line_rpt	composite180 [23f5335c5d4a:10] | Signed relative pass lookup at 038499B0. The sixteen dwords are 0 through 9, then 8, 9, 10, 11, 10, 11. The same index selects the configuration at 0384ACDE via its looked-up value.
 09E1F150	line_rpt	world65p [afdcec3f5b1f:8] | 24 keys. Index 20 is BDD12C78 paired with stride 76 and semantic 9EA6D244.\nworld66q [1fa8eb87cdc1:32] | Ordinal zero 8075E6EB matches the +28h key in the owner selected by 0092493F.
 09E1F174	line_rpt	world67p [205596a0dafc:10] | Ordinal 9 key 037D22C8 for semantic 598EAD6B. Matched by ordinal at 009248F3..0092494B.
 09E1F17C	line_rpt	world67p [205596a0dafc:11] | Ordinal 11 key 55A9DE44 for semantic 9FC31AF3. Matched by ordinal at 009248F3..0092494B.

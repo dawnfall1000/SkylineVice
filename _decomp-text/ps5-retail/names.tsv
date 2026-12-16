@@ -15404,6 +15404,7 @@ va	name	kind
 0091F133	call_sceKernelWaitSema_91f133	code
 0091F18F	call_sceKernelWaitSema_91f18f	code
 0091F1A0	BindTerrainVirtualTexturePageBlocks	function
+0091F338	BindDefaultPageConstantsForTerrain	code
 0091F4A0	BillboardDepthRenderPhase_Job72	function
 0091F4B4	reference___stack_chk_guard_91f4b4	code
 0091F61A	call_memcpy_91f61a	code
@@ -15623,6 +15624,7 @@ va	name	kind
 00935E06	BindCurrentTemporalGridStorageSemantic	code
 00936560	WriteRetailStructuredBufferSlotRecord	function
 00936571	reference___stack_chk_guard_936571	code
+00936597	PublishStructuredCpuRecordToWorkerSlot	code
 009365CA	EncodeStructuredSlotElementCount	code
 009365F4	MarkStructuredBufferSlotDirty	code
 00936672	def_936668	code
@@ -93471,6 +93473,7 @@ va	name	kind
 03837EA9	call_sceAgcCbReleaseMem_3837ea9	code
 038380EE	RenderFrameWithTemporalReconstruction_StoreViewSettingsRow	code
 038386E1	ReadTemporalPhaseForThread	code
+038387AD	CapturePostCompositeStrengthPredicate	code
 03838852	call_memset_3838852	code
 038389B7	GuardRetailSceneDependentRecordRead	code
 038389F4	SeedPostScenePrimaryPair	code
@@ -93489,6 +93492,7 @@ va	name	kind
 0383C3C6	call___cxa_guard_acquire_383c3c6	code
 0383C3DF	call___cxa_guard_release_383c3df	code
 0383C3E9	call_scePthreadSelf_383c3e9	code
+0383C5FF	SavePostCompositeOptionalPairFlag	code
 0383CA6A	call_powf_383ca6a	code
 0383CAD3	call_powf_383cad3	code
 0383CB18	call_powf_383cb18	code
@@ -93539,6 +93543,7 @@ va	name	kind
 03845E3A	call___cxa_guard_acquire_3845e3a	code
 03845E53	call___cxa_guard_release_3845e53	code
 0384622B	CallUseHairExtentBankForTemporalReconstruction	code
+038463F8	MaskPostCompositeStrengthFlag	code
 03846B79	ReadRetailC62DisplayFirstSampledAlias	code
 03848565	CheckBilateralGridStorageView	code
 03848592	LoadBilateralGridWorkingBacking	code
@@ -93554,9 +93559,12 @@ va	name	kind
 03848F56	PO18BuildLocalExposureBlurParams	code
 038490F8	LoadPostWorkingSceneColor	code
 03849114	SaveWorkingColourForStaging	code
+038498CE	ComparePostCompositeViewStrength	code
+03849903	MergePostCompositePassFlags	code
 038499B0	SelectSceneCompositePassIndex	code
 0384A98E	RecoverSceneCompositeDestination	code
 0384AB89	call_sceAgcCbReleaseMem_384ab89	code
+0384ACDE	SelectPostCompositeConfigRow	code
 0384AE80	PostDepthSelectSceneSourceBacking	code
 0384AFE4	CopyFullSceneDepthScalarToDisplaySuffix	code
 0384B0A2	PostDepthUpscaleUnequalExtentArm	code
@@ -267613,6 +267621,7 @@ va	name	kind
 09DCA888	BlurFiltersRawTechniqueTapCaps	data
 09E1AD8C	k_TrailmapTechniqueHashTable	data
 09E1CA00	k_PostFxFootageTechniqueHashes	data
+09E1ED40	PostCompositeRelativePassByFlags	data
 09E1F150	GeometryFreeListCapacityKeys	data
 09E1F174	DirtGeometryCapacityKey9	data
 09E1F17C	DirtGeometryCapacityKey11	data
