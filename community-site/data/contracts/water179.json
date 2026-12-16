@@ -1,0 +1,9 @@
+[
+  {
+    "va": "0x02349720",
+    "role": "Publish row 22 billboard and water textures before and after the frame and history updates.",
+    "inputs": "The rendering worker supplies its TLS selector and the current texture banks. The engine selects up to fourteen bindings using water flags, the previous frame index and optional wrappers. Two slots already contain sampled records. The other slots follow the texture pointer at +28h.",
+    "outputs": "Updates the graphics and available companion C0 tables in call order. Missing optional wrappers preserve their slots. Present null textures clear theirs. A running job queues the captured records for its own worker. Without an owning graphics context the operation fails.",
+    "source": "crates/skylinevice-arena-host/src/sched/native_mainview/water_row.rs"
+  }
+]

@@ -1,0 +1,13 @@
+- id: fn.bind-row22-billboard-and-water-textures
+  name: BindRow22BillboardAndWaterTextures
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02349720"
+  evidence:
+    level: static
