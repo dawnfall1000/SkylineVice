@@ -1,0 +1,52 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "edf654e3ef5e0fe75d85ddcd79b16c5c3aa5b184",
+  "sources": {
+    "be7766534869": [
+      "docs/engine/boundary-coverage/live-anykyty/tileuser-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "062FEA49",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103819849,
+      "stock": "668905801a0f05e88bc369fcbf6953e2",
+      "requests": [
+        {
+          "name": "StorePreviousTileHistoryId",
+          "comment": "Store class zero lookup 812844E6 from 062FEA3D into B3F04D0. MV-14 fragment USER2+CE0 consumes it.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "be7766534869:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062FEA6F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103819887,
+      "stock": "6689055e1a0f05e865c369fcbf89c4f3",
+      "requests": [
+        {
+          "name": "StorePackedTileHistoryId",
+          "comment": "Store class zero lookup 90E25369 from 062FEA63 into B3F04D4. MV-14 fragment USER2+DE0 consumes it.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "be7766534869:3"
+          ]
+        }
+      ]
+    }
+  ]
+}

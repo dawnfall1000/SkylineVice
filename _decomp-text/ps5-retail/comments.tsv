@@ -234087,8 +234087,8 @@ va	kind	text
 062FE53B	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 062FE5D2	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062FE632	line_rpt	RetailTrinityRtEffectVariant_G03: Trinity G03: indirect_diffuse_lighting vs "_bvh8"; stores qword_B3F0430 Evidence: static. [census/trinity-uses.tsv]\nr53: Role alias: TestIndirectDiffuseTrinityEffectVariant | Tests 0E7C2180 to select indirect_diffuse_lighting_bvh8; mounted effect 114, trace-family stages 5-527..533. | kept existing name RetailTrinityRtEffectVariant_G03 | [ida-queue-r51-t1.json]
-062FEA49	line_rpt	tilehistory [ea878388a748:2] | Store class zero lookup 812844E6 from 062FEA3D into B3F04D0. MV-14 fragment USER0+CE0 consumes it.
-062FEA6F	line_rpt	tilehistory [ea878388a748:3] | Store class zero lookup 90E25369 from 062FEA63 into B3F04D4. MV-14 fragment USER0+DE0 consumes it.
+062FEA49	line_rpt	tileuser [be7766534869:2] | Store class zero lookup 812844E6 from 062FEA3D into B3F04D0. MV-14 fragment USER2+CE0 consumes it.
+062FEA6F	line_rpt	tileuser [be7766534869:3] | Store class zero lookup 90E25369 from 062FEA63 into B3F04D4. MV-14 fragment USER2+DE0 consumes it.
 062FED95	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062FEDC4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062FF202	line_rpt	r66 [r62-w2-04] Static C07 Deferred texture; site 062FF202 -> 01BC9780, return 062FF207; prior/root 062FF198 / 0B3EFFF0; publication 0B3EFFF8 @ 062FF207; recipe 00510046 / 18; mips 0+1 of 1.
@@ -362129,8 +362129,6 @@ va	kind	text
 0A60CFD8	line_rpt	reconcile_20261211 [3b210294e465] | Original RELATIVE vptr A390A40;+0=00011550 false, preventing+80=046F5890 from this helper. Role alias inference only.
 0A919DF0	line_rpt	world63p [904b553b7927:17] | Worker-indexed arena-relative dwords written at 024A0557 and 024A07A6 and read at 024A176D. Length not established.
 0AAFC0E0	line_rpt	reconcile_20261211 [e4ecd6c1f5e7] | Serialized Sh0601 effect,144517 bytes,SHA25664bdc14f70c1542148ffcbdd13e34fef76e7be256379d8c122829f7c77501899.125 compute stages. Selected index120=CS_CopySubresourceTex_1_Dst2d_Src2d;124 DS not selected. Preserve existing labels as aliases.
-0B3EFF10	line_rpt	tilehistory [ea878388a748:11] | C07 zero-key R32_UINT roots stored at 06300282. The opposite bank supplies 812844E6 when both gates are active.
-0B3EFF30	line_rpt	tilehistory [ea878388a748:12] | Explicit sampled view array populated at 063002B4. A non-null wrapper selects this record even when the record is missing.
 0B3F25F0	line_rpt	world72n [645d0a1cd33f:9] | Typed grid roots by parity published at 04249875. Corresponding storage views start at B3F2600.
 0B3F2600	line_rpt	world72n [645d0a1cd33f:10] | Two storage view records selected by IndirectProbeResourceBankIndex. CS280 reflected binding 9 via class one semantic 8338771C.
 0B9AB750	line_rpt	r340 [wk-r78-sfhal/ida-queue-r159.tsv] | 16-byte colour per pixel
