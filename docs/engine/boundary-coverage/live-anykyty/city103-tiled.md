@@ -69,3 +69,25 @@ The same 145 draws lost 328 missing input occurrences, leaving 2,096 across
 omitted all 180 draws and issued no pass receipt. This verifies selection,
 with descriptor writes and GPU consumption still unverified. Compare the
 City103 and City105 logs with the binding delta command above.
+
+## City110 water samples
+
+[Retail selectors](waterfeedback-names.tsv) in 009327F0 combine the low byte of
+the caller phase XOR 1 with BF5F4DE and BF5F4DC. Caller 0093211C derives the
+phase from a comparison with 43. A zero intersection of the two shared
+flags forces E769EF0 for B202, B203 and B469 even without the caller argument.
+B203 also selects that default for a zero wrapping sum of the indexed
+BF63C78 and BF63C80 counts. Otherwise the active child requires the phase.
+The native path only fills missing slots and checks both semantic lookups.
+
+B201 already carries a record. At 00931FC7 the last grid selects the child
+of BF69328 when BF5F4DC equals one, bit zero of BF5F4DE is set and the
+ordered float comparison succeeds. Otherwise the source is E3D1C40.
+Only an exact record match can use this route.
+
+City110 versus City109 kept all 145 diagnosed draws. The binding delta
+proved B201 on 52 and B203 on 145. Missing occurrences fell from 2,096 to
+1,899 across 28 slots with no increased misses. B202 and B469 reached
+the phase-dependent branch. Recover the caller value before choosing the
+active or default texture. The first generation (413) still omitted 180
+draws and produced no pass receipt.

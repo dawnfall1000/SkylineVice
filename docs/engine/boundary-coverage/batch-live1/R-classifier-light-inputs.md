@@ -362,3 +362,20 @@ The common B619 gate was false, so stock keeps its prior slot. B529 is
 1A24A439. The first D124 lookup returned an empty binding. No substitute
 image was installed. Row 88 read the constructor seed again. A retired
 CS130 write remains unverified.
+
+## City110 shared classifier samples
+
+The [six verified sites](../live-anykyty/waterfeedback-names.tsv) include
+two CS123 selections. At USER[0]+3C0h the mounted semantic 814466D0 uses
+B499. The opposite bank uses signed BED0A50 XOR 1 times 0x3360 from BE85980.
+Both low bits at +61B0h select the wrapper at +61C8h. An absent child or
+disabled bank selects E3D1C30. Missing active wrappers remain errors.
+At USER[0]+5A0h CC183BB5 uses B484. The engine reads C161A38 directly.
+Both routes retain the selected texture, +28h record and native lease.
+
+City110 generation 413 accepted B484, leaving five CS123 inputs
+(D124, B529, B619, B499 and D122). B499 selected wrapper 0x10185b2060,
+child 0x10185fce80 and record 0x10185fcee0. Its +18h field was null and
+the resolver found no native owner. Follow that backing through placement
+and publication. CS124 still lacked nine inputs. Four stages prepared,
+with no complete classifier dispatch.
