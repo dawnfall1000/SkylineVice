@@ -1,0 +1,84 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/reveal138-names.tsv
+- id: site.load-rotating-skin-table-for-scene
+  name: LoadRotatingSkinTableForScene
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009339C0"
+    id: fn.bind-phase-inputs-and-rotating-constant-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00933B32"
+  use:
+    role: Selects the current skin table for shadow reveal.
+    inputs: The rotating table at C37C600 and semantic word C37C5EA.
+    outputs: The selected child supplies a read-only buffer through its view at +28 for B2D1C3BC.
+  evidence:
+    level: static
+
+- id: site.load-rotating-hair-constants-for-scene
+  name: LoadRotatingHairConstantsForScene
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009339C0"
+    id: fn.bind-phase-inputs-and-rotating-constant-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00933DFE"
+  use:
+    role: Selects hair constants for reveal and tiled lighting.
+    inputs: The current C37AB18 row and semantic word C37AB04.
+    outputs: The 128-byte row supplies 124C2194 in the F8 slot.
+  evidence:
+    level: static
+
+- id: site.match-eye-cap-flag-clear-technique
+  name: MatchEyeCapFlagClearTechnique
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0252BD20"
+    id: fn.initialize-deferred-tiled-mode-two-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0252BDFE"
+  use:
+    role: Finds the eye-cap clear technique for Job 74.
+    inputs: The tiled lighting effect and technique hash 3A3267AE.
+    outputs: The selector at B9AAAF4 selects pass zero with compute shader 2702.
+  evidence:
+    level: static
+
+- id: site.create-eye-cap-flag-buffer-root
+  name: CreateEyeCapFlagBufferRoot
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x041FD000"
+    id: fn.build-tiled-lighting-display-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x04200189"
+  use:
+    role: Creates the flag buffer shared by Job 74 and shadow reveal.
+    inputs: The flag count and planner key 0077002A covering passes 42 through 119.
+    outputs: BF6DFA0 holds four bytes per flag. The clear writes through BF6DF98 and reveal samples the view at root+28.
+  evidence:
+    level: static

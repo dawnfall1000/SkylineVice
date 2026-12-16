@@ -31,6 +31,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-16 — City138–139 [Reveal inputs](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city138-reveal-inputs)
+- Corrected the CS2702 program-key mismatch after City138. City139 recorded a 460,800-byte Job 74 clear in frame 1259. The sampled world route presented that generation. Visible gameplay remains unverified.
+- Reveal reported two outstanding inputs, the B261 cascade semantic and the sampled skin record. No reveal dispatch or PO-13 evaluation claimed. Caster exclusions 1–6423 remained enabled.
+- 486 tests passed, 9 ignored. Seven canonical comments, four named sites, 14,789 Engine Map entries, 241 reviewed. Isolation unchanged at 3,320/5,116.
+
 ### 2026-12-16 — City137 [Embedded shadows and classifier](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city137-embedded-blocks)
 - Both compound blocks now select resources and poses, scope state and record supported draws. 443 focused tests passed, 9 ignored. No live embedded draw marker.
 - All four range 54 lists complete, 675 draws recorded. World-route presentation logged, visible gameplay unverified. MV-09 reveal and PO-13 skipped.

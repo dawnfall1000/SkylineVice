@@ -933,3 +933,20 @@ still showed loading art. This diagnostic run skipped caster 1-6423.
 CS137..154 reported nine unresolved inputs, which prevented the
 CS2707 reads. PO-13 observed colour, depth, motion and camera but no
 provider call. A frame receipt does not prove a visible world.
+
+## City138 reveal inputs
+
+City137 reached all six classifier dispatches. Reveal still lacked nine inputs. The [canonical evidence](../live-anykyty/reveal138-names.tsv) and [verified export](../../../../tools/ida/batches/reveal138/README.md) identify their producers.
+
+| Semantic | Source and consumer |
+| --- | --- |
+| 78262FB4 and 814466D0 | 00930E30 selects the opposite parity depth bank at +61B8 and current primary mask at +61C8. Preserve the keyed view and the full mip and layer dimensions during image tracking. |
+| 36D8D85F | The optional wrapper falls back to the title's E769EE8 texture. |
+| 42B234AF and 0165AF8A | C167830 supplies words at +30E and +31E. The inactive arm publishes the default only for the indexed texture. A missing child of an active wrapper remains unresolved. |
+| B2D1C3BC | The rotating C37C600 table provides the sampled skin buffer through child+28. |
+| 124C2194 and ADEDFF3F | Read 128 hair bytes from the selected C37AB18 row and 48 heightmap bytes from BF69608. F8 is also inherited by tiled lighting. |
+| 72161051 | Job 74 clears BF6DFA0 flags via BF6DF98 before reveal reads USER2+50 as a single-component R32_UINT texel buffer. Require matching frame, root, Vulkan buffer and allocation lease. |
+
+Mounted tiled_lighting CS2702 computes group*64+lane, compares against s2 and stores zero for each selected word. The equivalent Vulkan fill spans exactly count*4 bytes. The recording retains the allocation and writer, orders prior uses before transfer and exposes transfer writes to shader use. The weak receipt alone cannot establish completion. The deferred G-buffer pass 2 and AF2A0 lists remain separate.
+
+City138 stopped at the first job 74 identity check. The census key 349bd8bfbfd3d872 identifies the program. The independently hashed 272 code bytes give dc58ddd3c7230a6b. City139 checks length and code hash and tests rejection of the program key.
