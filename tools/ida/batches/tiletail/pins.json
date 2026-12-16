@@ -1,0 +1,7 @@
+{
+  "pre": "9029feb4e5abb415c06517a1003e77f9deed6135300ee2311c248786a53e9afa",
+  "post_apply": "99f864bd11cec2cbb89fcd4a1cc879eafb299d2e331fc4d132241a8823910161",
+  "post_verify": "e25a50f2442d5f0260a1fdaa745f1882df769cd0f9dc6ff7fd1227551dda47b7",
+  "backup": "G:/sv-target-workers/ida-batches/SkylineVice-tiletail/retail.i64.bak-20261216-pre-tiletail",
+  "same_as_trial": true
+}

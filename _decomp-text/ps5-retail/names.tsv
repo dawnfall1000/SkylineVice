@@ -15367,7 +15367,10 @@ va	name	kind
 0091B0C1	reference___stack_chk_guard_91b0c1	code
 0091B235	call_memcpy_91b235	code
 0091B267	call___stack_chk_fail_91b267	code
+0091B310	PrepareMainViewTiledSceneBindings	function
+0091B330	PrepareTiledSceneModeZero	code
 0091C95D	BindAuxiliaryTiledVolumeWriteView	code
+0091CC1D	PrepareTiledSceneModeOne	code
 0091CF40	BindSelectedRaySceneResources	function
 0091CF54	reference___stack_chk_guard_91cf54	code
 0091D24B	LoadSynthesized8192ViewForC0_0091D24B	code
@@ -77324,7 +77327,9 @@ va	name	kind
 02E39424	reference___stack_chk_guard_2e39424	code
 02E396CF	reference___stack_chk_guard_2e396cf	code
 02E39B76	call___stack_chk_fail_2e39b76	code
+02E39BA0	PrepareTiledSceneDepthAndAuxiliaryInputs	function
 02E39BB1	reference___stack_chk_guard_2e39bb1	code
+02E3A49D	BindTiledSceneBeforeAuxiliaryTest	code
 02E3A78C	GateDeferredClosestDepthOnRayTracingKnob	code
 02E3A7C8	RetailTrinityRtPipelineIndex_G07	code
 02E3AE94	reference___stack_chk_guard_2e3ae94	code
@@ -90323,6 +90328,8 @@ va	name	kind
 036B43A8	BindReducedAuxiliaryTileWriter	code
 036B440E	SelectReducedAuxiliaryTileStage	code
 036B4578	DispatchReducedAuxiliaryTileMask	code
+036B50F0	PrepareLateMainViewTiledInputs	code
+036B5142	PrepareAlternateLateMainViewTiledInputs	code
 036B5B22	CheckPreviousTileHistoryGates	code
 036B5FCD	LoadAuxiliaryVertexSampleId	code
 036B6069	CheckIndexedTiledSampleBank	code
@@ -170046,9 +170053,16 @@ va	name	kind
 063D2E23	call_sincosf_63d2e23	code
 063D2F10	reference___stack_chk_guard_63d2f10	code
 063D34DA	call___stack_chk_fail_63d34da	code
+063D34F0	BindTiledDepthAndSceneTailViews	function
+063D365B	ReadTiledSceneTailWrapper	code
+063D3699	DeclareTiledSceneTailRead	code
+063D36A9	ReadTiledSceneTailSampleId	code
+063D36C7	PublishTiledSceneTailSample	code
+063D390A	BindOppositeBankAfterSceneTail	code
 063D3C3F	call___cxa_guard_acquire_63d3c3f	code
 063D3C66	call___cxa_guard_release_63d3c66	code
 063D4175	LoadTiledVolumeWrapper	code
+063D453D	TailBindRaySceneViews	code
 063D486F	reference___stack_chk_guard_63d486f	code
 063D4AE6	call___stack_chk_fail_63d4ae6	code
 063D4AF0	EmitTiledLightingIndirectGroups	function
@@ -170749,8 +170763,10 @@ va	name	kind
 0643B92C	ReadHairTileExtentBackingForState	code
 0643BA40	BindClassifierShadowQuadPlanes	code
 0643BB28	ReadHairTileExtentBackingForBinding	code
+0643BDC4	BindRayViewsBeforeTileClassification	code
 0643BE39	reference___stack_chk_guard_643be39	code
 0643BEA0	call___stack_chk_fail_643bea0	code
+0643C527	BindRayViewsBeforeTileBalance	code
 0643D350	DispatchShadowRevealTiles	function
 0643D364	reference___stack_chk_guard_643d364	code
 0643D44B	BindRevealShadowQuadPlanes	code
@@ -270289,6 +270305,7 @@ va	name	kind
 0B9AAA62	g_OppositeShadowBoundsId	data
 0B9AAA76	g_TiledWideSceneId	data
 0B9AAA78	g_TiledNarrowSceneId	data
+0B9AAA86	g_TiledSceneTailSampleId	data
 0B9AAA8E	g_IndexedTiledSampleId	data
 0B9AAA90	g_InfiniteRRReadId	data
 0B9AAB00	DeferredTiledMaskAlias0	data

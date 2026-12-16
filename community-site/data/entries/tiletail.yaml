@@ -1,0 +1,344 @@
+- id: fn.prepare-main-view-tiled-scene-bindings
+  name: PrepareMainViewTiledSceneBindings
+  kind: function
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0091B310"
+  use:
+    role: Prepares tiled scene resources after the MainView classifier.
+    inputs: The active MainView branch and the mode control at B3EFB14.
+    outputs: The selected preparation path can publish scene views for subsequent draws.
+  evidence:
+    level: static
+
+- id: site.prepare-tiled-scene-mode-zero
+  name: PrepareTiledSceneModeZero
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0091B310"
+    id: fn.prepare-main-view-tiled-scene-bindings
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0091B330"
+  use:
+    role: Starts tiled scene preparation in mode zero.
+    inputs: A nonzero value at B3EFB14 selects this call.
+    outputs: The preparation routine receives zero in EDI.
+  evidence:
+    level: static
+
+- id: site.prepare-tiled-scene-mode-one
+  name: PrepareTiledSceneModeOne
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0091B310"
+    id: fn.prepare-main-view-tiled-scene-bindings
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0091CC1D"
+  use:
+    role: Starts the alternate tiled scene path.
+    inputs: The selector at 064389C0 returns a nonzero byte.
+    outputs: The preparation routine receives one in EDI and control returns to 0091B34B.
+  evidence:
+    level: static
+
+- id: fn.prepare-tiled-scene-depth-and-auxiliary-inputs
+  name: PrepareTiledSceneDepthAndAuxiliaryInputs
+  kind: function
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02E39BA0"
+  use:
+    role: Prepares depth and auxiliary views for tiled rendering.
+    inputs: The mode in EDI and the selected scene volume.
+    outputs: The scene binder can update the sampled slots before the auxiliary test.
+  evidence:
+    level: static
+
+- id: site.bind-tiled-scene-before-auxiliary-test
+  name: BindTiledSceneBeforeAuxiliaryTest
+  kind: site
+  library:
+    id: null
+    source: none
+  module: not-renderer
+  parent:
+    va: "0x02E39BA0"
+    id: fn.prepare-tiled-scene-depth-and-auxiliary-inputs
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02E3A49D"
+  use:
+    role: Binds scene views before testing for auxiliary work.
+    inputs: The current rendering context and selected wrappers.
+    outputs: The next test reads auxiliary offset 248h.
+  evidence:
+    level: static
+
+- id: site.prepare-late-main-view-tiled-inputs
+  name: PrepareLateMainViewTiledInputs
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B50F0"
+  use:
+    role: Requests tiled scene preparation on the late MainView path.
+    inputs: MainView has passed the classifier row.
+    outputs: The common preparation routine receives control and can update later bindings.
+  evidence:
+    level: static
+
+- id: site.prepare-alternate-late-main-view-tiled-inputs
+  name: PrepareAlternateLateMainViewTiledInputs
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B5142"
+  use:
+    role: Requests the same preparation from the alternate MainView path.
+    inputs: The alternate branch after row 99.
+    outputs: Later work can use any bindings published by 0091B310.
+  evidence:
+    level: static
+
+- id: fn.bind-tiled-depth-and-scene-tail-views
+  name: BindTiledDepthAndSceneTailViews
+  kind: function
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063D34F0"
+  use:
+    role: Publishes the sampled depth and scene tail views.
+    inputs: The thread's rendering context and scene wrappers.
+    outputs: Enabled slots receive sampled records and the opposite bank binder runs.
+  evidence:
+    level: static
+
+- id: site.read-tiled-scene-tail-wrapper
+  name: ReadTiledSceneTailWrapper
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063D34F0"
+    id: fn.bind-tiled-depth-and-scene-tail-views
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063D365B"
+  use:
+    role: Selects the scene tail used for tiled sampling.
+    inputs: The wrapper pointer at BF1A4C0.
+    outputs: The backing at offset 8 feeds the access and binding decisions.
+  evidence:
+    level: static
+
+- id: site.declare-tiled-scene-tail-read
+  name: DeclareTiledSceneTailRead
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063D34F0"
+    id: fn.bind-tiled-depth-and-scene-tail-views
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063D3699"
+  use:
+    role: Declares the scene tail read when required.
+    inputs: The selected backing and usage 83h.
+    outputs: The access tracker receives the request before the binder reloads the backing.
+  evidence:
+    level: static
+
+- id: site.read-tiled-scene-tail-sample-id
+  name: ReadTiledSceneTailSampleId
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063D34F0"
+    id: fn.bind-tiled-depth-and-scene-tail-views
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063D36A9"
+  use:
+    role: Looks up the sampled slot for the scene tail.
+    inputs: Class zero word 35 at B9AAA86.
+    outputs: The upper bits select B619 when the semantic is enabled.
+  evidence:
+    level: static
+
+- id: site.publish-tiled-scene-tail-sample
+  name: PublishTiledSceneTailSample
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063D34F0"
+    id: fn.bind-tiled-depth-and-scene-tail-views
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063D36C7"
+  use:
+    role: Publishes the sampled scene tail when its value changes.
+    inputs: The record at backing offset 28h and the slot ID.
+    outputs: The context stores the new record and marks the lane dirty before releasing the old reference.
+  evidence:
+    level: static
+
+- id: site.bind-opposite-bank-after-scene-tail
+  name: BindOppositeBankAfterSceneTail
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063D34F0"
+    id: fn.bind-tiled-depth-and-scene-tail-views
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063D390A"
+  use:
+    role: Binds the opposite tiled bank after scene sampling.
+    inputs: The current bank selector and the opposite bank records.
+    outputs: The binder updates enabled slots including A623, A624 and B627.
+  evidence:
+    level: static
+
+- id: site.tail-bind-ray-scene-views
+  name: TailBindRaySceneViews
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x063D3C80"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063D453D"
+  use:
+    role: Transfers control to the scene binder after ray setup.
+    inputs: The ray routine has restored the caller's stack.
+    outputs: The shared binder can publish B619 and the opposite bank views.
+  evidence:
+    level: static
+
+- id: site.bind-ray-views-before-tile-classification
+  name: BindRayViewsBeforeTileClassification
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0643B3A0"
+    id: fn.dispatch-cascade-shadow-classifier-light-bounds
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643BDC4"
+  use:
+    role: Checks the ray path before the first classifier dispatch.
+    inputs: A populated auxiliary record and a signed count of at least five.
+    outputs: The selected ray path can update the views before CS123.
+  evidence:
+    level: static
+
+- id: site.bind-ray-views-before-tile-balance
+  name: BindRayViewsBeforeTileBalance
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0643BEE0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643C527"
+  use:
+    role: Checks the ray path before tile balancing.
+    inputs: The auxiliary record and the same count threshold used before classification.
+    outputs: The selected path can refresh the scene slots before CS124.
+  evidence:
+    level: static
+
+- id: data.g-tiled-scene-tail-sample-id
+  name: g_TiledSceneTailSampleId
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAA86"
+  use:
+    role: Stores the sampled slot ID for the scene tail.
+    inputs: Entry 35 in the class zero table supplies CCDE6F6C.
+    outputs: The tiled scene binder uses this ID to select the same slot requested by both classifier stages.
+  evidence:
+    level: static

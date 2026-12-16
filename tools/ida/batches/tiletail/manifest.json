@@ -1,0 +1,352 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "e07808a73c1099ff1643a7e78fea945c9f4f7811",
+  "sources": {
+    "55709b823b72": [
+      "docs/engine/boundary-coverage/live-anykyty/tiletail-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0091B310",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9564944,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "PrepareMainViewTiledSceneBindings",
+          "comment": "Both calls in MainView at 036B50F0 and 036B5142 follow classifier row 99 at 036A7BC9. Two branches call 02E39BA0 which can publish the scene tail through 063D34F0.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "55709b823b72:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0091B330",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9564976,
+      "stock": "e86be85102803ddebd840b01750df605",
+      "requests": [
+        {
+          "name": "PrepareTiledSceneModeZero",
+          "comment": "When the dword at B3EFB14 is nonzero pass EDI zero to 02E39BA0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0091CC1D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9571357,
+      "stock": "e87ecf5102e924e7ffffbf01000000e8",
+      "requests": [
+        {
+          "name": "PrepareTiledSceneModeOne",
+          "comment": "After 064389C0 returns nonzero pass EDI one to 02E39BA0 and return to 0091B34B.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02E39BA0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 48487328,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "PrepareTiledSceneDepthAndAuxiliaryInputs",
+          "comment": "Save the incoming mode in R14D. The path through 02E3A31C selects B9AAB60 and calls 063D34F0 before testing the auxiliary record at +248.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "55709b823b72:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02E3A49D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 48489629,
+      "stock": "e84e905903488b0587d332094883b848",
+      "requests": [
+        {
+          "name": "BindTiledSceneBeforeAuxiliaryTest",
+          "comment": "Call 063D34F0 before the auxiliary record test at 02E3A4A9. This route follows the MainView classifier.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B50F0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57381104,
+      "stock": "e81b6226fde806af94fc488bbbd8ffff",
+      "requests": [
+        {
+          "name": "PrepareLateMainViewTiledInputs",
+          "comment": "Call 0091B310 after row 99. A publication on this path cannot establish the earlier classifier input in the same execution.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B5142",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57381186,
+      "stock": "e8c96126fd488bbbd8ffffffbe500000",
+      "requests": [
+        {
+          "name": "PrepareAlternateLateMainViewTiledInputs",
+          "comment": "Alternate call to 0091B310 also follows row 99 in MainView.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D34F0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104690928,
+      "stock": "554889e541565348833dc16701040074",
+      "requests": [
+        {
+          "name": "BindTiledDepthAndSceneTailViews",
+          "comment": "Use the TLS rendering context to publish sampled scene views including B619. Calls 02F46AF0 to bind the opposite bank. Reached from 02E3A49D or the ray path through 063D453D.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "55709b823b72:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D365B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104691291,
+      "stock": "488b055e6eb405488b50084885d2743e",
+      "requests": [
+        {
+          "name": "ReadTiledSceneTailWrapper",
+          "comment": "Load BF1A4C0 and follow +8. The access declaration is conditional on the backing and age comparison.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D3699",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104691353,
+      "stock": "e8f2c1e6f9488b051b6eb405488b5008",
+      "requests": [
+        {
+          "name": "DeclareTiledSceneTailRead",
+          "comment": "Call 0023F890 with usage 83h then reload the backing before the B619 publication.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D36A9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104691369,
+      "stock": "0fb705d6735d054885c0743f488b4a28",
+      "requests": [
+        {
+          "name": "ReadTiledSceneTailSampleId",
+          "comment": "Class zero table index 35 is CCDE6F6C. Test the B9AAA86 word before reading backing+28.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D36C7",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104691399,
+      "stock": "4a894cf3402403b9010000004889df4c",
+      "requests": [
+        {
+          "name": "PublishTiledSceneTailSample",
+          "comment": "If changed store the sampled record at context+40+8 times slot. Update the lane mask then release the old slot reference at 063D36E4.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D390A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104691978,
+      "stock": "e8e131b7fc488b0512755d054885c074",
+      "requests": [
+        {
+          "name": "BindOppositeBankAfterSceneTail",
+          "comment": "Call 02F46AF0 after the scene samples. Opposite bank inputs include A623 A624 and B627.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063D453D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104695101,
+      "stock": "e9aeefffff4883c4085b415c415d415e",
+      "requests": [
+        {
+          "name": "TailBindRaySceneViews",
+          "comment": "After restoring the frame jump to 063D34F0. The earlier classifier calls require a populated auxiliary record and count of at least five.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:15"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643BDC4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105119172,
+      "stock": "e8b77ef9ff4183c5054183c7074889df",
+      "requests": [
+        {
+          "name": "BindRayViewsBeforeTileClassification",
+          "comment": "Call 063D3C80 only when auxiliary+248 is populated and signed count at +8 is at least five. City124 selected raster with count two.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:16"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0643C527",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105121063,
+      "stock": "e85477f9ff418d4705418d7424074889",
+      "requests": [
+        {
+          "name": "BindRayViewsBeforeTileBalance",
+          "comment": "The second pre-dispatch path has the same auxiliary record and count gate before 063D3C80.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "55709b823b72:17"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAA86",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TiledSceneTailSampleId",
+          "comment": "Word 35 of B9AAA40 receives the ID for CCDE6F6C from 09E1B15C. CS123 and CS124 both request sampled slot B619.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "55709b823b72:18"
+          ]
+        }
+      ]
+    }
+  ]
+}

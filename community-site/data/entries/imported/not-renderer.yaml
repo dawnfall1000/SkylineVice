@@ -6518,7 +6518,7 @@
   module: not-renderer
   parent:
     va: "0x02E39BA0"
-    id: null
+    id: fn.prepare-tiled-scene-depth-and-auxiliary-inputs
   locate:
     addresses:
       ps5-1.00:
@@ -6536,7 +6536,7 @@
   module: not-renderer
   parent:
     va: "0x02E39BA0"
-    id: null
+    id: fn.prepare-tiled-scene-depth-and-auxiliary-inputs
   locate:
     addresses:
       ps5-1.00:
