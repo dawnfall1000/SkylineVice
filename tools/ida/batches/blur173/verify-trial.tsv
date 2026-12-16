@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+03853074	LoadFadePyramidColorLevels	03853074	ELF_BYTES_MATCH	PASS
+062A3170	BuildBlurAnalysisLevelRecord	062A3170	ELF_BYTES_MATCH	PASS
+062A324A	PublishBlurAnalysisLevelRecord	062A324A	ELF_BYTES_MATCH	PASS
+062A357C	BuildBlurSynthesisLevelRecord	062A357C	ELF_BYTES_MATCH	PASS
+062A360A	PublishBlurSynthesisLevelRecord	062A360A	ELF_BYTES_MATCH	PASS

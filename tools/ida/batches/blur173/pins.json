@@ -1,0 +1,7 @@
+{
+  "pre": "6179a9f409de414fc1d3ad9c3c019cb893a8fa0361002fa9f2faee47b0d70c5a",
+  "post_apply": "d7c4edb6b85a7bf968f170f75e2f85a5739d30672451ff682bb77248828efc7a",
+  "post_verify": "7d3b95af0c7274e3c4143e3db615e87e4bd706072dcc5ee3076040ac3843ff5f",
+  "backup": "G:/sv-target-workers/ida-batches/SkylineVice-blur173/retail.i64.bak-20261216-pre-blur173",
+  "same_as_trial": true
+}

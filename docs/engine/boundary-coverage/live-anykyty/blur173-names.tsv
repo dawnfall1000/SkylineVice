@@ -1,0 +1,6 @@
+va	name	kind	comment
+03853074	LoadFadePyramidColorLevels	code	Load the first four color wrappers from 0BF0F2E0. The fifth follows at 0385307C. This is the T bank consumed by the local fade blur at 03853104.
+062A3170	BuildBlurAnalysisLevelRecord	code	R13 is the sampled source wrapper. Divide 2 by each effective mip dimension. Set the level, limit 5, end and scalar. Copy parameters E4 through FB, widen E3, then copy FC through 107 into the 64 byte record.
+062A324A	PublishBlurAnalysisLevelRecord	code	Pass the 64 bytes at RBP minus 80h to 00090520 for semantic 39C1323B from receiver plus 1B4. Analysis draws at 062A32E0.
+062A357C	BuildBlurSynthesisLevelRecord	code	Use the effective extent of T[k-1] for the reciprocal. Decrement the level index and replace only the first 24 bytes. Preserve the tail from analysis.
+062A360A	PublishBlurSynthesisLevelRecord	code	Publish the 64 byte record to semantic 39C1323B before synthesis at 062A365D. The last draw selects the tuple wrapper or D according to write back.

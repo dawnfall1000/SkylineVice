@@ -8,7 +8,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Scaleform and device](tools/ida/batches/sf171/README.md) verified five sites on reopen, eight query copies and five pseudo-C bodies.
+- **Canonical IDA** [Fade pyramid](tools/ida/batches/blur173/README.md) verified five sites and refreshed eight query copies. One of two pseudo-C refreshes yielded only a header.
 - **Latest native boot** City172 reached lighting epoch 3617 before the 1800 s timeout. The ten particle views recorded. Two captures showed loading artwork and eight showed the black spinner. View 15 omitted PO-27 row 194 for a missing temporal resolve.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
 - **Coverage** 3,713/5,116 (72.58%) native PE isolation on City172, 1,403 uncovered. Access 747/747, lifetime 1,612/1,612, command plumbing 687/967 and state/targets 301/371.

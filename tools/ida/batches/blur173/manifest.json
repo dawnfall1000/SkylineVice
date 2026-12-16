@@ -1,0 +1,112 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "f729ae8ecc949c2daf7d65fe3f4a6092b3d0e2f6",
+  "sources": {
+    "34d96885df8a": [
+      "docs/engine/boundary-coverage/live-anykyty/blur173-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "03853074",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59076724,
+      "stock": "c5fc100564c26b08488b057dc26b084c",
+      "requests": [
+        {
+          "name": "LoadFadePyramidColorLevels",
+          "comment": "Load the first four color wrappers from 0BF0F2E0. The fifth follows at 0385307C. This is the T bank consumed by the local fade blur at 03853104.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "34d96885df8a:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062A3170",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103444848,
+      "stock": "498b7d08410fb64d12ba01040000488b",
+      "requests": [
+        {
+          "name": "BuildBlurAnalysisLevelRecord",
+          "comment": "R13 is the sampled source wrapper. Divide 2 by each effective mip dimension. Set the level, limit 5, end and scalar. Copy parameters E4 through FB, widen E3, then copy FC through 107 into the 64 byte record.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "34d96885df8a:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062A324A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103445066,
+      "stock": "e8d1d2def94c89e74c89f64889c2e873",
+      "requests": [
+        {
+          "name": "PublishBlurAnalysisLevelRecord",
+          "comment": "Pass the 64 bytes at RBP minus 80h to 00090520 for semantic 39C1323B from receiver plus 1B4. Analysis draws at 062A32E0.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "34d96885df8a:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062A357C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103445884,
+      "stock": "498b5508c5f96e4238410fb64512b901",
+      "requests": [
+        {
+          "name": "BuildBlurSynthesisLevelRecord",
+          "comment": "Use the effective extent of T[k-1] for the reciprocal. Decrement the level index and replace only the first 24 bytes. Preserve the tail from analysis.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "34d96885df8a:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062A360A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103446026,
+      "stock": "e811cfdef94c89e74c89f64889c2e8b3",
+      "requests": [
+        {
+          "name": "PublishBlurSynthesisLevelRecord",
+          "comment": "Publish the 64 byte record to semantic 39C1323B before synthesis at 062A365D. The last draw selects the tuple wrapper or D according to write back.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "34d96885df8a:6"
+          ]
+        }
+      ]
+    }
+  ]
+}

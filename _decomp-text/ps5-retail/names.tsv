@@ -93569,6 +93569,7 @@ va	name	kind
 0384C386	TemporalModeInlineCopy4_Branch	code
 0384C3AB	PublishSavedWorkingColourG	code
 0384C41F	TemporalModeInlineCopy5_Branch	code
+03853074	LoadFadePyramidColorLevels	code
 038530CF	call_memcpy_38530cf	code
 038539C9	call_memcpy_38539c9	code
 03854A71	call_memcpy_3854a71	code
@@ -168178,6 +168179,10 @@ va	name	kind
 062A1A91	TestPyramidFirstPassParity	code
 062A1AC3	SelectBlurKernelMultiplierGroup	code
 062A1FB9	ReadRetailStartupEasingCurveForFirstConsumer	code
+062A3170	BuildBlurAnalysisLevelRecord	code
+062A324A	PublishBlurAnalysisLevelRecord	code
+062A357C	BuildBlurSynthesisLevelRecord	code
+062A360A	PublishBlurSynthesisLevelRecord	code
 062A37F0	RebuildDepthOfFieldTargets	function
 062A3850	ReleaseRetailDepthOfFieldCore	function
 062A3DF0	ConstructDepthOfFieldReceiver	function

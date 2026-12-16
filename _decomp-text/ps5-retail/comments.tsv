@@ -144766,6 +144766,7 @@ va	kind	text
 0384C386	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; copy 4 (PO-21); block 03858104\nreconcile_20261211 [f378ae3340f9]
 0384C3AB	line_rpt	blur167 [c9b593b330f4:7] | R12 to rsp+2B0, staging G from the 03849114 save for the late blur chain.
 0384C41F	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; copy 5 (PO-21); block 038583F3\nreconcile_20261211 [f378ae3340f9]
+03853074	line_rpt	blur173 [34d96885df8a:2] | Load the first four color wrappers from 0BF0F2E0. The fifth follows at 0385307C. This is the T bank consumed by the local fade blur at 03853104.
 038530CF	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 038539C9	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 03854A71	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -233385,6 +233386,10 @@ va	kind	text
 062A22E3	line_rpt	jumptable 00000000062A21D5 case 2
 062A23BA	line_rpt	jumptable 00000000062A21D5 case 3
 062A23D1	line_rpt	jumptable 00000000062A21D5 case 1
+062A3170	line_rpt	blur173 [34d96885df8a:3] | R13 is the sampled source wrapper. Divide 2 by each effective mip dimension. Set the level, limit 5, end and scalar. Copy parameters E4 through FB, widen E3, then copy FC through 107 into the 64 byte record.
+062A324A	line_rpt	blur173 [34d96885df8a:4] | Pass the 64 bytes at RBP minus 80h to 00090520 for semantic 39C1323B from receiver plus 1B4. Analysis draws at 062A32E0.
+062A357C	line_rpt	blur173 [34d96885df8a:5] | Use the effective extent of T[k-1] for the reciprocal. Decrement the level index and replace only the first 24 bytes. Preserve the tail from analysis.
+062A360A	line_rpt	blur173 [34d96885df8a:6] | Publish the 64 byte record to semantic 39C1323B before synthesis at 062A365D. The last draw selects the tuple wrapper or D according to write back.
 062A3850	line_rpt	ReleaseRetailDepthOfFieldCore. Static stock destructor after native resource retirement. The current traces did not reach DepthOfField startup or draw.
 062A4041	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062A47ED	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
