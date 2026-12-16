@@ -1,6 +1,8 @@
 //! Direct model shadows share the meshlet, transform and projection slots
 //! with job 65. PS2971 additionally reads the material row and alpha atlas.
 use super::*;
+use super::{caster_storage::caster_wind, cascade_inputs::cascade_ripple};
+use crate::{native_mainview::services, sched::startup_instance_culling};
 use crate::native_geometry::mesh_route::{caster_push, proxy_bank};
 use sv_frame::frame_graph::JobCtx;
 
@@ -87,9 +89,23 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     let slots = Slots::new(linked.slot, camera.t_id, camera.p_id)?;
     let mut strides = BTreeMap::new();
     let mut pair = None;
+    // The carried path issues direct draws. VS6680 PC128 tests USER[10]
+    // bit 28. With the selector clear there are no queue bindings, so the
+    // ripple and sampler relocations differ from the array variant.
+    let wind = carried && packet.plan.pass_ordinal == 33 && caster_wind::selected(packet)?;
+    let programs: Vec<_> = program.pass.stages.iter().map(|s| s.program()).collect();
     let mut errors = Vec::new();
+    if wind {
+        ensure!(program.bank_offsets.is_none() && !alpha, "queued carried wind shader");
+        match caster_wind::direct_samplers(packet.plan.image, &user, &mut plan, &programs) {
+            Ok(w) => writes.extend(w),
+            Err(e) => errors.push(format!("direct wind samplers {e:#}")),
+        }
+    }
     for b in &plan.bindings {
-        if b.immutable.is_some() || writes.iter().any(|v| v.binding == b.binding) {
+        if b.immutable.is_some() || writes.iter().any(|v| v.binding == b.binding)
+            || (wind && cascade_ripple::direct_wind_private(b.binding))
+        {
             continue;
         }
         let result = (|| -> Result<_> {
@@ -113,7 +129,29 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                     .context("frame row")?;
                 return cascade_inputs::buffer(b, row, &limits);
             }
-            let programs: Vec<_> = program.pass.stages.iter().map(|s| s.program()).collect();
+            if wind {
+                let image = packet.plan.image;
+                if let Some(native) = caster_wind::input(
+                    m, image, packet.item.proxy, key, b, &plan, &programs,
+                )? {
+                    return cascade_inputs::native_write(b, native, &mut strides, &limits);
+                }
+                if key.table == Table::A && key.stage == 0 && matches!(key.dword, 118 | 30) {
+                    let mut row = None;
+                    services::with_job_recording(&mut |rec| {
+                        ensure!(rec.key == Some(camera.frame), "carried wind frame changed");
+                        row = startup_instance_culling::caster_row(image, rec, key.slot)?;
+                        Ok(())
+                    })?;
+                    if let Some((slice, stride)) = row {
+                        ensure!(crate::startup_sv_pixel_binding::binder::read_only_storage_buffer(
+                            &plan, &programs, key,
+                        ), "carried wind geometry access {key:?}");
+                        strides.insert(b.binding, stride);
+                        return cascade_inputs::buffer(b, slice, &limits);
+                    }
+                }
+            }
             cascade_inputs::shared_bound(
                 m,
                 camera.frame,
@@ -139,6 +177,9 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
             Ok(write) => writes.push(write),
             Err(e) => errors.push(format!("binding {} {:?} {e:#}", b.binding, b.slot)),
         }
+    }
+    if wind && let Err(e) = cascade_ripple::direct_wind(m, packet, &mut plan, &mut writes, &limits) {
+        errors.push(format!("direct wind ripple {e:#}"));
     }
     ensure!(errors.is_empty(), "ordinary resources {errors:?}");
     for b in &plan.bindings {

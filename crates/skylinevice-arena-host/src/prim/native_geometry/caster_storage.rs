@@ -1,7 +1,7 @@
 //! 001AD5D0. Keep queue selection, instance streams and per-slice indices
 //! separate from the direct model transform path.
 #[path = "caster_wind.rs"]
-mod caster_wind;
+pub(super) mod caster_wind;
 #[path = "caster_wind_map.rs"]
 mod caster_wind_map;
 use super::super::{

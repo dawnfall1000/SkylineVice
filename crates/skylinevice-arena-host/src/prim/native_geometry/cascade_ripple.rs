@@ -59,6 +59,15 @@ const WIND_LIST: Layout = Layout {
     count: 38,
 };
 
+// Ordinary trunk_wind pass 33 (VS6680) omits the indirect queue bindings.
+const WIND_DIRECT: Layout = Layout {
+    constants: 14,
+    records: 26,
+    plane: 25,
+    array: 9,
+    count: 35,
+};
+
 const WIND: Layout = Layout {
     constants: 18,
     records: 30,
@@ -134,6 +143,21 @@ pub(in crate::native_geometry::depth_lists) fn wind(
 ) -> Result<()> {
     let layout = wind_layout(packet);
     bind(mem, packet, plan, writes, limits, layout)
+}
+
+pub(in crate::native_geometry::depth_lists) fn direct_wind_private(binding: u32) -> bool {
+    let l = WIND_DIRECT;
+    [l.constants, l.records, l.array, l.count].contains(&binding)
+}
+
+pub(in crate::native_geometry::depth_lists) fn direct_wind(
+    mem: &dyn TitleMemory,
+    packet: &Packet,
+    plan: &mut BindPlan,
+    writes: &mut Vec<DescriptorWrite>,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Result<()> {
+    bind(mem, packet, plan, writes, limits, WIND_DIRECT)
 }
 
 fn bind(
@@ -245,12 +269,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn direct_wind_leaves_the_shared_plane_and_list_bindings_to_their_owners() {
+        for binding in 0..=38 {
+            assert_eq!(direct_wind_private(binding), matches!(binding, 9 | 14 | 26 | 35));
+        }
+    }
+
+    #[test]
     fn cascade_ripple_count_tracks_the_stage_local_image_array() {
         for (layout, rows, plane, array, count) in [
             (COMPONENT, [12, 21], 20, 22, 31),
             (WIND, [18, 30], 29, 13, 39),
             (GRASS, [14, 25], 24, 26, 39),
             (WIND_LIST, [16, 28], 27, 12, 38),
+            (WIND_DIRECT, [14, 26], 25, 9, 35),
             (TREE_DIRECT, [10, 11], 8, 12, 19),
             (TREE_LIST, [6, 10], 8, 11, 19),
         ] {

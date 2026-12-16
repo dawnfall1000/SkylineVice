@@ -4,7 +4,7 @@ use crate::native_geometry::{mesh_route::mesh_samplers, world_proxy};
 use crate::startup_effect_readiness::PassStages;
 use sv_shader::{DescKind, ImageDim};
 
-pub(super) fn selected(packet: &Packet) -> Result<bool> {
+pub(in crate::native_geometry::depth_lists) fn selected(packet: &Packet) -> Result<bool> {
     let plan = &packet.plan;
     let Some(expected) = crate::native_geometry::mesh_route::wind_depth_stage(plan.pass_ordinal)
     else {
@@ -42,6 +42,61 @@ pub(super) fn samplers(
     plan: &mut BindPlan,
     programs: &[binder::StageProgram<'_>],
 ) -> Result<Vec<DescriptorWrite>> {
+    sampler_writes(image, user, plan, programs, false)
+}
+
+pub(in crate::native_geometry::depth_lists) fn direct_samplers(
+    image: usize,
+    user: &PassUserData,
+    plan: &mut BindPlan,
+    programs: &[binder::StageProgram<'_>],
+) -> Result<Vec<DescriptorWrite>> {
+    sampler_writes(image, user, plan, programs, true)
+}
+
+// Direct pass 33 and the indirect queue both lower VS6680. The USER[0]
+// sampler bank at +410/+400/+420/+430 is relocated differently in each.
+fn sampler_claims_match(
+    direct: bool,
+    key: sv_shader::StageKey,
+    claims: &[(u32, u32, bool)],
+) -> bool {
+    if direct {
+        return key.family == 0 && key.ordinal == 6680
+            && claims == [(30, 65, false), (31, 64, false), (32, 66, false), (34, 67, false)];
+    }
+    match key.ordinal {
+        6441 => claims == [(17, 64, false)],
+        6442 => claims == [(18, 64, false)],
+        484 => claims == [(34, 66, false), (35, 64, false), (37, 65, false), (38, 67, false)],
+        6680 => claims == [(32, 65, false), (33, 64, false), (34, 66, false), (36, 67, false)],
+        _ => claims == [(34, 65, false), (35, 64, false), (36, 66, false), (38, 67, false)],
+    }
+}
+
+#[test]
+fn direct_wind_pass_33_has_distinct_mesh_sampler_relocations() {
+    let key = sv_shader::StageKey { family: 0, ordinal: 6680 };
+    let direct = [(30, 65, false), (31, 64, false), (32, 66, false), (34, 67, false)];
+    let indirect = [(32, 65, false), (33, 64, false), (34, 66, false), (36, 67, false)];
+    assert!(sampler_claims_match(true, key, &direct));
+    assert!(sampler_claims_match(false, key, &indirect));
+    assert!(!sampler_claims_match(true, key, &indirect));
+    assert!(!sampler_claims_match(false, key, &direct));
+    assert!(!sampler_claims_match(true, sv_shader::StageKey { ordinal: 6682, ..key }, &direct));
+    assert!(!sampler_claims_match(true, sv_shader::StageKey { family: 1, ..key }, &direct));
+    let mut compare = direct;
+    compare[0].2 = true;
+    assert!(!sampler_claims_match(true, key, &compare));
+}
+
+fn sampler_writes(
+    image: usize,
+    user: &PassUserData,
+    plan: &mut BindPlan,
+    programs: &[binder::StageProgram<'_>],
+    direct: bool,
+) -> Result<Vec<DescriptorWrite>> {
     let mut next = plan.clone();
     let mesh = programs
         .iter()
@@ -50,36 +105,8 @@ pub(super) fn samplers(
     let mut claims = mesh_samplers::claim(user, &mut next, std::slice::from_ref(mesh))?;
     claims.sort_unstable();
     ensure!(
-        if mesh.lowered.key.ordinal == 6441 {
-            claims == [(17, 64, false)]
-        } else if mesh.lowered.key.ordinal == 6442 {
-            claims == [(18, 64, false)]
-        } else if mesh.lowered.key.ordinal == 484 {
-            claims
-                == [
-                    (34, 66, false),
-                    (35, 64, false),
-                    (37, 65, false),
-                    (38, 67, false),
-                ]
-        } else if mesh.lowered.key.ordinal == 6680 {
-            claims
-                == [
-                    (32, 65, false),
-                    (33, 64, false),
-                    (34, 66, false),
-                    (36, 67, false),
-                ]
-        } else {
-            claims
-                == [
-                    (34, 65, false),
-                    (35, 64, false),
-                    (36, 66, false),
-                    (38, 67, false),
-                ]
-        },
-        "wind sampler claims {claims:?}"
+        sampler_claims_match(direct, mesh.lowered.key, &claims),
+        "wind sampler claims {} direct={direct} {claims:?}", mesh.lowered.key
     );
     let device = crate::vk_device::lock_renderer_pool()?
         .as_ref()
@@ -91,7 +118,7 @@ pub(super) fn samplers(
     Ok(writes)
 }
 
-pub(super) fn input(
+pub(in crate::native_geometry::depth_lists) fn input(
     m: &dyn TitleMemory,
     image: usize,
     obj: usize,
