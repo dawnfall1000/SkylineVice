@@ -1,0 +1,3 @@
+va	name	kind	comment
+062FEA49	StorePreviousTileHistoryId	code	Store class zero lookup 812844E6 from 062FEA3D into B3F04D0. MV-14 fragment USER2+CE0 consumes it.
+062FEA6F	StorePackedTileHistoryId	code	Store class zero lookup 90E25369 from 062FEA63 into B3F04D4. MV-14 fragment USER2+DE0 consumes it.

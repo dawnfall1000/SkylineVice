@@ -36042,7 +36042,11 @@ va	kind	text
 0092CF6E	line_rpt	world67v [583f8bc67de8:2] | Read classed semantic 0C036B00 (3D781CDA). World67t reached terrain_lod_grass_wetness pass 2 with this field empty at B51. PS6064 loads it at PC640 through USER2+B50h, PS6063 uses +DE0h.
 0092CF76	line_rpt	world67v [583f8bc67de8:3] | Direct 0C036B60 texture. Test pointer and id separately before using texture+28h. The slot is id>>2. This consumer does not unwrap a +8h child.
 0092D0F1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0092D11C	line_rpt	tilehistory [ea878388a748:6] | B3EFE0C and B3EFEC0 must both equal one to use previous history. Otherwise take E769EF0 primary. Same selection at 009372B2.
+0092D157	line_rpt	tilehistory [ea878388a748:7] | Non-null B3EFF10 indexed by one minus B3EFE5C selects the corresponding sampled record from B3EFF30.
+0092D241	line_rpt	tilehistory [ea878388a748:9] | Use B3EFFF0 wrapper child at +8 when present, otherwise direct E769EE8. Read backing +28. Same at 009373D7.
 0092E04C	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0092E0A1	line_rpt	tilehistory [ea878388a748:8] | Null previous wrapper selects B3EFEE8 child at +8 then the sampled primary at +28. Same path at 009377E6 and 036B8F25.
 0092E0B1	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0092E1F9	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0092E208	line_rpt	RollOverRetailContextRetirementQueue. Conditional rollover to 0x011F7180 after a pending resource retirement. The warm route can cross the console command-owner boundary.
@@ -141081,6 +141085,7 @@ va	kind	text
 036B43A8	line_rpt	tileaux [d522e9a5c8f5:9] | Publish B9AAC08 via B9AAAB4 for CS2708 USER2+20 storage. This replaces the full-resolution writer in the preceding dispatch.
 036B440E	line_rpt	tileaux [d522e9a5c8f5:10] | Select tiled_lighting variation 5 at pass table +78h with selector B9AAAF2. Mounted selector 1 identifies CS2708.
 036B4578	line_rpt	tileaux [d522e9a5c8f5:11] | Groups use B9AAC00 selected mip dimensions. CS2708 clamps source coordinates to F11+18 and +1C then computes an integer maximum across 8x8 lanes and stores R8_UNORM.
+036B5B22	line_rpt	tilehistory [ea878388a748:10] | MainView repeats 0092D11C gates and bank selection. 036B5B55 takes the explicit view and 036B8F25 takes the primary.
 036B5FCD	line_rpt	sceneinputs [310adea18957:7] | B9AAA74 selects 41037446. Default E769EE8 unless BED1BF8 table and flags, then C167830 gates permit the wrapper selected by signed E6B6FEC. See 036BF732 and 036BF866. Tiled vertex B889.\nslottable [c78d55524677:2] | Correction to the earlier vertex label. B889 uses table 1 offset A0h, which is an engine binding table, not a Vulkan shader stage. The mounted pair audit identifies fragment-only (199 linked pairs) reads of 41037446.
 036B6069	line_rpt	tilebank [f6d93f068d6a:5] | Test qword B3F0020. Zero selects the direct opaque black texture. Otherwise B3F0030[B3EFE5C] supplies the wrapper, with the same default if its child is null.
 036B60D7	line_rpt	tilebank [f6d93f068d6a:6] | Load the selected child +28 for A11AE320. When 0023F890 runs first, 036B60BD reloads the bank index. Fragment USER4+E0 needs an unsigned sample on this path.
@@ -234082,6 +234087,8 @@ va	kind	text
 062FE53B	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 062FE5D2	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062FE632	line_rpt	RetailTrinityRtEffectVariant_G03: Trinity G03: indirect_diffuse_lighting vs "_bvh8"; stores qword_B3F0430 Evidence: static. [census/trinity-uses.tsv]\nr53: Role alias: TestIndirectDiffuseTrinityEffectVariant | Tests 0E7C2180 to select indirect_diffuse_lighting_bvh8; mounted effect 114, trace-family stages 5-527..533. | kept existing name RetailTrinityRtEffectVariant_G03 | [ida-queue-r51-t1.json]
+062FEA49	line_rpt	tilehistory [ea878388a748:2] | Store class zero lookup 812844E6 from 062FEA3D into B3F04D0. MV-14 fragment USER0+CE0 consumes it.
+062FEA6F	line_rpt	tilehistory [ea878388a748:3] | Store class zero lookup 90E25369 from 062FEA63 into B3F04D4. MV-14 fragment USER0+DE0 consumes it.
 062FED95	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062FEDC4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062FF202	line_rpt	r66 [r62-w2-04] Static C07 Deferred texture; site 062FF202 -> 01BC9780, return 062FF207; prior/root 062FF198 / 0B3EFFF0; publication 0B3EFFF8 @ 062FF207; recipe 00510046 / 18; mips 0+1 of 1.
@@ -234122,7 +234129,7 @@ va	kind	text
 0630001C	line_rpt	r66 [r62-w2-04] Static C07 Immediate texture; site 06300010 -> 01BC9780, return 06300015; prior/root 062FFFA7 / 0B3F0170 + 8·lane; publication 0B3F0180 + 8·lane @ 0630001C; recipe 00000000 / 36; mips 0+1 of 1.
 06300259	line_rpt	r66 [r62-w2-04] Static C07 Immediate texture; site 06300259 -> 01BC9780, return 0630025E; prior/root 063001F0 / 0B3EFF10 + 8·lane; publication 0B3EFF20 + 8·lane @ 06300265; recipe 00000000 / 2A; mips 0+1 of 1.
 06300265	line_rpt	r66 [r62-w2-04] Static C07 Immediate texture; site 06300259 -> 01BC9780, return 0630025E; prior/root 063001F0 / 0B3EFF10 + 8·lane; publication 0B3EFF20 + 8·lane @ 06300265; recipe 00000000 / 2A; mips 0+1 of 1.
-063002AF	line_rpt	r66 [r62-w2-04] Static C07 Immediate sampled; site 063002AF -> 01BCA490, return 063002B4; prior/root 063001F0 / 0B3EFF10 + 8·lane; publication 0B3EFF30 + 8·lane @ 063002B4; recipe 00000000 / 2A; mips 0+1 of 1.
+063002AF	line_rpt	r66 [r62-w2-04] Static C07 Immediate sampled; site 063002AF -> 01BCA490, return 063002B4; prior/root 063001F0 / 0B3EFF10 + 8·lane; publication 0B3EFF30 + 8·lane @ 063002B4; recipe 00000000 / 2A; mips 0+1 of 1.\ntilehistory [ea878388a748:13] | CreateSampledTextureView on the +8 backing of the zero-key 063001F5 root. The preceding 06300259 view is separate.
 063002B4	line_rpt	r66 [r62-w2-04] Static C07 Immediate sampled; site 063002AF -> 01BCA490, return 063002B4; prior/root 063001F0 / 0B3EFF10 + 8·lane; publication 0B3EFF30 + 8·lane @ 063002B4; recipe 00000000 / 2A; mips 0+1 of 1.
 06300391	line_rpt	r66 [r62-w2-04] Static C07 Immediate texture; site 06300391 -> 01BC9780, return 06300396; prior/root 06300328 / 0B3EFF60 + 8·lane; publication 0B3EFF70 + 8·lane @ 063003A5; recipe 00000000 / 2A; mips 0+1 of 1.
 063003A5	line_rpt	r66 [r62-w2-04] Static C07 Immediate texture; site 06300391 -> 01BC9780, return 06300396; prior/root 06300328 / 0B3EFF60 + 8·lane; publication 0B3EFF70 + 8·lane @ 063003A5; recipe 00000000 / 2A; mips 0+1 of 1.
@@ -360561,6 +360568,8 @@ va	kind	text
 0B3EFDC8	line_rpt	world64e [6668556c6557:7] | CAD86F76. CS329 side 2 USER[2]+0.
 0B3EFDCA	line_rpt	world63z [98d89302c144:13] | 16-bit class 0 CA14DCC1 handle published by 0299799A. Joined to CS619 binding 5 by mounted side table.
 0B3EFDD0	line_rpt	world63z [98d89302c144:14] | Transient pointer published at 00933383. Two dword dimensions, two floats, one scaled product. Do not retain guest storage.
+0B3EFEE8	line_rpt	tilehistory [ea878388a748:14] | C07 004A004A format 2A primary stored at 06301936. The empty previous bank reaches this wrapper when enabled.
+0B3EFFF0	line_rpt	tilehistory [ea878388a748:15] | C07 00510046 format 18 root stored at 062FF235. Also tested for MV-08 range 70. Its presence does not prove a completed write.
 0B3F00D0	line_rpt	r66 [r62-w2-04] Static role.
 0B3F0400	line_rpt	tileviews [0fe975452659:10] | City32b count 16 stride 4 flags 98h. Raw view B3F0408. Keep separate from BF6DFB0 120 draw commands.
 0B3F0408	line_rpt	tileviews [0fe975452659:11] | Storage view for B3F0400 loaded by 036A6EB8. Indirect diffuse producer also uses this view.
@@ -360569,6 +360578,8 @@ va	kind	text
 0B3F0430	line_rpt	rmap r63: rmap[effects|verified] render.lighting: Effect object pointer for "indirect_diffuse_lighting" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 062FE681; 25 code readers)\nrmap[lighting|verified] render.lighting: Retained base or BVH8 indirect-diffuse effect (evidence: 062FE686 publishes; 036A40FB and 0630D3CD read for bent cones/checkerboard and dilation; separate from deferred_tiled and ambient_map)\nrmap alt names: IndirectDiffuseLightingEffect
 0B3F0438	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Compute selector driving the IndirectDiffuseLighting variation table (evidence: 062FE6A2 compares the 5541FF88 technique hash before 062FE6B5 publishes; consumers 036A4102/0630D3D4 add variation x24)
 0B3F0439	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Byte indexing the IDL_FinalGather_Tiled technique (evidence: 062FE6BD compares 04A973A7 (JOAAT of IDL_FinalGather_Tiled) before 062FE6E4 publishes; 0630CDA8 and 0630CF58 read in 0630C720)
+0B3F04D0	line_rpt	tilehistory [ea878388a748:4] | 812844E6 slot word at 0092D11C and 009372B2. Use id shifted right two for the sampled slot.
+0B3F04D4	line_rpt	tilehistory [ea878388a748:5] | 90E25369 slot word at 0092D248 and 009373DE. City118 B427 is a 2D float read.
 0B3F04FE	line_rpt	tiledepth [785fe519afb2:11] | Class 1 selector loaded at 06305021. City34 value 03F5h. Slot index is the ID shifted right by two.
 0B3F05E0	line_rpt	g_c06GridDimensionsPacked. Static inference from stock code. Packed grid dimensions (initialised to 0x2000000020 by 062ED910; w=h=[0B3F05E0]>>2, depth uses [0B3F05E4]>>2). Source: target/handoff-survey-stop-r3b-4a.md.
 0B3F06E0	line_rpt	r340 [renderer-decomp/names-queue.tsv] | Low/high dwords supply X/Y dimensions to 0631D1A0; each rounded to groups of four. [rdecomp chunk23]
@@ -362118,7 +362129,8 @@ va	kind	text
 0A60CFD8	line_rpt	reconcile_20261211 [3b210294e465] | Original RELATIVE vptr A390A40;+0=00011550 false, preventing+80=046F5890 from this helper. Role alias inference only.
 0A919DF0	line_rpt	world63p [904b553b7927:17] | Worker-indexed arena-relative dwords written at 024A0557 and 024A07A6 and read at 024A176D. Length not established.
 0AAFC0E0	line_rpt	reconcile_20261211 [e4ecd6c1f5e7] | Serialized Sh0601 effect,144517 bytes,SHA25664bdc14f70c1542148ffcbdd13e34fef76e7be256379d8c122829f7c77501899.125 compute stages. Selected index120=CS_CopySubresourceTex_1_Dst2d_Src2d;124 DS not selected. Preserve existing labels as aliases.
-0B3F0030	line_rpt	tilebank [f6d93f068d6a:4] | Array of C07 R16_UINT wrappers. 036B6073 uses B3EFE5C for the active index. The adjacent writable views begin at B3F0040.
+0B3EFF10	line_rpt	tilehistory [ea878388a748:11] | C07 zero-key R32_UINT roots stored at 06300282. The opposite bank supplies 812844E6 when both gates are active.
+0B3EFF30	line_rpt	tilehistory [ea878388a748:12] | Explicit sampled view array populated at 063002B4. A non-null wrapper selects this record even when the record is missing.
 0B3F25F0	line_rpt	world72n [645d0a1cd33f:9] | Typed grid roots by parity published at 04249875. Corresponding storage views start at B3F2600.
 0B3F2600	line_rpt	world72n [645d0a1cd33f:10] | Two storage view records selected by IndirectProbeResourceBankIndex. CS280 reflected binding 9 via class one semantic 8338771C.
 0B9AB750	line_rpt	r340 [wk-r78-sfhal/ida-queue-r159.tsv] | 16-byte colour per pixel

@@ -1,0 +1,292 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "78c45f418d1dcb12c0d9de7dfc18ee67a324b239",
+  "sources": {
+    "ea878388a748": [
+      "docs/engine/boundary-coverage/live-anykyty/tilehistory-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0092D11C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9638172,
+      "stock": "0fb705ad33ac0a8a0de32cac0a80f901",
+      "requests": [
+        {
+          "name": "SelectPreviousTileHistory",
+          "comment": "B3EFE0C and B3EFEC0 must both equal one to use previous history. Otherwise take E769EF0 primary. Same selection at 009372B2.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ea878388a748:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092D157",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9638231,
+      "stock": "488d3dd22dac0a488d34f7eb0b488b35",
+      "requests": [
+        {
+          "name": "SelectPreviousTileExplicitView",
+          "comment": "Non-null B3EFF10 indexed by one minus B3EFE5C selects the corresponding sampled record from B3EFF30.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ea878388a748:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092D241",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9638465,
+      "stock": "488b0da82dac0a0fb7058532ac0a488d",
+      "requests": [
+        {
+          "name": "SelectPackedTileHistory",
+          "comment": "Use B3EFFF0 wrapper child at +8 when present, otherwise direct E769EE8. Read backing +28. Same at 009373D7.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ea878388a748:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092E0A1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9642145,
+      "stock": "488b35401eac0a488b7608e9baf0ffff",
+      "requests": [
+        {
+          "name": "SelectPreviousTilePrimary",
+          "comment": "Null previous wrapper selects B3EFEE8 child at +8 then the sampled primary at +28. Same path at 009377E6 and 036B8F25.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ea878388a748:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036B5B22",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57383714,
+      "stock": "8a05e4a2d3073c017536803d8da3d307",
+      "requests": [
+        {
+          "name": "CheckPreviousTileHistoryGates",
+          "comment": "MainView repeats 0092D11C gates and bank selection. 036B5B55 takes the explicit view and 036B8F25 takes the primary.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ea878388a748:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062FEA49",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103819849,
+      "stock": "668905801a0f05e88bc369fcbf6953e2",
+      "requests": [
+        {
+          "name": "StorePreviousTileHistoryId",
+          "comment": "Store class zero lookup 812844E6 from 062FEA3D into B3F04D0. MV-14 fragment USER0+CE0 consumes it.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ea878388a748:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062FEA6F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103819887,
+      "stock": "6689055e1a0f05e865c369fcbf89c4f3",
+      "requests": [
+        {
+          "name": "StorePackedTileHistoryId",
+          "comment": "Store class zero lookup 90E25369 from 062FEA63 into B3F04D4. MV-14 fragment USER0+DE0 consumes it.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ea878388a748:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063002AF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103826095,
+      "stock": "e8dca18cfb4a8904fb488b8540ffffff",
+      "requests": [
+        {
+          "name": "CreatePreviousTileSampledView",
+          "comment": "CreateSampledTextureView on the +8 backing of the zero-key 063001F5 root. The preceding 06300259 view is separate.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "ea878388a748:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3EFEE8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_PreviousTilePrimaryWrapper",
+          "comment": "C07 004A004A format 2A primary stored at 06301936. The empty previous bank reaches this wrapper when enabled.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "ea878388a748:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3EFF10",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_PreviousTileWrappers",
+          "comment": "C07 zero-key R32_UINT roots stored at 06300282. The opposite bank supplies 812844E6 when both gates are active.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "ea878388a748:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3EFF30",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_PreviousTileSampledViews",
+          "comment": "Explicit sampled view array populated at 063002B4. A non-null wrapper selects this record even when the record is missing.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "ea878388a748:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3EFFF0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_PackedTileHistoryWrapper",
+          "comment": "C07 00510046 format 18 root stored at 062FF235. Also tested for MV-08 range 70. Its presence does not prove a completed write.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "ea878388a748:15"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F04D0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_PreviousTileHistoryId",
+          "comment": "812844E6 slot word at 0092D11C and 009372B2. Use id shifted right two for the sampled slot.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "ea878388a748:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F04D4",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_PackedTileHistoryId",
+          "comment": "90E25369 slot word at 0092D248 and 009373DE. City118 B427 is a 2D float read.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "ea878388a748:5"
+          ]
+        }
+      ]
+    }
+  ]
+}

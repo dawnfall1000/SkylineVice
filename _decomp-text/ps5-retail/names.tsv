@@ -15507,7 +15507,11 @@ va	name	kind
 0092CF6E	ReadFrameTexture3D781CDASemantic	code
 0092CF76	LoadFrameTexture3D781CDA	code
 0092D0F1	reference___stack_chk_guard_92d0f1	code
+0092D11C	SelectPreviousTileHistory	code
+0092D157	SelectPreviousTileExplicitView	code
+0092D241	SelectPackedTileHistory	code
 0092E04C	reference___stack_chk_guard_92e04c	code
+0092E0A1	SelectPreviousTilePrimary	code
 0092E0B1	call___stack_chk_fail_92e0b1	code
 0092E0D0	ReplaceLegacyTextureSlotRefAndRelease	function
 0092E1F9	call_sceKernelWaitSema_92e1f9	code
@@ -90281,6 +90285,7 @@ va	name	kind
 036B43A8	BindReducedAuxiliaryTileWriter	code
 036B440E	SelectReducedAuxiliaryTileStage	code
 036B4578	DispatchReducedAuxiliaryTileMask	code
+036B5B22	CheckPreviousTileHistoryGates	code
 036B5FCD	LoadAuxiliaryVertexSampleId	code
 036B6069	CheckIndexedTiledSampleBank	code
 036B60D7	ReadIndexedTiledSampleRecord	code
@@ -168893,10 +168898,13 @@ va	name	kind
 062FE5C0	InitIndirectDiffuseLightingEffect	function
 062FE5D2	reference___stack_chk_guard_62fe5d2	code
 062FE632	RetailTrinityRtEffectVariant_G03	code
+062FEA49	StorePreviousTileHistoryId	code
+062FEA6F	StorePackedTileHistoryId	code
 062FED95	call___stack_chk_fail_62fed95	code
 062FEDB0	BuildIndirectDiffuseLightingResources	function
 062FEDC4	reference___stack_chk_guard_62fedc4	code
 062FFCD5	BuildC07FourMipLaneRoot	code
+063002AF	CreatePreviousTileSampledView	code
 06300961	CreateIndexedTiledSampleRoot	code
 063009F7	StoreIndexedTiledSampleWrapper	code
 06301CB3	reference___stack_chk_guard_6301cb3	code
@@ -270133,6 +270141,10 @@ va	name	kind
 0B3EFDC8	DepthPyramidExtentSemantic	data
 0B3EFDCA	g_DepthPyramidParameterSemantic	data
 0B3EFDD0	g_DepthPyramidParameterSpan	data
+0B3EFEE8	g_PreviousTilePrimaryWrapper	data
+0B3EFF10	g_PreviousTileWrappers	data
+0B3EFF30	g_PreviousTileSampledViews	data
+0B3EFFF0	g_PackedTileHistoryWrapper	data
 0B3F0030	g_IndexedTiledSampleWrappers	data
 0B3F00D0	C07FourMipLaneRoots	data
 0B3F0110	C07SingleMipLaneViews	data
@@ -270143,6 +270155,8 @@ va	name	kind
 0B3F0430	g_IndirectDiffuseLightingEffect	data
 0B3F0438	IndirectDiffuseLightingTechniqueSelector	data
 0B3F0439	IndirectDiffuseFinalGatherTechniqueSelector	data
+0B3F04D0	g_PreviousTileHistoryId	data
+0B3F04D4	g_PackedTileHistoryId	data
 0B3F04FE	IndirectDiffuseSetupArgumentSemantic	data
 0B3F05E0	g_c06GridDimensionsPacked	data
 0B3F06E0	LaserProbeGridXY	data
