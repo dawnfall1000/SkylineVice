@@ -1,0 +1,257 @@
+- id: site.create-indexed-tiled-sample-root
+  name: CreateIndexedTiledSampleRoot
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x062FEDB0"
+    id: fn.build-indirect-diffuse-lighting-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x06300961"
+  use:
+    role: Creates a 2D integer texture for one lane of the tiled lighting bank.
+    inputs: The C07 request uses a zero planner key, a single mip, format 39 and usage 88h.
+    outputs: Factory 01BC6540 returns a wrapper for the R16_UINT image. A separate call creates the writable view.
+  evidence:
+    level: static
+
+- id: site.store-indexed-tiled-sample-wrapper
+  name: StoreIndexedTiledSampleWrapper
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x062FEDB0"
+    id: fn.build-indirect-diffuse-lighting-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x063009F7"
+  use:
+    role: Publishes one lane of the sampled texture bank.
+    inputs: The factory return value in RBX and the lane index in R15.
+    outputs: Stores the wrapper in B3F0030 at eight bytes per lane.
+  evidence:
+    level: static
+
+- id: data.g-indexed-tiled-sample-wrappers
+  name: g_IndexedTiledSampleWrappers
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F0030"
+  use:
+    role: Holds the C07 texture wrappers used by tiled fragment shaders.
+    inputs: The factory stores the wrappers at 063009F7. B3EFE5C selects the current lane.
+    outputs: The child at wrapper +8 supplies the sampled record at child +28. Writable views are kept separately.
+  evidence:
+    level: static
+
+- id: site.check-indexed-tiled-sample-bank
+  name: CheckIndexedTiledSampleBank
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B6069"
+  use:
+    role: Chooses the active bank or the opaque black texture.
+    inputs: The bank gate at B3F0020, current index at B3EFE5C and selected wrapper child.
+    outputs: A zero gate or a null child selects the default. Otherwise the fragment shader reads an unsigned texture.
+  evidence:
+    level: static
+
+- id: site.read-indexed-tiled-sample-record
+  name: ReadIndexedTiledSampleRecord
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B60D7"
+  use:
+    role: Reads the selected integer texture record.
+    inputs: The active wrapper child and the packed ID at B9AAA8E.
+    outputs: The child supplies its sampled record at +28 to the context table for the tiled fragment shader.
+  evidence:
+    level: static
+
+- id: site.select-indexed-tiled-black-default
+  name: SelectIndexedTiledBlackDefault
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B60E9"
+  use:
+    role: Selects the engine default when the bank is disabled or its child is absent.
+    inputs: The opaque black texture at E769EF0.
+    outputs: The record at texture +28 supplies a float sample for the same semantic as the indexed integer image.
+  evidence:
+    level: static
+
+- id: data.g-indexed-tiled-sample-id
+  name: g_IndexedTiledSampleId
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAA8E"
+  use:
+    role: Selects the graphics slot for the indexed texture or its default.
+    inputs: Entry 39 of the semantic table supplies hash A11AE320.
+    outputs: Both branches use this packed ID for the fragment sample at USER4+E0.
+  evidence:
+    level: static
+
+- id: site.create-infinite-rr-seed-buffer
+  name: CreateInfiniteRRSeedBuffer
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.lighting
+  parent:
+    va: "0x03113D70"
+    id: fn.init-deferred-lighting-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x031140A6"
+  use:
+    role: Creates the buffer shared by the lighting compute pass and the tiled fragment stage.
+    inputs: One 16-byte element, flags 188h and selector 2Dh.
+    outputs: The result goes to CC56960. A second call creates a writable alias.
+  evidence:
+    level: static
+
+- id: site.create-infinite-rr-write-alias
+  name: CreateInfiniteRRWriteAlias
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.lighting
+  parent:
+    va: "0x03113D70"
+    id: fn.init-deferred-lighting-effect
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x031140D7"
+  use:
+    role: Creates a view covering the entire lighting buffer.
+    inputs: The root at CC56960, first element zero and the full remaining range.
+    outputs: The returned alias replaces CC56948 for the compute writer.
+  evidence:
+    level: static
+
+- id: data.g-infinite-rr-seed-root
+  name: g_InfiniteRRSeedRoot
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0CC56960"
+  use:
+    role: Stores the one-element lighting buffer.
+    inputs: The factory result stored at 031140CA.
+    outputs: The inline view at +28 supplies the fragment read. Teardown releases the alias first.
+  evidence:
+    level: static
+
+- id: data.g-infinite-rr-write-alias
+  name: g_InfiniteRRWriteAlias
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0CC56948"
+  use:
+    role: Identifies the writable view of the lighting buffer.
+    inputs: The result of the full-range alias request at 031140D7.
+    outputs: The selected compute pass writes through this view. The tiled draw consumes the same 16 bytes.
+  evidence:
+    level: static
+
+- id: site.read-infinite-rr-inline-view
+  name: ReadInfiniteRRInlineView
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0369E590"
+    id: fn.main-view-render-phase-execute-job
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x036B6179"
+  use:
+    role: Selects the fragment input after the lighting compute pass.
+    inputs: The current CC56960 root and packed ID at B9AAA90.
+    outputs: The engine reads the inline record at +28. Vulkan retains the corresponding buffer range through frame completion.
+  evidence:
+    level: static
+
+- id: data.g-infinite-rr-read-id
+  name: g_InfiniteRRReadId
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAA90"
+  use:
+    role: Selects the read slot for the one-element lighting buffer.
+    inputs: Entry 40 in the semantic table supplies hash 3697FF0A.
+    outputs: The table 1 fragment input at offset 20h reads the result through this ID.
+  evidence:
+    level: static

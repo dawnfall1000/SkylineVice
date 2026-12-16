@@ -1,0 +1,9 @@
+[
+  {
+    "va": "0x031140A6",
+    "role": "Select the owner of the seeded infiniteRR buffer and its full-range writable alias.",
+    "inputs": "The saved factory arguments describe one 16-byte element, flags 0x188 and selector 0x2D. The checked caller supplies the seed at RBP minus 0x250 and the request at RBP minus 0x230.",
+    "outputs": "The default path replays stock creation of the root at CC56960 and the alias at CC56948. A qualified native owner can retain both views over one allocation and rejoin at 031140DC. Duplicate ownership or a failed native contract stops the operation. Installation alone does not establish native allocation.",
+    "source": "crates/skylinevice-arena-host/src/sched/startup_postgroup_sites.rs"
+  }
+]
