@@ -2,6 +2,24 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## City160 frame constant writers
+
+Three more stock CPU writers account for eight Render jobs calls, now
+121 of 370. The full scan covers 3,358 of 5,116 (65.64%). The writes
+to context +20 OR bit 40 only after testing the corresponding primary
+or companion pointer. The following table lists both indexed and broadcast
+stores, including the cold joins into each final companion write.
+
+| Entry | Primary and companion writes | Pinned TLS shims |
+| --- | --- | --- |
+| 0164B890 | 0164B993, 0164B9DC, 0164BB53, 0164BB9C | 32 |
+| 065597C0 | 06559881, 065598A8, 065599A6, 06559BBB | 27 |
+| 0395AD50 | 0395ADB6, 0395ADDD, 0395AF72, 0395B199 | 29 |
+
+Each rule requires the full function, its converter range and four zero
+callback cells on both images. The similar 016478C0 also has a tail to
+01648150 at 01647A66 and remains open pending review of that path.
+
 ## City159 worker camera and cascade constants
 
 The paired scan covers 3,350 of 5,116 calls (65.48%). State & targets
