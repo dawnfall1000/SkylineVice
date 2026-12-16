@@ -966,3 +966,11 @@ The CS137 packet now seeds an unsigned component hint before first lowering when
 The normal diagnostic boot recorded the 115,200-flag clear at epoch 1321 and 139, 55, 252 and 226 caster draws. Five of six classifier stages prepared. CS123 USER2+D0 selected D9865C25 at B622 with a null BF00018 wrapper. 0643BB14..22 intersects E676600 and C2FD0A0. 0643BB28..51 selects BF00018+8 with BF032F6 bit 0 and a nonzero mask, otherwise E77D1F8 (RetailDefaultTransparentBlack2dSlot). The active branch requires a real publication. Do not silently substitute the inactive texture. The classifier withheld its range-70 output and CS137 did not run. CS2707 and PO-13 stayed omitted.
 
 The sampled presentation receipt was for 1321. Private proxy work reached 1346 before timeout. Local evidence is target/ps5-kyty-city142.log.err and target/city142-frame.png. The image shows loading art. No completed world image or provider evaluation is established.
+
+## City143 hair tile publication
+
+Row 180 owns the R8_UNORM coverage plane at shell+30 (key 00940020, ceil of each dimension divided by 16). 040B9AB3 creates it and 040B9B23 stores it. The +38 alias shares the allocation. The native bank keeps the guest wrapper null. Job 79 at 011E9820 selects range 43 through 011EA170. The value 57 selects a rotating bank. A recorded clear holds the allocation and publishes its generation for a matching classifier frame.
+
+011E9A5E and 011E9A83 feed the two ordered lists to 02AB5370. The selector checks visibility, pass bits, exclusions and draw counts. Nonempty lists still need the coverage draws and tiled resolve. 03142D58 prepares the indirect data, 03142D7A binds the alias and 03142F90 dispatches variation 7 at offset E0 on shell+20. Publication stays withheld for incomplete work. See the [canonical sites](../live-anykyty/hair143-names.tsv).
+
+At 1206 bank 1 recorded an empty clear. The classifier selected Default(TransparentBlack2d), so the active BF00018 read remains unverified. Four caster slices recorded 130, 45, 191 and 192 draws. The reveal audit had no missing inputs. CS137 selector 11 stopped at the tiled comparison sampler check. CS2707 and PO-13 remained omitted. Local evidence in target/ps5-kyty-city143.log.err and target/city143-frame.png shows loading art fading toward black. The diagnostic caster exclusion remained enabled.

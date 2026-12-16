@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Embedded blocks](tools/ida/batches/embedded137/README.md) verified six entries and refreshed eight query copies. Zword revision 128.
-- **Latest native boot** City142 recorded Job 74 and 672 caster draws. The D9865C25 image arm lacked BF00018, blocking CS123. Sampled present at 1321 still showed loading art. Caster skip 1-6423 and report-only heartbeat.
+- **Canonical IDA** [Hair coverage](docs/engine/boundary-coverage/live-anykyty/hair143-names.tsv) verified seven comments and five new names on reopen. Eight query copies refreshed. Zword revision 129.
+- **Latest native boot** City143 recorded the Job 79 empty clear and six classifier dispatches. CS137 refused comparison sampling. The sampled frame still showed loading art. Caster skip 1-6423 and report-only heartbeat.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,320/5,116 (64.89%) PE isolation on the City142 pair, 1,796 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,792 anchored entries.
+- **Coverage** 3,320/5,116 (64.89%) PE isolation on the City143 pair, 1,796 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,797 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Recover the BF00018 publication selected by CS123. Verify the CS137 type and stride changes through all reveal dispatches and the CS2707 consumer. Complete the remaining MV-14 inputs and PO-13 reconstruction. Verify the decoded +1A8 and second +1D0 paths when selected.
+- **Next** Verify comparison sampling through CS137 and the CS2707 consumer. Check the active D9865C25 branch and implement populated hair tiles. Complete remaining MV-14 inputs and PO-13 reconstruction.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City143 [Job 79 hair tile clear](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city143-hair-tile-publication)
+The 160×90 clear recorded at 1206. D9865C25 selected transparent black. All six classifier stages recorded after 558 caster draws.
+CS137 passed the type and stride checks and stopped at comparison sampling. 507 tests passed, 10 ignored. The separate device lifetime test passed.
 
 ### 2026-12-16 — City142 [Eye flag type and buffer strides](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city142-classifier-image-arm)
 - Added unsigned lowering for linked A490 and byte strides 4 and 32. 496 focused tests passed, 9 ignored. Staged gate passed. No change to PE isolation.
