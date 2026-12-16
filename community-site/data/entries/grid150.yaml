@@ -1,0 +1,178 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/grid150-names.tsv
+- id: site.select-diffuse-grid-a929-d9-ec
+  name: SelectDiffuseGridA929D9EC
+  aliases:
+    - SelectRetailDiffuseGridA929D9EC
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x0092D0E0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0092D51B"
+  use:
+    role: Selects a rotating diffuse grid for tiled lighting.
+    inputs: B3EFE5C indexes the roots at B3F01B0. B3F04A4 supplies the semantic ID.
+    outputs: The selected root’s sampled record at +28 feeds table A dword 56.
+  evidence:
+    level: static
+
+- id: site.select-diffuse-grid-a929-d9-ec-sibling
+  name: SelectDiffuseGridA929D9ECSibling
+  aliases:
+    - SelectRetailDiffuseGridA929D9ECSibling
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00937290"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x009376B1"
+  use:
+    role: Publishes the sibling binding for the diffuse grid.
+    inputs: The selected bank index and the semantic ID for A929D9EC.
+    outputs: 009376CF takes the sampled record at +28 from the indexed B3F01B0 root.
+  evidence:
+    level: static
+
+- id: site.create-tiled-buffer8311-ff80
+  name: CreateTiledBuffer8311FF80
+  aliases:
+    - CreateRetailTiledBuffer8311FF80
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x02BBFDA0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02BC008A"
+  use:
+    role: Creates the structured input for 8311FF80.
+    inputs: The count at RBX+10, a 60-byte stride, mode zero and flags 108h.
+    outputs: The factory result goes to C37AD70. Its sampled record feeds table A dword 30.
+  evidence:
+    level: static
+
+- id: site.select-probe-grid4538-d68-e
+  name: SelectProbeGrid4538D68E
+  aliases:
+    - SelectRetailProbeGrid4538D68E
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x06308CA0"
+    id: fn.dispatch-indirect-diffuse-screen-probe-passes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0630A796"
+  use:
+    role: Selects one of two probe buffers for 4538D68E.
+    inputs: The root at B3F0310 and the unsigned comparison of A90E24C with A90E248.
+    outputs: A nonzero root and a lower counter select B3F0310. Other cases select B3F0300. The pass reads the selected record at +28.
+  evidence:
+    level: static
+
+- id: site.select-primary-probe-grid4538-d68-e
+  name: SelectPrimaryProbeGrid4538D68E
+  aliases:
+    - SelectRetailPrimaryProbeGrid4538D68E
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x06308CA0"
+    id: fn.dispatch-indirect-diffuse-screen-probe-passes
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0630B339"
+  use:
+    role: Publishes the primary probe buffer for 4538D68E.
+    inputs: The primary root at B3F0300 and slot ID at B3F04C2.
+    outputs: The sampled record at +28 replaces the prior conditional selection.
+  evidence:
+    level: static
+
+- id: site.select-banked-probe-grid4538-d68-e
+  name: SelectBankedProbeGrid4538D68E
+  aliases:
+    - SelectRetailBankedProbeGrid4538D68E
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: grcore.context
+  parent:
+    va: "0x0630C720"
+    id: fn.emit-indirect-diffuse-final-gather-from-lists
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0630CA64"
+  use:
+    role: Publishes a banked probe buffer for 4538D68E.
+    inputs: The bank index at B3EFE5C and the root array at B3F02E0.
+    outputs: The selected root supplies the sampled record at +28. Later readers need the last active publication.
+  evidence:
+    level: static
+
+- id: data.g-diffuse-grid-slot-a929-d9-ec
+  name: g_DiffuseGridSlotA929D9EC
+  aliases:
+    - g_RetailDiffuseGridSlotA929D9EC
+  kind: data
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F04A4"
+  use:
+    role: Holds the slot ID for diffuse grid A929D9EC.
+    inputs: 062FE8BA stores the result of the class zero semantic lookup.
+    outputs: The slot selects a structured buffer for tiled lighting. The path at 0092C155 can clear it.
+  evidence:
+    level: static
+
+- id: data.g-probe-grid-slot4538-d68-e
+  name: g_ProbeGridSlot4538D68E
+  aliases:
+    - g_RetailProbeGridSlot4538D68E
+  kind: data
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B3F04C2"
+  use:
+    role: Holds the slot ID for probe grid 4538D68E.
+    inputs: 062FE9C4 stores the result of the class zero semantic lookup.
+    outputs: Three probe paths can publish the uniform texel buffer read at stage 1 dword 10.
+  evidence:
+    level: static

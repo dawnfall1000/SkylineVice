@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [Tiled inputs](tools/ida/batches/tile146/README.md) verified 18 addresses on reopen. Eight query copies and 13 pseudo-C functions refreshed. Zword revision 130.
-- **Latest native boot** City147 recorded CS137–154 and CS2707/2708 and presented generation 1272. The capture showed loading art. All 180 MV-14 draws were omitted. Caster skip 1-6423 and report-only heartbeat.
+- **Canonical IDA** [Diffuse grid inputs](tools/ida/batches/grid150/README.md) verified eight addresses on reopen. Eight query copies and seven pseudo-C functions refreshed. Zword revision 131.
+- **Latest native boot** City150 recorded CS2707/2708. The game watchdog fired during cold MV-14 pipeline creation at 1324. No capture before exit. Caster skip 1-6423 and report-only heartbeat.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,320/5,116 (64.89%) PE isolation on the City147 pair, 1,796 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,811 anchored entries.
+- **Coverage** 3,320/5,116 (64.89%) PE isolation on the City151 pair, 1,796 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,819 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Verify tiled lighting integer attachment state and A213/B439 sampled records. Trace A472/A747 to the indirect diffuse producers. Check populated hair tiles and PO-13.
+- **Next** Bound cold pipeline creation per batch, verify submission and track loading over 900 seconds. Resolve the last active A472/A747 writers, populated hair tiles and PO-13.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City150 [Cold graphics pipelines](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city150-cold-graphics)
+City149 and City150 ended at the game watchdog within the 900-second allowance. City150 compiled 64 pipelines in 14.36 seconds before the last progress marker.
+530 tests passed and 11 were ignored. Neither run reached the first screenshot.
 
 ### 2026-12-16 — City147 [Reveal and mask dispatches](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city147-reveal-and-mask-dispatches)
 All 18 reveal passes prepared in 8.75 seconds. CS137–154 and CS2707/2708 recorded. Generation 1272 presented. The capture showed loading art.

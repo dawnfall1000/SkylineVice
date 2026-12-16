@@ -36066,6 +36066,7 @@ va	kind	text
 0092D1BF	line_rpt	tileadjacent [a1cbdfb891df:2] | B3EFE0C low bit clear skips the packed and secondary history publications. Same test at 00937355. The 812844E6 publication precedes this test.
 0092D241	line_rpt	tilehistory [ea878388a748:9] | Use B3EFFF0 wrapper child at +8 when present, otherwise direct E769EE8. Read backing +28. Same at 009373D7.
 0092D301	line_rpt	tileadjacent [a1cbdfb891df:5] | When enabled and both bytes are one, take B3EFF80 indexed by one minus B3EFE5C. A null record selects E769EF0 primary, unlike the B3EFF30 bank.
+0092D51B	line_rpt	grid150 [013e2803d660:3] | B3F04A4 selects A472 for stage 0 dword 56 in City147 tiled lighting. B3EFE5C indexes B3F01B0 and 0092D53A reads the selected root +28.
 0092D656	line_rpt	tileadjacent [a1cbdfb891df:10] | B3F3DD4 must equal one. Nonzero B3F3E90 uses the signed B3F3E60 index into B3F45A0. Otherwise select E769EF0 primary. See also 0092AE99.
 0092E04C	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0092E0A1	line_rpt	tilehistory [ea878388a748:8] | Null previous wrapper selects B3EFEE8 child at +8 then the sampled primary at +28. Same path at 009377E6 and 036B8F25.
@@ -36206,6 +36207,7 @@ va	kind	text
 00936CF1	line_rpt	world65i [9ccd9d4e3935:4] | Dword 0BE45B6C selects qword at 0BE44D00 plus eight times index.
 00936D09	line_rpt	world65i [9ccd9d4e3935:5] | Selected wrapper plus 8 holds texture. Read its alias at plus 28h.
 00936D18	line_rpt	world65i [9ccd9d4e3935:6] | Write TLS context plus 40h plus eight times semantic shifted right two. Clear pending size after release.
+009376B1	line_rpt	grid150 [013e2803d660:4] | Shares B3F04A4 and B3F01B0 with 0092D51B. 009376CF takes the selected sampled record at +28.
 00937E7A	line_rpt	world62u [9923b47efd43:6] | Word 0BF1B028. R15W was 07DCh at the world62x primary C0 bind.
 00937E82	line_rpt	world62u [9923b47efd43:7] | Pointer at 0CD71F10. Null selects a zero record through 00937FC4.
 00937E99	line_rpt	world62u [9923b47efd43:8] | Owner +28h. world62x owner 10A160F2710 record 10A160F2770.
@@ -118237,6 +118239,7 @@ va	kind	text
 02BBFD56	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 02BBFD85	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 02BBFDB8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+02BC008A	line_rpt	grid150 [013e2803d660:2] | 014C9990 receives count from RBX+10, stride 60, mode 0 and flags 108h. 02BC009A publishes C37AD70. 00933C05 selects its +28 sampled record.
 02BC0093	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02BC00B9	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02BC01FC	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -234302,12 +234305,15 @@ va	kind	text
 06308DFC	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 06309A00	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 0630A357	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
+0630A796	line_rpt	grid150 [013e2803d660:5] | B3F04C2 selects A747 for stage 1 dword 10 in City147. B3F0310 nonzero and unsigned A90E24C below A90E248 selects that root, otherwise B3F0300. Read +28. Alternate writers exist.
 0630B084	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
+0630B339	line_rpt	grid150 [013e2803d660:6] | B3F04C2 selects B3F0300+28 directly after 0630B32D. Do not carry the conditional B3F0310 selection across this publication.
 0630B93F	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 0630C18B	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 0630C51B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0630C674	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0630C85E	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
+0630CA64	line_rpt	grid150 [013e2803d660:7] | B3F04C2 selects the sampled record at +28 of B3F02E0 indexed by B3EFE5C. A747 needs the last active writer, not a fixed cell.
 0630D1E1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0630D7D9	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 0630E858	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -360688,6 +360694,8 @@ va	kind	text
 0B3F0438	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Compute selector driving the IndirectDiffuseLighting variation table (evidence: 062FE6A2 compares the 5541FF88 technique hash before 062FE6B5 publishes; consumers 036A4102/0630D3D4 add variation x24)
 0B3F0439	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Byte indexing the IDL_FinalGather_Tiled technique (evidence: 062FE6BD compares 04A973A7 (JOAAT of IDL_FinalGather_Tiled) before 062FE6E4 publishes; 0630CDA8 and 0630CF58 read in 0630C720)
 0B3F049C	line_rpt	tileadjacent [a1cbdfb891df:4] | FC3BDE55 sampled ID read at 0092D301 and 00937497. Independent of B3F04D0 even though both use the same opposite index.
+0B3F04A4	line_rpt	grid150 [013e2803d660:8] | 062FE8A0 registers A929D9EC and 062FE8BA stores this ID. 0092C155 can also explicitly clear its selected slot.
+0B3F04C2	line_rpt	grid150 [013e2803d660:9] | 062FE9AA registers 4538D68E and 062FE9C4 stores this ID. Tiled lighting reads a uniform texel buffer. Source selection depends on the active probe pass.
 0B3F04D0	line_rpt	tilehistory [ea878388a748:4] | 812844E6 slot word at 0092D11C and 009372B2. Use id shifted right two for the sampled slot.
 0B3F04D4	line_rpt	tilehistory [ea878388a748:5] | 90E25369 slot word at 0092D248 and 009373DE. City118 B427 is a 2D float read.
 0B3F04FE	line_rpt	tiledepth [785fe519afb2:11] | Class 1 selector loaded at 06305021. City34 value 03F5h. Slot index is the ID shifted right by two.

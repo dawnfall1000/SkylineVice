@@ -1004,3 +1004,11 @@ The render thread snapshots engine inputs, shader links and scalar ring slices. 
 At 1272 MV-14 omitted 131 draws at the R32_UINT blend check, 35 for unverified light readers and 14 for missing inputs. A209 and A446 appeared in the resolved list. The four texture-bank fields no longer appeared in missing reports. A213, A472, A747 and B439 remained unresolved. The light mask alone cannot complete the lighting pass. PO-13 remained observation only.
 
 The capture at target/city147-frame.png shows loading art. The final proxy witness reached epoch 1304 before the timer. See target/ps5-kyty-city147.log.err. Both deployed community bundles matched the build, with 14,811 anchored entries, 265 reviewed and 1,620 documented installed hooks.
+
+## City150 cold graphics
+
+City149 preserves integer output bits and write masks in scene 10 while retaining the floating-point surface blend equation. The A213 and B439 readers validate both semantic IDs and the selected backing before use. At epoch 1231 the classifier, reveal and mask dispatches recorded. Lowering 144 shader pairs took 5.44 seconds. The game watchdog at 08BD3A40 ended the process before the draw report.
+
+City150 captures immutable graphics state on the renderer thread and creates cold Vulkan pipelines across six scoped workers. The first resolved draw supplied a descriptor capacity of 86 at epoch 1324. The 18 reveal packets prepared in 299 ms. The graphics queue had 145 candidates. Pipeline 32 completed after 7.40 seconds and 64 after 14.36 seconds. The last sampled heartbeat was 26 seconds after the previous frame end, with no pending GPU work on the sampled lane. The game watchdog fired before the batch joined. Local logs are target/ps5-kyty-city149.log, target/ps5-kyty-city150.log and their .err companions.
+
+The [diffuse selector map](../live-anykyty/grid150-names.tsv) links A472 to A929D9EC and A747 to 4538D68E. The latter can select B3F0310 or B3F0300, force B3F0300 or use a bank of B3F02E0. An allocation alone cannot prove the selected writer or content. The native MV-10 group still skips the screen probe sequence.

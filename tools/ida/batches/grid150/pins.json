@@ -1,0 +1,7 @@
+{
+  "pre": "242c1f85e4f65c5169dc8703232622536eb2f4c58fccae9369e1b73990184acf",
+  "post_apply": "8b1b385890b96245bf0a742a4573e4558f5d5a94bc616e0827decc9c1e8e556c",
+  "post_verify": "74bd369eb5d4aa97525d95544c46f8af90e36f6c6166077a1ab1db5517722386",
+  "backup": "G:/sv-target-workers/ida-batches/SkylineVice-grid150/retail.i64.bak-20261216-pre-grid150",
+  "same_as_trial": false
+}

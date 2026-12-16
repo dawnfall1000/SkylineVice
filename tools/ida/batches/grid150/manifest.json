@@ -1,0 +1,172 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "74fbf476cf4f0ce0f4fd47ed33599c2796f2a6cd",
+  "sources": {
+    "013e2803d660": [
+      "docs/engine/boundary-coverage/live-anykyty/grid150-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "0092D51B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9639195,
+      "stock": "0fb70d822fac0a4c8d2d872cac0a4885",
+      "requests": [
+        {
+          "name": "SelectRetailDiffuseGridA929D9EC",
+          "comment": "B3F04A4 selects A472 for stage 0 dword 56 in City147 tiled lighting. B3EFE5C indexes B3F01B0 and 0092D53A reads the selected root +28.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "013e2803d660:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "009376B1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9680561,
+      "stock": "0fb70dec8dab0a4c8d3df18aab0a4885",
+      "requests": [
+        {
+          "name": "SelectRetailDiffuseGridA929D9ECSibling",
+          "comment": "Shares B3F04A4 and B3F01B0 with 0092D51B. 009376CF takes the selected sampled record at +28.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "013e2803d660:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02BC008A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 45891722,
+      "stock": "e8019990fe4883c420488b0d0e9f8207",
+      "requests": [
+        {
+          "name": "CreateRetailTiledBuffer8311FF80",
+          "comment": "014C9990 receives count from RBX+10, stride 60, mode 0 and flags 108h. 02BC009A publishes C37AD70. 00933C05 selects its +28 sampled record.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "013e2803d660:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0630A796",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103868310,
+      "stock": "0fb70d255d0e054885c0740e8b15a43a",
+      "requests": [
+        {
+          "name": "SelectRetailProbeGrid4538D68E",
+          "comment": "B3F04C2 selects A747 for stage 1 dword 10 in City147. B3F0310 nonzero and unsigned A90E24C below A90E248 selects that root, otherwise B3F0300. Read +28. Alternate writers exist.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "013e2803d660:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0630B339",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103871289,
+      "stock": "0fb70582510e054885c0743f488b4a28",
+      "requests": [
+        {
+          "name": "SelectRetailPrimaryProbeGrid4538D68E",
+          "comment": "B3F04C2 selects B3F0300+28 directly after 0630B32D. Do not carry the conditional B3F0310 selection across this publication.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "013e2803d660:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0630CA64",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103877220,
+      "stock": "0fb70d573a0e054885c9744b488d1569",
+      "requests": [
+        {
+          "name": "SelectRetailBankedProbeGrid4538D68E",
+          "comment": "B3F04C2 selects the sampled record at +28 of B3F02E0 indexed by B3EFE5C. A747 needs the last active writer, not a fixed cell.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "013e2803d660:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F04A4",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailDiffuseGridSlotA929D9EC",
+          "comment": "062FE8A0 registers A929D9EC and 062FE8BA stores this ID. 0092C155 can also explicitly clear its selected slot.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "013e2803d660:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B3F04C2",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_RetailProbeGridSlot4538D68E",
+          "comment": "062FE9AA registers 4538D68E and 062FE9C4 stores this ID. Tiled lighting reads a uniform texel buffer. Source selection depends on the active probe pass.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "013e2803d660:9"
+          ]
+        }
+      ]
+    }
+  ]
+}
