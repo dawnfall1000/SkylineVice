@@ -1156,3 +1156,7 @@ The [rollover review](../live-anykyty/rollover-replay.md) separates native-devic
 ## City172 particle device contention
 
 Primary CS1125 and CS1126 reached 12 and 5 selections. The viewport stage cached missing-device errors for CS1127 and CS1128 over ten views. The old optional probe returned None on contention. Required particle work snapshots the handle and feature set under a short lock, lowers outside the lock and checks device identity before pipeline build. Density, tint, ripple and infinite RR also wait for required features. Optional prewarming still uses try_lock. The diagnostic caster exclusion remains active. City172 passed staging with 996 imports and the same retail PE hash.
+
+## City172 ui blend mode
+
+00513754 and 08ED75E1 call 08ED15A0. The mode and flags at HAL offsets 20C, 210, 211 and 214 are CPU state. The 9BA0 pointer test at 08ED160E returns to 08ED15B8 before the optional writes to 12228 and 123B2. All 194 bytes matched the original ELF and both PEs. The coverage rule pins the body digest and the guard window. Native UI derives blend state from HAL inputs in startup_ui_restore.rs. This accounts for a stock guard only.

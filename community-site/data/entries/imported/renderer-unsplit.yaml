@@ -49194,22 +49194,6 @@
         va: "0x08519920"
   evidence:
     level: unreviewed
-- id: site.publish-stock-device-gpu-label-base
-  name: PublishStockDeviceGpuLabelBase
-  kind: site
-  library:
-    id: grcore
-    source: link-slot
-  module: renderer-unsplit
-  parent:
-    va: "0x08517CA0"
-    id: startup.init-agc-device
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x0851A121"
-  evidence:
-    level: unreviewed
 - id: site.publish-legacy-renderer-context-descriptor-bank
   name: PublishLegacyRendererContextDescriptorBank
   kind: site
@@ -54884,22 +54868,6 @@
         va: "0x085436C2"
   evidence:
     level: unreviewed
-- id: site.renderer-call-agc-device-setup
-  name: renderer_call_agc_device_setup
-  kind: site
-  library:
-    id: grcore
-    source: link-slot
-  module: renderer-unsplit
-  parent:
-    va: "0x085434B0"
-    id: startup.renderer-initialize
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x0854399C"
-  evidence:
-    level: unreviewed
 - id: site.renderer-check-agc-device-setup-result
   name: renderer_check_agc_device_setup_result
   kind: site
@@ -59212,22 +59180,6 @@
         va: "0x08BBC850"
   evidence:
     level: unreviewed
-- id: site.select-worker-record-for-shutdown
-  name: SelectWorkerRecordForShutdown
-  kind: site
-  library:
-    id: render-workers
-    source: link-slot
-  module: renderer-unsplit
-  parent:
-    va: "0x08BBC850"
-    id: fn.stop-mode-zero-worker-bank
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x08BBC897"
-  evidence:
-    level: unreviewed
 - id: site.clear-mode-zero-worker-active-for-shutdown
   name: ClearModeZeroWorkerActiveForShutdown
   aliases:
@@ -59244,74 +59196,6 @@
     addresses:
       ps5-1.00:
         va: "0x08BBC8A5"
-  evidence:
-    level: unreviewed
-- id: site.read-mode-zero-companion-for-retirement
-  name: ReadModeZeroCompanionForRetirement
-  aliases:
-    - ReadRetailModeZeroCompanionForRetirement
-  kind: site
-  library:
-    id: render-workers
-    source: link-slot
-  module: renderer-unsplit
-  parent:
-    va: "0x08BBC850"
-    id: fn.stop-mode-zero-worker-bank
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x08BBCA15"
-  evidence:
-    level: unreviewed
-- id: site.destroy-joined-worker-companion
-  name: DestroyJoinedWorkerCompanion
-  kind: site
-  library:
-    id: render-workers
-    source: link-slot
-  module: renderer-unsplit
-  parent:
-    va: "0x08BBC850"
-    id: fn.stop-mode-zero-worker-bank
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x08BBCA1E"
-  evidence:
-    level: unreviewed
-- id: site.read-mode-zero-primary-for-retirement
-  name: ReadModeZeroPrimaryForRetirement
-  aliases:
-    - ReadRetailModeZeroPrimaryForRetirement
-  kind: site
-  library:
-    id: render-workers
-    source: link-slot
-  module: renderer-unsplit
-  parent:
-    va: "0x08BBC850"
-    id: fn.stop-mode-zero-worker-bank
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x08BBCA23"
-  evidence:
-    level: unreviewed
-- id: site.reset-joined-mode-zero-record
-  name: ResetJoinedModeZeroRecord
-  kind: site
-  library:
-    id: render-workers
-    source: link-slot
-  module: renderer-unsplit
-  parent:
-    va: "0x08BBC850"
-    id: fn.stop-mode-zero-worker-bank
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x08BBCA6C"
   evidence:
     level: unreviewed
 - id: site.clear-mode-zero-worker-context-pointers

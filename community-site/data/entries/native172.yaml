@@ -1,0 +1,214 @@
+# Evidence in live-anykyty/sf171-names.tsv and worker170-names.tsv
+- id: site.materialize-queued-scaleform-plane-backing
+  name: MaterializeQueuedScaleformPlaneBacking
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1AB30"
+    id: fn.queue-scaleform-texture-shell
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1ABCF"
+  use:
+    role: Builds the backing for a queued Scaleform texture.
+    inputs: The texture manager supplies the queued shell after its preparation callbacks.
+    outputs: The caller tests AL to decide whether to register the texture or follow cleanup.
+  evidence:
+    level: static
+
+- id: site.materialize-requested-scaleform-plane-backing
+  name: MaterializeRequestedScaleformPlaneBacking
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1AE40"
+    id: fn.ensure-scaleform-texture-materialized
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1AEDC"
+  use:
+    role: Ensures a requested Scaleform texture has backing.
+    inputs: The caller supplies the shell to the shared plane factory at 01A1AFD0.
+    outputs: AL controls the registration path. Allocation failure follows the original cleanup path.
+  evidence:
+    level: static
+
+- id: site.call-sce-agc-dcb-acquire-mem-1a1b2b7
+  name: call_sceAgcDcbAcquireMem_1a1b2b7
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.ui
+  parent:
+    va: "0x01A1AFD0"
+    id: fn.materialize-scaleform-texture-backing
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x01A1B2B7"
+  use:
+    role: Requests cache synchronization for the newly created color plane.
+    inputs: The caller checks the context, auxiliary view and cached state before requesting an acquire on the command buffer at context offset 12610h.
+    outputs: The native sync owner records the dependency and returns to 01A1B2BC on success. Completion is tracked separately.
+  evidence:
+    level: static
+
+- id: site.publish-stock-device-gpu-label-base
+  name: PublishStockDeviceGpuLabelBase
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08517CA0"
+    id: startup.init-agc-device
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0851A121"
+  use:
+    role: Publishes the stock device label allocation.
+    inputs: RAX holds the address returned to the stock device initializer.
+    outputs: The store sets the pointer at 0E3BF118 that enables stock command replay. Native device initialization bypasses this store.
+  evidence:
+    level: static
+
+- id: site.renderer-call-agc-device-setup
+  name: renderer_call_agc_device_setup
+  kind: site
+  library:
+    id: grcore
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x085434B0"
+    id: startup.renderer-initialize
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0854399C"
+  use:
+    role: Selects device initialization during renderer startup.
+    inputs: The staged call passes the copied renderer settings and title owner to the native device stage.
+    outputs: AL reports success. The native path leaves the stock GPU label pointer empty.
+  evidence:
+    level: static
+
+- id: site.select-worker-record-for-shutdown
+  name: SelectWorkerRecordForShutdown
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBC850"
+    id: fn.stop-mode-zero-worker-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BBC897"
+  use:
+    role: Selects a worker record for shutdown.
+    inputs: RCX holds the zero-based worker index.
+    outputs: The loop saves the index and selects a 64-byte record from the bank at 0E6B6530.
+  evidence:
+    level: static
+
+- id: site.read-mode-zero-companion-for-retirement
+  name: ReadModeZeroCompanionForRetirement
+  aliases:
+    - ReadRetailModeZeroCompanionForRetirement
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBC850"
+    id: fn.stop-mode-zero-worker-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BBCA15"
+  use:
+    role: Retires renderer contexts after joining a mode-zero worker.
+    inputs: R14 identifies the joined record. The saved ordinal identifies its detached native worker.
+    outputs: The native owner removes the matching worker, releases the pool lock and retires the companion before the primary.
+  evidence:
+    level: static
+
+- id: site.destroy-joined-worker-companion
+  name: DestroyJoinedWorkerCompanion
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBC850"
+    id: fn.stop-mode-zero-worker-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BBCA1E"
+  use:
+    role: Destroys the stock companion context when one exists.
+    inputs: The joined worker record holds the companion pointer at offset 30h.
+    outputs: Stock teardown proceeds to the primary. The native owner at 08BBCA15 handles both contexts.
+  evidence:
+    level: static
+
+- id: site.read-mode-zero-primary-for-retirement
+  name: ReadModeZeroPrimaryForRetirement
+  aliases:
+    - ReadRetailModeZeroPrimaryForRetirement
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBC850"
+    id: fn.stop-mode-zero-worker-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BBCA23"
+  use:
+    role: Selects the primary context for stock teardown.
+    inputs: The joined worker record holds the primary pointer at offset 28h.
+    outputs: Stock code checks the pointer before destruction. Native retirement resumes with the loop registers restored.
+  evidence:
+    level: static
+
+- id: site.reset-joined-mode-zero-record
+  name: ResetJoinedModeZeroRecord
+  kind: site
+  library:
+    id: render-workers
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x08BBC850"
+    id: fn.stop-mode-zero-worker-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x08BBCA6C"
+  use:
+    role: Prepares the joined worker record for reuse.
+    inputs: The loop reloads the worker index and count after retirement.
+    outputs: The paired store at 08BBCA7D clears both guest context pointers before iteration continues.
+  evidence:
+    level: static

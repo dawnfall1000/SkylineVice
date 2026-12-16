@@ -11,7 +11,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Canonical IDA** [Scaleform and device](tools/ida/batches/sf171/README.md) verified five sites on reopen, eight query copies and five pseudo-C bodies.
 - **Latest native boot** City171 stopped during particle lighting at epoch 1741. Required shader preparation used a nonblocking device lookup. City172 checks the replacement under load. Job 15 private copy remains unverified.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,711/5,116 (72.54%) native PE isolation on City171, 1,405 uncovered. Access 747/747, lifetime 1,612/1,612, command plumbing 687/967 and state/targets 299/371.
+- **Coverage** 3,713/5,116 (72.58%) native PE isolation on City172, 1,403 uncovered. Access 747/747, lifetime 1,612/1,612, command plumbing 687/967 and state/targets 301/371.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
 - **Next** Use the original blur registration snapshot for the private copy and verify recording, submission, HDR resolve and visible fade. Check Scaleform lifetime and mode-zero shutdown separately.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
@@ -30,6 +30,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City172 [UI blend mode](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city172-ui-blend-mode)
+Two Scaleform sites use the stock blend cache with a verified null-context exit. State and targets reached 301/371. Ten more Engine Map sites have reviewed usage notes.
 
 ### 2026-12-16 — City172 [Particle device contention](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city172-particle-device-contention)
 City171 recorded two loading captures before a named type 82 stop at 08211626. Required device reads now wait for the renderer pool. The contention regression and 98 focused host tests passed.
