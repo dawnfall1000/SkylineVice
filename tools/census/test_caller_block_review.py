@@ -6,10 +6,10 @@ import unittest
 
 if __package__:
     from . import boundary_coverage as census
-    from . import font_atlas, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
+    from . import scene_targets, font_atlas, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
 else:
     import boundary_coverage as census
-    import font_atlas, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
+    import scene_targets, font_atlas, temporary_camera, first_frame_primary, frame_compute_copies, regular_prepass, terrain_feedback
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / "target/ps5-boot-current/retail.exe"
@@ -128,8 +128,32 @@ class CallerBlockReview(unittest.TestCase):
                     self.assertFalse(owner.reviewed_sites(self.base_hash, self.stage_hash,
                                                          self.rb, mutate, self.section), hex(point))
 
+    def test_scene_constructor_paths(self):
+        sites = {0x04236D03, 0x04236D4B, 0x04237DF3, 0x04237E34}
+        check = scene_targets.reviewed_sites
+        self.assertEqual(check(self.base_hash, self.stage_hash, self.rb, self.rs, self.section), sites)
+        self.assertFalse(check("other", self.stage_hash, self.rb, self.rs, self.section))
+        stock = self.walk(self.rb, 0x04236B30, 0x0423B000, {})
+        staged = self.walk(self.rs, 0x04236B30, 0x0423B000, {})
+        self.assertTrue(sites <= stock)
+        # -1 from the quarter target constructor stops on the old call PC.
+        self.assertEqual(staged & sites, {0x04237DF3})
+        self.assertEqual(self.rs(0x04237DF3 + SHIFT, 2), bytes.fromhex("0f0b"))
+        self.assertTrue({0x04236CEF, 0x04236DAF, 0x04239FF1, 0x04236D50, 0x04236D57,
+                         0x04237DE7, 0x04237EA9, 0x0423A00B} <= staged)
+        for point in (0x04236CEF, 0x04236D12, 0x04237DE7, 0x04237DF3, 0x04237E12,
+                      0x04239FFD, 0x0423A016):
+            def mutated(start, size):
+                data = bytearray(self.rs(start, size))
+                offset = point + SHIFT - start
+                if 0 <= offset < size:
+                    data[offset] ^= 1
+                return bytes(data)
+            self.assertFalse(check(self.base_hash, self.stage_hash, self.rb, mutated, self.section), hex(point))
+
     def test_import_identity(self):
         for call, name in (
+            (0x04246CEF, "create_startup_scene_color"), (0x04247DE7, "create_startup_scene_target"),
             (0x01969390, "activate_post_primary_camera"), (0x06F74E74, "activate_post_primary_camera"),
             (0x08554264, "upload_startup_font_atlas"),
             (0x100336CB, "frame_compute_copies"), (0x100B2DA4, "terrain_vt_feedback"),

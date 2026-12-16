@@ -539,14 +539,12 @@ def main():
     w.writerow(["caller", "caller_name", "call_site", "kind", "callee", "callee_name", "callee_subsystem", "status"])
     if __package__:
         from . import (camera_transform, first_frame_primary, frame_compute_copies, frame_publication, hair_pairs,
-                       regular_access, regular_prepass, startup_curve, terrain_feedback, terrain_indirection)
+                       regular_access, regular_prepass, startup_curve, terrain_feedback, terrain_indirection,
+                       temporary_camera, font_atlas, scene_targets)
     else:
         import camera_transform, first_frame_primary, frame_compute_copies, frame_publication, hair_pairs
         import regular_access, regular_prepass, startup_curve, terrain_feedback, terrain_indirection
-    if __package__:
-        from . import temporary_camera, font_atlas
-    else:
-        import temporary_camera, font_atlas
+        import temporary_camera, font_atlas, scene_targets
     pair = base_hash, stage_hash, rb, rs, section_at
     k_installed = whole_entry_installed(camera_transform.K_ENTRY, cuts, rb, rs)
     for entry in camera_transform.reviewed_entries(*pair, k_installed):
@@ -554,6 +552,7 @@ def main():
     block_sites = {
         0x0113C130: (regular_access.reviewed_sites(*pair, whole_entry_installed(0x0023F890, cuts, rb, rs))
                      | regular_access.colorless_rebind(*pair) | regular_prepass.reviewed_sites(*pair)),
+        0x04236B30: scene_targets.reviewed_sites(*pair),
         0x01959330: temporary_camera.reviewed_sites(*pair),
         0x032FED40: font_atlas.reviewed_sites(*pair),
         0x06F64750: first_frame_primary.reviewed_sites(*pair),
