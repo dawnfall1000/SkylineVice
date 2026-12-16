@@ -8,12 +8,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Batch live1 (`integ/live1`) is merged into `main` (`7d57cd46f`); all worker branches/worktrees were merged and removed on 2026-12-15, only `main` remains. Briefs and maps: [batch-live1](docs/engine/boundary-coverage/batch-live1/).
-- **Canonical IDA** [cascade classifier slots](tools/ida/batches/tilecascade/README.md) pin 9029feb4. Verified 20 names and comments on reopen and refreshed eight query copies. Zword revision 124.
-- **Latest boot** City124 ran 110 seconds with caster stages 1-6423 skipped and report-only heartbeat. MV-08 recorded through epoch 1228. Four classifier binding failures cleared. All 180 first-batch MV-14 draws were omitted. The submitted capture at epoch 1221 showed loading art.
+- **Canonical IDA** [scene tail and opposite bank](tools/ida/batches/tiletail/README.md) pin e25a50f2. Verified 17 names and comments on reopen and refreshed eight query copies. Zword revision 125.
+- **Latest native boot** City124 ran 110 seconds with caster stages 1-6423 skipped and report-only heartbeat. MV-08 recorded through epoch 1228. Four classifier binding failures cleared. All 180 first-batch MV-14 draws were omitted. The submitted capture at epoch 1221 showed loading art.
 - **Boot:** `cd /d/SkylineVice && CARGO_TARGET_DIR=G:/sv-target-workers BOOT_SECS=900 SHOT_AT=420 SKYLINEVICE_NATIVE_POST=1 SKYLINEVICE_DIAG_SKIP_CASTER_STAGES=1-6423 SKYLINEVICE_GPU_BREADCRUMBS=1 bash tools/boot/integrate-boot.sh <prefix> "" ""`. The caster skip is diagnostic only (wind-tree caster hang, brief AJ).
-- **Coverage** 3,272/5,116 (63.96%) PE isolation on the reviewed City124 pair, 1,844 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,742 anchored entries.
+- **Coverage** 3,289/5,116 (64.29%) PE isolation on the reviewed City124 pair, 1,827 uncovered. Refresh [community data](community-site/README.md#maintainer-refresh) after staged and canonical changes, build and push to kpc/main. The Engine Map separately reports 1,620 documented installed hooks across 14,759 anchored entries.
 - **AnyKyty city** [dispatcher census](docs/engine/boundary-coverage/live-anykyty/dispatcher.md) reconciles 954 sites and briefs all 155 executing entries (66 open, 76 partial). City-ref31 showed the alternate save in 3D at 0.995 FPS over presents 5310-5359, then lost the Vulkan device at 5539. [Capture modes](tools/anykyty/README.md#reference-performance-and-capture-modes) separate gameplay, measurement and tracing.
-- **Next** Trace the last CS123 slots D124 and B619, the CS124 opposite-bank publications and the changing cube indices against the stock light remap. CS2708 depends on CS2707, blocked by the missing 754943FC shadow reveal. Continue A446 and F8, CS131 slice 3 and PO-13 working tuple recovery. Batch uncovered producers before another boot.
+- **Next** Capture D124, B619, D125 and the opposite bank at the original classifier dispatches through AnyKyTy. Plain stock Kyty timed out before the probes. Resolve CS124 cube remapping, CS2707 shadow reveal 754943FC, A446 and F8, CS131 slice 3 and the PO-13 working tuple. Batch native changes before another integrated run.
 - **Further work** [AU](docs/engine/boundary-coverage/batch-live1/AU-post-outer-records-native.md) outer records, PO-27 row 196 exposure, RT kinds 9/12/19 and the AJ wind-tree caster hang.
 - **Kanban:** board `native-renderer` (idle during batch live1).
 
@@ -30,6 +30,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-16 — City125 [caller coverage](docs/design/renderer-coverage.md#city125-review-of-existing-caller-blocks) and [scene tail](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city125-scene-tail-order)
+- Verified 17 more isolated calls in the same staged image. Coverage reached 64.29%. All 53 focused census tests and seven probe reader tests passed.
+- Both classifier probes installed in stock Kyty. Neither fired before the 100-second timeout. City124 remains the latest native result.
+- Published 17 new reviewed Engine Map entries. Both public bundle hashes matched the build, with 14,759 anchors and 1,620 documented installed hooks.
 
 ### 2026-12-16 — City124 [classifier samples](docs/engine/boundary-coverage/batch-live1/R-classifier-light-inputs.md#city124-classifier-samples)
 - Added gated scene 19 depth, the full cascade mask and the clear pass's explicit empty D122. Passed 362 focused tests with eight ignored.
