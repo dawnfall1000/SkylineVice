@@ -26,7 +26,7 @@
 //! engine's own pause bracket (`lock inc/dec [0E0E75CC]`, as its effect and
 //! geometry initializers do) until the clock moves again, bounded by
 //! `PAUSE_LIMIT`; the per-thread 300 s check stays armed. Diagnostic use only.
-//! The witness runs on its own thread; the frame path does one relaxed store.
+//! The witness runs on its own thread; the frame path publishes only counters.
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -47,6 +47,28 @@ const PAUSE_LIMIT: Duration = Duration::from_secs(120);
 const REPORT_EVERY: Duration = Duration::from_secs(5);
 
 static STARTED: OnceLock<()> = OnceLock::new();
+static WORLD: OnceLock<WorldProgress> = OnceLock::new();
+
+/// Last epoch to reach each CPU boundary. These are independent observations,
+/// not a GPU completion guarantee. A zero indicates no observation.
+#[derive(Default, Debug)]
+pub(crate) struct WorldProgress {
+    pub begin: AtomicU64,
+    pub timing_done: AtomicU64,
+    pub submit_enter: AtomicU64,
+    pub submit_return: AtomicU64,
+    pub receipt: AtomicU64,
+    pub pacing_done: AtomicU64,
+    pub advanced: AtomicU64,
+    pub tail_enter: AtomicU64,
+    pub tail_ok: AtomicU64,
+}
+
+pub(crate) fn mark(epoch: u64, field: fn(&WorldProgress) -> &AtomicU64) {
+    if let Some(progress) = WORLD.get() {
+        field(progress).store(epoch, Ordering::Relaxed);
+    }
+}
 static LAST_EPOCH: AtomicU64 = AtomicU64::new(0);
 static LAST_THREAD: AtomicU32 = AtomicU32::new(0);
 
@@ -81,6 +103,7 @@ pub(crate) fn note_frame_end(image: *mut u8, epoch: u64) {
             std::env::var("SKYLINEVICE_HEARTBEAT_PAUSE").ok().as_deref(),
         );
         if let Some(config) = config {
+            WORLD.get_or_init(WorldProgress::default);
             let image = image as usize;
             let spawned = std::thread::Builder::new()
                 .name("sv-heartbeat".into())
@@ -166,6 +189,12 @@ fn watch(image: usize, config: Config) {
                     LAST_THREAD.load(Ordering::Relaxed),
                     pause.load(Ordering::Relaxed)
                 );
+                // Never wait on a renderer lock or issue a driver call here.
+                if let Some(progress) = WORLD.get() {
+                    eprintln!("SkylineVice heartbeat witness: CPU epochs {progress:?}");
+                }
+                eprintln!("SkylineVice heartbeat witness: commands {}", sv_frame::startup_frame_commands::heartbeat_snapshot());
+                eprintln!("SkylineVice heartbeat witness: ledger {}", sv_frame::startup_frame_completion::heartbeat_snapshot());
                 if first && !tracker.dumped {
                     tracker.dumped = true;
                     match write_dump() {

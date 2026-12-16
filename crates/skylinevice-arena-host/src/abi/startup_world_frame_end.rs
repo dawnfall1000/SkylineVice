@@ -23,6 +23,7 @@
 //! lease the begin's clear is presented and the frame is logged by name every time.
 use super::frame_end_deferred::{DeferredReleases, stamp_ring_is_native};
 use super::regular_present_tail::RegularPresentTail;
+use crate::startup_heartbeat_witness::mark as mark_world;
 use super::{RegularPrimaryWrite, RegularTimingDone, finish_no_pair_timing};
 use crate::startup_frame_admission::{FrameAdmission, current as admission_marker};
 use crate::startup_frame_end_timing::{TickScale, calculate_worker_interval};
@@ -95,6 +96,7 @@ pub(crate) unsafe fn begin_world_frame_primary(_image: *mut u8) -> Result<bool> 
         let output = context.primary_output.as_ref().context("missing Vulkan output owner")?;
         let frame = context.first_frame.as_mut().context("missing world frame recording owner")?;
         let key = frame.commands.active().context("world frame begin has no active recording")?.key();
+        mark_world(u64::from(key.epoch()), |w| &w.begin);
         ensure!(
             frame.owner == owner
                 && frame.primary.is_none()
@@ -438,6 +440,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_world_frame(
         presented_generation = u64::from(key.epoch());
         // 6. No-pair frame timing, then the written (or cleared) primary.
         let timing = unsafe { finish_no_pair_timing(image, key, second, tick)? };
+        mark_world(presented_generation, |w| &w.timing_done);
         let (route, receipt, releases, tail) = unsafe { finish_world_primary(image, timing)? };
         receipt.trace();
         if route == WorldPresentRoute::ClearedOnly {
@@ -472,7 +475,12 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_world_frame(
                     .s("route", route_name);
             });
             sv_core::svtrace::on_flip();
-            crate::startup_guard_log::effect_bridge("world post-present CPU tail", || unsafe { tail.complete(image, releases) })
+            mark_world(presented_generation, |w| &w.tail_enter);
+            let done = crate::startup_guard_log::effect_bridge("world post-present CPU tail", || unsafe { tail.complete(image, releases) });
+            if done {
+                mark_world(presented_generation, |w| &w.tail_ok);
+            }
+            done
         }
         FinishDisposition::Refused => false,
         FinishDisposition::AbortUnsubmitted => {
@@ -550,7 +558,10 @@ unsafe fn finish_world_primary(
         )?;
         frame.regular_output_backing = backing;
         let capture = frame.frame_capture.take();
+        let epoch = u64::from(key.epoch());
+        mark_world(epoch, |w| &w.submit_enter);
         let output_generation = frame.submit_selected_primary(image, true);
+        mark_world(epoch, |w| &w.submit_return);
         if let Some(capture) = capture
             && let Some((_, receipt)) = frame.submission.as_ref()
             && receipt.submitted().key() == key
@@ -562,6 +573,7 @@ unsafe fn finish_world_primary(
         frame.world_frame = None;
         let (_, receipt) = frame.submission.as_ref().context("missing world frame presentation receipt")?;
         let receipt = RegularPresentReceipt::read(receipt, output_generation, image_index)?;
+        mark_world(epoch, |w| &w.receipt);
         unsafe {
             pacing.after_present(image, |rate, us, hz| {
                 let (output, _) = frame.submission.as_ref().context("missing primary receipt")?;
@@ -578,7 +590,9 @@ unsafe fn finish_world_primary(
                 result
             })?;
         }
+        mark_world(epoch, |w| &w.pacing_done);
         let releases = unsafe { frame.advance_presented_frame(image)? };
+        mark_world(epoch, |w| &w.advanced);
         Ok((route, receipt, releases, tail))
     })
 }

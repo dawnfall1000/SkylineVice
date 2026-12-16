@@ -11,6 +11,9 @@ use crate::startup_recording_labels::{BANKS as SLOT_COUNT, RecordingLabels};
 
 mod c3;
 pub use c3::C3Slice;
+mod heartbeat;
+pub use heartbeat::heartbeat_snapshot;
+use heartbeat::Milestone;
 
 static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
 
@@ -295,6 +298,7 @@ impl FrameCommands {
             graphics_queue != vk::Queue::null(),
             "missing frame graphics queue"
         );
+        heartbeat::configure();
         let owner = NEXT_OWNER
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .map_err(|_| anyhow::anyhow!("frame command owner IDs exhausted"))?;
@@ -564,10 +568,12 @@ impl FrameCommands {
         let slot = &mut self.slots[frame.slot];
         ensure!(slot.issued == frame.generation && slot.segment_pending,
             "unknown frame segment");
+        heartbeat::note(Milestone::ResumeWait, frame);
         unsafe {
             self.device.wait_for_fences(&[slot.fence], true, timeout_ns)
                 .context("wait for accepted graphics command prefix")?;
         }
+        heartbeat::note(Milestone::ResumeFence, frame);
         slot.segment_pending = false;
         let begin = vk::CommandBufferBeginInfo::default()
             .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
@@ -590,6 +596,7 @@ impl FrameCommands {
         self.active = Some(RecordingFrame { key: frame, command: slot.command });
         open_breadcrumb(frame, slot.command);
         open_recording(frame);
+        heartbeat::note(Milestone::Resumed, frame);
         Ok(())
     }
 
@@ -694,6 +701,7 @@ impl FrameCommands {
         &mut self, frame: FrameGeneration, mut sync: vk::SubmitInfo<'_>, segment: bool,
         completion: Option<GpuStamp>,
     ) -> Result<()> {
+        heartbeat::note(if segment { Milestone::SegmentEnter } else { Milestone::FinalEnter }, frame);
         let recording = self.require_active(frame)?;
         ensure!(sync.command_buffer_count == 0, "frame submit accepts synchronization only");
         // Opt-in GPU timestamps: report the earlier frames that have completed.
@@ -738,6 +746,7 @@ impl FrameCommands {
                         self.device.queue_submit(self.graphics_queue, &[sync, signal], slot.fence)
                     }
                 }
+                .inspect(|_| heartbeat::note(if segment { Milestone::SegmentAccepted } else { Milestone::FinalAccepted }, frame))
                 .inspect_err(|e| sv_vkcore::vk_diag::note_result(*e))
                 .context("submit frame command buffer")
             })()
@@ -841,6 +850,10 @@ impl FrameCommands {
         let Some(generation) = slot.pending else {
             return Ok(true);
         };
+        let frame = FrameGeneration { owner: self.owner, epoch: 0, slot: index, generation };
+        if timeout.is_some() {
+            heartbeat::note(Milestone::RetireWait, frame);
+        }
         let complete = match timeout {
             Some(ns) => match unsafe { self.device.wait_for_fences(&[slot.fence], true, ns) } {
                 Ok(()) => true,
@@ -855,14 +868,13 @@ impl FrameCommands {
                 .context("poll frame completion")?,
         };
         if complete {
+            heartbeat::note(Milestone::RetireFence, frame);
             slot.completed = generation;
             slot.pending = None;
             slot.clear_retained();
             slot.c3.retire();
-            record_state(
-                FrameGeneration { owner: self.owner, epoch: 0, slot: index, generation },
-                SubmissionState::Released,
-            );
+            record_state(frame, SubmissionState::Released);
+            heartbeat::note(Milestone::Released, frame);
         }
         Ok(complete)
     }

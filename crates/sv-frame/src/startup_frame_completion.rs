@@ -391,6 +391,59 @@ impl CompletionLedger {
 
 static LEDGER: Mutex<Option<CompletionLedger>> = Mutex::new(None);
 
+struct LaneSnapshot {
+    issued: u64,
+    completed: u64,
+    pending_gpu: usize,
+    first: Option<u64>,
+    last: Option<u64>,
+    retained: usize,
+    poisoned: bool,
+}
+
+impl Lane {
+    fn snapshot(&self) -> Option<LaneSnapshot> {
+        (self.issued != 0 || self.poisoned).then(|| LaneSnapshot {
+            issued: self.issued,
+            completed: self.completed(),
+            pending_gpu: self.gpu.len(),
+            first: self.gpu.front().copied(),
+            last: self.gpu.back().copied(),
+            retained: self.retained.len(),
+            poisoned: self.poisoned,
+        })
+    }
+}
+
+fn describe_lanes(lanes: [Option<LaneSnapshot>; LANES]) -> String {
+    use std::fmt::Write;
+    let mut text = String::from("ledger=cached");
+    for (index, lane) in lanes.into_iter().enumerate() {
+        let Some(lane) = lane else { continue };
+        let _ = write!(
+            text,
+            " [lane={index} issued={} completed={} pending_gpu={} first={:?} last={:?} retained={} poisoned={}]",
+            lane.issued, lane.completed, lane.pending_gpu, lane.first, lane.last, lane.retained, lane.poisoned
+        );
+    }
+    text
+}
+
+/// Watchdog witness. Copy only cached counters under the lock, without polling
+/// timelines or touching owners. GPU signals may have advanced since refresh.
+pub fn heartbeat_snapshot() -> String {
+    use std::sync::TryLockError;
+    let lanes = match LEDGER.try_lock() {
+        Ok(guard) => guard.as_ref().map(|ledger| ledger.lanes.each_ref().map(Lane::snapshot)),
+        Err(TryLockError::WouldBlock) => return "ledger=busy".into(),
+        Err(TryLockError::Poisoned(error)) => {
+            drop(error);
+            return "ledger=poisoned".into();
+        }
+    };
+    lanes.map_or_else(|| "ledger=uninstalled".into(), describe_lanes)
+}
+
 thread_local! {
     static LEDGER_HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -816,6 +869,32 @@ pub unsafe fn frame_display_reset(image: *const u8) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn heartbeat_snapshot_distinguishes_pending_and_empty_lanes() {
+        let mut ledger = CompletionLedger::default();
+        let snapshot = |ledger: &CompletionLedger| describe_lanes(ledger.lanes.each_ref().map(Lane::snapshot));
+        assert_eq!(snapshot(&ledger), "ledger=cached");
+        ledger.issue_empty(2, 1).unwrap();
+        let first = ledger.issue_fake(2);
+        ledger.issue_empty(2, 3).unwrap();
+        ledger.issue_fake(2);
+        ledger.retain(first, Arc::new(1u8)).unwrap();
+        ledger.fake_signal[2] = 4;
+        // The fake signal has advanced, but the witness must leave retirement to refresh.
+        assert_eq!(
+            snapshot(&ledger),
+            "ledger=cached [lane=2 issued=4 completed=1 pending_gpu=2 first=Some(2) last=Some(4) retained=1 poisoned=false]"
+        );
+        ledger.refresh().unwrap();
+        ledger.fail_gpu(join(3, 1));
+        assert_eq!(
+            snapshot(&ledger),
+            "ledger=cached [lane=2 issued=4 completed=4 pending_gpu=0 first=None last=None retained=0 poisoned=false] \
+             [lane=3 issued=0 completed=0 pending_gpu=0 first=None last=None retained=0 poisoned=true]"
+        );
+        ledger.take_graveyard().bury();
+    }
 
     #[test]
     fn stock_gate_and_encoding() {

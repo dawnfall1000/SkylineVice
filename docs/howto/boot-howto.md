@@ -106,7 +106,7 @@ Logs: `target/<prefix>-gate.txt`, `target/<prefix>-plan.log`, `target/<prefix>-r
 | `SKYLINEVICE_WINDOW=windowed\|borderless` | Windowed (decorated, resizable; the title renders offscreen at its extent and the frame is blitted to the window with aspect-preserving letterbox) or the old full-extent borderless path. `boot-only.sh` sets `windowed`. |
 | `SKYLINEVICE_WINDOW_SIZE=WxH` | Window size override. Default: largest 16:9 rectangle with each side at most half the work area. |
 | `SKYLINEVICE_STDERR_RELAY=0` | Disable the stderr relay (`abi/startup_stderr_relay.rs`): by default stderr goes into a pipe drained in memory (cap 256 MiB, drops reported in-band) so a slow console cannot stall the frame-end clock and trip the title's 30 s watchdog (`0847C55A`). |
-| `SKYLINEVICE_HEARTBEAT_WITNESS=<seconds>` | Off by default (12 s if set empty-valued). If the frame-end clock `0E0E75D0` has not advanced for that long, log the last native frame end and write one minidump with all thread stacks. `SKYLINEVICE_HEARTBEAT_DUMP_DIR` selects the directory. |
+| `SKYLINEVICE_HEARTBEAT_WITNESS=<seconds>` | Off by default (12 s if set empty-valued). If the frame-end clock `0E0E75D0` has not advanced for that long, log the last native frame end, world CPU epochs, frame command milestones and cached completion ledger and write one minidump with all thread stacks. `SKYLINEVICE_HEARTBEAT_DUMP_DIR` selects the directory. |
 | `SKYLINEVICE_DEBUG_VIEW=scene` | Diagnostic only. Blit the raw BF1A3A0 scene colour onto the primary before presentation. The window and title PNG show the result without tone mapping. Check the log for `debug view scene` and the matching PNG submission. An absent, untracked or unsupported source leaves the primary unchanged. This bypasses normal composition and cannot verify gameplay presentation. Unset the variable for the normal path. |
 | `SKYLINEVICE_CAPTURE_TITLE_PNG`, `_TRIGGER_FILE` | Title-extent frame capture (`SHOT_AT` seconds after the script starts). Both must be fresh absolute paths. The frame thread only waits for the frame fence; readback, encoding and the file write run on the `sv-title-png` thread, so the `saved title PNG` line can follow the `recorded` line by a second or two and a capture in the last moments of a boot may be lost. |
 | `SKYLINEVICE_NULL_SINK`, `SKYLINEVICE_AGC_SINK` | Discovery only, see [discovery boots](discovery-boots.md). |
@@ -132,3 +132,27 @@ City15 retired scenes 0 and 1 together at epochs 1514 and 1515. Two interrupted 
 Set `SKYLINEVICE_CAPTURE_TITLE_PNG_COUNT=4` before boot for four independent requests. The default is one. The renderer accepts 1 through 16 and requires all trigger and output paths to be absent on startup. Use a fresh run prefix. With prefix city19, the first trigger is `target/city19-frame.trigger` and the next is `target/city19-frame.2.trigger`. Each subsequent number precedes the final extension, including on the PNG. The launcher's SHOT_AT timer still creates only the first trigger.
 
 Create each trigger with a short printable ASCII label after the desired checkpoint. Each request is claimed once in numerical order, including failed attempts. Wait for the saved PNG message and match its submission epoch with the world presentation trace. Keep captures local.
+
+### Reading a stalled world frame
+
+Set `SKYLINEVICE_HEARTBEAT_WITNESS=6` and point
+`SKYLINEVICE_HEARTBEAT_DUMP_DIR` at an existing local directory for the
+run. Leave `SKYLINEVICE_HEARTBEAT_PAUSE` off to preserve the normal timeout.
+Keep the matching arena DLL and PDB with the dump for local stack decoding.
+The one-time world present log only identifies the first present per route.
+
+* Compare the last heartbeat epoch with the world CPU epochs. A submit
+  return includes error returns. A receipt requires a validated present.
+  A successful CPU tail follows pacing, advance and deferred releases.
+  A zero means the witness has not observed that boundary.
+* Command records show event order followed by owner, slot and generation.
+  A segment reuses the frame key. Compare event order for repeated segments.
+  Queue acceptance, fence completion and slot release are distinct. A busy
+  snapshot or lost events limit what can be inferred.
+* The completion ledger reports the cached counter frontier by lane.
+  GPU counters can be ahead of that cache. The witness never refreshes
+  timelines or releases owners. A busy ledger is not evidence of GPU delay.
+
+The three samples are independent. Compare repeated reports with thread
+stacks before attributing the stall to a specific wait. Minidumps may contain
+private process data and stay local.
