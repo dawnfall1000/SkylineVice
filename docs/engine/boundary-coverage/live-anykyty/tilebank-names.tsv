@@ -1,0 +1,14 @@
+va	name	kind	comment
+06300961	CreateIndexedTiledSampleRoot	code	C07 zero-key root factory 01BC6540, format 39 R16_UINT, single mip 2D and flags 88h. Writable view 063009D9 is separate from the sampled primary.
+063009F7	StoreIndexedTiledSampleWrapper	code	Store the C07 factory wrapper into B3F0030 indexed by R15. MainView reads the active lane at 036B6080.
+0B3F0030	g_IndexedTiledSampleWrappers	data	Array of C07 R16_UINT wrappers. 036B6073 uses B3EFE5C for the active index. The adjacent writable views begin at B3F0040.
+036B6069	CheckIndexedTiledSampleBank	code	Test qword B3F0020. Zero selects the direct opaque black texture. Otherwise B3F0030[B3EFE5C] supplies the wrapper, with the same default if its child is null.
+036B60D7	ReadIndexedTiledSampleRecord	code	Load the selected child +28 for A11AE320. When 0023F890 runs first, 036B60BD reloads the bank index. Fragment USER4+E0 needs an unsigned sample on this path.
+036B60E9	SelectIndexedTiledBlackDefault	code	The disabled bank and null child arms read E769EF0 then texture +28. This default is a float sample, distinct from the indexed R16_UINT image.
+0B9AAA8E	g_IndexedTiledSampleId	data	0252BFE3 table index 39, A11AE320 at 09E1B16C. Both branches at 036B60CB and 036B60DD test this ID before binding B780.
+031140A6	CreateInfiniteRRSeedBuffer	code	025D58D0 creates one 16-byte element, flags 188h and selector 2Dh. The result at CC56960 backs both the inline read and writable alias.
+031140D7	CreateInfiniteRRWriteAlias	code	0135DB40 receives the root and a full-span request starting at element zero. The result replaces CC56948 for the infiniteRR compute path.
+0CC56960	g_InfiniteRRSeedRoot	data	Stored at 031140CA. 036B612F and 036B6166 select the inline +28 view for 3697FF0A. Teardown reads this root at 0330C70E after the alias.
+0CC56948	g_InfiniteRRWriteAlias	data	Stored at 031140E3. The 062F8412 and 062F85BA write paths use this alias over CC56960. Teardown loads the alias at 0330C6E7.
+036B6179	ReadInfiniteRRInlineView	code	Use CC56960 root +28 for the read selected by B9AAA90. Native MV-14 consumes the same 16 bytes as the MV-08 write, after its barrier.
+0B9AAA90	g_InfiniteRRReadId	data	0252BFE3 table index 40, hash 3697FF0A at 09E1B170. 036B616D tests the word before selecting the A1588 read at table 1 offset 20h.
