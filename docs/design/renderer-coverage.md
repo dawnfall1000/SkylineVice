@@ -2,6 +2,21 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## City125 review of existing caller blocks
+
+The City124 converted and staged images remained unchanged. The census now verifies 17 additional direct calls against the same 5,116-site inventory. The count of caller block cuts rose from 35 to 52, bringing isolation to 3,289/5,116 (64.29%). These are newly verified routes through existing owners. No new GPU completion follows from the count.
+
+| Caller | Sites | Evidence and limits |
+|---|---:|---|
+| 06F64750 first scheduler callback | 6 | [Primary and camera](../../tools/census/first_frame_primary.py). Three target calls, worker defaults and the mode switch are inside replaced spans. The camera call at 06F64D78 targets an inline bridge in .elf0. The second camera call and scheduler tail remain in place. |
+| 0318C870 initial frame | 1 | [Queued copies](../../tools/census/frame_compute_copies.py). The count test and converter TLS load precede the handoff. The native copy owner rejoins at 0318D894. City124 reported a 144-byte entry on both buffers. |
+| 0113C130 regular UI | 3 | [Mode 15 prepass](../../tools/census/regular_prepass.py). The native rectangle replaces the input setup, transient vertex reservation and draw. City124 selected pass 26h with drawing enabled. The earlier clear behind a trap remains uncovered. |
+| 0354A0F0 terrain | 7 | [Feedback](../../tools/census/terrain_feedback.py). Three compute sites, the clear and three cold rollover sites lose their incoming paths. City124 logged the empty request path. Page rendering still has a named refusal and earns no credit. |
+
+Run `py -3.12 -B -m unittest tools.census.test_caller_block_review` with the local pair, Capstone and pefile. This [review](../../tools/census/test_caller_block_review.py) checks the imported owners and walks both outcomes of direct branches from each caller. It compares an isolated replacement in the converted image with the actual staged control flow. This prevents a different trap in the same function from supplying the proof. Calls are assumed to return to the next instruction. An unresolved jump fails the review. The live census also requires both image pins and the reviewed code windows.
+
+The MainView dispatcher registers 0369E580 and 0369E590 to the same native owner, but observation mode can still run the original body. Neither the registration nor the trap at 038389B7 in the post chain earns blanket coverage of the original bodies.
+
 ## Compare staged builds
 
 Run `py -3.12 -B tools/census/boundary_delta.py target/city21b-coverage/edges.tsv target/city22-coverage/edges.tsv --top 10` with the two saved inventories.

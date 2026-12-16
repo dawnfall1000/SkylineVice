@@ -1,0 +1,5 @@
+# Stock Kyty only. Each site starts a seven-byte mov byte [rbx+12124h],1.
+# RBX is copied into RDI before the dispatch. IDs are checked by classifier_slots.py.
+# D124 is a physical slot sample. Read failures must remain distinct from zeros.
+tile123 main:0643BDD9 limit=32 when=always ctx=rbx owner=u64[0x90BE846A8] gate=u8[u64[0x90BE846A8]+0x10e] id619=u16[u64[0x90BE846A8]+0x9a] id125=u16[u64[0x90BE846A8]+0x9c] id122=u16[u64[0x90BE846A8]+0x7e] id623=u16[0x90B9AAA62] id624=u16[0x90B9AAA5C] id627=u16[0x90B9AAA5E] tail=u64[u64[u64[0x90BF1A4C0]+8]+0x28] B619=u64[rbx+0x1398] A623=u64[rbx+0x13b8] A624=u64[rbx+0x13c0] B627=u64[rbx+0x13d8] D122=u64[rbx+0x3d90] D124=u64[rbx+0x3da0] D125=u64[rbx+0x3da8]
+tile124 main:0643C53D limit=32 when=always ctx=rbx owner=u64[0x90BE846A8] gate=u8[u64[0x90BE846A8]+0x10e] id619=u16[u64[0x90BE846A8]+0x9a] id125=u16[u64[0x90BE846A8]+0x9c] id122=u16[u64[0x90BE846A8]+0x7e] id623=u16[0x90B9AAA62] id624=u16[0x90B9AAA5C] id627=u16[0x90B9AAA5E] tail=u64[u64[u64[0x90BF1A4C0]+8]+0x28] B619=u64[rbx+0x1398] A623=u64[rbx+0x13b8] A624=u64[rbx+0x13c0] B627=u64[rbx+0x13d8] D122=u64[rbx+0x3d90] D124=u64[rbx+0x3da0] D125=u64[rbx+0x3da8]
