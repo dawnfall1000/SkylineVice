@@ -2809,19 +2809,6 @@
         va: "0x011E7AB8"
   evidence:
     level: unreviewed
-- id: fn.billboard-depth-render-phase-job79
-  name: BillboardDepthRenderPhase_Job79
-  kind: function
-  library:
-    id: null
-    source: none
-  module: renderer-unsplit
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x011E9820"
-  evidence:
-    level: unreviewed
 - id: site.begin-nonempty-hair-extent-recording
   name: BeginNonemptyHairExtentRecording
   kind: site
@@ -2863,7 +2850,7 @@
   module: renderer-unsplit
   parent:
     va: "0x011EA170"
-    id: null
+    id: fn.prepare-hair-tile-coverage-attachment
   locate:
     addresses:
       ps5-1.00:
@@ -35833,22 +35820,6 @@
     addresses:
       ps5-1.00:
         va: "0x0643B92C"
-  evidence:
-    level: unreviewed
-- id: site.read-hair-tile-extent-backing-for-binding
-  name: ReadHairTileExtentBackingForBinding
-  kind: site
-  library:
-    id: game-renderer
-    source: link-slot
-  module: renderer-unsplit
-  parent:
-    va: "0x0643B3A0"
-    id: fn.dispatch-cascade-shadow-classifier-light-bounds
-  locate:
-    addresses:
-      ps5-1.00:
-        va: "0x0643BB28"
   evidence:
     level: unreviewed
 - id: fn.dispatch-shadow-reveal-tiles

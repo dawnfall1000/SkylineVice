@@ -1,0 +1,135 @@
+# Source: docs/engine/boundary-coverage/live-anykyty/hair143-names.tsv
+- id: fn.draw-selected-hair-rectangles
+  name: DrawSelectedHairRectangles
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.scene
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x02AB5370"
+  use:
+    role: Selects and draws hair rectangles in list order.
+    inputs: The view mask, pass index, u16 list at E6765A8 and records at E676588.
+    outputs: Each selected record issues one rectangle batch or repeats it according to byte +DB.
+  evidence:
+    level: static
+
+- id: fn.billboard-depth-render-phase-job79
+  name: BillboardDepthRenderPhase_Job79
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.scene
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011E9820"
+  use:
+    role: Selects the hair coverage path for Job 79.
+    inputs: The visible hair mask, the view mask and BF032F6 bit 0.
+    outputs: The active path runs two rectangle passes and a tile resolve. The inactive path prepares the empty tile plane.
+  evidence:
+    level: static
+
+- id: fn.prepare-hair-tile-coverage-attachment
+  name: PrepareHairTileCoverageAttachment
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.scene
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x011EA170"
+  use:
+    role: Prepares the hair tile coverage attachment.
+    inputs: The extent bank at BEFFFE8 and its +30 root.
+    outputs: Selects the R8 tile plane as the only color attachment for preparation.
+  evidence:
+    level: static
+
+- id: fn.resolve-hair-coverage-tiles
+  name: ResolveHairCoverageTiles
+  kind: function
+  library:
+    id: null
+    source: none
+  module: render.scene
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03141710"
+  use:
+    role: Resolves the hair buffers and tile coverage.
+    inputs: The per-thread constants, hair bank and its mode byte at +7C.
+    outputs: Tiled mode sets up indirect work and writes the +30 image through the +38 alias.
+  evidence:
+    level: static
+
+- id: site.dispatch-indirect-hair-tile-resolve
+  name: DispatchIndirectHairTileResolve
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.scene
+  parent:
+    va: "0x03141710"
+    id: fn.resolve-hair-coverage-tiles
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x03142F90"
+  use:
+    role: Dispatches the tiled hair resolve indirectly.
+    inputs: Variation 7 and indirect arguments at offset E0 of the +20 buffer.
+    outputs: Populates coverage used by the cascade classifier.
+  evidence:
+    level: static
+
+- id: site.publish-hair-tile-coverage-root
+  name: PublishHairTileCoverageRoot
+  kind: site
+  library:
+    id: null
+    source: none
+  module: render.scene
+  parent:
+    va: "0x040B98F0"
+    id: fn.build-hair-extent-resource-bank
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x040B9B23"
+  use:
+    role: Publishes the hair coverage root.
+    inputs: The render extent rounded up to 16-pixel tiles and a zero clear value.
+    outputs: The bank stores the R8 image at +30 with a separate storage alias at +38.
+  evidence:
+    level: static
+
+- id: site.read-hair-tile-extent-backing-for-binding
+  name: ReadHairTileExtentBackingForBinding
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: render.scene
+  parent:
+    va: "0x0643B3A0"
+    id: fn.dispatch-cascade-shadow-classifier-light-bounds
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0643BB28"
+  use:
+    role: Selects the hair coverage texture for CS123.
+    inputs: The mask intersection and BF032F6 bit 0.
+    outputs: The active path samples the +30 plane. The other path selects transparent black.
+  evidence:
+    level: static

@@ -5719,7 +5719,7 @@
   module: not-renderer
   parent:
     va: "0x02AB5370"
-    id: null
+    id: fn.draw-selected-hair-rectangles
   locate:
     addresses:
       ps5-1.00:
