@@ -36012,6 +36012,9 @@ va	kind	text
 009285FF	line_rpt	feedbackviews [2fed3fb5a4a2:6] | Wrapper +8 is zero. Clears EAX and rejoins 0092844E for semantic 38DC0F51. City105 selected this empty B193 input on 19 tiled draws. GPU consumption remains unverified.
 00928A80	line_rpt	sceneinputs [310adea18957:2] | Reads B9AAA52 for E6E82359. B9AAE58 indexes wrapper pointers at B9AACD0. The child +28h record supplies B493 in tiled lighting.
 00928ACF	line_rpt	sceneinputs [310adea18957:3] | Reads B9AAA56 for F6EA1860. Nonzero B9AAEA4 selects B9AACB0 indexed by B9AAE58. Otherwise the source is B9AAC10. Child +28h supplies B494.
+00928B6A	line_rpt	tilephase [880baa0014c2:7] | Require C16711A equal to one and bit zero of BE7780C. Otherwise leave both existing samples untouched. The two words are checked independently.
+00928B84	line_rpt	tilephase [880baa0014c2:8] | 3DC9802E at USER2+9E0 uses B9AAA76. B9AACF0 child +8 supplies its primary sampled record at +28. Format R32_UINT.
+00928BDA	line_rpt	tilephase [880baa0014c2:9] | DF57C74C at USER2+D60 uses B9AAA78. B9AACA0 child +8 supplies its primary sampled record at +28. Format R8_UINT.
 00929083	line_rpt	world66p [3666175b4de1:3] | Load texture selected by 36529973 lookup. Its +28h record feeds access bookkeeping and the frame texture slot.
 009290BE	line_rpt	world66p [3666175b4de1:4] | Class 0 12A7C75B word. Zero skips the context store.
 009290FC	line_rpt	world66p [3666175b4de1:5] | Texture record to context+40h+8*(semantic>>2). Equal record skips replacement. Low semantic bits select dirty flag.
@@ -36083,12 +36086,14 @@ va	kind	text
 00931FC7	line_rpt	waterfeedback [f44a259e891b:4] | D7911B6E uses BF69328 child +8 only when BF5F4DC equals one, bit zero of BF5F4DE is set and float 09C7A2DC exceeds BF5F4F0. Otherwise E3D1C40. Word BF68FE6 selects B201 in MV14.
 00932074	line_rpt	world72zj [497e4f9a7344:4] | Mode exactly one, flags bit zero set and ordered 1.0 greater than BF5F4F0 select BF69330+8, otherwise default E3D1C40. CS3146 binding 9.
 0093209D	line_rpt	world72zj [497e4f9a7344:5] | VUCOMISS then JBE takes fallback for equality, higher threshold or NaN. Preserve the comparison missing in pseudo-C.
+00932114	line_rpt	tilephase [880baa0014c2:3] | 00931B26 preserved the phase in RBX. Dword at +8 equal to 43 yields EDI one, otherwise zero for the 0093211C call.
 00932153	line_rpt	tilebind [6b3c0cec846e:2] | Load B3D39E0 for A60170D6. City36 linked this inherited CS2705 sampled input as B456.
 0093217D	line_rpt	tilebind [6b3c0cec846e:3] | BF5F4DC AND BF5F4DE nonzero selects [BF1A4E0]+8 as the texture pointer cell. Otherwise use opaque black E769EF0. Same decision at 0092BAAD, 0092B308 and 062CFF3D.
 0093218E	line_rpt	tilebind [6b3c0cec846e:4] | Publish selected texture +28h record via vtable D8h. Static selection does not prove a live native view.
 00932245	line_rpt	tilebind [6b3c0cec846e:5] | Bind BDB0110 by BDB0450 in graphics F. The 48 by 16 byte seed comes from BDB0150.
 009326EC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 009326FA	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+0093280D	line_rpt	tilephase [880baa0014c2:4] | Combine BF5F4DE and BF5F4DC with the low byte of EDI xor one. For the MainView boolean only bit zero can survive. B203 also tests the wrapping count sum.
 00932834	line_rpt	waterfeedback [f44a259e891b:5] | BF695F0 selects C1D103A8 B202. The common gate combines BF5F4DE and BF5F4DC with the low byte of EDI xor one. Cleared gate selects E769EF0 instead of the BF63DB8 wrapper child.
 00932897	line_rpt	waterfeedback [f44a259e891b:6] | BF695F2 selects 71E7A83B B203. Even with the phase gate enabled a zero wrapping sum of the indexed BF63C78 and BF63C80 counts selects E769EF0. Active wrapper BF63DC0.
 00932913	line_rpt	opticalrows [28479a2892ce:2] | Active shared water binding reads BF63D98 and follows +8 then +28 for the B semantic at BF695F4. R14B zero selects the opaque black backing instead.
@@ -145060,6 +145065,8 @@ va	kind	text
 0386D542	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
 0386D571	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0386D77C	line_rpt	world72b [6dcfee78c783:3] | 0386A690 factory key 840040h, format 28h D32, zero depth. Wrapper published BF63DB8.
+0386D803	line_rpt	tilephase [880baa0014c2:5] | Factory 0386A690 with key 00810040, format 37 and usage 48h. BF63DC0 receives the D16 wrapper at 0386D80F. B203 uses its sampled primary when active.
+0386D905	line_rpt	tilephase [880baa0014c2:6] | Factory 0386A690 with key 00670040, format 3D and usage 28h. BF63DD0 receives the R8_UNORM wrapper at 0386D911 for the active B469 sample.
 0386DACA	line_rpt	world72d [7b9d50c1f9b0:3] | 0386A690 factory key 670040h, format 39h R16_UINT. BF63D98 color slot zero at 06512A3A.
 0386DAD3	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0386DAF9	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -169280,6 +169287,8 @@ va	kind	text
 041FE3FB	line_rpt	tileaux [d522e9a5c8f5:16] | Recipe format 3Dh maps to R8_UNORM. Reduced primary B9AAC00 and storage B9AAC08 span ranges 78 to 85.
 041FE629	line_rpt	r66 [r62-w2-00] [rbx+0xc] = settings+0x138 selects RK/R0 (041FE9FA) vs 0386A690 block (041FF20F) and loop key/release policy.
 041FE6AB	line_rpt	CreateRow180FirstSeededRawBufferAlias. Creates the full-range alias for the 32-byte root at 0x0B9AADB8. Normal native startup reached original return 0x041FE6B0; GPU consumption was not witnessed.
+041FF0B9	line_rpt	tilephase [880baa0014c2:12] | 0386A690 uses key 0050004F and format 3E. The R8_UINT wrapper is stored to B9AACA0 at 041FF146.
+041FF191	line_rpt	tilephase [880baa0014c2:13] | 0386A690 uses key 0050004F and format 2A. The R32_UINT wrapper is stored to B9AACF0 at 041FF206.
 041FF2FF	line_rpt	LoadRow180ShadowMaskPreviousRootBank. Live row 180 stop at index zero. Begins CPU replacement of the prior root at 0x0B9AAD40 + 8*i, not a GPU recorder.
 041FF328	line_rpt	RecreateRow180ShadowMaskOffsetRoot. Stock creates the undefined 0x180-element, stride-8 structured backing from the previous root. Runtime output binding and dispatch are separate; startup continuation not yet witnessed.
 041FF34F	line_rpt	RecreateRow180ShadowMaskOffsetAlias. Builds the full-range view on the same backing and publishes it to 0x0B9AAD50 + 8*i; static evidence.
@@ -236625,6 +236634,7 @@ va	kind	text
 0648E7AA	line_rpt	world65c [8996cbae67fb:10] | Falling edge selects 09ABF440, (0,0,16383,16383).
 0648E7B7	line_rpt	world65c [8996cbae67fb:11] | Rising edge loads float4 at 0E6F9C20 before clamp and screen conversion.
 0648E80D	line_rpt	world65c [8996cbae67fb:12] | Signed width from 0D6FABB0 and height from 0D6FABB4 feed the conversion.
+0648E8A4	line_rpt	tilephase [880baa0014c2:2] | Callback loads BF04DF8 into RDI and calls 00931B10. The alternate callback at 0648E8D4 uses the same phase pointer.
 0648F0D1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0648F238	line_rpt	world66q [1fa8eb87cdc1:16] | 0BE45AE0 -> +8h with ID 0C036AC4 at 0648F24A immediately before the 00929050 call.
 0648F869	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -360641,6 +360651,8 @@ va	kind	text
 0B5EAB80	line_rpt	rmap r63: rmap[effects|verified] render.lighting: Effect object pointer for "lod_lights" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02532233; 13 code readers)
 0B9A49E0	line_rpt	r108 [symtab] ELF 0B9A49E4 (+0x4): Role/alias: Row180DescriptorBanksDynamicCountElf. symtab: skylinevice-arena-host/src/sched/startup_row180_descriptor_banks.rs:16 (DYNAMIC_COUNT_ELF)
 0B9AAA10	line_rpt	reconcile_20261211 [5e593613cdf5] Role/alias: DeferredTiledDepthPrefixEffectRoot_Candidate. | INFERRED: effect root with selector byte B9AAAF3 consumed by 062F6D30:1503-1558 for ceil(W/8)xceil(H/8) compute; identity not proved\nreconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERRED: effect root with selector byte B9AAAF3 consumed by 062F6D30:1503-1558 for ceil(W/8)xceil(H/8) compute; identity not proved
+0B9AAA76	line_rpt	tilephase [880baa0014c2:10] | Entry 27 of the table populated at 0252BFE3. Hash 3DC9802E at 09E1B13C selects the wide sampled view.
+0B9AAA78	line_rpt	tilephase [880baa0014c2:11] | Entry 28 of the table populated at 0252BFE3. Hash DF57C74C at 09E1B140 selects the narrow sampled view.
 0B9AAA8E	line_rpt	tilebank [f6d93f068d6a:8] | 0252BFE3 table index 39, A11AE320 at 09E1B16C. Both branches at 036B60CB and 036B60DD test this ID before binding B780.
 0B9AAA90	line_rpt	tilebank [f6d93f068d6a:14] | 0252BFE3 table index 40, hash 3697FF0A at 09E1B170. 036B616D tests the word before selecting the A1588 read at table 1 offset 20h.
 0B9AAAF3	line_rpt	reconcile_20261211 [5e593613cdf5] Role/alias: DeferredTiledDepthPrefixSelector_Candidate. | INFERRED: technique-selector byte indexing root B9AAA10 word table at 062F6D30:1505\nreconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERRED: technique-selector byte indexing root B9AAA10 word table at 062F6D30:1505
@@ -362138,7 +362150,6 @@ va	kind	text
 0A60CFD8	line_rpt	reconcile_20261211 [3b210294e465] | Original RELATIVE vptr A390A40;+0=00011550 false, preventing+80=046F5890 from this helper. Role alias inference only.
 0A919DF0	line_rpt	world63p [904b553b7927:17] | Worker-indexed arena-relative dwords written at 024A0557 and 024A07A6 and read at 024A176D. Length not established.
 0AAFC0E0	line_rpt	reconcile_20261211 [e4ecd6c1f5e7] | Serialized Sh0601 effect,144517 bytes,SHA25664bdc14f70c1542148ffcbdd13e34fef76e7be256379d8c122829f7c77501899.125 compute stages. Selected index120=CS_CopySubresourceTex_1_Dst2d_Src2d;124 DS not selected. Preserve existing labels as aliases.
-0B3EFF80	line_rpt	tileadjacent [a1cbdfb891df:7] | Sampled records paired with B3EFF60 wrappers. 036B5BCB checks the opposite bank for MainView.
 0B3F25F0	line_rpt	world72n [645d0a1cd33f:9] | Typed grid roots by parity published at 04249875. Corresponding storage views start at B3F2600.
 0B3F2600	line_rpt	world72n [645d0a1cd33f:10] | Two storage view records selected by IndirectProbeResourceBankIndex. CS280 reflected binding 9 via class one semantic 8338771C.
 0B9AB750	line_rpt	r340 [wk-r78-sfhal/ida-queue-r159.tsv] | 16-byte colour per pixel

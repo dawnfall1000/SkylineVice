@@ -15474,6 +15474,9 @@ va	name	kind
 009289C0	PublishDeferredTiledSceneBindings	function
 00928A80	LoadIndexedSceneSampleId	code
 00928ACF	LoadAlternateSceneSampleId	code
+00928B6A	CheckTiledIntegerScenePair	code
+00928B84	ReadTiledWideSceneId	code
+00928BDA	ReadTiledNarrowSceneId	code
 00928D20	BindTemporalSceneAndHistoryInputs	function
 00929050	BindRetailFrameArray12A7C75B	function
 00929083	LoadRetailFrameArrayTexture	code
@@ -15559,10 +15562,12 @@ va	name	kind
 00931FC7	SelectLastWaterGridSample	code
 00932074	SelectWaterGridSampleFor759CFE6F	code
 0093209D	TestWaterGridThresholdOrUnordered	code
+00932114	CompareMainViewWaterPhase	code
 00932153	LoadGatedFrameSampleSemantic	code
 0093217D	ChooseGatedFrameTextureSource	code
 0093218E	BindGatedFrameSampleView	code
 00932245	SelectSeededFrameConstantShell	code
+0093280D	SelectWaterSamplePhaseMask	code
 00932834	LoadWaterPhaseSampleId	code
 00932897	LoadWaterCountSampleId	code
 00932913	SelectWaterRasterIndexTexture	code
@@ -93827,6 +93832,8 @@ va	name	kind
 0386D560	CreateWaterReflectionRenderTargets	function
 0386D571	reference___stack_chk_guard_386d571	code
 0386D77C	CreateWaterSceneDepthTarget	code
+0386D803	CreateWaterCountDepthTarget	code
+0386D905	CreateWaterSecondaryColorTarget	code
 0386DACA	CreateWaterRasterUintTarget	code
 0386DAD3	reference___stack_chk_guard_386dad3	code
 0386DAF9	call___stack_chk_fail_386daf9	code
@@ -115534,6 +115541,8 @@ va	name	kind
 041FE140	SetFullAuxiliaryTileFormat	code
 041FE3FB	SetReducedAuxiliaryTileFormat	code
 041FE6AB	CreateRow180FirstSeededRawBufferAlias	code
+041FF0B9	CreateTiledNarrowSceneTarget	code
+041FF191	CreateTiledWideSceneTarget	code
 041FF2FF	LoadRow180ShadowMaskPreviousRootBank	code
 041FF328	RecreateRow180ShadowMaskOffsetRoot	code
 041FF34F	RecreateRow180ShadowMaskOffsetAlias	code
@@ -171237,6 +171246,7 @@ va	name	kind
 0648E7B7	LoadBatchScissorBounds	code
 0648E80D	LoadBatchScissorScreenWidth	code
 0648E8A0	PublishMainViewPhaseAndDepthInput	function
+0648E8A4	LoadMainViewPhaseForWaterSamples	code
 0648E8D0	PublishMainViewPhaseAndTiledInputs	function
 0648F0D1	reference___stack_chk_guard_648f0d1	code
 0648F238	LoadRetailRdpC6F8AAEEBeforeFrameArray	code
@@ -270224,6 +270234,8 @@ va	name	kind
 0B5EAB80	g_LodLightsEffect	data
 0B6F59C0	ScheduledComputePipelineTableC	data
 0B6F5A50	ScheduledComputePipelineTableA	data
+0B9AAA76	g_TiledWideSceneId	data
+0B9AAA78	g_TiledNarrowSceneId	data
 0B9AAA8E	g_IndexedTiledSampleId	data
 0B9AAA90	g_InfiniteRRReadId	data
 0B9AAB00	DeferredTiledMaskAlias0	data

@@ -1,0 +1,252 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "974b62cb015c6005e81518023646ad1e305aaddd",
+  "sources": {
+    "880baa0014c2": [
+      "docs/engine/boundary-coverage/live-anykyty/tilephase-names.tsv"
+    ]
+  },
+  "excluded": [],
+  "rows": [
+    {
+      "va": "00928B6A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9620330,
+      "stock": "803da9e5830b010f85b9000000f6058e",
+      "requests": [
+        {
+          "name": "CheckTiledIntegerScenePair",
+          "comment": "Require C16711A equal to one and bit zero of BE7780C. Otherwise leave both existing samples untouched. The two words are checked independently.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "880baa0014c2:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00928B84",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9620356,
+      "stock": "0fb705eb1e080b4885c0744a488b0d59",
+      "requests": [
+        {
+          "name": "ReadTiledWideSceneId",
+          "comment": "3DC9802E at USER2+9E0 uses B9AAA76. B9AACF0 child +8 supplies its primary sampled record at +28. Format R32_UINT.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "880baa0014c2:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00928BDA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9620442,
+      "stock": "0fb705971e080b4885c0744a488b0db3",
+      "requests": [
+        {
+          "name": "ReadTiledNarrowSceneId",
+          "comment": "DF57C74C at USER2+D60 uses B9AAA78. B9AACA0 child +8 supplies its primary sampled record at +28. Format R8_UINT.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "880baa0014c2:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00932114",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9658644,
+      "stock": "837b082b400f94c7e8cf06000048833d",
+      "requests": [
+        {
+          "name": "CompareMainViewWaterPhase",
+          "comment": "00931B26 preserved the phase in RBX. Dword at +8 equal to 43 yields EDI one, otherwise zero for the 0093211C call.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "880baa0014c2:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0093280D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9660429,
+      "stock": "8a0dcbcc620b220dc3cc620b64488b04",
+      "requests": [
+        {
+          "name": "SelectWaterSamplePhaseMask",
+          "comment": "Combine BF5F4DE and BF5F4DC with the low byte of EDI xor one. For the MainView boolean only bit zero can survive. B203 also tests the wrapping count sum.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "880baa0014c2:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0386D803",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59185155,
+      "stock": "e888ceffff4883c4204c89ff488905aa",
+      "requests": [
+        {
+          "name": "CreateWaterCountDepthTarget",
+          "comment": "Factory 0386A690 with key 00810040, format 37 and usage 48h. BF63DC0 receives the D16 wrapper at 0386D80F. B203 uses its sampled primary when active.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "880baa0014c2:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0386D905",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59185413,
+      "stock": "e886cdffff4883c4204c89ef488905b8",
+      "requests": [
+        {
+          "name": "CreateWaterSecondaryColorTarget",
+          "comment": "Factory 0386A690 with key 00670040, format 3D and usage 28h. BF63DD0 receives the R8_UNORM wrapper at 0386D911 for the active B469 sample.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "880baa0014c2:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FF0B9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69218489,
+      "stock": "e8d2b566ff4883c4204989c64885c074",
+      "requests": [
+        {
+          "name": "CreateTiledNarrowSceneTarget",
+          "comment": "0386A690 uses key 0050004F and format 3E. The R8_UINT wrapper is stored to B9AACA0 at 041FF146.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "880baa0014c2:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041FF191",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69218705,
+      "stock": "e8fab466ff4883c4204989c64885c074",
+      "requests": [
+        {
+          "name": "CreateTiledWideSceneTarget",
+          "comment": "0386A690 uses key 0050004F and format 2A. The R32_UINT wrapper is stored to B9AACF0 at 041FF206.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "880baa0014c2:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0648E8A4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105457828,
+      "stock": "488b3d4d65a705e860324afa488b0531",
+      "requests": [
+        {
+          "name": "LoadMainViewPhaseForWaterSamples",
+          "comment": "Callback loads BF04DF8 into RDI and calls 00931B10. The alternate callback at 0648E8D4 uses the same phase pointer.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "880baa0014c2:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAA76",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TiledWideSceneId",
+          "comment": "Entry 27 of the table populated at 0252BFE3. Hash 3DC9802E at 09E1B13C selects the wide sampled view.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "880baa0014c2:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0B9AAA78",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_TiledNarrowSceneId",
+          "comment": "Entry 28 of the table populated at 0252BFE3. Hash DF57C74C at 09E1B140 selects the narrow sampled view.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "880baa0014c2:11"
+          ]
+        }
+      ]
+    }
+  ]
+}

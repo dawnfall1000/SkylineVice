@@ -1,0 +1,245 @@
+- id: site.load-main-view-phase-for-water-samples
+  name: LoadMainViewPhaseForWaterSamples
+  kind: site
+  library:
+    id: game-renderer
+    source: link-slot
+  module: renderer-unsplit
+  parent:
+    va: "0x0648E8A0"
+    id: fn.publish-main-view-phase-and-depth-input
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0648E8A4"
+  use:
+    role: Supplies the render phase to scene texture selection.
+    inputs: The MainView callback reads the current phase pointer from BF04DF8.
+    outputs: The scene publisher receives the phase object in RDI.
+  evidence:
+    level: static
+
+- id: site.compare-main-view-water-phase
+  name: CompareMainViewWaterPhase
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x00931B10"
+    id: fn.publish-render-phase-scene-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00932114"
+  use:
+    role: Checks whether water samples must use the default texture.
+    inputs: The input is the phase code at offset 8 of the current phase object.
+    outputs: Code 43 sets the argument to one. Other phases pass zero to the water selector.
+  evidence:
+    level: static
+
+- id: site.select-water-sample-phase-mask
+  name: SelectWaterSamplePhaseMask
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009327F0"
+    id: null
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0093280D"
+  use:
+    role: Chooses the active water samples or the default texture.
+    inputs: The selector combines the inverted phase bit with the low bit shared by BF5F4DE and BF5F4DC.
+    outputs: The result selects the depth and color views. The counted depth view also requires a nonzero count sum.
+  evidence:
+    level: static
+
+- id: site.create-water-count-depth-target
+  name: CreateWaterCountDepthTarget
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0386D560"
+    id: fn.create-water-reflection-render-targets
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0386D803"
+  use:
+    role: Creates the counted water depth target.
+    inputs: The engine requests D16 depth with key 00810040 and usage 48h.
+    outputs: The wrapper at BF63DC0 supplies the sampled depth view when the indexed count sum is nonzero and the phase allows it.
+  evidence:
+    level: static
+
+- id: site.create-water-secondary-color-target
+  name: CreateWaterSecondaryColorTarget
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x0386D560"
+    id: fn.create-water-reflection-render-targets
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0386D905"
+  use:
+    role: Creates the secondary water color target.
+    inputs: The engine requests an R8_UNORM texture with key 00670040 and usage 28h.
+    outputs: The wrapper at BF63DD0 supplies its sampled primary to the fragment shader.
+  evidence:
+    level: static
+
+- id: site.check-tiled-integer-scene-pair
+  name: CheckTiledIntegerScenePair
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009289C0"
+    id: fn.publish-deferred-tiled-scene-bindings
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00928B6A"
+  use:
+    role: Controls two integer scene samples.
+    inputs: The first byte at C16711A must equal one and the low bit at BE7780C must be set.
+    outputs: A failed gate leaves both slots untouched. Otherwise the engine tests each semantic ID.
+  evidence:
+    level: static
+
+- id: site.read-tiled-wide-scene-id
+  name: ReadTiledWideSceneId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009289C0"
+    id: fn.publish-deferred-tiled-scene-bindings
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00928B84"
+  use:
+    role: Selects the wide integer scene view.
+    inputs: The ID at B9AAA76 selects the texture slot. The wrapper at B9AACF0 supplies the child.
+    outputs: Publishes the sampled R32_UINT record for fragment offset 9E0h.
+  evidence:
+    level: static
+
+- id: site.read-tiled-narrow-scene-id
+  name: ReadTiledNarrowSceneId
+  kind: site
+  library:
+    id: null
+    source: none
+  module: grcore.context
+  parent:
+    va: "0x009289C0"
+    id: fn.publish-deferred-tiled-scene-bindings
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x00928BDA"
+  use:
+    role: Selects the narrow integer scene view.
+    inputs: The ID at B9AAA78 selects the texture slot. The wrapper at B9AACA0 supplies the child.
+    outputs: Publishes the sampled R8_UINT record for fragment offset D60h.
+  evidence:
+    level: static
+
+- id: data.g-tiled-wide-scene-id
+  name: g_TiledWideSceneId
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAA76"
+  use:
+    role: Identifies the wide scene sample.
+    inputs: Registration looks up hash 3DC9802E at entry 27.
+    outputs: The upper 14 bits identify the slot for the wide integer view.
+  evidence:
+    level: static
+
+- id: data.g-tiled-narrow-scene-id
+  name: g_TiledNarrowSceneId
+  kind: data
+  library:
+    id: null
+    source: none
+  module: unclassified
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x0B9AAA78"
+  use:
+    role: Identifies the narrow scene sample.
+    inputs: Registration looks up hash DF57C74C at entry 28.
+    outputs: The upper 14 bits identify the slot for the narrow integer view.
+  evidence:
+    level: static
+
+- id: site.create-tiled-narrow-scene-target
+  name: CreateTiledNarrowSceneTarget
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x041FD000"
+    id: fn.build-tiled-lighting-display-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041FF0B9"
+  use:
+    role: Allocates the narrow plane of the integer scene pair.
+    inputs: The factory receives key 0050004F and format 3Eh.
+    outputs: The R8_UINT wrapper is published at B9AACA0.
+  evidence:
+    level: static
+
+- id: site.create-tiled-wide-scene-target
+  name: CreateTiledWideSceneTarget
+  kind: site
+  library:
+    id: null
+    source: none
+  module: renderer-unsplit
+  parent:
+    va: "0x041FD000"
+    id: fn.build-tiled-lighting-display-resources
+  locate:
+    addresses:
+      ps5-1.00:
+        va: "0x041FF191"
+  use:
+    role: Allocates the wide plane of the integer scene pair.
+    inputs: The factory receives key 0050004F and format 2Ah.
+    outputs: The R32_UINT wrapper is published at B9AACF0.
+  evidence:
+    level: static

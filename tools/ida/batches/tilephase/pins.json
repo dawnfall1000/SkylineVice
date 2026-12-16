@@ -1,0 +1,7 @@
+{
+  "pre": "a033c2528ba4e5f3bca03ea6a17346c434aff7a50b3d469edcb48e33d0938aa1",
+  "post_apply": "dc5c968bf9b8304321aed89ddaa580b77e8ab826551202e4bf4d8f7eff57cad5",
+  "post_verify": "f124d86ca9e6aecc56507e2f4fb72ab6e6397fa1014ce04ecc434fc76ad64f88",
+  "backup": "G:/sv-target-workers/ida-batches/SkylineVice-tilephase/retail.i64.bak-20261216-pre-tilephase",
+  "same_as_trial": false
+}
