@@ -7,6 +7,7 @@ use crate::{
     startup_effect_readiness::PassStages,
     startup_native_pass_slots as slots,
     startup_reader_chokes::{self, Lease, NativeBinding},
+    startup_reader_draws::BufferSlice,
     startup_sv_pixel_binding, vk_device,
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -36,6 +37,42 @@ fn slice(s: &RingSlice) -> (vk::DescriptorBufferInfo, Lease) {
     )
 }
 
+/// 031140A6 creates the one-element root, 031140D7 its full alias.
+/// 036B612F consumes the root. Native seeded ownership can leave both
+/// guest cells zero, so retain the exact descriptor selected for the write.
+pub(super) struct Output {
+    pub(super) slice: BufferSlice,
+    pub(super) root: usize,
+    pub(super) alias: usize,
+}
+
+fn capture_output(
+    output: &mut Option<Output>,
+    info: vk::DescriptorBufferInfo,
+    lease: &Lease,
+    root: usize,
+    alias: usize,
+) -> Result<()> {
+    ensure!(output.is_none(), "multiple infiniteRR USER[4]+0 writers");
+    ensure!(
+        info.buffer != vk::Buffer::null()
+            && info.range == 16
+            && info.offset.checked_add(info.range).is_some(),
+        "invalid infiniteRR USER[4]+0 output {info:?}"
+    );
+    *output = Some(Output {
+        slice: BufferSlice {
+            buffer: info.buffer,
+            offset: info.offset,
+            range: info.range,
+            lease: lease.clone(),
+        },
+        root,
+        alias,
+    });
+    Ok(())
+}
+
 pub(super) fn record(
     ctx: &mut JobCtx<'_>,
     m: &dyn TitleMemory,
@@ -44,9 +81,9 @@ pub(super) fn record(
     count: u32,
     previous: u32,
     upload: &LightUploads,
-) -> Result<()> {
+) -> Result<Option<Output>> {
     if count == 0 && previous == 0 {
-        return Ok(());
+        return Ok(None);
     }
     let shade = count != 0;
     let selector = usize::from(m.u8_at(m.global(0xaaa23c2))?);
@@ -82,6 +119,7 @@ pub(super) fn record(
     let (tables, ring) = crate::native_mainview::job::services(ctx).context("infiniteRR ring")?;
     let mut errors = Vec::new();
     let mut bindings = Vec::new();
+    let mut output = None;
     let mut strides = std::collections::BTreeMap::new();
     for d in &shader.descriptors {
         let path = &d.source;
@@ -174,14 +212,15 @@ pub(super) fn record(
                 (4, [], 0, true) => {
                     check(0xcc56950)?;
                     strides.insert(d.binding, 16);
-                    if let Some(owner) =
+                    let root = m.global_ptr(0xcc56960)?;
+                    let alias = m.global_ptr(0xcc56948)?;
+                    let (info, lease) = if let Some(owner) =
                         crate::startup_postgroup_sites::seeded_binding(image, false)
                     {
                         (owner.descriptor(), std::sync::Arc::new(owner) as Lease)
                     } else {
-                        let token = m.global_ptr(0xcc56948)?;
-                        ensure!(token != 0, "missing seeded output");
-                        let n = startup_reader_chokes::resolve_binding(image, token)?
+                        ensure!(alias != 0, "missing seeded output");
+                        let n = startup_reader_chokes::resolve_binding(image, alias)?
                             .context("missing seeded alias")?;
                         let NativeBinding::Buffer {
                             buffer,
@@ -202,7 +241,9 @@ pub(super) fn record(
                             },
                             lease,
                         )
-                    }
+                    };
+                    capture_output(&mut output, info, &lease, root, alias)?;
+                    (info, lease)
                 }
                 _ => bail!("unknown infiniteRR path"),
             };
@@ -220,6 +261,7 @@ pub(super) fn record(
     }
     ring.flush()?;
     ensure!(errors.is_empty(), "CS{} inputs {errors:?}", id.ordinal);
+    let output = output.context("missing infiniteRR USER[4]+0 writer")?;
     let mut push = vec![0; shader.push.dwords as usize];
     for field in &shader.push.fields {
         if field.name == "user" {
@@ -284,7 +326,48 @@ pub(super) fn record(
         "MV-08 infiniteRR CS{} recorded count={count}",
         id.ordinal
     ));
+    Ok(Some(output))
+}
+
+#[test]
+fn infinite_output_retains_the_selected_native_or_guest_alias() -> Result<()> {
+    use ash::vk::Handle;
+    use std::sync::Arc;
+    let lease: Lease = Arc::new(1u8);
+    let info = vk::DescriptorBufferInfo::default()
+        .buffer(vk::Buffer::from_raw(17))
+        .offset(256)
+        .range(16);
+    for (root, alias) in [(0, 0), (0x12300, 0x45600)] {
+        let mut output = None;
+        capture_output(&mut output, info, &lease, root, alias)?;
+        assert!(capture_output(&mut output, info, &lease, root, alias).is_err());
+        let out = output.unwrap();
+        assert_eq!((out.root, out.alias), (root, alias));
+        assert_eq!(out.slice.buffer, info.buffer);
+        assert_eq!((out.slice.offset, out.slice.range), (256, 16));
+        assert!(Arc::ptr_eq(&out.slice.lease, &lease));
+    }
     Ok(())
+}
+
+#[test]
+fn infinite_output_requires_one_bounded_sixteen_byte_element() {
+    use ash::vk::Handle;
+    let lease: Lease = std::sync::Arc::new(1u8);
+    let info = vk::DescriptorBufferInfo::default()
+        .buffer(vk::Buffer::from_raw(17))
+        .range(16);
+    for invalid in [
+        info.buffer(vk::Buffer::null()),
+        info.range(15),
+        info.range(17),
+        info.offset(u64::MAX - 15),
+    ] {
+        let mut output = None;
+        assert!(capture_output(&mut output, invalid, &lease, 0, 0).is_err());
+        assert!(output.is_none());
+    }
 }
 
 #[test]

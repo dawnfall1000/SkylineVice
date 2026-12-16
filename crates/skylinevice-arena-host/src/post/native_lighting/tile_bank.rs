@@ -7,6 +7,26 @@ use crate::native_lighting::{
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 
+// 031140A6 creates the single 16-byte root. 031140D7 creates a full
+// writable alias. 036B612F..6179 reads the root's inline record. Reuse
+// the CS273/clear descriptor after its compute-to-reader barrier.
+pub(crate) fn infinite_output(
+    key: sv_frame::FrameGeneration,
+    memory: &dyn crate::native_geometry::title_mem::TitleMemory,
+) -> Result<crate::startup_reader_draws::BufferSlice> {
+    crate::startup_output::with_lighting(key, |owner| {
+        let pending = owner.pending.as_ref().context("missing MV-08 light batch")?;
+        ensure!(pending.key == key, "stale infiniteRR frame");
+        let output = pending.infinite_output.as_ref().context("no infiniteRR dispatch this frame")?;
+        ensure!(
+            output.root == memory.global_ptr(0x0cc5_6960)?
+                && output.alias == memory.global_ptr(0x0cc5_6948)?,
+            "infiniteRR root or writable alias changed"
+        );
+        Ok(output.slice.clone())
+    })
+}
+
 pub(crate) struct Inputs {
     pub(crate) records: Vec<u8>,
     // Zero denotes absence. Ordinal i+1 identifies textures[i] before

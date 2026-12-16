@@ -252,7 +252,8 @@ pub(super) fn acquire(
                 if let DescKind::SampledImage { dim, arrayed: false, ms: false, comp } = b.kind {
                     let mem = crate::native_geometry::title_mem::ImageMemory::live()?;
                     let selected = match (u32::from(k.dword) * 8, dim, comp) {
-                        (0xa0, ImageDim::D2, Comp::Float) => super::tile_aux_sample::acquire(&mem, image, k)?,
+                        (0xa0, ImageDim::D2, Comp::Float) | (0xe0, ImageDim::D2, Comp::Float | Comp::Uint) =>
+                            super::tile_aux_sample::acquire(&mem, image, k)?,
                         (0x100, ImageDim::D3, Comp::Uint) =>
                             Some(crate::native_geometry::mesh_route::tiled_volume(&mem, image, k.slot)?.1),
                         _ => None,
@@ -322,6 +323,22 @@ pub(super) fn acquire(
                 Bound::Null if matches!(k.table, Table::A | Table::F) && b.ty == Ty::STORAGE_BUFFER => {
                     use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
                     let m = ImageMemory::live()?;
+                    // Entry 40 at 09E1B170. Only the read-only inline root
+                    // shares the full-range output of the MV-08 dispatch.
+                    if k.table == Table::A && k.stage == 1 && k.dword == 4
+                        && b.stages == vk::ShaderStageFlags::FRAGMENT
+                        && binder::read_only_storage_buffer(plan, &programs, k)
+                    {
+                        let selects = |id: u16| id != 0 && id >> 2 == k.slot;
+                        if selects(crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0x3697_ff0a))
+                            && selects(m.u16_at(m.global(0x0b9a_aa90))?)
+                        {
+                            let slice = crate::native_lighting::tile_bank::infinite_output(frame, &m)?;
+                            let binding = structured("MV-08 infiniteRR", slice, 16);
+                            check(b, &binding)?;
+                            return Ok(Some(binding));
+                        }
+                    }
                     if k.table == Table::A && k.stage == 0 && u32::from(k.dword) * 8 == 0x2c0
                         && matches!(crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0x9280_a9bf),
                             id if id != 0 && id >> 2 == k.slot)

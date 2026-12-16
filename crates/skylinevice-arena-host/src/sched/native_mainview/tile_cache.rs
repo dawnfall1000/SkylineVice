@@ -1,4 +1,4 @@
-//! One linked pair per mounted MV-14 recipe on the current lighting owner.
+//! One linked pair per mounted MV-14 recipe and indexed volume-mask component.
 //! Hold no descriptor contents or frame allocations across recordings.
 use super::{
     tile_fixed,
@@ -25,8 +25,8 @@ use crate::startup_effect_readiness::PassStages;
 
 #[derive(Default)]
 pub(crate) struct Cache {
-    entries: BTreeMap<u32, Arc<Entry>>,
-    warmed: bool,
+    entries: BTreeMap<(u32, bool), Arc<Entry>>,
+    warmed: [bool; 2],
 }
 
 /// Only immutable mounted code goes to the workers. Keep title reads,
@@ -41,9 +41,10 @@ pub(super) fn warm(
     let Some((device, enabled)) = crate::vk_device::try_shader_device() else {
         return;
     };
+    let Ok(indexed_uint) = super::tile_aux_sample::indexed_uint(mem) else { return };
     let Ok(Some(existing)) = with_lighting(key, |owner| {
         let cache = &owner.tiled;
-        Ok((!cache.warmed).then(|| {
+        Ok((!cache.warmed[usize::from(indexed_uint)]).then(|| {
             cache
                 .entries
                 .keys()
@@ -56,7 +57,7 @@ pub(super) fn warm(
     let start = std::time::Instant::now();
     let mut tasks = Vec::new();
     for draw in draws {
-        if existing.contains(&draw.recipe) {
+        if existing.contains(&(draw.recipe, indexed_uint)) {
             continue;
         }
         let Ok(recipe) = tile_graphics::recipe(image, mem, draw) else {
@@ -104,7 +105,7 @@ pub(super) fn warm(
                     };
                     let name = tile_graphics::GROUPS[draw.group as usize].1;
                     if let Ok(stages) =
-                        range81_raster::lower_pair(db, name, pass.ordinal, enabled, true)
+                        range81_raster::lower_pair(db, name, pass.ordinal, enabled, true, indexed_uint)
                     {
                         let _ = slots[i].set(stages);
                     }
@@ -141,7 +142,7 @@ pub(super) fn warm(
             });
         if let Ok(link) = program.and_then(|p| tile_graphics::validated(name, pass.ordinal, p)) {
             ready.insert(
-                draw.recipe,
+                (draw.recipe, indexed_uint),
                 Arc::new(Entry {
                     link,
                     image,
@@ -158,7 +159,7 @@ pub(super) fn warm(
         for (id, entry) in ready {
             owner.tiled.entries.entry(id).or_insert(entry);
         }
-        owner.tiled.warmed = true;
+        owner.tiled.warmed[usize::from(indexed_uint)] = true;
         Ok(())
     })
     .is_ok()
@@ -186,7 +187,9 @@ pub(super) fn acquire(
     device: vk::Device,
     enabled: EnabledShaderFeatures,
 ) -> Result<Arc<Entry>> {
-    let id = selection.draw.recipe;
+    let mem = crate::native_geometry::title_mem::ImageMemory::live()?;
+    let indexed_uint = super::tile_aux_sample::indexed_uint(&mem)?;
+    let id = (selection.draw.recipe, indexed_uint);
     let (_, pass) = selection.recipe.pass().context("missing MV-14 pass")?;
     // Drop the worker context borrow before resolving semantics or lowering.
     // The retained recipe keeps its original mounted declarations alive.
@@ -206,7 +209,7 @@ pub(super) fn acquire(
         return Ok(entry);
     }
     let mut probes = Vec::new();
-    let link = selection.program(image, enabled, &mut probes)?;
+    let link = selection.program(image, enabled, indexed_uint, &mut probes)?;
     let entry = Arc::new(Entry {
         link,
         image,

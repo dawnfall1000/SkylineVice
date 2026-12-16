@@ -93,6 +93,7 @@ impl Selection {
         &self,
         image: usize,
         enabled: EnabledShaderFeatures,
+        indexed_uint: bool,
         probes: &mut Vec<(u8, u32, u16)>,
     ) -> Result<Linked> {
         let (db, p) = self.recipe.pass().context("missing mounted pair")?;
@@ -102,7 +103,7 @@ impl Selection {
             probes.push((class, hash, id));
             id
         };
-        link(db, name, p.ordinal, enabled, &mut semantic)
+        link(db, name, p.ordinal, enabled, indexed_uint, &mut semantic)
     }
 }
 
@@ -147,9 +148,10 @@ fn link(
     name: &'static str,
     index: usize,
     enabled: EnabledShaderFeatures,
+    indexed_uint: bool,
     semantic: &mut dyn FnMut(u8, u32) -> u16,
 ) -> Result<Linked> {
-    let program = linked_program(db, name, index, enabled, true, semantic)?;
+    let program = linked_program(db, name, index, enabled, true, indexed_uint, semantic)?;
     validated(name, index, program)
 }
 
@@ -281,9 +283,20 @@ fn bank_slots(program: &Program) -> Result<[Bank; 2]> {
 #[test]
 #[ignore = "reads the mounted PS5 FXDB and lowers 240 lighting pairs"]
 fn mounted_lighting_pairs() -> Result<()> {
+    audit_lighting_pairs(false)
+}
+
+#[test]
+#[ignore = "reads the mounted PS5 FXDB and checks the R16_UINT bank"]
+fn mounted_indexed_lighting_pairs() -> Result<()> {
+    audit_lighting_pairs(true)
+}
+
+#[cfg(test)]
+fn audit_lighting_pairs(indexed_uint: bool) -> Result<()> {
     use std::io::Write;
     let mut table_one_reads = std::collections::BTreeMap::new();
-    let mut routes = std::env::var_os("SV_TILE_ROUTES")
+    let mut routes = std::env::var_os(if indexed_uint { "SV_TILE_INDEXED_ROUTES" } else { "SV_TILE_ROUTES" })
         .map(std::fs::File::create)
         .transpose()?
         .map(std::io::BufWriter::new);
@@ -315,7 +328,7 @@ fn mounted_lighting_pairs() -> Result<()> {
                     *ids.entry((class, hash)).or_insert(next)
                 };
                 let result = pass_index(&db, name, variant, variant, tile)
-                    .and_then(|i| link(&db, name, i, Default::default(), &mut semantic));
+                    .and_then(|i| link(&db, name, i, Default::default(), indexed_uint, &mut semantic));
                 match result {
                     Ok(pair) => {
                         use crate::native_geometry::title_mem::FakeMemory;
@@ -337,6 +350,16 @@ fn mounted_lighting_pairs() -> Result<()> {
                         assert_eq!(pair.program.plan.owner_claims.len(), 4);
                         for row in &pair.program.plan.bindings {
                             let Some(key) = row.slot else { continue };
+                            if key.table == crate::startup_reader_draws::Table::A
+                                && key.stage == 1 && key.dword == 4
+                            {
+                                let hash = 0x3697_ff0a;
+                                ensure!(ids.get(&(0, hash)).is_some_and(|id| id >> 2 == key.slot)
+                                    && row.stages == vk::ShaderStageFlags::FRAGMENT
+                                    && matches!(row.kind, sv_shader::DescKind::StorageBuffer),
+                                    "wrong infiniteRR route in {name}/{variant}/{tile}: {row:?}");
+                                *table_one_reads.entry((hash, row.stages.as_raw())).or_insert(0usize) += 1;
+                            }
                             if key.table != crate::startup_reader_draws::Table::B {
                                 continue;
                             }
@@ -358,6 +381,8 @@ fn mounted_lighting_pairs() -> Result<()> {
                             if key.stage != 1 { continue; }
                             let (hash, dim, component) = match u32::from(key.dword) * 8 {
                                 0xa0 => (0x4103_7446u32, sv_shader::ImageDim::D2, sv_shader::Comp::Float),
+                                0xe0 => (0xA11A_E320u32, sv_shader::ImageDim::D2,
+                                    if indexed_uint { sv_shader::Comp::Uint } else { sv_shader::Comp::Float }),
                                 0x100 => (0xB95E_05A2u32, sv_shader::ImageDim::D3, sv_shader::Comp::Uint),
                                 _ => continue,
                             };

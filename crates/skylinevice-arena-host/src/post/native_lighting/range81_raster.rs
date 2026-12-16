@@ -52,10 +52,10 @@ pub(super) fn program(
     ordinal: usize,
     enabled: EnabledShaderFeatures,
 ) -> Result<Program> {
-    linked_program(db, name, ordinal, enabled, false, &mut |class, hash| engine_semantic_id(image, class, hash))
+    linked_program(db, name, ordinal, enabled, false, false, &mut |class, hash| engine_semantic_id(image, class, hash))
 }
 
-fn pixel_reflection(tiled: bool) -> sv_shader::reflect::ReflectOptions {
+fn pixel_reflection(tiled: bool, indexed_uint: bool) -> sv_shader::reflect::ReflectOptions {
     let mut views = sv_shader::reflect::ReflectOptions::default();
     if tiled {
         // All 240 mounted recipes have SPI_SHADER_COL_FORMAT 0x14.
@@ -76,6 +76,11 @@ fn pixel_reflection(tiled: bool) -> sv_shader::reflect::ReflectOptions {
         // 041FD97D creates B95E05A2 as a 13-slice R32_UINT volume.
         // The fragment shader reads this view through table 1 (USER4).
         views.comp_hints.insert(sv_shader::ResourcePath::user(4, 0x100).key(), sv_shader::Comp::Uint);
+        // 06300961 selects the C07 R16_UINT bank for B780 when enabled.
+        // The opaque black fallback uses the default float component.
+        if indexed_uint {
+            views.comp_hints.insert(sv_shader::ResourcePath::user(4, 0xe0).key(), sv_shader::Comp::Uint);
+        }
     }
     views
 }
@@ -87,9 +92,10 @@ pub(crate) fn linked_program(
     ordinal: usize,
     enabled: EnabledShaderFeatures,
     tiled: bool,
+    indexed_uint: bool,
     semantic: &mut dyn FnMut(u8, u32) -> u16,
 ) -> Result<Program> {
-    let stages = lower_pair(db, name, ordinal, enabled, tiled)?;
+    let stages = lower_pair(db, name, ordinal, enabled, tiled, indexed_uint)?;
     link_pair(db, name, ordinal, tiled, stages, semantic)
 }
 
@@ -100,6 +106,7 @@ pub(crate) fn lower_pair(
     ordinal: usize,
     enabled: EnabledShaderFeatures,
     tiled: bool,
+    indexed_uint: bool,
 ) -> Result<Vec<binder::LoweredStage>> {
     let effect = db.effect(name).with_context(|| format!("{name}: effect not in the mounted readiness"))?;
     let pass = effect.passes.get(ordinal).with_context(|| format!("{name}: no pass {ordinal}"))?;
@@ -110,7 +117,7 @@ pub(crate) fn lower_pair(
     let p = pass_stage_input(db, &pass.stages, pixel)?;
     let defaults = Options::default();
     let mut vertex_views = sv_shader::reflect::ReflectOptions::default();
-    let pixel_views = pixel_reflection(tiled);
+    let pixel_views = pixel_reflection(tiled, indexed_uint);
     if tiled {
         // VS6348 tests the group and material bit masks with v_and_b32 at
         // 017C and 0198. The third image participates in a float comparison.
@@ -164,7 +171,7 @@ pub(crate) fn link_pair(
 #[test]
 fn tiled_pixel_uint_hints_are_scoped_to_the_verified_user2_views() {
     use sv_shader::{Comp, ResourcePath};
-    let tiled = pixel_reflection(true);
+    let tiled = pixel_reflection(true, false);
     for byte in [0x40, 0xc0, 0xd0, 0x290, 0x3a0, 0x4c0, 0xc40, 0xd00, 0xf40, 0xfe0] {
         assert_eq!(tiled.comp_hints.get(&ResourcePath::user(2, byte).key()), Some(&Comp::Uint));
         assert!(!tiled.comp_hints.contains_key(&ResourcePath::user(0, byte).key()));
@@ -172,19 +179,24 @@ fn tiled_pixel_uint_hints_are_scoped_to_the_verified_user2_views() {
     for byte in [0xe0, 0x280, 0x2a0, 0xce0, 0xd20, 0xfc0, 0x1000] {
         assert!(!tiled.comp_hints.contains_key(&ResourcePath::user(2, byte).key()));
     }
-    assert!(pixel_reflection(false).comp_hints.is_empty());
+    assert!(pixel_reflection(false, false).comp_hints.is_empty());
 }
 
 #[cfg(test)]
 #[test]
-fn tiled_pixel_volume_uint_hint_is_specific_to_user4_100() {
+fn tiled_pixel_indexed_bank_only_changes_user4_e0() {
     use sv_shader::{Comp, ResourcePath};
-    let tiled = pixel_reflection(true);
+    let tiled = pixel_reflection(true, false);
+    let mut indexed = pixel_reflection(true, true);
+    let bank = ResourcePath::user(4, 0xe0).key();
     let volume = ResourcePath::user(4, 0x100).key();
+    assert!(!tiled.comp_hints.contains_key(&bank));
+    assert_eq!(indexed.comp_hints.remove(&bank), Some(Comp::Uint));
+    assert_eq!(indexed.comp_hints, tiled.comp_hints);
     assert_eq!(tiled.comp_hints.get(&volume), Some(&Comp::Uint));
     assert!(!tiled.comp_hints.contains_key(&ResourcePath::user(4, 0xa0).key()));
     assert!(!tiled.comp_hints.contains_key(&ResourcePath::user(2, 0x100).key()));
-    assert!(!pixel_reflection(false).comp_hints.contains_key(&volume));
+    assert!(pixel_reflection(false, true).comp_hints.is_empty());
 }
 
 /// Formats the pipeline renders into: the range-81 color and depth views.

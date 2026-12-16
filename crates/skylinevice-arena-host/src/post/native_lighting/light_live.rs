@@ -32,6 +32,7 @@ enum CpuSource {
 /// separate from the numeric upload. An untyped common slot cannot convey it.
 struct PendingLights {
     key: sv_frame::FrameGeneration,
+    infinite_output: Option<super::infinite_rr::Output>,
     batch:
         super::interface::PreparedLightBatch<ResourceLease<CpuSource>, worklists::PreparedWorklist>,
     _uploads: super::record::uploads::LightUploads,
@@ -1153,9 +1154,10 @@ pub(super) fn record(
     ensure!(failures.is_empty(), "proxy input preparation {failures:?}");
     super::derived_clusters::record(m, image, &upload).context("062FA67D derived masks")?;
     let offsets = super::shadow_offsets::record(m, image, slots);
-    if let Err(e) = infinite {
+    let infinite_output = infinite.unwrap_or_else(|e| {
         failures.push(format!("infiniteRR {e:#}"));
-    }
+        None
+    });
     if let Err(e) = offsets {
         failures.push(format!("shadow offsets {e:#}"));
     }
@@ -1167,6 +1169,7 @@ pub(super) fn record(
             .map_err(|e| anyhow::anyhow!("{e:?}"))?;
         owner.pending = Some(PendingLights {
             key: epoch,
+            infinite_output,
             batch,
             _uploads: upload,
             classifier: cs124,
