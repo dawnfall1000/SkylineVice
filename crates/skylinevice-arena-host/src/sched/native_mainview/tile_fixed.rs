@@ -44,10 +44,11 @@ fn attachments(
         color.opaque_head == 0 && !color.dual_source,
         "MV-14 unsupported blend flags {color:?}"
     );
-    // The registry has already expanded broadcasts to all eight slots.
+    // As in water_raster_fixed, integer outputs take the exported bits
+    // directly. Check independence after applying the format restriction.
     if formats.len() == 2 && !independent {
         ensure!(
-            color.blends[0] == color.blends[1] && color.masks[0] == color.masks[1],
+            color.blends[0].is_none() && color.masks[0] == color.masks[1],
             "MV-14 attachment states require independentBlend"
         );
     }
@@ -56,11 +57,11 @@ fn attachments(
         .enumerate()
         .map(|(slot, &format)| {
             let blend = color.attachment(slot);
+            if format == T::R32_UINT {
+                return Ok(vk::PipelineColorBlendAttachmentState::default()
+                    .color_write_mask(blend.color_write_mask));
+            }
             if blend.blend_enable != vk::FALSE {
-                ensure!(
-                    format != T::R32_UINT,
-                    "MV-14 blending on integer attachment {slot}"
-                );
                 for factor in [
                     blend.src_color_blend_factor,
                     blend.dst_color_blend_factor,
@@ -272,7 +273,15 @@ mod tests {
         assert_eq!(blend[1].color_write_mask, vk::ColorComponentFlags::R);
         assert!(attachments(&color, &formats, false).is_err());
         color.blends[1] = color.blends[0];
-        assert!(attachments(&color, &formats, true).is_err());
+        let split = attachments(&color, &formats, true)?;
+        assert_eq!(split[0].blend_enable, vk::TRUE);
+        assert_eq!(split[0].dst_color_blend_factor, F::ONE);
+        assert_eq!(split[1].blend_enable, vk::FALSE);
+        assert_eq!(split[1].color_write_mask, vk::ColorComponentFlags::R);
+        color.masks[1] = color.masks[0];
+        assert!(attachments(&color, &formats, false).is_err());
+        color.masks[1] = 0;
+        assert!(attachments(&color, &formats, true)?[1].color_write_mask.is_empty());
         assert_eq!(attachments(&color, &formats[..1], false)?.len(), 1);
         for factor in [F::CONSTANT_ALPHA, F::ONE_MINUS_SRC1_COLOR] {
             color.blends[0].as_mut().unwrap().alpha.dst = factor;

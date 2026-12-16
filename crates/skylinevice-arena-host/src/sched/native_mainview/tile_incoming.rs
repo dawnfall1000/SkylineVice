@@ -20,6 +20,68 @@ fn skin_slot(k: SlotKey, semantic: impl FnOnce() -> u16) -> bool {
         && matches!(semantic(), id if id != 0 && id >> 2 == k.slot)
 }
 
+// 00932788..A3 selects BF1FEB8+28 or a null record. The neighbouring
+// table upload does not initialize this texture.
+fn subsurface_record(
+    m: &dyn crate::native_geometry::title_mem::TitleMemory,
+    k: SlotKey,
+    semantic: impl FnOnce() -> u16,
+) -> Result<Option<usize>> {
+    if k.stage != 0 || k.table != Table::B || k.dword != 464 || k.slot == 0
+        || semantic() >> 2 != k.slot || m.u16_at(m.global(0x0BF1_FEAA))? >> 2 != k.slot
+    {
+        return Ok(None);
+    }
+    let root = m.global_ptr(0x0BF1_FEB8)?;
+    ensure!(root != 0, "A8B3F448 selected null BF1FEB8");
+    let record = m.u64_at(root.checked_add(0x28).context("subsurface texture overflow")?)?;
+    ensure!(record != 0, "A8B3F448 missing sampled record on {root:#x}");
+    Ok(Some(record as usize))
+}
+
+fn embedded_slot(k: SlotKey, ids: impl FnOnce() -> Result<(u16, u16)>) -> Result<bool> {
+    if k.table != Table::A || k.stage != 0 || k.dword != 30 || k.slot == 0 {
+        return Ok(false);
+    }
+    let (semantic, published) = ids()?;
+    Ok(semantic >> 2 == k.slot && published >> 2 == k.slot)
+}
+
+// 02BC008A..9A creates the 60-byte structured root. 00933BFE..19
+// selects its sampled alias at +28, never the writable view.
+fn embedded_table(
+    m: &dyn crate::native_geometry::title_mem::TitleMemory,
+    resolve: impl FnOnce(usize) -> Result<Option<NativeBinding>>,
+) -> Result<NativeBinding> {
+    const STRIDE: u32 = 0x3c;
+    let root = m.global_ptr(0x0C37_AD70)?;
+    ensure!(root != 0, "8311FF80 missing C37AD70 root");
+    root.checked_add(0x2f).context("8311FF80 root overflow")?;
+    let record = m.u64_at(root + 0x28)? as usize;
+    ensure!(record != 0, "8311FF80 missing sampled alias on {root:#x}");
+    record.checked_add(15).context("8311FF80 sampled alias overflow")?;
+    let count = m.u32_at(root + 8)?;
+    let stride = m.u16_at(root + 12)? & 0xfff;
+    ensure!(
+        count != 0 && u32::from(stride) == STRIDE && m.u64_at(record + 8)? as usize == root,
+        "8311FF80 invalid sampled alias {record:#x} root={root:#x} {count}x{stride}"
+    );
+    let mut binding = resolve(record)?.context("8311FF80 unresolved sampled alias")?;
+    let NativeBinding::Buffer {
+        buffer, offset, range, shader_offset, element_stride, format, ..
+    } = &mut binding else {
+        bail!("8311FF80 image in structured slot")
+    };
+    ensure!(
+        *buffer != vk::Buffer::null() && *range == u64::from(count) * u64::from(STRIDE)
+            && element_stride.is_none_or(|s| s == STRIDE) && format.is_none(),
+        "8311FF80 sampled alias {record:#x} range={range} stride={element_stride:?} format={format:?} expected {count}x{STRIDE}"
+    );
+    buffer_window(Ty::STORAGE_BUFFER, *offset, *range, *shader_offset, *element_stride, *format)?;
+    *element_stride = Some(STRIDE);
+    Ok(binding)
+}
+
 fn subsurface_slot(k: SlotKey, ids: impl FnOnce() -> Result<(u16, u16)>) -> Result<bool> {
     if k.table != Table::A || k.stage != 0 || k.dword != 90 {
         return Ok(false);
@@ -285,6 +347,15 @@ pub(super) fn acquire(
                     check(b, &binding)?;
                     return Ok(Some(binding));
                 }
+                if matches!(value, Bound::Null)
+                    && let Some(record) = subsurface_record(&m, k, || {
+                        crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0xA8B3_F448)
+                    })?
+                {
+                    let binding = sampled_record(image, record, &b.kind)?;
+                    check(b, &binding)?;
+                    return Ok(Some(binding));
+                }
                 if k.table == Table::B && k.stage == 0 && matches!(value, Bound::Null)
                     && matches!(k.dword, 144 | 208 | 220 | 336)
                     && let Some(binding) = super::tile_volume_bank::acquire(&m, image, k)?
@@ -387,6 +458,15 @@ pub(super) fn acquire(
                         check(b, &grid)?;
                         return Ok(Some(grid));
                     }
+                    if embedded_slot(k, || Ok((
+                        crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0x8311_ff80),
+                        m.u16_at(m.global(0x0c37_ad80))?,
+                    )))? && binder::read_only_storage_buffer(plan, &programs, k)
+                    {
+                        let binding = embedded_table(&m, |record| chokes::resolve_binding(image, record))?;
+                        check(b, &binding)?;
+                        return Ok(Some(binding));
+                    }
                     // PS6196 at 063D4BA9 inherits the same sampled skin table as MV-09.
                     if skin_slot(k, || crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0xb2d1_c3bc))
                         && binder::read_only_storage_buffer(plan, &programs, k)
@@ -486,6 +566,78 @@ pub(super) fn acquire(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn companion_texture_requires_both_ids_and_the_selected_sampled_record() -> Result<()> {
+        use crate::native_geometry::title_mem::{FakeMemory, TitleMemory};
+        let mut m = FakeMemory::default();
+        let k = SlotKey { stage: 0, table: Table::B, slot: 439, dword: 464 };
+        let id = k.slot << 2;
+        m.put_u16(m.g(0x0BF1_FEAA), id | 1)?;
+        assert_eq!(subsurface_record(&m, k, || id + 4)?, None);
+        m.put_u64(m.g(0x0BF1_FEB8), 0)?;
+        assert!(subsurface_record(&m, k, || id).is_err());
+        m.put_u64(m.g(0x0BF1_FEB8), 0x40000)?;
+        m.put_u64(0x40028, 0x50000)?;
+        assert_eq!(subsurface_record(&m, k, || id)?, Some(0x50000));
+        m.put_u16(m.g(0x0BF1_FEAA), id - 4)?;
+        assert_eq!(subsurface_record(&m, k, || id)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn embedded_table_needs_both_semantics_and_exact_path() -> Result<()> {
+        let k = SlotKey { stage: 0, table: Table::A, slot: 213, dword: 30 };
+        let id = k.slot << 2;
+        assert!(embedded_slot(k, || Ok((id, id | 1)))?);
+        for ids in [(0, id), (id, 0), (id + 4, id), (id, id - 4)] {
+            assert!(!embedded_slot(k, || Ok(ids))?);
+        }
+        for other in [
+            SlotKey { stage: 1, ..k },
+            SlotKey { table: Table::F, ..k },
+            SlotKey { dword: 62, ..k },
+            SlotKey { slot: 0, ..k },
+        ] {
+            assert!(!embedded_slot(other, || panic!("unrelated lookup"))?);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn embedded_table_preserves_sampled_lease_and_rejects_missing_or_short_alias() -> Result<()> {
+        use crate::native_geometry::title_mem::{FakeMemory, TitleMemory};
+        use ash::vk::Handle;
+        use std::sync::Arc;
+        let mut m = FakeMemory::default();
+        let root = 0x20000;
+        let record = root + 0x40;
+        assert!(embedded_table(&m, |_| unreachable!()).is_err());
+        m.put_u64(m.g(0x0C37_AD70), root as u64)?;
+        assert!(embedded_table(&m, |_| unreachable!()).is_err());
+        m.put_u64(root + 0x28, record as u64)?;
+        m.put_u32(root + 8, 2)?;
+        m.put_u32(root + 12, 0x103c)?;
+        assert!(embedded_table(&m, |_| unreachable!()).is_err());
+        m.put_u64(record + 8, root as u64)?;
+        let owner: chokes::Lease = Arc::new(());
+        let binding = |range, element_stride| NativeBinding::Buffer {
+            owner: "8311FF80 test", buffer: vk::Buffer::from_raw(1), offset: 256, range,
+            shader_offset: 0, element_stride, format: None, lease: owner.clone(),
+        };
+        let selected = embedded_table(&m, |p| {
+            assert_eq!(p, record);
+            Ok(Some(binding(120, None)))
+        })?;
+        let NativeBinding::Buffer { offset: 256, element_stride: Some(60), lease, .. } = selected
+        else { panic!("wrong structured window") };
+        assert!(Arc::ptr_eq(&lease, &owner));
+        assert!(embedded_table(&m, |_| Ok(Some(binding(60, Some(60))))).is_err());
+        assert!(embedded_table(&m, |_| Ok(Some(binding(120, Some(32))))).is_err());
+        m.put_u32(root + 12, 32)?;
+        assert!(embedded_table(&m, |_| unreachable!()).is_err());
+        Ok(())
+    }
 
     #[test]
     fn subsurface_requires_both_ids_on_stage_zero_a90() -> Result<()> {
