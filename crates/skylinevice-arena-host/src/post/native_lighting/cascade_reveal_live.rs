@@ -1520,6 +1520,17 @@ pub(super) fn mounted_resource(binding: &NativeBinding, kind: &DescKind) -> Resu
 }
 
 #[allow(clippy::too_many_arguments)]
+// The packet validates the typed eye view before dispatch_signature can
+// specialize other bindings. Seed the linked read on the first lowering.
+fn reveal_hints(links: &StageLinks) -> sv_shader::reflect::ReflectOptions {
+    let mut hints = sv_shader::reflect::ReflectOptions::default();
+    let eye = sv_shader::ResourcePath::user(2, 0x50).key();
+    if matches!(links.get(&eye), Some((Table::A, _, Some(0x7216_1051)))) {
+        hints.comp_hints.insert(eye, sv_shader::Comp::Uint);
+    }
+    hints
+}
+
 fn packet(
     ordinal: u32,
     lowered: &sv_shader::Lowered,
@@ -1740,6 +1751,10 @@ pub(super) fn strides(t: &dyn TitleRead, image: usize, owner: u64) -> BTreeMap<u
     let mut out = BTreeMap::new();
     // 668CBC76: native SCENE_STORAGE words (cascade_live SCENE_STORAGE_STRIDE);
     // E9DA8713: the mode-two geometry extra span stride (geometry_views `extra`).
+    // Acquired views verify BF6DFA0 as R32_UINT and the selected
+    // C37C600 skin row as 2047 records of 32 bytes (02992389).
+    out.insert(0x7216_1051, Ok(4));
+    out.insert(0xB2D1_C3BC, Ok(32));
     out.insert(0x668C_BC76, Ok(4));
     out.insert(0xE9DA_8713, Ok(48));
     out.insert(0x598E_AD6B, Ok(32));
@@ -1886,7 +1901,7 @@ pub(super) fn record(
                     u16::from(selector),
                     frame,
                     source13.clone(),
-                    &Default::default(),
+                    &reveal_hints(stage),
                     |lowered| packet(d.ordinal, lowered, stage, &sources, scalar, &c.owner, &c.quads, &strides),
                 )
                 .with_context(|| format!("CS{} selector={selector}", d.ordinal))?,
@@ -1944,6 +1959,21 @@ pub(super) fn record(
 mod tests {
     use super::*;
     use super::title::fake::FakeTitle;
+
+    #[test]
+    fn reveal_eye_hint_requires_the_linked_read_and_both_strides() {
+        let eye = sv_shader::ResourcePath::user(2, 0x50).key();
+        let mut links = StageLinks::new();
+        links.insert(eye.clone(), (Table::A, 490, Some(0x7216_1051)));
+        assert_eq!(reveal_hints(&links).comp_hints.get(&eye), Some(&sv_shader::Comp::Uint));
+        links.insert(eye.clone(), (Table::A, 490, Some(0xB2D1_C3BC)));
+        assert!(reveal_hints(&links).comp_hints.is_empty());
+        links.insert(eye, (Table::B, 490, Some(0x7216_1051)));
+        assert!(reveal_hints(&links).comp_hints.is_empty());
+        let values = strides(&FakeTitle::default(), 0, 0);
+        assert_eq!(values[&0x7216_1051], Ok(4));
+        assert_eq!(values[&0xB2D1_C3BC], Ok(32));
+    }
 
     fn a4a0_fixture() -> (FakeTitle, A4a0Scene, Cs280Write) {
         let mut t = FakeTitle::default();
